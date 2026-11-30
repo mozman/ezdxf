@@ -7,7 +7,7 @@ import ezdxf
 from ezdxf.entities import Hatch, BoundaryPathType, EdgeType
 from ezdxf.lldxf.tagwriter import TagCollector, Tags
 from ezdxf.lldxf import const
-from ezdxf.math import Vec3
+from ezdxf.math import Matrix44, Vec3
 
 
 @pytest.fixture
@@ -346,6 +346,45 @@ def test_pattern_rotation_add_angle(hatch, pattern):
     # add 45 degrees to actual pattern rotation
     hatch.set_pattern_angle(hatch.dxf.pattern_angle + 45)
     assert hatch.dxf.pattern_angle == 90
+
+
+def assert_same_pattern(actual: Hatch, expected: Hatch):
+    # scale_pattern() rounds to 10 decimal places on every call
+    abs_tol = 1e-9
+    assert actual.dxf.pattern_scale == pytest.approx(expected.dxf.pattern_scale)
+    assert actual.dxf.pattern_angle == pytest.approx(expected.dxf.pattern_angle)
+    assert len(actual.pattern.lines) == len(expected.pattern.lines)
+    for line, expected_line in zip(actual.pattern.lines, expected.pattern.lines):
+        assert line.angle == pytest.approx(expected_line.angle)
+        assert line.base_point.isclose(expected_line.base_point, abs_tol=abs_tol)
+        assert line.offset.isclose(expected_line.offset, abs_tol=abs_tol)
+        assert line.dash_length_items == pytest.approx(
+            expected_line.dash_length_items, abs=abs_tol
+        )
+
+
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44(),  # identity must not change a scaled and rotated pattern
+        Matrix44.scale(3),
+        Matrix44.z_rotate(math.radians(15)),
+        Matrix44.chain(Matrix44.scale(3), Matrix44.z_rotate(math.radians(15))),
+    ],
+)
+def test_transform_applies_only_the_change_to_a_scaled_pattern(m):
+    hatch = Hatch.new()
+    hatch.set_pattern_fill("ANSI31", scale=0.01, angle=30)
+
+    hatch.transform(m)
+
+    expected = Hatch.new()
+    expected.set_pattern_fill(
+        "ANSI31",
+        scale=0.01 * m.transform_direction((1, 0, 0)).magnitude,
+        angle=30 + math.degrees(m.transform_direction((1, 0, 0)).angle),
+    )
+    assert_same_pattern(hatch, expected)
 
 
 def test_create_gradient(hatch):

@@ -66,5 +66,22 @@ def test_explode_scaled_block_ref_containing_a_hatch(msp: Modelspace):
     assert exploded_hatch.dxf.pattern_scale == 10
 
 
+def test_explode_block_ref_keeps_the_pattern_scale_of_a_hatch(msp: Modelspace):
+    doc = msp.doc
+    block = doc.blocks.new("SCALED_HATCH_BLK")
+    hatch = block.add_hatch()
+    hatch.paths.add_polyline_path([(0, 0), (1, 0), (1, 1), (0, 1)])
+    hatch.set_pattern_fill("AR-CONC", scale=0.01)
+    offsets = [line.offset for line in hatch.pattern.lines]
+
+    # An unscaled block reference must not change the pattern of the hatch
+    insert = msp.add_blockref("SCALED_HATCH_BLK", (100, 200, 0))
+    exploded_hatch = list(explode.virtual_block_reference_entities(insert))[0]
+
+    assert exploded_hatch.dxf.pattern_scale == pytest.approx(0.01)
+    for line, offset in zip(exploded_hatch.pattern.lines, offsets):
+        assert line.offset.isclose(offset)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

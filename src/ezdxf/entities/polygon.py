@@ -402,11 +402,14 @@ class DXFPolygon(DXFGraphic):
         if self.pattern:
             # todo: non-uniform scaling
             # take the scaling factor of the x-axis
-            factor = ocs.transform_length((self.dxf.pattern_scale, 0, 0))
+            factor = ocs.transform_length((1, 0, 0))
             angle = ocs.transform_deg_angle(self.dxf.pattern_angle)
+            # The pattern definition is already scaled and rotated by the current
+            # pattern_scale and pattern_angle, as set_pattern_scale() and
+            # set_pattern_angle() expect, so apply only the change.
             # todo: non-uniform pattern scaling is not supported
-            self.pattern.scale(factor, angle)
-            self.dxf.pattern_scale = factor
+            self.pattern.scale(factor, angle - self.dxf.pattern_angle)
+            self.dxf.pattern_scale *= factor
             self.dxf.pattern_angle = angle
         self.post_transform(m)
         return self
