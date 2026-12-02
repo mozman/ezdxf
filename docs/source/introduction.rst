@@ -85,7 +85,7 @@ License
 
 .. _Python: http://www.python.org
 
-.. _FreeCAD: https://www.freecadweb.org/
+.. _FreeCAD: https://www.freecad.org/
 
 .. _MIT-License: http://opensource.org/licenses/mit-license.php
 
