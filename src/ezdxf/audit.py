@@ -324,6 +324,11 @@ class Auditor:
 
     def check_tables(self) -> None:
         table_section = self.doc.tables
+        for name in table_section.missing_table_names:
+            self.fixed_error(
+                AuditError.TABLE_NOT_FOUND, f'Created missing "{name}" table.'
+            )
+        table_section.missing_table_names = ()
         table_section.viewports.audit(self)
         table_section.linetypes.audit(self)
         table_section.layers.audit(self)

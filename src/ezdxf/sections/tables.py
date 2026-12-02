@@ -3,7 +3,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Sequence, Optional
 import logging
-from ezdxf.lldxf.const import DXFStructureError, DXF12
+from ezdxf.lldxf.const import DXFStructureError, DXF12, DXF2000
 from .table import (
     Table,
     ViewportTable,
@@ -54,6 +54,11 @@ class TablesSection:
 
         if entities is not None:
             self._load(entities)
+        self.missing_table_names: tuple[str, ...] = ()
+        if doc.is_loading and doc.dxfversion >= DXF2000:
+            self.missing_table_names = tuple(
+                table.name for table in self.tables() if table.doc is None
+            )
         self._reset_not_loaded_tables()
 
     def tables(self) -> Sequence[Table]:

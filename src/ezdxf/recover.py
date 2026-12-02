@@ -362,7 +362,7 @@ class Recover:
         # misplaced table entries and logs a warning.
 
         def append_table(name: str):
-            if name not in content:
+            if name not in heads and name not in content:
                 return
 
             head = heads.get(name)
@@ -371,6 +371,10 @@ class Recover:
             else:
                 # The new table head gets a valid handle from Auditor.
                 tables.append(Tags([DXFTag(0, "TABLE"), DXFTag(2, name)]))
+                if self.dxfversion >= const.DXF2000:
+                    self.fixes.append(
+                        (AuditError.TABLE_NOT_FOUND, f'Created missing "{name}" table.')
+                    )
             tables.extend(content[name])
             tables.append(Tags([DXFTag(0, "ENDTAB")]))
 
@@ -382,11 +386,14 @@ class Recover:
             name = entry[0].value.upper()
             if name == "TABLE":
                 try:
-                    table_name = entry[1].value.upper()
+                    name_tag = entry[1]
+                    table_name = name_tag.value.upper()
                 except (IndexError, AttributeError):
                     pass
                 else:
-                    heads[table_name] = entry
+                    if name_tag.code == 2:
+                        entry[1] = DXFTag(2, table_name)
+                        heads[table_name] = entry
             elif name in valid_tables:
                 content[name].append(entry)
         tables = [Tags([DXFTag(0, "SECTION"), DXFTag(2, "TABLES")])]
