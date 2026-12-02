@@ -54,12 +54,19 @@ class TablesSection:
 
         if entities is not None:
             self._load(entities)
-        self.missing_table_names: tuple[str, ...] = ()
+        self._missing_table_names: tuple[str, ...] = ()
+        # Use the source version, before any upgrade of older DXF versions.
         if doc.is_loading and doc.dxfversion >= DXF2000:
-            self.missing_table_names = tuple(
+            self._missing_table_names = tuple(
                 table.name for table in self.tables() if table.doc is None
             )
         self._reset_not_loaded_tables()
+
+    def pop_missing_table_names(self) -> tuple[str, ...]:
+        """Return and clear the table names recorded during loading. (internal API)"""
+        names = self._missing_table_names
+        self._missing_table_names = ()
+        return names
 
     def tables(self) -> Sequence[Table]:
         return (

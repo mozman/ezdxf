@@ -10,34 +10,62 @@ from ezdxf.audit import Auditor, AuditError, BlockCycleDetector
 from ezdxf.entities import factory, DXFTagStorage, Attrib
 
 
-@pytest.fixture
-def drawing_without_view_table():
+def drawing_without_tables(version, table_names):
     stream = StringIO()
-    ezdxf.new("R2004").write(stream)
+    ezdxf.new(version).write(stream)
+    dxf = stream.getvalue()
+    for name in table_names:
+        dxf, count = re.subn(
+            rf"^ *0\nTABLE\n *2\n{name}\n.*?^ *0\nENDTAB\n",
+            "",
+            dxf,
+            flags=re.MULTILINE | re.DOTALL,
+        )
+        assert count == 1
+    return dxf
+
+
+@pytest.mark.parametrize("use_recover", (False, True))
+@pytest.mark.parametrize(
+    "version, missing", (("R2004", ("VIEW", "UCS", "DIMSTYLE")), ("R12", ("VIEW",)))
+)
+def test_audit_reports_missing_symbol_tables(version, missing, use_recover):
+    dxf = drawing_without_tables(version, missing)
+    if use_recover:
+        doc, auditor = recover.read(BytesIO(dxf.encode("ascii")))
+    else:
+        doc = ezdxf.read(StringIO(dxf))
+        auditor = doc.audit()
+
+    assert not auditor.has_errors
+    expected = () if version == "R12" else missing
+    assert sorted((fix.code, fix.message) for fix in auditor.fixes) == sorted(
+        (AuditError.TABLE_NOT_FOUND, f'Created missing "{name}" table.')
+        for name in expected
+    )
+    assert len(doc.views) == 0
+    assert not doc.audit().has_issues
+
+
+def test_recover_reports_missing_header_for_view_record():
+    source = ezdxf.new("R2004")
+    source.views.new("SavedView")
+    stream = StringIO()
+    source.write(stream)
     dxf, count = re.subn(
-        r"^ *0\nTABLE\n *2\nVIEW\n.*?^ *0\nENDTAB\n",
+        r"^ *0\nTABLE\n *2\nVIEW\n.*?(?=^ *0\nVIEW\n)",
         "",
         stream.getvalue(),
         flags=re.MULTILINE | re.DOTALL,
     )
     assert count == 1
-    return dxf
-
-
-@pytest.mark.parametrize("use_recover", (False, True))
-def test_audit_reports_missing_view_table(drawing_without_view_table, use_recover):
-    if use_recover:
-        doc, auditor = recover.read(BytesIO(drawing_without_view_table.encode("ascii")))
-    else:
-        doc = ezdxf.read(StringIO(drawing_without_view_table))
-        auditor = doc.audit()
+    doc, auditor = recover.read(BytesIO(dxf.encode("ascii")))
 
     assert not auditor.has_errors
-    assert [(fix.code, fix.message) for fix in auditor.fixes] == [
-        (AuditError.TABLE_NOT_FOUND, 'Created missing "VIEW" table.')
-    ]
-    assert len(doc.views) == 0
-    assert not doc.audit().has_issues
+    assert "SavedView" in doc.views
+    assert [
+        fix.message for fix in auditor.fixes if fix.code == AuditError.TABLE_NOT_FOUND
+    ] == ['Created missing "VIEW" table.']
 
 
 @pytest.mark.parametrize("table_name", ("VIEW", "view"))
@@ -45,7 +73,9 @@ def test_recover_preserves_existing_empty_view_table(table_name):
     source = ezdxf.new("R2004")
     stream = StringIO()
     source.write(stream)
-    dxf = stream.getvalue().replace("TABLE\n  2\nVIEW\n", f"TABLE\n  2\n{table_name}\n")
+    view_header = "TABLE\n  2\nVIEW\n"
+    assert stream.getvalue().count(view_header) == 1
+    dxf = stream.getvalue().replace(view_header, f"TABLE\n  2\n{table_name}\n")
     doc, auditor = recover.read(BytesIO(dxf.encode("ascii")))
 
     assert not auditor.has_issues
