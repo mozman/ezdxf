@@ -213,9 +213,12 @@ class Dictionary(DXFObject):
                 entry_handle = value
             elif code == KEY_CODE:
                 dict_key = value
-            if dict_key and entry_handle:
-                # Store entity as handle string:
-                self._data[dict_key] = entry_handle
+            if dict_key is not None and entry_handle is not None:
+                # Skip an invalid entry (empty key or empty handle), but reset
+                # the pair, else the next entries are shifted:
+                if dict_key and entry_handle:
+                    # Store entity as handle string:
+                    self._data[dict_key] = entry_handle
                 entry_handle = None
                 dict_key = None
         # Use same value code as loaded:

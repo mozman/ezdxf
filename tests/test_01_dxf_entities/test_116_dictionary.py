@@ -162,6 +162,19 @@ def test_dictionary_loads_owner_tag():
     assert d.dxf.owner == "FEFE"
 
 
+@pytest.mark.parametrize("value_code", [350, 360])
+def test_load_dict_skips_entry_with_empty_key(value_code):
+    # Some DXF writers (e.g. LibreDWG) export entries with an empty key and a
+    # null handle. Such an entry must not shift the pairing of the next
+    # entries.
+    text = DICT_WITH_EMPTY_KEY.format(code=value_code)
+    d = Dictionary.from_text(text, doc=MockDoc())
+    assert list(d.keys()) == ["FIRST", "SECOND", "THIRD"]
+    assert d["FIRST"] == "A1"
+    assert d["SECOND"] == "A2"
+    assert d["THIRD"] == "A3"
+
+
 def test_get_entity_invalid_handle(doc):
     rootdict = doc.rootdict
     e = factory.new("ACDBPLACEHOLDER", {})
@@ -576,4 +589,36 @@ FEFE
 AcDbDictionary
 281
 1
+"""
+
+DICT_WITH_EMPTY_KEY = """0
+DICTIONARY
+5
+C
+330
+0
+100
+AcDbDictionary
+281
+1
+3
+FIRST
+{code}
+A1
+3
+
+{code}
+0
+3
+SECOND
+{code}
+A2
+3
+
+{code}
+0
+3
+THIRD
+{code}
+A3
 """
