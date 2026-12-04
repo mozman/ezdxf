@@ -296,18 +296,27 @@ class InsertCoordinateSystem:
         self.rotation = float(rotation)
         self.extrusion = Vec3(extrusion)
 
-    def transform(self, m: Matrix44, tol=1e-9) -> InsertCoordinateSystem:
+    def transform(
+        self, m: Matrix44, tol=1e-9, *, use_block_axes: bool = False
+    ) -> InsertCoordinateSystem:
         """Returns the transformed INSERT coordinate system.
 
         Args:
             m: transformation matrix
             tol: tolerance value
+            use_block_axes: include block rotation when testing orthogonality
+                and calculating scale factors
 
         """
         ocs = OCS(self.extrusion)
-
-        # Transform source OCS axis into the target coordinate system:
-        ux, uy, uz = m.transform_directions((ocs.ux, ocs.uy, ocs.uz))
+        if use_block_axes:
+            # Non-uniform scaling can shear the rotated block axes even if
+            # the unrotated OCS axes stay orthogonal.
+            x = Vec3.from_deg_angle(self.rotation)
+            ux, uy = ocs.to_wcs(x), ocs.to_wcs(Vec3(-x.y, x.x, 0))
+        else:
+            ux, uy = ocs.ux, ocs.uy
+        ux, uy, uz = m.transform_directions((ux, uy, ocs.uz))
 
         # Calculate new axis scaling factors:
         x_scale = ux.magnitude * self.scale_factor_x
