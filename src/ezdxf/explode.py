@@ -202,7 +202,7 @@ def virtual_block_reference_entities(
 
     """
     assert block_ref.dxftype() == "INSERT"
-    from ezdxf.entities import Ellipse
+    from ezdxf.entities import Ellipse, Insert
 
     skipped_entity_callback = skipped_entity_callback or default_logging_callback
 
@@ -226,7 +226,12 @@ def virtual_block_reference_entities(
     def transform(entities):
         for entity in entities:
             try:
-                entity.transform(m)
+                if isinstance(entity, Insert):
+                    # Flatten a sheared nested block instead of approximating
+                    # its geometry as a transformed INSERT.
+                    entity._transform(m, use_block_axes=True)
+                else:
+                    entity.transform(m)
             except NotImplementedError:
                 skipped_entity_callback(entity, "non transformable")
             except NonUniformScalingError:
