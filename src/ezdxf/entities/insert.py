@@ -469,6 +469,9 @@ class Insert(LinkedEntities):
         :class:`InsertTransformationError` will be raised in that case.
 
         """
+        return self._transform(m)
+
+    def _transform(self, m: Matrix44, *, use_block_axes: bool = False) -> Insert:
         dxf = self.dxf
         source_system = InsertCoordinateSystem(
             insert=Vec3(dxf.insert),
@@ -477,7 +480,9 @@ class Insert(LinkedEntities):
             extrusion=dxf.extrusion,
         )
         try:
-            target_system = source_system.transform(m, ABS_TOL)
+            target_system = source_system.transform(
+                m, ABS_TOL, use_block_axes=use_block_axes
+            )
         except InsertTransformationError:
             raise InsertTransformationError(
                 "INSERT entity can not represent a non-orthogonal target coordinate system."
