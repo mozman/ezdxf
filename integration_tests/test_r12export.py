@@ -52,6 +52,17 @@ def test_export_lwpolyline_as_polyline():
     assert polyline.dxf.color == 144
 
 
+def test_export_lwpolyline_preserves_elevation():
+    doc = ezdxf.new("R2018")
+    doc.modelspace().add_lwpolyline(
+        [(0, 0), (5, 0), (5, 5)], close=True, dxfattribs={"elevation": 12.5}
+    )
+
+    doc_r12 = r12export.convert(doc)
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    assert list(polyline.points_in_wcs()) == [(0, 0, 12.5), (5, 0, 12.5), (5, 5, 12.5)]
+
+
 def test_export_mesh_as_polyface_mesh():
     doc = ezdxf.new("R2018")
     msp = doc.modelspace()

@@ -151,6 +151,7 @@ def lwpolyline_to_polyline(lwpolyline: LWPolyline) -> Polyline:
             "layer": lwpolyline.dxf.layer,
             "linetype": lwpolyline.dxf.linetype,
             "color": lwpolyline.dxf.color,
+            "elevation": Vec3(0, 0, lwpolyline.dxf.elevation),
         }
     )
     polyline.new_seqend()
@@ -164,9 +165,6 @@ def lwpolyline_to_polyline(lwpolyline: LWPolyline) -> Polyline:
     extrusion = Vec3(lwpolyline.dxf.extrusion)
     if not extrusion.isclose(Z_AXIS):
         polyline.dxf.extrusion = extrusion
-        elevation = lwpolyline.dxf.elevation
-        polyline.dxf.elevation = Vec3(0, 0, elevation)
-        # Set z-axis of VERTEX.location to elevation?
 
     return polyline
 
