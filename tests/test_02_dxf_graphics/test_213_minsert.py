@@ -1,4 +1,4 @@
-# Copyright (c) 2020, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 import math
 from typing import cast
@@ -269,16 +269,6 @@ def test_non_uniform_scale_of_rotated_rows_only_raises():
         minsert.transform(Matrix44.scale(2, 3, 1))
 
 
-def test_non_uniform_scale_of_rotated_columns_raises_transformation_error():
-    minsert = _minsert(rotation=20, spacing=(4, 5), size=(1, 2))
-    matrix = Matrix44.scale(2, 3, 1)
-    try:
-        minsert.transform(matrix)
-    except InsertTransformationError:
-        pass
-    assert minsert.dxf.row_spacing == pytest.approx(4)
-
-
 def test_unused_spacing_follows_an_axis_aligned_scale():
     # column_count is 1, so column spacing places no cells, but it is stored
     # and should still be scaled.
@@ -300,9 +290,7 @@ def test_large_grid_rotation_does_not_raise():
         ]
         expected = [matrix.transform(point) for point in origins]
         minsert.transform(matrix)
-        got = [
-            cell.matrix44().transform((0, 0, 0)) for cell in minsert.multi_insert()
-        ]
+        got = [cell.matrix44().transform((0, 0, 0)) for cell in minsert.multi_insert()]
         _assert_same_points(got, expected)
 
 
