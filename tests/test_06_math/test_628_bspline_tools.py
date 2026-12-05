@@ -199,12 +199,17 @@ class TestSplineMeasurement:
         mtool = spline.measure(100)
         ratio = mtool.distance(self.mid_param) / self.mid_length
         # measurement diverges less than 1%
-        assert 0.99 < ratio <= 1.00
+        assert 0.99 < ratio < 1.01
 
     def test_distance_out_of_range(self, spline):
         mtool = spline.measure(100)
         assert mtool.distance(-1) == 0.0
         assert mtool.distance(100) == mtool.length
+
+    @pytest.mark.parametrize("t", [0.05, 0.42, 0.5, 0.62, 0.95])
+    def test_param_at_is_inverse_of_distance(self, spline, t):
+        mtool = spline.measure(10)
+        assert math.isclose(mtool.param_at(mtool.distance(t)), t)
 
     def test_divide(self, spline):
         mtool = spline.measure(100)

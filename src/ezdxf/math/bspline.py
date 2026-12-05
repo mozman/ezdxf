@@ -1977,11 +1977,12 @@ class Measurement:
         if t >= self._spline.max_t:
             return self.length
         params = self._parameters
+        # params[index - 1] <= t < params[index]
         index = np.searchsorted(params, t, side="right")
-        t1 = params[index]
-        t2 = params[index + 1]
-        distance = self._distances[index + 1] * (t - t1) / (t2 - t1)
-        return float(self._offsets[index] + distance)
+        t1 = params[index - 1]
+        t2 = params[index]
+        distance = self._distances[index] * (t - t1) / (t2 - t1)
+        return float(self._offsets[index - 1] + distance)
 
     def param_at(self, distance: float) -> float:
         """Returns the parameter t for a given distance along the curve from the
