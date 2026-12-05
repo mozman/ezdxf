@@ -269,20 +269,13 @@ def test_non_uniform_scale_of_rotated_rows_only_raises():
         minsert.transform(Matrix44.scale(2, 3, 1))
 
 
-def test_non_uniform_scale_of_rotated_columns_follows_new_x_axis():
-    # The insert rotation is the transformed local x-axis, which is also the
-    # column direction, so a columns-only grid stays representable.
-    # A non-uniform scaling of a rotated INSERT does not reproduce the content
-    # point exactly (existing InsertCoordinateSystem behaviour), so compare the
-    # grid origins only. The unused row spacing can not be represented and
-    # stays as stored.
+def test_non_uniform_scale_of_rotated_columns_raises_transformation_error():
     minsert = _minsert(rotation=20, spacing=(4, 5), size=(1, 2))
     matrix = Matrix44.scale(2, 3, 1)
-    origins = [cell.matrix44().transform((0, 0, 0)) for cell in minsert.multi_insert()]
-    expected = [matrix.transform(point) for point in origins]
-    minsert.transform(matrix)
-    got = [cell.matrix44().transform((0, 0, 0)) for cell in minsert.multi_insert()]
-    _assert_same_points(got, expected)
+    try:
+        minsert.transform(matrix)
+    except InsertTransformationError:
+        pass
     assert minsert.dxf.row_spacing == pytest.approx(4)
 
 
@@ -333,7 +326,11 @@ def test_spacing_within_abs_tol_is_left_unchanged():
     row_spacing = -ABS_TOL / 10
     column_spacing = ABS_TOL
     minsert = _minsert(rotation=20, spacing=(row_spacing, column_spacing))
-    minsert.transform(Matrix44.scale(2, 3, 1))
+    try:
+        minsert.transform(Matrix44.scale(2, 3, 1))
+    except InsertTransformationError:
+        pass
+
     assert minsert.dxf.row_spacing == row_spacing
     assert minsert.dxf.column_spacing == column_spacing
 

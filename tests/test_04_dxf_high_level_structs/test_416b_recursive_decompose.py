@@ -1,8 +1,11 @@
-#  Copyright (c) 2021, Manfred Moitzi
+#  Copyright (c) 2021-2026, Manfred Moitzi
 #  License: MIT License
 from typing import List
 import pytest
 import ezdxf
+import math
+
+from ezdxf import bbox
 from ezdxf.disassemble import recursive_decompose
 from ezdxf.entities import Point, Insert
 from ezdxf.math import Vec3
@@ -247,24 +250,6 @@ def test_nested_minsert_follows_outer_transform(outer_attribs):
     _assert_same_points(_actual_nested_lines(doc), _expected_nested_lines(doc, outer))
 
 
-def _lines_of_transformed_cells(doc, outer):
-    """Where each cell goes when transformed as its own INSERT.
-
-    This is the established non-uniform scaling behaviour of INSERT: grid
-    origins follow the matrix, while a rotated insert's content does not match
-    a raw non-uniform scale exactly.
-    """
-    minsert = doc.blocks.get("O")[0]
-    points = []
-    for cell in minsert.multi_insert():
-        clone = cell.copy()
-        clone.transform(outer.matrix44())
-        matrix = clone.matrix44()
-        points.append(matrix.transform((0, 0, 0)))
-        points.append(matrix.transform((1, 0, 0)))
-    return points
-
-
 @pytest.mark.parametrize(
     "outer_attribs",
     [
@@ -277,10 +262,7 @@ def test_nested_sheared_minsert_expands_to_single_inserts(outer_attribs):
     actual = _actual_nested_lines(doc)
     # One line per grid cell, not just the first cell and not the old spacing.
     assert len(actual) == 8
-    _assert_same_points(actual, _lines_of_transformed_cells(doc, outer))
-    starts = actual[0::2]
-    composed_origins = _expected_nested_lines(doc, outer)[0::2]
-    _assert_same_points(starts, composed_origins)
+    _assert_same_points(actual, _expected_nested_lines(doc, outer))
 
 
 def test_axis_aligned_nested_minsert_keeps_a_grid_under_non_uniform_scale():
@@ -298,6 +280,38 @@ def test_axis_aligned_nested_minsert_keeps_a_grid_under_non_uniform_scale():
     assert virtual[0].mcount == 4
     assert virtual[0].dxf.row_spacing == pytest.approx(12)
     assert virtual[0].dxf.column_spacing == pytest.approx(10)
+
+
+@pytest.mark.parametrize(
+    ("inner_attribs", "outer_attribs", "expected_end", "uses_fallback"),
+    [
+        (
+            {"rotation": 30},
+            {"xscale": 2},
+            (20 * math.cos(math.radians(30)), 5, 0),
+            True,
+        ),
+        (
+            {"yscale": 0.5, "rotation": -90},
+            {"xscale": 2, "rotation": 90},
+            (10, 0, 0),
+            False,
+        ),
+    ],
+)
+def test_nested_insert_composes_rotation_and_non_uniform_scale(
+    inner_attribs, outer_attribs, expected_end, uses_fallback
+):
+    doc = ezdxf.new()
+    doc.blocks.new("INNER").add_line((0, 0), (10, 0))
+    doc.blocks.new("MIDDLE").add_blockref("INNER", (0, 0), dxfattribs=inner_attribs)
+    outer = doc.modelspace().add_blockref("MIDDLE", (0, 0), dxfattribs=outer_attribs)
+
+    (virtual_entity,) = outer.virtual_entities()
+    assert virtual_entity.dxftype() == ("LINE" if uses_fallback else "INSERT")
+    (line,) = recursive_decompose([outer])
+    assert Vec3(line.dxf.end).isclose(expected_end)
+    assert bbox.extents([outer]).extmax.isclose(expected_end)
 
 
 if __name__ == "__main__":

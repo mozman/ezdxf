@@ -305,9 +305,18 @@ class InsertCoordinateSystem:
 
         """
         ocs = OCS(self.extrusion)
-
+        ux = ocs.ux
+        uy = ocs.uy
         # Transform source OCS axis into the target coordinate system:
-        ux, uy, uz = m.transform_directions((ocs.ux, ocs.uy, ocs.uz))
+        if self.rotation:
+            # A transformative OCS (extrusion vector != Z_AXIS) requires a full 
+            # transformation of the rotated OCS x- and y-axis:
+            rotated_ocs_x_axis = Vec3.from_deg_angle(self.rotation)
+            rotated_ocs_y_axis = Vec3.from_deg_angle(self.rotation + 90)
+            ux = ocs.to_wcs(rotated_ocs_x_axis)
+            uy = ocs.to_wcs(rotated_ocs_y_axis)
+
+        ux, uy, uz = m.transform_directions((ux, uy, ocs.uz))
 
         # Calculate new axis scaling factors:
         x_scale = ux.magnitude * self.scale_factor_x
