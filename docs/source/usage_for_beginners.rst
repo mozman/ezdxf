@@ -26,6 +26,13 @@ or from a zip-file::
 Which loads the DXF document `filename` from the zip-file `zipfilename` or the
 first DXF file in the zip-file if `filename` is absent.
 
+.. important::
+
+    Use these functions to load DXF files from trusted and reliable sources like AutoCAD, 
+    BricsCAD and similar CAD applications. Load DXF files from unreliable sources by 
+    function :func:`ezdxf.recover.readfile`. See also: :ref:`Reliable CAD Applications`
+
+
 It is also possible to read a DXF document from a stream by the :func:`ezdxf.read`
 function, but this is a more advanced feature, because this requires detection
 of the file encoding in advance.
@@ -38,8 +45,9 @@ module.
 
     Documentation for :func:`ezdxf.readfile`, :func:`ezdxf.readzip` and
     :func:`ezdxf.read`, for more information about file
-    management go to the :ref:`dwgmanagement` section. For loading DXF documents
-    with structural errors look at the :mod:`ezdxf.recover` module.
+    management go to the :ref:`dwgmanagement` section. 
+    
+    For loading DXF documents with structural errors look at the :mod:`ezdxf.recover` module.
 
 Layouts and Blocks
 ------------------

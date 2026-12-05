@@ -52,6 +52,8 @@ or wrong. Also missing from the reference are some important parts like the comp
 relationship between the entities to create higher order structures like block
 definitions, layouts (model space & paper space) or dynamic blocks to name a few.
 
+.. _Reliable CAD Applications:
+
 Reliable CAD Applications
 -------------------------
 
@@ -83,9 +85,9 @@ but is far from `reliable`.
 
 .. hint::
 
-    Please do not submit bug reports based on the use of `LibreCAD`_ or `QCAD`_, these
-    applications are in no way reliable regarding the DXF format and I will not waste my
-    time on them.
+    Please do not submit bug reports based on the use of `LibreCAD`_, `LibreDWG`_ or 
+    `QCAD`_, these applications and libraries are in no way reliable regarding the DXF 
+    format and I will not waste my time on them.
 
 .. _Wikipedia: https://en.wikipedia.org/wiki/AutoCAD_DXF
 
@@ -114,6 +116,8 @@ but is far from `reliable`.
 .. _ODA on Wikipedia: https://en.wikipedia.org/wiki/Open_Design_Alliance
 
 .. _LibreCAD: https://librecad.org/
+
+.. _LibreDWG: https://www.gnu.org/software/libredwg/
 
 .. _QCAD: https://qcad.org/en/
 
