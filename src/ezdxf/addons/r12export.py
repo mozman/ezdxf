@@ -474,8 +474,8 @@ class R12Exporter:
             [br.dxf.name for br in self.doc.block_records]
         )
 
-    def disable_exporter(self, entity_type: str):
-        del self.exporters[entity_type]
+    def disable_exporter(self, entity_type: str) -> None:
+        self.exporters.pop(entity_type, None)
 
     @property
     def doc(self) -> Drawing:
