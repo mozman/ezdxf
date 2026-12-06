@@ -473,9 +473,7 @@ class R12Exporter:
         self.min_spline_segments: int = 4  # flattening SPLINE
         self.min_ellipse_segments: int = 8  # flattening ELLIPSE
         self._extra_doc = ezdxf.new("R12")
-        self._next_block_number = detect_max_block_number(
-            [br.dxf.name for br in doc.block_records]
-        )
+        self._next_block_number = 0
         # Exporters are required to convert newer entity types into DXF R12 types.
         # All newer entity types without an exporter will be ignored.
         self.exporters: dict[str, Callable[[R12Exporter, DXFEntity], None]] = {
@@ -492,6 +490,14 @@ class R12Exporter:
             "MPOLYGON": export_mpolygon,
             "ACAD_TABLE": export_acad_table,
         }
+        self.reset()
+
+    def reset(self) -> None:
+        self._tagwriter = R12TagWriter(StringIO())
+        self._extra_doc = ezdxf.new("R12")
+        self._next_block_number = detect_max_block_number(
+            [br.dxf.name for br in self.doc.block_records]
+        )
 
     def disable_exporter(self, entity_type: str):
         del self.exporters[entity_type]
@@ -511,6 +517,7 @@ class R12Exporter:
 
     def to_string(self) -> str:
         """Export DXF document as string."""
+        self.reset()
         # export layouts before blocks: may create new anonymous blocks
         entities = self.export_layouts_to_string()
         # export blocks before HEADER and TABLES sections: may create new text styles
