@@ -1,8 +1,11 @@
-#  Copyright (c) 2023, Manfred Moitzi
+#  Copyright (c) 2023-2026, Manfred Moitzi
 #  License: MIT License
 
 import pytest
 import math
+import logging
+from io import StringIO
+from pathlib import Path
 
 import ezdxf
 from ezdxf.addons import r12export
@@ -10,6 +13,8 @@ from ezdxf import entities as ents
 from ezdxf.render import forms
 from ezdxf.tools.text import MTextEditor
 from ezdxf.math import Vec2
+
+DATA_DIR = Path(__file__).parent / "data"
 
 DXFATTRIBS = {
     "layer": "EZDXF",
@@ -167,6 +172,180 @@ def test_export_hatch_pattern_fill():
     block = doc_r12.blocks.get(insert.dxf.name)
     lines = block.query("LINE")
     assert len(lines) > 8
+
+
+def test_export_modelspace_entities_stay_in_modelspace():
+    doc = ezdxf.new("R2018")
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (1, 0))
+    msp.add_lwpolyline([(0, 0), (5, 0), (5, 5)], close=True)
+
+    doc_r12 = r12export.convert(doc)
+    assert len(doc_r12.paperspace()) == 0
+    assert len(doc_r12.modelspace()) == 2
+
+
+def test_export_paperspace_entities_stay_in_paperspace():
+    doc = ezdxf.new("R2018")
+    psp = doc.paperspace()
+    psp.add_line((0, 0), (1, 0))
+    psp.add_lwpolyline([(0, 0), (5, 0), (5, 5)], close=True)
+    psp.add_spline([(0, 0), (1, 2), (3, 0), (5, 3)])
+    psp.add_ellipse((0, 0), major_axis=(3, 0), ratio=0.5)
+    psp.add_hatch(color=2).paths.add_polyline_path(
+        [(0, 0), (5, 0), (5, 5)], is_closed=True
+    )
+    psp.add_mtext("Paperspace")  # single word: explodes into exactly one TEXT
+
+    doc_r12 = r12export.convert(doc)
+    # converted entities (POLYLINE, INSERT) and exploded MTEXT must stay in paperspace
+    assert len(doc_r12.modelspace()) == 0
+    assert len(doc_r12.paperspace()) == 6
+    assert all(entity.dxf.get("paperspace", 0) == 1 for entity in doc_r12.paperspace())
+
+
+def test_export_mixed_layouts_keep_entity_counts():
+    doc = ezdxf.new("R2018")
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (1, 0))
+    msp.add_lwpolyline([(0, 0), (5, 0), (5, 5)], close=True)
+    psp = doc.paperspace()
+    psp.add_lwpolyline([(0, 0), (5, 0), (5, 5)], close=True)
+    psp.add_spline([(0, 0), (1, 2), (3, 0), (5, 3)])
+
+    doc_r12 = r12export.convert(doc)
+    assert len(doc_r12.modelspace()) == 2
+    assert len(doc_r12.paperspace()) == 2
+
+
+def test_export_paperspace_hatch_block_content_is_not_paperspace():
+    doc = ezdxf.new("R2018")
+    hatch = doc.paperspace().add_hatch(color=2)
+    hatch.paths.add_polyline_path([(0, 0), (5, 0), (5, 5)], is_closed=True)
+
+    doc_r12 = r12export.convert(doc)
+    insert = doc_r12.paperspace()[0]
+    assert isinstance(insert, ents.Insert)
+    block = doc_r12.blocks.get(insert.dxf.name)
+    assert len(block) > 0
+    # block content is not paperspace geometry and must not carry group code 67
+    assert all(entity.dxf.get("paperspace", 0) == 0 for entity in block)
+
+
+def test_export_does_not_modify_source_document():
+    doc = ezdxf.new("R2018", setup=True)
+    msp = doc.modelspace()
+    msp.add_line((0, 0), (1, 0))
+    psp = doc.paperspace()
+    psp.add_lwpolyline([(0, 0), (5, 0), (5, 5)], close=True)
+    psp.add_mtext("Paperspace Text")
+    styles_table = doc.tables.styles
+    msp_handles = [entity.dxf.handle for entity in msp]
+    psp_handles = [entity.dxf.handle for entity in psp]
+
+    r12export.convert(doc)
+
+    assert doc.tables.styles is styles_table
+    assert [entity.dxf.handle for entity in msp] == msp_handles
+    assert [entity.dxf.handle for entity in psp] == psp_handles
+    assert all(entity.dxf.get("paperspace", 0) == 1 for entity in psp)
+
+
+def test_export_tables_restores_styles_after_error(monkeypatch):
+    doc = ezdxf.new("R2018", setup=True)
+    styles_table = doc.tables.styles
+    style = doc.styles.get("OpenSans")
+
+    def raise_error(tagwriter):
+        raise RuntimeError("style export failed")
+
+    monkeypatch.setattr(style, "export_dxf", raise_error)
+    exporter = r12export.R12Exporter(doc)
+
+    with pytest.raises(RuntimeError):
+        exporter.export_tables_to_string()
+
+    # the source document must survive a failed table export unchanged
+    assert doc.tables.styles is styles_table
+    assert doc.tables.styles.has_entry("OpenSans")
+    assert exporter.tagwriter.skip_xdata is False
+
+
+def test_to_string_is_idempotent():
+    doc = ezdxf.new("R2018")
+    doc.paperspace().add_mtext("Paperspace Text")
+    doc.modelspace().add_hatch(color=1).paths.add_polyline_path(
+        [(0, 0), (5, 0), (5, 5)], is_closed=True
+    )
+    exporter = r12export.R12Exporter(doc)
+
+    assert exporter.to_string() == exporter.to_string()
+    assert exporter.to_string() == r12export.R12Exporter(doc).to_string()
+
+
+def test_export_dimblk_names_are_translated():
+    doc = ezdxf.new("R2018")
+    doc.blocks.new("arrow head")
+    dimstyle = doc.dimstyles.new("MyDimStyle")
+    dimstyle.dxf.dimblk = "arrow head"
+    dimstyle.dxf.dimblk1 = "arrow head"
+    dimstyle.dxf.dimblk2 = ""
+    doc.header["$DIMBLK"] = "arrow head"
+    doc.header["$DIMBLK1"] = "arrow head"
+    doc.header["$DIMBLK2"] = ""
+
+    doc_r12 = r12export.convert(doc)
+    block_names = {name.upper() for name in doc_r12.blocks.block_names()}
+    assert "ARROW_HEAD" in block_names
+
+    dimstyle_r12 = doc_r12.dimstyles.get("MyDimStyle")
+    assert dimstyle_r12.dxf.dimblk == "ARROW_HEAD"
+    assert dimstyle_r12.dxf.dimblk1 == "ARROW_HEAD"
+    assert dimstyle_r12.dxf.dimblk2 == ""
+    assert doc_r12.header["$DIMBLK"] == "ARROW_HEAD"
+    assert doc_r12.header["$DIMBLK1"] == "ARROW_HEAD"
+    assert doc_r12.header["$DIMBLK2"] == ""
+
+    # the source document keeps the original block references
+    assert dimstyle.dxf.dimblk == "arrow head"
+    assert doc.header["$DIMBLK"] == "arrow head"
+
+
+def test_export_hatch_rendered_empty_logs_warning(caplog):
+    doc = ezdxf.new("R2018")
+    hatch = doc.modelspace().add_hatch()
+    # a zero area path renders no pattern lines at all
+    hatch.paths.add_polyline_path([(0, 0), (1, 1)], is_closed=True)
+    hatch.set_pattern_fill("ANSI31", scale=0.5)
+
+    with caplog.at_level(logging.WARNING, logger="ezdxf"):
+        r12export.convert(doc)
+
+    assert "rendered empty" in caplog.text
+
+
+def test_export_acad_table_without_rendering_block(monkeypatch, caplog):
+    doc = ezdxf.readfile(DATA_DIR / "acad_table_with_blk_ref.dxf")
+    table = doc.modelspace().query("ACAD_TABLE").first
+    # a table without a pre-rendered "*T" block can not be exported
+    monkeypatch.setattr(table, "get_block_name", lambda: "MY_TABLE")
+
+    with caplog.at_level(logging.DEBUG, logger="ezdxf"):
+        doc_r12 = r12export.convert(doc)
+
+    assert "missing rendering block" in caplog.text
+    assert len(doc_r12.modelspace().query("INSERT")) == 0
+
+
+def test_disable_exporter():
+    doc = ezdxf.new("R2018")
+    doc.modelspace().add_lwpolyline([(0, 0), (5, 0), (5, 5)], close=True)
+    exporter = r12export.R12Exporter(doc)
+    exporter.disable_exporter("LWPOLYLINE")
+    exporter.disable_exporter("NOT_DEFINED")  # must not raise
+
+    doc_r12 = ezdxf.read(StringIO(exporter.to_string()))
+    assert len(doc_r12.modelspace()) == 0
 
 
 DATA = """160
