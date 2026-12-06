@@ -547,12 +547,13 @@ class R12Exporter:
         tables = self.doc.tables
         preserve_table = tables.styles
         tables.styles = SpecialStyleTable(self.doc.styles, self._extra_doc.styles)  # type: ignore
-
         tagwriter = self.tagwriter(in_memory_stream)
-        tagwriter.skip_xdata = True
-        tables.export_dxf(tagwriter)
-        tables.styles = preserve_table
-        tagwriter.skip_xdata = False
+        try:
+            tagwriter.skip_xdata = True
+            tables.export_dxf(tagwriter)
+        finally:
+            tables.styles = preserve_table
+            tagwriter.skip_xdata = False
         return in_memory_stream.getvalue()
 
     def export_blocks_to_string(self) -> str:
