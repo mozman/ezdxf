@@ -15,7 +15,7 @@ To get the best result use the ODA File Converter add-on::
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, TextIO, Callable, Optional, Sequence
+from typing import TYPE_CHECKING, TextIO, Callable, Sequence
 import os
 from io import StringIO
 import logging
@@ -211,7 +211,7 @@ def export_proxy_graphic(exporter: R12Exporter, entity: DXFEntity):
     try:
         entities = EntitySpace(pg.virtual_entities())
     except Exception as err:
-        logger.debug(f"skipping {str(entity)}: {str(err)}")
+        logger.debug("skipping %s: %s", entity, err, exc_info=True)
         return
     exporter.export_entity_space(entities)
 
@@ -229,7 +229,7 @@ def export_virtual_entities(exporter: R12Exporter, entity: DXFEntity):
         for e in entity.virtual_entities():  # type: ignore
             layout.add_entity(e)
     except Exception as err:
-        logger.debug(f"skipping {str(entity)}: {str(err)}")
+        logger.debug("skipping %s: %s", entity, err, exc_info=True)
         return
     exporter.export_entity_space(layout.entity_space)
 
@@ -277,6 +277,8 @@ def export_hatch(exporter: R12Exporter, entity: DXFEntity) -> None:
         export_solid_fill(
             entity, block, exporter.max_sagitta, exporter.min_spline_segments
         )
+    if len(block) == 0:
+        logger.warning(f"{str(entity)} rendered empty")
 
 
 def export_mpolygon(exporter: R12Exporter, entity: DXFEntity) -> None:
@@ -315,6 +317,7 @@ def export_acad_table(exporter: R12Exporter, entity: DXFEntity) -> None:
     location = table.get_insert_location()
     block_name = table.get_block_name()
     if not block_name.startswith("*T"):
+        logger.debug("skipping %s: missing rendering block", entity)
         return
     try:
         acdb_entity = table.xtags.get_subclass("AcDbEntity")
@@ -357,6 +360,11 @@ class R12TagWriter(TagWriter):
         self.skip_xdata = False
         self.current_entity = ""
         self.translator = R12NameTranslator()
+
+    def reset(self) -> None:
+        self.skip_xdata = False
+        self.current_entity = ""
+        self.set_stream(StringIO())
 
     def set_stream(self, stream: TextIO) -> None:
         self._stream = stream
@@ -469,7 +477,7 @@ class R12Exporter:
         self.reset()
 
     def reset(self) -> None:
-        self._tagwriter = R12TagWriter(StringIO())
+        self._tagwriter.reset()
         self._extra_doc = ezdxf.new("R12")
         self._next_block_number = detect_max_block_number(
             [br.dxf.name for br in self.doc.block_records]
@@ -477,16 +485,21 @@ class R12Exporter:
         self._paperspace = False
 
     def disable_exporter(self, entity_type: str) -> None:
+        """Remove the converter for `entity_type`, the entity is then exported as-is or
+        dropped.
+        """
         self.exporters.pop(entity_type, None)
 
     @property
     def doc(self) -> Drawing:
         return self._doc
 
-    def tagwriter(self, stream: Optional[TextIO] = None) -> R12TagWriter:
-        if stream is not None:
-            self._tagwriter.set_stream(stream)
+    @property
+    def tagwriter(self) -> R12TagWriter:
         return self._tagwriter
+
+    def set_stream(self, stream: TextIO) -> None:
+        self._tagwriter.set_stream(stream)
 
     def write(self, stream: TextIO) -> None:
         """Write DXF document to text stream."""
@@ -538,7 +551,8 @@ class R12Exporter:
                 header[name] = value
 
         in_memory_stream = StringIO()
-        tagwriter = self.tagwriter(in_memory_stream)
+        tagwriter = self.tagwriter
+        tagwriter.set_stream(in_memory_stream)
         header = self.doc.header
         preserved_blk_names: dict[str, str] = dict()
         translate_blk_names(("$DIMBLK", "$DIMBLK1", "$DIMBLK2"))
@@ -554,7 +568,8 @@ class R12Exporter:
         tables = self.doc.tables
         preserve_table = tables.styles
         tables.styles = SpecialStyleTable(self.doc.styles, self._extra_doc.styles)  # type: ignore
-        tagwriter = self.tagwriter(in_memory_stream)
+        tagwriter = self.tagwriter
+        tagwriter.set_stream(in_memory_stream)
         try:
             tagwriter.skip_xdata = True
             tables.export_dxf(tagwriter)
@@ -624,7 +639,6 @@ class R12Exporter:
     def export_entity_space(
         self, space: EntitySpace, paperspace: bool | None = None
     ) -> None:
-        tagwriter = self._tagwriter
         prev_paperspace = self._paperspace
         if paperspace is not None:
             self._paperspace = paperspace
