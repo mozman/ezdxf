@@ -365,13 +365,13 @@ def export_acad_table(exporter: R12Exporter, entity: DXFEntity) -> None:
 #   table name
 # 3 Other textual or name values - only in DIMENSION a name
 # 4 Other textual values - never a name!
-# 5 Entity handle expressed as a hexadecimal string (fixed)
-# 6 Line type name (fixed)
-# 7 Text style name (fixed)
+# 5 Entity handle expressed as a hexadecimal string (fixed), also dimblk in DimStyle
+# 6 Line type name (fixed), also dimblk1 in DimStyle
+# 7 Text style name (fixed), also dimblk2 in DimStyle
 # 8 Layer name (fixed)
 # 1001: AppID
 # 1003: layer name in XDATA (fixed)
-NAME_TAG_CODES = {2, 3, 6, 7, 8, 1001, 1003}
+NAME_TAG_CODES = {2, 3, 5, 6, 7, 8, 1001, 1003}
 
 
 class R12TagWriter(TagWriter):
@@ -407,7 +407,7 @@ class R12TagWriter(TagWriter):
         self._stream.write(TAG_STRING_FORMAT % (code, value))
 
     def sanitize_name(self, code: int, name: str) -> str:
-        # sanitize group code 3 + 4
+        # sanitize group code 3, 4, 5
         # LTYPE - <description> has group code - not a table name
         # STYLE - <font> has group code (3) - not a table name
         # STYLE - <bigfont> has group code (4) - not a table name
@@ -415,6 +415,9 @@ class R12TagWriter(TagWriter):
         # DIMSTYLE - <dimapost> has group code (4) - not a table name
         # ATTDEF - <prompt> has group code (3) - not a table name
         # DIMENSION - <dimstyle> has group code (3) - is a table name!
+        # DIMSTYLE - <dimblk> has group code (5) - not a handle
+        if code == 5 and self.current_entity != "DIMSTYLE":
+            return name  # DXF handle
         if code == 3 and self.current_entity != "DIMENSION":
             return name
         return self.translator.translate(name)
