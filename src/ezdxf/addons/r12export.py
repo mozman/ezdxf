@@ -1,7 +1,7 @@
 #  Copyright (c) 2023-2026, Manfred Moitzi
 #  License: MIT License
 """
-Module to export any DXF document as DXF version R12 without modifying the source
+Module to export any DXF document as DXF R12 without modifying the source
 document.
 
 .. versionadded:: 1.1
@@ -60,7 +60,15 @@ logger = logging.getLogger("ezdxf")
 
 
 def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
-    """Export and reload DXF document as DXF version R12."""
+    """Export a DXF document as DXF R12 and return the new document.
+
+    Args:
+        doc: DXF document to export
+        max_sagitta: maximum distance from the center of the curve to the
+            center of the line segment between two approximation points to
+            determine if a segment should be subdivided.
+
+    """
     stream = StringIO()
     exporter = R12Exporter(doc, max_sagitta=max_sagitta)
     exporter.write(stream)
@@ -69,7 +77,7 @@ def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
 
 
 def write(doc: Drawing, stream: TextIO, *, max_sagitta: float = MAX_SAGITTA) -> None:
-    """Write a DXF document as DXF version R12 to a text stream. The `max_sagitta`
+    """Write a DXF document as DXF R12 to a text stream. The `max_sagitta`
     argument determines the accuracy of the curve flattening for SPLINE and ELLIPSE
     entities.
 
@@ -88,7 +96,7 @@ def write(doc: Drawing, stream: TextIO, *, max_sagitta: float = MAX_SAGITTA) -> 
 def saveas(
     doc: Drawing, filepath: str | os.PathLike, *, max_sagitta: float = MAX_SAGITTA
 ) -> None:
-    """Write a DXF document as DXF version R12 to a file. The `max_sagitta`
+    """Write a DXF document as DXF R12 to a file. The `max_sagitta`
     argument determines the accuracy of the curve flattening for SPLINE and ELLIPSE
     entities.
 

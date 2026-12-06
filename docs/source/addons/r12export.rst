@@ -7,11 +7,13 @@ R12 Export
 
 .. versionadded:: 1.1
 
-This module exports any DXF file as a simple DXF R12 file. Many complex entities will be
-converted into DXF primitives.  This exporter is intended for creating a simple file
-format as an input format for other software such as laser cutters. In order to get a
-file that can be edited well in a CAD application, the results of the ODA file converter
-are much better.
+This add-on exports a DXF document as DXF R12 (AC1009) without modifying the source
+document. The add-on converts complex entity types into DXF primitives that DXF R12
+supports.
+
+The add-on creates simple files as input for other software, such as laser cutters. The
+results are not intended for editing in a CAD application. Use the ODA File Converter to
+create DXF R12 files for editing.
 
 Usage
 -----
@@ -24,14 +26,18 @@ Usage
     doc = ezdxf.readfile("any.dxf")
     r12export.saveas(doc, "r12.dxf")
 
+The `max_sagitta` argument of the :func:`write`, :func:`saveas` and :func:`convert`
+functions determines the accuracy of curve flattening for SPLINE and ELLIPSE entities.
+The default value is 0.01.
+
 Converted Entity Types
 ----------------------
 
-=============== ===
-LWPOLYLINE      translated to POLYLINE
-MESH            translated to POLYLINE (PolyfaceMesh)
-SPLINE          flattened to POLYLINE
-ELLIPSE         flattened to POLYLINE
+=============== ========================================
+LWPOLYLINE      converted to 2D POLYLINE
+MESH            converted to POLYLINE (polyface mesh)
+SPLINE          flattened to 3D POLYLINE
+ELLIPSE         flattened to 3D POLYLINE
 MTEXT           exploded into DXF primitives
 LEADER          exploded into DXF primitives
 MLEADER         exploded into DXF primitives
@@ -39,24 +45,29 @@ MULTILEADER     exploded into DXF primitives
 MLINE           exploded into DXF primitives
 HATCH           exploded into DXF primitives
 MPOLYGON        exploded into DXF primitives
-ACAD_TABLE      export of pre-rendered BLOCK content
-=============== ===
+ACAD_TABLE      INSERT of the pre-rendered block content
+=============== ========================================
 
-For proxy- or unknown entities the available proxy graphic will be exported as DXF
-primitives.
+If an entity type has no converter, the add-on exports the proxy graphic of the entity as
+DXF primitives. If the entity has no proxy graphic, the add-on does not export the entity.
 
 Limitations
 -----------
 
-- Explosion of MTEXT into DXF primitives is not perfect
-- Pattern rendering for complex HATCH entities has issues
-- Solid fill rendering for complex HATCH entities has issues
+- The explosion of MTEXT into DXF primitives is not perfect.
+- Pattern rendering of complex HATCH entities has issues.
+- Solid fill rendering of complex HATCH entities has issues.
+- DXF R12 supports a single paperspace layout. The add-on exports the active paperspace
+  layout only and skips additional paperspace layouts.
+- ACAD_TABLE entities without pre-rendered block content are not exported.
+- The add-on does not export XDATA in tables.
 
 ODA File Converter
 ------------------
 
-The advantage of the :mod:`~ezdxf.addons.r12export` module is that the ODA file converter
-isn't needed, but the ODA file converter will produce a much better result:
+The add-on does not require the ODA File Converter. The converter produces much better
+results for files that you edit in a CAD application. The converter must be installed on
+the system, see the :mod:`~ezdxf.addons.odafc` add-on.
 
 .. code-block:: Python
 
