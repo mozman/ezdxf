@@ -60,11 +60,7 @@ logger = logging.getLogger("ezdxf")
 
 
 def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
-    """Export and reload DXF document as DXF version R12.
-
-    Writes the DXF document into a temporary file at the file-system and reloads this
-    file by the :func:`ezdxf.readfile` function.
-    """
+    """Export and reload DXF document as DXF version R12."""
     stream = StringIO()
     exporter = R12Exporter(doc, max_sagitta=max_sagitta)
     exporter.write(stream)
@@ -74,7 +70,7 @@ def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
 
 def write(doc: Drawing, stream: TextIO, *, max_sagitta: float = MAX_SAGITTA) -> None:
     """Write a DXF document as DXF version R12 to a text stream. The `max_sagitta`
-    argument determines the accuracy of the curve flatting for SPLINE and ELLIPSE
+    argument determines the accuracy of the curve flattening for SPLINE and ELLIPSE
     entities.
 
     Args:
@@ -93,7 +89,7 @@ def saveas(
     doc: Drawing, filepath: str | os.PathLike, *, max_sagitta: float = MAX_SAGITTA
 ) -> None:
     """Write a DXF document as DXF version R12 to a file. The `max_sagitta`
-    argument determines the accuracy of the curve flatting for SPLINE and ELLIPSE
+    argument determines the accuracy of the curve flattening for SPLINE and ELLIPSE
     entities.
 
     Args:
@@ -237,7 +233,7 @@ def export_proxy_graphic(exporter: R12Exporter, entity: DXFEntity):
         entities = EntitySpace(pg.virtual_entities())
     except Exception as err:
         logger.debug(f"skipping {str(entity)}: {str(err)}")
-        return 
+        return
     exporter.export_entity_space(entities)
 
 
