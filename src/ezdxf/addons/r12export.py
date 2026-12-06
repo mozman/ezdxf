@@ -165,14 +165,14 @@ def export_lwpolyline(exporter: R12Exporter, entity: DXFEntity):
     assert isinstance(entity, LWPolyline)
     polyline = lwpolyline_to_polyline(entity)
     if len(polyline.vertices):
-        polyline.export_dxf(exporter.tagwriter())
+        exporter.write_entity(polyline)
 
 
 def export_mesh(exporter: R12Exporter, entity: DXFEntity):
     assert isinstance(entity, Mesh)
     polyface_mesh = mesh_to_polyface_mesh(entity)
     if len(polyface_mesh.vertices):
-        polyface_mesh.export_dxf(exporter.tagwriter())
+        exporter.write_entity(polyface_mesh)
 
 
 def export_spline(exporter: R12Exporter, entity: DXFEntity):
@@ -181,7 +181,7 @@ def export_spline(exporter: R12Exporter, entity: DXFEntity):
         entity, exporter.max_sagitta, exporter.min_spline_segments
     )
     if len(polyline.vertices):
-        polyline.export_dxf(exporter.tagwriter())
+        exporter.write_entity(polyline)
 
 
 def export_ellipse(exporter: R12Exporter, entity: DXFEntity):
@@ -190,7 +190,7 @@ def export_ellipse(exporter: R12Exporter, entity: DXFEntity):
         entity, exporter.max_sagitta, exporter.min_ellipse_segments
     )
     if len(polyline.vertices):
-        polyline.export_dxf(exporter.tagwriter())
+        exporter.write_entity(polyline)
 
 
 def make_insert(name: str, entity: DXFEntity, location=NULLVEC) -> Insert:
@@ -269,7 +269,7 @@ def export_hatch(exporter: R12Exporter, entity: DXFEntity) -> None:
     # export hatch into an anonymous block
     block = exporter.new_block(entity)
     insert = make_insert(block.name, entity)
-    insert.export_dxf(exporter.tagwriter())
+    exporter.write_entity(insert)
 
     if entity.has_pattern_fill:
         export_pattern_fill(entity, block)
@@ -284,7 +284,7 @@ def export_mpolygon(exporter: R12Exporter, entity: DXFEntity) -> None:
     # export mpolygon into an anonymous block
     block = exporter.new_block(entity)
     insert = make_insert(block.name, entity)
-    insert.export_dxf(exporter.tagwriter())
+    exporter.write_entity(insert)
 
     # elevation is the z-axis of the vertices
     path.render_polylines2d(
@@ -324,7 +324,7 @@ def export_acad_table(exporter: R12Exporter, entity: DXFEntity) -> None:
     insert = Insert.new(
         dxfattribs={"name": block_name, "layer": layer, "insert": location}
     )
-    insert.export_dxf(exporter.tagwriter())
+    exporter.write_entity(insert)
 
 
 # Planned features: explode complex newer entity types into DXF primitives.
@@ -449,6 +449,7 @@ class R12Exporter:
         self.min_ellipse_segments: int = 8  # flattening ELLIPSE
         self._extra_doc = ezdxf.new("R12")
         self._next_block_number = 0
+        self._paperspace = False
         # Exporters are required to convert newer entity types into DXF R12 types.
         # All newer entity types without an exporter will be ignored.
         self.exporters: dict[str, Callable[[R12Exporter, DXFEntity], None]] = {
@@ -473,6 +474,7 @@ class R12Exporter:
         self._next_block_number = detect_max_block_number(
             [br.dxf.name for br in self.doc.block_records]
         )
+        self._paperspace = False
 
     def disable_exporter(self, entity_type: str) -> None:
         self.exporters.pop(entity_type, None)
@@ -605,8 +607,8 @@ class R12Exporter:
         self._tagwriter.set_stream(in_memory_stream)
 
         self._write_section_header("ENTITIES")
-        self.export_entity_space(self.doc.modelspace().entity_space)
-        self.export_entity_space(self.doc.paperspace().entity_space)
+        self.export_entity_space(self.doc.modelspace().entity_space, paperspace=False)
+        self.export_entity_space(self.doc.paperspace().entity_space, paperspace=True)
         self._write_endsec()
         return in_memory_stream.getvalue()
 
@@ -619,20 +621,34 @@ class R12Exporter:
         assert block_record.endblk is not None
         block_record.endblk.export_dxf(tagwriter)
 
-    def export_entity_space(self, space: EntitySpace):
+    def export_entity_space(
+        self, space: EntitySpace, paperspace: bool | None = None
+    ) -> None:
         tagwriter = self._tagwriter
-        for entity in space:
-            if entity.MIN_DXF_VERSION_FOR_EXPORT > const.DXF12 or isinstance(
-                entity, DXFTagStorage
-            ):
-                exporter = self.exporters.get(entity.dxftype())
-                if exporter:
-                    exporter(self, entity)
-                    continue
-                if entity.proxy_graphic:
-                    export_proxy_graphic(self, entity)
-            else:
-                entity.export_dxf(tagwriter)
+        prev_paperspace = self._paperspace
+        if paperspace is not None:
+            self._paperspace = paperspace
+        try:
+            for entity in space:
+                if entity.MIN_DXF_VERSION_FOR_EXPORT > const.DXF12 or isinstance(
+                    entity, DXFTagStorage
+                ):
+                    exporter = self.exporters.get(entity.dxftype())
+                    if exporter:
+                        exporter(self, entity)
+                        continue
+                    if entity.proxy_graphic:
+                        export_proxy_graphic(self, entity)
+                else:
+                    self.write_entity(entity)
+        finally:
+            self._paperspace = prev_paperspace
+
+    def write_entity(self, entity: DXFEntity) -> None:
+        """Write `entity` respecting the current layout context."""
+        if self._paperspace:
+            entity.dxf.paperspace = 1
+        entity.export_dxf(self._tagwriter)
 
     def _write_section_header(self, name: str) -> None:
         self._tagwriter.write_str(f"  0\nSECTION\n  2\n{name}\n")
