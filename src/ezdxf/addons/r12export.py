@@ -567,9 +567,10 @@ class R12Exporter:
 
         self._write_section_header("BLOCKS")
         for block_record in self.doc.block_records:
-            if block_record.is_any_paperspace and not block_record.is_active_paperspace:
-                continue
             name = block_record.dxf.name.lower()
+            if block_record.is_any_paperspace and not block_record.is_active_paperspace:
+                logger.debug(f"skipping inactive paperspace layout '{name}'")
+                continue
             if name in ("$model_space", "$paper_space"):
                 # These block names collide with the translated names of the *Model_Space
                 # and the *Paper_Space blocks.
