@@ -440,7 +440,7 @@ def detect_max_block_number(names: list[str]) -> int:
 
 
 class R12Exporter:
-    def __init__(self, doc: Drawing, max_sagitta: float = 0.01):
+    def __init__(self, doc: Drawing, max_sagitta: float = MAX_SAGITTA):
         assert isinstance(doc, Drawing)
         self._doc = doc
         self._tagwriter = R12TagWriter(StringIO())
