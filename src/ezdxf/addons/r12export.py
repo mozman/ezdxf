@@ -108,35 +108,19 @@ def saveas(
         )
 
 
-def spline_to_polyline(
-    spline: Spline, max_sagitta: float, min_segments: int
+def flatten_to_polyline(
+    entity: Spline | Ellipse, max_sagitta: float, min_segments: int
 ) -> Polyline:
     polyline = Polyline.new(
         dxfattribs={
-            "layer": spline.dxf.layer,
-            "linetype": spline.dxf.linetype,
-            "color": spline.dxf.color,
+            "layer": entity.dxf.layer,
+            "linetype": entity.dxf.linetype,
+            "color": entity.dxf.color,
             "flags": const.POLYLINE_3D_POLYLINE,
         }
     )
 
-    polyline.append_vertices(points=spline.flattening(max_sagitta, min_segments))
-    polyline.new_seqend()
-    return polyline
-
-
-def ellipse_to_polyline(
-    ellipse: Ellipse, max_sagitta: float, min_segments: int
-) -> Polyline:
-    polyline = Polyline.new(
-        dxfattribs={
-            "layer": ellipse.dxf.layer,
-            "linetype": ellipse.dxf.linetype,
-            "color": ellipse.dxf.color,
-            "flags": const.POLYLINE_3D_POLYLINE,
-        }
-    )
-    polyline.append_vertices(points=ellipse.flattening(max_sagitta, min_segments))
+    polyline.append_vertices(points=entity.flattening(max_sagitta, min_segments))
     polyline.new_seqend()
     return polyline
 
@@ -177,11 +161,6 @@ def mesh_to_polyface_mesh(mesh: Mesh) -> Polyface:
     )
 
 
-def get_xpl_block_name(entity: DXFEntity) -> str:
-    assert entity.dxf.handle is not None
-    return f"EZDXF_XPL_{entity.dxftype()}_{entity.dxf.handle}"
-
-
 def export_lwpolyline(exporter: R12Exporter, entity: DXFEntity):
     assert isinstance(entity, LWPolyline)
     polyline = lwpolyline_to_polyline(entity)
@@ -198,7 +177,7 @@ def export_mesh(exporter: R12Exporter, entity: DXFEntity):
 
 def export_spline(exporter: R12Exporter, entity: DXFEntity):
     assert isinstance(entity, Spline)
-    polyline = spline_to_polyline(
+    polyline = flatten_to_polyline(
         entity, exporter.max_sagitta, exporter.min_spline_segments
     )
     if len(polyline.vertices):
@@ -207,7 +186,7 @@ def export_spline(exporter: R12Exporter, entity: DXFEntity):
 
 def export_ellipse(exporter: R12Exporter, entity: DXFEntity):
     assert isinstance(entity, Ellipse)
-    polyline = ellipse_to_polyline(
+    polyline = flatten_to_polyline(
         entity, exporter.max_sagitta, exporter.min_ellipse_segments
     )
     if len(polyline.vertices):
