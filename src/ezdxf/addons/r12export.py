@@ -235,8 +235,9 @@ def export_proxy_graphic(exporter: R12Exporter, entity: DXFEntity):
     pg = proxygraphic.ProxyGraphic(entity.proxy_graphic)
     try:
         entities = EntitySpace(pg.virtual_entities())
-    except proxygraphic.ProxyGraphicError:
-        return
+    except Exception as err:
+        logger.debug(f"skipping {str(entity)}: {str(err)}")
+        return 
     exporter.export_entity_space(entities)
 
 
@@ -252,7 +253,8 @@ def export_virtual_entities(exporter: R12Exporter, entity: DXFEntity):
     try:
         for e in entity.virtual_entities():  # type: ignore
             layout.add_entity(e)
-    except Exception:
+    except Exception as err:
+        logger.debug(f"skipping {str(entity)}: {str(err)}")
         return
     exporter.export_entity_space(layout.entity_space)
 
