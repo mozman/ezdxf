@@ -1,4 +1,4 @@
-#  Copyright (c) 2023, Manfred Moitzi
+#  Copyright (c) 2023-2026, Manfred Moitzi
 #  License: MIT License
 """
 Module to export any DXF document as DXF version R12 without modifying the source
@@ -15,7 +15,7 @@ To get the best result use the ODA File Converter add-on::
 """
 
 from __future__ import annotations
-from typing import TYPE_CHECKING, TextIO, Callable, Optional
+from typing import TYPE_CHECKING, TextIO, Callable, Optional, Sequence
 import os
 from io import StringIO
 import logging
@@ -540,8 +540,26 @@ class R12Exporter:
         )
 
     def export_header_to_string(self) -> str:
+        def translate_blk_names(names: Sequence[str]) -> None:
+            for name in names:
+                if name in header:
+                    value = header.get(name)
+                    preserved_blk_names[name] = value
+                    header[name] = tagwriter.sanitize_name(1, value)
+
+        def restore_blk_names() -> None:
+            for name, value in preserved_blk_names.items():
+                header[name] = value
+
         in_memory_stream = StringIO()
-        self.doc.header.export_dxf(self.tagwriter(in_memory_stream))
+        tagwriter = self.tagwriter(in_memory_stream)
+        header = self.doc.header
+        preserved_blk_names: dict[str, str] = dict()
+        translate_blk_names(("$DIMBLK", "$DIMBLK1", "$DIMBLK2"))
+        try:
+            header.export_dxf(tagwriter)
+        finally:
+            restore_blk_names()
         return in_memory_stream.getvalue()
 
     def export_tables_to_string(self) -> str:
