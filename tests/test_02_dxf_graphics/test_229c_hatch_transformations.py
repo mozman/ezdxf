@@ -196,6 +196,51 @@ def test_wcs_mirror_transformations_for_all_edge_types(sx, sy, all_edge_types_ha
     assert have_close_control_vertices(path_of_transformed_hatch, expected_path) is True
 
 
+def curve_hatch(kind: str, extrusion) -> Hatch:
+    hatch = Hatch.new(dxfattribs={"extrusion": extrusion, "elevation": (0, 0, 2)})
+    if kind == "bulge":
+        hatch.paths.add_polyline_path(
+            [(0, 0), (4, 0, 0.5), (4, 3), (0, 3)], is_closed=True
+        )
+    else:
+        edge_path = hatch.paths.add_edge_path()
+        edge_path.add_line((0, 0), (4, 0))
+        edge_path.add_arc((4, 1.5), 1.5, start_angle=-90, end_angle=90)
+        edge_path.add_line((4, 3), (0, 3))
+        edge_path.add_line((0, 3), (0, 0))
+    return hatch
+
+
+@pytest.mark.parametrize("kind", ["bulge", "arc"])
+@pytest.mark.parametrize(
+    "extrusion",
+    [(0, 0, 1), (0, 0, -1), (0.3, -0.5, 0.8), (1, 1, 1), (-0.2, 0.7, 0.1)],
+)
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44.scale(2, 0.5, 1)
+        @ Matrix44.z_rotate(0.6)
+        @ Matrix44.translate(1, 1, 1),
+        Matrix44.scale(2, 0.5, 1.5) @ Matrix44.x_rotate(0.3) @ Matrix44.y_rotate(0.5),
+        Matrix44.scale(-1.2, 1.5, 0.7)
+        @ Matrix44.x_rotate(1.1)
+        @ Matrix44.z_rotate(-0.4)
+        @ Matrix44.translate(1, 2, 3),
+    ],
+    ids=["xy-rotated", "xyz-rotated", "mirrored"],
+)
+def test_non_uniform_scaling_keeps_arcs_on_the_same_side(kind, extrusion, m):
+    hatch = curve_hatch(kind, Vec3(extrusion).normalize())
+    expected = make_path(hatch).transform(m)
+
+    result = make_path(transformed_copy(hatch, m))
+
+    result_vertices = list(result.flattening(0.001))
+    for v in expected.flattening(0.01):
+        assert min(v.distance(r) for r in result_vertices) < 0.05
+
+
 def test_hatch_pattern_angle_after_hatch_rotation_has_new_absolute_angle():
     hatch = Hatch()
     hatch.paths.add_polyline_path([(0, 0), (10, 0), (10, 10), (0, 10)])

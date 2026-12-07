@@ -1268,8 +1268,12 @@ class EllipseEdge(AbstractEdge):
 
         # ConstructionEllipse() is always in ccw orientation
         # Start- and end params are always stored in ccw orientation
-        self.start_param = e.start_param
-        self.end_param = e.end_param
+        start_param = e.start_param
+        end_param = e.end_param
+        if e.extrusion.dot(ocs.new_extrusion) < 0.0:
+            start_param, end_param = -end_param, -start_param
+        self.start_param = start_param
+        self.end_param = end_param
 
         # The transformation of the ccw flag is not necessary for the current
         # implementation of OCS transformations.
