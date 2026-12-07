@@ -296,10 +296,9 @@ def export_mpolygon(exporter: R12Exporter, entity: DXFEntity) -> None:
     insert = make_insert(block.name, entity)
     exporter.write_entity(insert)
 
-    # elevation is the z-axis of the vertices
     path.render_polylines2d(
         block,
-        path.from_hatch_ocs(entity, offset=Vec3(entity.dxf.offset)),
+        path.from_hatch(entity, offset=Vec3(entity.dxf.offset_vector)),
         distance=exporter.max_sagitta,
         segments=exporter.min_spline_segments,
         extrusion=Vec3(entity.dxf.extrusion),

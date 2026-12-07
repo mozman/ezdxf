@@ -622,12 +622,17 @@ def hatch_entity(
     ocs = polygon.ocs()
     elevation = polygon.dxf.elevation.z
     paths = hatch_boundary_paths(polygon, filter_text_boxes)
-    # todo: MPOLYGON offset
+    offset = Vec2()
+    if polygon.dxf.hasattr("offset_vector"):
+        offset = Vec2(polygon.dxf.offset_vector)
     # All paths in OCS!
     for baseline in pattern_baselines(polygon, jiggle_origin=jiggle_origin):
         for line in hatch_paths(baseline, paths):
             line_pattern = baseline.pattern_renderer(line.distance)
             for s, e in line_pattern.render(line.start, line.end):
+                if offset:
+                    s += offset
+                    e += offset
                 if ocs.transform:
                     yield ocs.to_wcs((s.x, s.y, elevation)), ocs.to_wcs(
                         (e.x, e.y, elevation)
