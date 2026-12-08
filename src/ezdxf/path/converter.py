@@ -310,7 +310,7 @@ def from_hatch_boundary_path(
 
     if offset and ocs is not None:  # only for MPOLYGON
         # assume offset is in OCS
-        offset = ocs.to_wcs(offset.replace(z=elevation))
+        offset = ocs.to_wcs(offset.replace(z=0))
         p = p.transform(Matrix44.translate(offset.x, offset.y, offset.z))
 
     # attach path type information

@@ -174,6 +174,62 @@ def test_export_hatch_pattern_fill():
     assert len(lines) > 8
 
 
+def test_export_mpolygon_outline():
+    doc = ezdxf.new()
+    polygon = doc.modelspace().add_mpolygon()
+    polygon.paths.add_polyline_path([(0, 0), (4, 0), (0, 2)])
+
+    doc_r12 = r12export.convert(doc)
+    insert = doc_r12.modelspace()[0]
+    (outline,) = insert.virtual_entities()
+    assert list(outline.points_in_wcs()) == [
+        (0, 0, 0),
+        (4, 0, 0),
+        (0, 2, 0),
+        (0, 0, 0),
+    ]
+
+
+def test_export_mpolygon_offset_with_solid_fill():
+    doc = ezdxf.new()
+    polygon = doc.modelspace().add_mpolygon(
+        fill_color=5,
+        dxfattribs={
+            "offset_vector": (10, 20),
+            "elevation": (0, 0, 3),
+            "extrusion": (0, 1, 0),
+        },
+    )
+    polygon.paths.add_polyline_path([(0, 0), (4, 0), (0, 2)])
+
+    doc_r12 = r12export.convert(doc)
+    insert = doc_r12.modelspace()[0]
+    outline, fill = insert.virtual_entities()
+    points = [(-10, 3, 20), (-14, 3, 20), (-10, 3, 22)]
+    assert list(outline.points_in_wcs()) == points + points[:1]
+    assert sorted(tuple(p) for p in fill.wcs_vertices()) == sorted(points)
+
+
+def test_export_mpolygon_offset_with_pattern_fill():
+    doc = ezdxf.new()
+    polygon = doc.modelspace().add_mpolygon(dxfattribs={"offset_vector": (10, 20)})
+    polygon.paths.add_polyline_path([(0, 0), (4, 0), (4, 2), (0, 2)])
+    polygon.set_pattern_fill("USER", definition=[(0, (0, 0.5), (0, 5), [])])
+
+    doc_r12 = r12export.convert(doc)
+    insert = doc_r12.modelspace()[0]
+    outline, line = insert.virtual_entities()
+    assert list(outline.points_in_wcs()) == [
+        (10, 20, 0),
+        (14, 20, 0),
+        (14, 22, 0),
+        (10, 22, 0),
+        (10, 20, 0),
+    ]
+    assert tuple(line.dxf.start) == pytest.approx((10, 20.5, 0), abs=0.01)
+    assert tuple(line.dxf.end) == pytest.approx((14, 20.5, 0), abs=0.01)
+
+
 def test_export_modelspace_entities_stay_in_modelspace():
     doc = ezdxf.new("R2018")
     msp = doc.modelspace()
