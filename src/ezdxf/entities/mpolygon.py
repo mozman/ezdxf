@@ -116,7 +116,7 @@ acdb_mpolygon = DefSubclass(
             validator=validator.is_greater_or_equal_zero,
             fixer=RETURN_DEFAULT,
         ),
-        # MPolygon: offset vector in OCS ???
+        # MPolygon: 2D offset vector in OCS
         "offset_vector": DXFAttr(11, xtype=XType.point2d, default=(0, 0)),
         # MPolygon: number of degenerate boundary paths (loops), where a
         # degenerate boundary path is a border that is ignored by the hatch:
