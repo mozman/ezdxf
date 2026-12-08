@@ -399,6 +399,9 @@ class DXFPolygon(DXFGraphic):
             x=0.0, y=0.0
         )
         dxf.extrusion = ocs.new_extrusion
+        if dxf.hasattr("offset_vector"):
+            offset = Vec3(dxf.offset_vector).replace(z=0)
+            dxf.offset_vector = ocs.transform_direction(offset).vec2
         if self.pattern:
             # Transform each pattern line on its own, this stretches the pattern
             # like the boundary paths and supports non-uniform scaling.
