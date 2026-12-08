@@ -295,19 +295,9 @@ def export_mpolygon(exporter: R12Exporter, entity: DXFEntity) -> None:
     block = exporter.new_block(entity)
     insert = make_insert(block.name, entity)
     exporter.write_entity(insert)
-
-    # boundary paths of MPOLYGON are not explicitly closed (start point != end point)
-    loops = list(
-        path.single_paths(
-            path.from_hatch(entity, offset=Vec3(entity.dxf.offset_vector))
-        )
-    )
-    for loop in loops:
-        loop.close()
-
-    path.render_polylines2d(
+    for polyline in path.render_polylines2d(
         block,
-        loops,
+        path.from_hatch(entity, offset=Vec3(entity.dxf.offset_vector)),
         distance=exporter.max_sagitta,
         segments=exporter.min_spline_segments,
         extrusion=Vec3(entity.dxf.extrusion),
@@ -316,7 +306,11 @@ def export_mpolygon(exporter: R12Exporter, entity: DXFEntity) -> None:
             "linetype": entity.dxf.linetype,
             "color": entity.dxf.color,
         },
-    )
+    ):
+        # boundary paths of MPOLYGON are not explicitly closed (start point != end point)
+        if isinstance(polyline, Polyline):
+            polyline.m_close(True)
+
     if entity.has_pattern_fill:
         export_pattern_fill(entity, block)
     else:
