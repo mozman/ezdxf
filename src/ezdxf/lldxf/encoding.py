@@ -23,7 +23,9 @@ def dxf_backslash_replace(exc: Exception):
             elif x <= 0xFFFF:
                 s += "\\U+%04x" % x
             else:
-                s += "\\U+%08x" % x
+                # "\\U+xxxx" has exactly four hex digits: use a UTF-16 surrogate pair
+                x -= 0x10000
+                s += "\\U+%04x\\U+%04x" % (0xD800 + (x >> 10), 0xDC00 + (x & 0x3FF))
         return s, exc.end
     else:
         raise TypeError(f"Can't handle {exc.__class__.__name__}")
@@ -47,9 +49,15 @@ def has_dxf_unicode(s: str) -> bool:
 
 
 def decode_dxf_unicode(s: str) -> str:
-    """Decode ``\\U+xxxx`` encoded characters."""
+    """Decode ``\\U+xxxx`` encoded characters.
 
-    return "".join(_decode(part) for part in re.split(BACKSLASH_UNICODE, s))
+    A pair of surrogates like ``\\U+d842\\U+dfb7`` decodes to one character.
+    """
+    decoded = "".join(_decode(part) for part in re.split(BACKSLASH_UNICODE, s))
+    # merge surrogate pairs, an unpaired surrogate stays unchanged
+    return decoded.encode("utf-16-le", "surrogatepass").decode(
+        "utf-16-le", "surrogatepass"
+    )
 
 
 def has_mif_encoding(s: str) -> bool:

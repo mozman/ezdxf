@@ -5,7 +5,7 @@ import pytest
 from io import BytesIO, StringIO
 import ezdxf
 from ezdxf import recover
-from ezdxf.lldxf.encoding import decode_mif_to_unicode, has_mif_encoding
+from ezdxf.lldxf.encoding import decode_mif_to_unicode, encode, has_mif_encoding
 
 
 class TestUnicodeEncoding:
@@ -51,6 +51,35 @@ class TestUnicodeEncoding:
             r"abc\U+039B0\U+03911\U+03932\U+03953\U+03A1xyz"
         )
         assert result == "abcΛ0Α1Γ2Ε3Ρxyz"
+
+    @pytest.mark.parametrize(
+        "s, expected",
+        [
+            (r"\U+D842\U+DFB7", "\U00020bb7"),
+            (r"a\U+d83d\U+de00b", "a\U0001f600b"),
+            (r"\U+DBFF\U+DFFF", "\U0010ffff"),
+            (r"\U+D842x", "\ud842x"),
+            (r"\U+DFB7\U+D842", "\udfb7\ud842"),
+        ],
+        ids=[
+            "upper_case_hex",
+            "lower_case_hex_in_text",
+            "last_code_point",
+            "unpaired_high_surrogate_is_kept",
+            "reversed_pair_is_kept",
+        ],
+    )
+    def test_decode_surrogate_pairs(self, s, expected):
+        assert ezdxf.decode_dxf_unicode(s) == expected
+
+    @pytest.mark.parametrize(
+        "s",
+        ["\U00020bb7", "A\U0001f600B", "\U0010ffff"],
+        ids=["cjk_extension_b", "emoji_between_letters", "last_code_point"],
+    )
+    def test_characters_beyond_bmp_survive_encode_and_decode(self, s):
+        encoded = encode(s, "ascii").decode("ascii")
+        assert ezdxf.decode_dxf_unicode(encoded) == s
 
 
 class TestMIFEncoding:
