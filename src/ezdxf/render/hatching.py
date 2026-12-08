@@ -625,12 +625,13 @@ def hatch_entity(
     offset = Vec2()
     if polygon.dxf.hasattr("offset_vector"):
         offset = Vec2(polygon.dxf.offset_vector)
+    apply_offset = bool(offset)
     # All paths in OCS!
     for baseline in pattern_baselines(polygon, jiggle_origin=jiggle_origin):
         for line in hatch_paths(baseline, paths):
             line_pattern = baseline.pattern_renderer(line.distance)
             for s, e in line_pattern.render(line.start, line.end):
-                if offset:
+                if apply_offset:
                     s += offset
                     e += offset
                 if ocs.transform:
