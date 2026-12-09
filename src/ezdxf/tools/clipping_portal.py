@@ -31,7 +31,6 @@ __all__ = [
     "ClippingRect",
     "ConvexClippingPolygon",
     "InvertedClippingPolygon",
-    "MultiClip",
     "find_best_clipping_shape",
     "make_inverted_clipping_shape",
 ]
