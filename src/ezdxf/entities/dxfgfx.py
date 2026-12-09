@@ -49,6 +49,8 @@ __all__ = [
     "get_font_name",
 ]
 
+_IDENTITY_MATRIX = tuple(Matrix44())
+
 GRAPHIC_PROPERTIES = {
     "layer",
     "linetype",
@@ -479,13 +481,15 @@ class DXFGraphic(DXFEntity):
 
     def post_transform(self, m: Matrix44) -> None:
         """Should be called if the main entity transformation was successful."""
+        if self.proxy_graphic is not None and tuple(m) != _IDENTITY_MATRIX:
+            self.proxy_graphic = None
         if self.xdata is not None:
             self.xdata.transform(m)
 
     @property
     def is_post_transform_required(self) -> bool:
         """Check if post transform call is required."""
-        return self.xdata is not None
+        return self.xdata is not None or self.proxy_graphic is not None
 
     def translate(self, dx: float, dy: float, dz: float) -> Self:
         """Translate entity inplace about `dx` in x-axis, `dy` in y-axis and
