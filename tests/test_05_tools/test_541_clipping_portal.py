@@ -33,5 +33,13 @@ class TestClippingRect:
         assert len(polygons[0]) == 4
 
 
+
+def test_all_names_are_defined():
+    from ezdxf.tools import clipping_portal
+
+    missing = [name for name in clipping_portal.__all__ if not hasattr(clipping_portal, name)]
+    assert missing == []
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
