@@ -2,7 +2,8 @@
 #  License: MIT License
 
 import pytest
-from ezdxf.tools.text import TextScanner
+from ezdxf import new
+from ezdxf.tools.text import MTextParser, TextScanner, TokenType
 
 
 class TestTextScanner:
@@ -110,6 +111,56 @@ class TestTextScanner:
         s.consume(2)
         with pytest.raises(IndexError):
             s.substr(1)
+
+
+@pytest.mark.parametrize(
+    "text,char,offset,expected",
+    [
+        (r"word\\;tail", ";", 0, 6),
+        (r"word\\\\;tail", ";", 0, 8),
+        (r"word\;;tail", ";", 0, 6),
+        (r"word\\\;;tail", ";", 0, 8),
+        (r"xword\\;tail", ";", 1, 7),
+        (r"word\\,tail", ",", 0, 6),
+    ],
+)
+def test_find_terminator_after_backslashes(text, char, offset, expected):
+    scanner = TextScanner(text)
+    if offset:
+        scanner.consume(offset)
+    assert scanner.find(char, escape=True) == expected
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        (r"\S1/\\;tail", ("1", "\\", "/")),
+        (r"\S1#\\;tail", ("1", "\\", "#")),
+        (r"\S1^ \\;tail", ("1", "\\", "^")),
+        (r"\S\\;tail", ("\\", "", "")),
+        (r"\S1/\\\\;tail", ("1", "\\\\", "/")),
+        (r"\S1\;/2;tail", ("1;", "2", "/")),
+        (r"\S\\1/\\2;tail", ("\\1", "\\2", "/")),
+    ],
+)
+def test_stack_preserves_word_after_escaped_backslash(text, expected):
+    tokens = list(MTextParser(text))
+    assert [token.type for token in tokens] == [TokenType.STACK, TokenType.WORD]
+    assert [token.data for token in tokens] == [expected, "tail"]
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        (r"\S1/\\;tail", "1/\\tail"),
+        (r"\S1/\\\\;tail", "1/\\\\tail"),
+        (r"\S\\;tail", "\\tail"),
+    ],
+)
+def test_public_mtext_plain_text_preserves_stack_boundary(text, expected):
+    mtext = new().modelspace().add_mtext(text)
+    assert mtext.plain_text(fast=False) == expected
+    assert mtext.text == text
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@
 """
 Tools in this module should be as independent of DXF entities as possible!
 """
+
 from __future__ import annotations
 from typing import (
     Iterable,
@@ -39,7 +40,6 @@ from ezdxf.lldxf.const import (
 )
 from ezdxf.math import Vec3, Vec2, UVec
 from ezdxf.colors import rgb2int, RGB, int2rgb
-
 
 if TYPE_CHECKING:
     from ezdxf.entities import Text, MText, DXFEntity
@@ -465,7 +465,7 @@ def fast_plain_mtext(text: str, split=False) -> Union[list[str], str]:
             elif char == "~":  # non-breaking space
                 chars.append(" ")
             elif char in "UM" and raw_chars and raw_chars[-1] == "+":
-                # unicode and MIF escape sequences "\U+XXXX" "\M+XXXXX" have no 
+                # unicode and MIF escape sequences "\U+XXXX" "\M+XXXXX" have no
                 # terminating semicolon, keep it verbatim like plain_mtext() does
                 chars.append("\\")
                 chars.append(char)
@@ -1184,7 +1184,7 @@ class TextScanner:
         scanner = self.__class__(self._text[self._index :])
         while scanner.has_data:
             c = scanner.peek()
-            if escape and c == "\\" and scanner.peek(1) == char:
+            if escape and c == "\\" and scanner.peek(1) in (char, "\\"):
                 scanner.consume(2)
                 continue
             if c == char:
