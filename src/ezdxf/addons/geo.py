@@ -29,6 +29,7 @@ import copy
 import math
 import enum
 from ezdxf.math import (
+    NULLVEC,
     Vec3,
     has_clockwise_orientation,
     Matrix44,
@@ -786,7 +787,7 @@ def _hatch_as_polygon(
     hatch: DXFPolygon, distance: float, force_line_string: bool
 ) -> GeoMapping:
     def boundary_to_vertices(boundary) -> list[Vec3]:
-        path = from_hatch_boundary_path(boundary, ocs, elevation)
+        path = from_hatch_boundary_path(boundary, ocs, elevation, offset)
         return path_to_vertices(path)
 
     def path_to_vertices(path) -> list[Vec3]:
@@ -798,6 +799,7 @@ def _hatch_as_polygon(
 
     elevation = hatch.dxf.elevation.z
     ocs = hatch.ocs()
+    offset = hatch.dxf.offset_vector if hatch.dxf.hasattr("offset_vector") else NULLVEC
     hatch_style = hatch.dxf.hatch_style
 
     # Returns boundaries in EXTERNAL, OUTERMOST and DEFAULT order and filters
@@ -826,7 +828,9 @@ def _hatch_as_polygon(
         else:
             # Multiple separated polygons are possible in one HATCH entity:
             polygons = []
-            for exterior, holes in _boundaries_to_polygons(boundaries, ocs, elevation):
+            for exterior, holes in _boundaries_to_polygons(
+                boundaries, ocs, elevation, offset
+            ):
                 points = path_to_vertices(exterior)
                 polygons.append(
                     polygon_mapping(points, [path_to_vertices(hole) for hole in holes])
@@ -836,9 +840,10 @@ def _hatch_as_polygon(
             return polygons[0]
 
 
-def _boundaries_to_polygons(boundaries, ocs, elevation):
+def _boundaries_to_polygons(boundaries, ocs, elevation, offset):
     paths = (
-        from_hatch_boundary_path(boundary, ocs, elevation) for boundary in boundaries
+        from_hatch_boundary_path(boundary, ocs, elevation, offset)
+        for boundary in boundaries
     )
     for polygon in make_polygon_structure(paths):
         exterior = polygon[0]

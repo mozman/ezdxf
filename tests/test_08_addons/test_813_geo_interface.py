@@ -158,6 +158,36 @@ def test_map_dxf_polygon(dxftype: str):
     assert len(holes[1]) == 5  # vertices
 
 
+@pytest.mark.parametrize(
+    "with_hole, force_line_string, geo_type",
+    [
+        (False, False, "Polygon"),
+        (True, False, "Polygon"),
+        (True, True, "MultiLineString"),
+    ],
+)
+def test_map_mpolygon_with_offset(with_hole, force_line_string, geo_type):
+    msp = ezdxf.new().modelspace()
+    polygon = msp.add_mpolygon(
+        dxfattribs={
+            "offset_vector": (10, 20),
+            "extrusion": (0, 0, -1),
+            "elevation": (0, 0, 3),
+        }
+    )
+    polygon.paths.add_polyline_path(EXTERIOR, flags=1)
+    rings = [EXTERIOR]
+    if with_hole:
+        polygon.paths.add_polyline_path(HOLE1, flags=0)
+        rings.append(HOLE1)
+
+    mapping = geo.proxy(polygon, force_line_string=force_line_string).__geo_interface__
+    assert mapping["type"] == geo_type
+    assert [sorted(ring) for ring in mapping["coordinates"]] == [
+        sorted((-x - 10, y + 20, -3) for x, y in ring) for ring in rings
+    ]
+
+
 def test_map_circle():
     circle = factory.new("CIRCLE")
     m = geo.mapping(circle)
