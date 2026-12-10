@@ -161,7 +161,7 @@ class Dictionary(DXFObject):
                 continue
             entity_copy = mapping.get_reference_of_copy(entity.dxf.handle)
             if entity_copy:
-                data[key] = entity
+                data[key] = entity_copy
         clone._data = data  # type: ignore
 
     def del_source_of_copy(self) -> None:

@@ -1,6 +1,7 @@
 #  Copyright (c) 2023, Manfred Moitzi
 #  License: MIT License
 from typing import cast
+from io import StringIO
 import pytest
 from collections import Counter
 import ezdxf
@@ -619,6 +620,79 @@ def test_load_hard_owned_XRecord_by_extension_dict():
         loaded_xrecord.dxf.owner == loaded_xdict.dictionary.dxf.handle
     ), "XRecord should be owned by the extension dictionary"
     assert loaded_xrecord.tags[0] == (3, "Content")
+
+
+def _source_with_shared_xrecord() -> Drawing:
+    doc = ezdxf.new()
+    owner = doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"color": 1})
+    referrer = doc.modelspace().add_line((0, 1), (1, 1), dxfattribs={"color": 2})
+    record = doc.objects.add_xrecord(owner=owner.dxf.handle)
+    record.extend([(1, "shared metadata")])
+    owner.set_app_data("METADATA", [(360, record.dxf.handle)])
+    references = doc.objects.add_dictionary(owner=referrer.dxf.handle, hard_owned=False)
+    references.add("SHARED", record)
+    referrer.set_app_data("REFERENCES", [(360, references.dxf.handle)])
+    return doc
+
+
+@pytest.mark.parametrize("existing_entities", [0, 2, 10])
+def test_load_shared_xrecord_through_soft_dictionary(existing_entities: int) -> None:
+    sdoc = _source_with_shared_xrecord()
+    source_record = sdoc.entitydb[
+        sdoc.modelspace()[0].get_app_data("METADATA")[0].value
+    ]
+    tdoc = ezdxf.new()
+    for row in range(existing_entities):
+        tdoc.modelspace().add_line(
+            (0, -1 - row), (1, -1 - row), dxfattribs={"color": 3}
+        )
+
+    xref.load_modelspace(sdoc, tdoc)
+    loaded = {entity.dxf.color: entity for entity in tdoc.modelspace()}
+    record = tdoc.entitydb[loaded[1].get_app_data("METADATA")[0].value]
+    references = tdoc.entitydb[loaded[2].get_app_data("REFERENCES")[0].value]
+    reference = references["SHARED"]
+    assert reference is record
+    assert reference.doc is tdoc
+    assert references.is_hard_owner is False
+    assert record.dxf.owner == loaded[1].dxf.handle
+    assert references.dxf.owner == loaded[2].dxf.handle
+    assert record is not source_record
+    assert source_record.doc is sdoc
+    assert source_record.is_alive
+    if existing_entities == 2:
+        assert record.dxf.handle == source_record.dxf.handle
+    elif existing_entities == 10:
+        assert record.dxf.handle != source_record.dxf.handle
+
+    stream = StringIO()
+    tdoc.write(stream)
+    restored = ezdxf.read(StringIO(stream.getvalue()))
+    restored_lines = {entity.dxf.color: entity for entity in restored.modelspace()}
+    restored_record = restored.entitydb[
+        restored_lines[1].get_app_data("METADATA")[0].value
+    ]
+    restored_references = restored.entitydb[
+        restored_lines[2].get_app_data("REFERENCES")[0].value
+    ]
+    restored_reference = restored_references["SHARED"]
+    assert restored_reference is restored_record
+    assert restored_record.tags[0] == (1, "shared metadata")
+
+
+def test_load_soft_dictionary_without_its_referenced_record() -> None:
+    sdoc = _source_with_shared_xrecord()
+    source_record = sdoc.entitydb[
+        sdoc.modelspace()[0].get_app_data("METADATA")[0].value
+    ]
+    tdoc = ezdxf.new()
+    xref.load_modelspace(sdoc, tdoc, filter_fn=lambda entity: entity.dxf.color == 2)
+    references = tdoc.entitydb[tdoc.modelspace()[0].get_app_data("REFERENCES")[0].value]
+    assert "SHARED" not in references
+    assert not list(tdoc.objects.query("XRECORD"))
+    assert references.doc is tdoc
+    assert source_record.doc is sdoc
+    assert source_record.is_alive
 
 
 class TestDimension:
