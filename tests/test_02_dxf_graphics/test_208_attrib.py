@@ -2,13 +2,14 @@
 # License: MIT License
 import pytest
 import math
+from io import StringIO
 
 import ezdxf
-from ezdxf.entities import Attrib, MText
+from ezdxf.entities import AttDef, Attrib, MText
 from ezdxf.entities.attrib import EmbeddedMText, EmbeddedMTextNS
 from ezdxf.lldxf import const
 from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
-from ezdxf.math import Matrix44
+from ezdxf.math import Matrix44, OCS, Vec3
 from ezdxf.audit import Auditor
 
 TEST_CLASS = Attrib
@@ -280,6 +281,101 @@ class TestEmbeddedMText:
         assert txt.dxf.hasattr("color") is False
         with pytest.raises(AttributeError):
             txt.dxf.color = 3
+
+
+@pytest.mark.parametrize("entity_class", [Attrib, AttDef])
+@pytest.mark.parametrize("previous_normal", [(0, 1, 0), (0, 0, -1), (0, 0, 1)])
+@pytest.mark.parametrize("replacement_normal", [(0, 0, 1), (0, 2, 0)])
+def test_set_mtext_updates_existing_attribute_coordinate_system(
+    entity_class, previous_normal, replacement_normal
+):
+    attrib = entity_class.new(dxfattribs={"text": "OLD", "extrusion": previous_normal})
+    mtext = MText.new(
+        dxfattribs={
+            "insert": (5, 7, 3),
+            "extrusion": replacement_normal,
+            "text_direction": OCS(replacement_normal).to_wcs(Vec3.from_deg_angle(30)),
+            "attachment_point": 5,
+        }
+    )
+    mtext.text = "NEW\\PLABEL"
+    source_attributes = mtext.dxfattribs()
+
+    attrib.set_mtext(mtext)
+
+    ocs = attrib.ocs()
+    assert ocs.to_wcs(attrib.dxf.insert).isclose(mtext.dxf.insert)
+    assert ocs.to_wcs(attrib.dxf.align_point).isclose(mtext.dxf.insert)
+    direction = ocs.to_wcs(Vec3.from_deg_angle(attrib.dxf.rotation))
+    assert direction.isclose(mtext.get_text_direction().normalize())
+    assert attrib.dxf.text == "NEW"
+    assert mtext.dxfattribs() == source_attributes
+    assert mtext.text == "NEW\\PLABEL"
+
+
+@pytest.mark.parametrize("entity_type", ["ATTRIB", "ATTDEF"])
+@pytest.mark.parametrize("dxfversion", ["R2000", "R2018"])
+@pytest.mark.parametrize("method", ["set_mtext", "embed_mtext"])
+def test_replaced_mtext_keeps_fallback_placement_after_round_trip(
+    entity_type, dxfversion, method
+):
+    doc = ezdxf.new(dxfversion)
+    block = doc.blocks.new("LABEL")
+    if entity_type == "ATTRIB":
+        block.add_attdef("NAME", (0, 0), text="OLD")
+        insert = doc.modelspace().add_blockref("LABEL", (0, 0))
+        attrib = insert.add_attrib("NAME", "OLD", dxfattribs={"color": 3})
+    else:
+        attrib = block.add_attdef("NAME", (0, 0), text="OLD", dxfattribs={"color": 3})
+    old_mtext = doc.modelspace().add_mtext(
+        "OLD", dxfattribs={"extrusion": (0, 1, 0), "text_direction": (1, 0, 0)}
+    )
+    attrib.set_mtext(old_mtext, graphic_properties=False)
+    mtext = doc.modelspace().add_mtext(
+        "NEW\\PLABEL",
+        dxfattribs={
+            "insert": (5, 7, 3),
+            "rotation": 30,
+            "attachment_point": 5,
+            "color": 5,
+        },
+    )
+    getattr(attrib, method)(mtext, graphic_properties=False)
+    stream = StringIO()
+    doc.write(stream)
+
+    reloaded = ezdxf.read(StringIO(stream.getvalue()))
+    if entity_type == "ATTRIB":
+        result = reloaded.modelspace().query("INSERT")[0].get_attrib("NAME")
+    else:
+        result = reloaded.blocks["LABEL"].query("ATTDEF")[0]
+    assert result is not None
+    assert result.ocs().to_wcs(result.dxf.insert).isclose((5, 7, 3))
+    assert result.ocs().to_wcs(result.dxf.align_point).isclose((5, 7, 3))
+    assert result.dxf.rotation == pytest.approx(30)
+    assert result.dxf.text == "NEW"
+    assert result.dxf.color == 3
+    assert result.has_embedded_mtext_entity is (dxfversion == "R2018")
+    if result.has_embedded_mtext_entity:
+        assert result.virtual_mtext_entity().dxf.insert.isclose((5, 7, 3))
+    assert old_mtext.is_alive
+    assert mtext.is_alive is (method == "set_mtext")
+
+
+@pytest.mark.parametrize("entity_class", [Attrib, AttDef])
+def test_embedded_mtext_transform_returns_to_default_plane(entity_class):
+    mtext = MText.new(dxfattribs={"insert": (5, 7, 3), "rotation": 30})
+    mtext.text = "NEW\\PLABEL"
+    attrib = entity_class.new()
+    attrib.set_mtext(mtext)
+
+    attrib.transform(Matrix44.x_rotate(math.pi / 2))
+    attrib.transform(Matrix44.x_rotate(-math.pi / 2))
+
+    assert attrib.virtual_mtext_entity().dxf.insert.isclose(mtext.dxf.insert)
+    assert attrib.ocs().to_wcs(attrib.dxf.insert).isclose(mtext.dxf.insert)
+    direction = attrib.ocs().to_wcs(Vec3.from_deg_angle(attrib.dxf.rotation))
+    assert direction.isclose(mtext.get_text_direction())
 
 
 def test_lock_position_and_ignore_version_tag():
