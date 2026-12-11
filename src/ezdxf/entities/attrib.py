@@ -439,12 +439,12 @@ def _update_location_from_mtext(text: Text, mtext: MText) -> None:
     insert = Vec3(mtext.dxf.insert)
     extrusion = Vec3(mtext.dxf.extrusion)
     text_direction = mtext.get_text_direction()
+    dxf.extrusion = extrusion.normalize()
     if extrusion.isclose(Z_AXIS):  # most common case
         dxf.rotation = text_direction.angle_deg
     else:
         ocs = OCS(extrusion)
         insert = ocs.from_wcs(insert)
-        dxf.extrusion = extrusion.normalize()
         dxf.rotation = ocs.from_wcs(text_direction).angle_deg
 
     dxf.insert = insert
