@@ -691,3 +691,89 @@ class TestLoadEntityWithExistingMaterial:
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+@pytest.mark.parametrize(
+    "resource_kind", ["layer", "linetype", "style", "dimstyle", "block"]
+)
+@pytest.mark.parametrize("reference_name", ["Resource", "resource", "rEsOuRcE"])
+@pytest.mark.parametrize("policy", list(xref.ConflictPolicy))
+def test_loaded_entity_resource_names_are_case_insensitive(
+    resource_kind, reference_name, policy
+):
+    from io import StringIO
+
+    sdoc = ezdxf.new("R2018")
+    tdoc = ezdxf.new("R2018")
+    smsp = sdoc.modelspace()
+    if resource_kind == "layer":
+        sdoc.layers.add("Resource", color=colors.RED)
+        tdoc.layers.add("RESOURCE", color=colors.CYAN)
+        smsp.add_line((0, 0), (2, 0), dxfattribs={"layer": reference_name})
+        table_name, attrib_name, value_name = "layers", "layer", "color"
+        source_value, target_value = colors.RED, colors.CYAN
+    elif resource_kind == "linetype":
+        sdoc.linetypes.add("Resource", [0.4, 0.2, -0.2], description="source")
+        tdoc.linetypes.add("RESOURCE", [0.0], description="target")
+        smsp.add_line((0, 0), (2, 0), dxfattribs={"linetype": reference_name})
+        table_name, attrib_name, value_name = "linetypes", "linetype", "description"
+        source_value, target_value = "source", "target"
+    elif resource_kind == "style":
+        sdoc.styles.add("Resource", font="source.shx")
+        tdoc.styles.add("RESOURCE", font="target.shx")
+        smsp.add_text("test", dxfattribs={"style": reference_name})
+        table_name, attrib_name, value_name = "styles", "style", "font"
+        source_value, target_value = "source.shx", "target.shx"
+    elif resource_kind == "dimstyle":
+        sdoc.dimstyles.add("Resource", dxfattribs={"dimpost": "source"})
+        tdoc.dimstyles.add("RESOURCE", dxfattribs={"dimpost": "target"})
+        dimension = smsp.add_linear_dim(
+            base=(0, 1), p1=(0, 0), p2=(2, 0), dimstyle=reference_name
+        ).dimension
+        geometry = sdoc.blocks.new("DimensionGeometry")
+        geometry.add_line((0, 0), (2, 0))
+        dimension.dxf.geometry = geometry.name
+        dimension.dxf.text_midpoint = (1, 1, 0)
+        table_name, attrib_name, value_name = "dimstyles", "dimstyle", "dimpost"
+        source_value, target_value = "source", "target"
+    else:
+        sdoc.blocks.new("Resource").add_line((0, 0), (2, 0))
+        tdoc.blocks.new("RESOURCE").add_line((0, 0), (9, 0))
+        smsp.add_blockref(reference_name, (0, 0))
+        table_name, attrib_name, value_name = "blocks", "name", ""
+        source_value, target_value = 2, 9
+
+    def resource_value(doc, name):
+        resource = getattr(doc, table_name).get(name)
+        if resource_kind == "block":
+            return resource.query("LINE").first.dxf.end.x
+        return resource.dxf.get(value_name)
+
+    # Read a real source DXF before importing its geometry into the target.
+    stream = StringIO()
+    sdoc.write(stream)
+    sdoc = ezdxf.read(StringIO(stream.getvalue()))
+    assert getattr(sdoc.modelspace()[0].dxf, attrib_name) == reference_name
+    assert resource_value(sdoc, "Resource") == source_value
+
+    loader = xref.Loader(sdoc, tdoc, conflict_policy=policy)
+    loader.load_modelspace()
+    loader.execute(xref_prefix="xref")
+    expected_name = {
+        xref.ConflictPolicy.KEEP: reference_name,
+        xref.ConflictPolicy.NUM_PREFIX: "$0$Resource",
+        xref.ConflictPolicy.XREF_PREFIX: "xref$0$Resource",
+    }[policy]
+
+    stream = StringIO()
+    tdoc.write(stream)
+    restored = ezdxf.read(StringIO(stream.getvalue()))
+    loaded = restored.modelspace()[0]
+    assert getattr(loaded.dxf, attrib_name) == expected_name
+    expected_value = (
+        target_value if policy == xref.ConflictPolicy.KEEP else source_value
+    )
+    assert resource_value(restored, expected_name) == expected_value
+    assert resource_value(restored, "RESOURCE") == target_value
+    assert getattr(sdoc.modelspace()[0].dxf, attrib_name) == reference_name
+    assert resource_value(sdoc, "Resource") == source_value
