@@ -24,6 +24,20 @@ def test_surrogate_escape_support_in_dxf_replace_encoder(s, e):
     assert e == encode(s, "ascii")
 
 
+@pytest.mark.parametrize(
+    "s, e",
+    [
+        ("\U00020bb7", b"\\U+d842\\U+dfb7"),
+        ("A\U0001f600B", b"A\\U+d83d\\U+de00B"),
+        ("\U0010ffff", b"\\U+dbff\\U+dfff"),
+    ],
+    ids=["cjk_extension_b", "emoji_between_letters", "last_code_point"],
+)
+def test_characters_beyond_bmp_are_encoded_as_surrogate_pairs(s, e):
+    # "\U+xxxx" has exactly four hex digits
+    assert e == encode(s, "ascii")
+
+
 @pytest.mark.parametrize("n", [0, 1, 2])
 def test_XRECORD_handling_of_dxf_replace_encoder(n):
     XRECORD = Path(__file__).parent / f"XRECORD_{n}.bin"
