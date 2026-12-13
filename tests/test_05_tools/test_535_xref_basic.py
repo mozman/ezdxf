@@ -1375,5 +1375,57 @@ def test_load_empty_polyline_in_blk_ref():
 # OLE2FRAME?
 # IDBUFFER/LAYERFILTER?
 
+
+@pytest.mark.parametrize("load_into", [False, True])
+@pytest.mark.parametrize(
+    "policy,target_has_layer,other_entity,expected_name,expected_color",
+    [
+        (xref.ConflictPolicy.KEEP, False, False, "FROZEN", 3),
+        (xref.ConflictPolicy.KEEP, True, False, "FROZEN", 1),
+        (xref.ConflictPolicy.NUM_PREFIX, True, False, "$0$FROZEN", 3),
+        (xref.ConflictPolicy.XREF_PREFIX, False, False, "SOURCE$0$FROZEN", 3),
+        (xref.ConflictPolicy.KEEP, False, True, "FROZEN", 3),
+        (xref.ConflictPolicy.NUM_PREFIX, True, True, "$0$FROZEN", 3),
+    ],
+)
+def test_paperspace_viewport_frozen_layers_survive_resource_transfer(
+    load_into, policy, target_has_layer, other_entity, expected_name, expected_color
+):
+    sdoc = ezdxf.new("R2018")
+    sdoc.layers.add("FROZEN", color=3)
+    psp = sdoc.page_setup("SourceLayout", fmt="ISO A4")
+    vp = psp.add_viewport(
+        center=(100, 100), size=(100, 100), view_center_point=(0, 0), view_height=10
+    )
+    vp.freeze("FROZEN")
+    if other_entity:
+        psp.add_line((0, 0), (1, 0), dxfattribs={"layer": "FROZEN"})
+
+    tdoc = ezdxf.new("R2018")
+    if target_has_layer:
+        tdoc.layers.add("FROZEN", color=1)
+    loader = xref.Loader(sdoc, tdoc, conflict_policy=policy)
+    if load_into:
+        target_psp = tdoc.new_layout("TargetLayout")
+        loader.load_paperspace_layout_into(psp, target_psp)
+    else:
+        loader.load_paperspace_layout(psp)
+        target_psp = None
+    loader.execute(xref_prefix="SOURCE")
+    if target_psp is None:
+        target_psp = tdoc.paperspace("SourceLayout")
+
+    stream = StringIO()
+    tdoc.write(stream)
+    restored = ezdxf.read(StringIO(stream.getvalue()))
+    restored_vp = restored.paperspace(target_psp.name).viewports()[1]
+    assert restored_vp.frozen_layers == [expected_name]
+    assert restored.layers.get(expected_name).dxf.color == expected_color
+    if target_has_layer:
+        assert restored.layers.get("FROZEN").dxf.color == 1
+    assert vp.frozen_layers == ["FROZEN"]
+    assert sdoc.layers.get("FROZEN").dxf.color == 3
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

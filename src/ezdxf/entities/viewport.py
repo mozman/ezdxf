@@ -534,6 +534,8 @@ class Viewport(DXFGraphic):
     def register_resources(self, registry: xref.Registry) -> None:
         assert self.doc is not None
         super().register_resources(registry)
+        for layer_name in self.frozen_layers:
+            registry.add_layer(layer_name)
         # The clipping path entity should not be added here!
         registry.add_handle(self.dxf.get("ucs_handle"))
         registry.add_handle(self.dxf.get("base_ucs_handle"))
