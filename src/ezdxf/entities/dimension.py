@@ -28,7 +28,7 @@ from ezdxf.lldxf.const import (
     DXFTypeError,
 )
 from ezdxf.lldxf.types import get_xcode_for
-from ezdxf.math import Vec3, Matrix44, NULLVEC, Z_AXIS
+from ezdxf.math import Vec3, Matrix44, NULLVEC, Z_AXIS, OCS
 from ezdxf.math.transformtools import OCSTransform, NonUniformScalingError
 from ezdxf.tools import take2
 from ezdxf.render.arrows import ARROWS
@@ -46,7 +46,6 @@ if TYPE_CHECKING:
     from ezdxf.layouts import BaseLayout, BlockLayout
     from ezdxf.audit import Auditor
     from ezdxf.query import EntityQuery
-    from ezdxf.math import OCS
     from ezdxf import xref
 
 
@@ -459,6 +458,70 @@ class OverrideMixin:
         return self.dim_style_attr_handles_to_names(attribs)
 
 
+def _has_own_ocs(e: DXFGraphic) -> bool:
+    extrusion = Vec3(e.dxf.get("extrusion", Z_AXIS))
+    return not (extrusion.is_null or extrusion.normalize().isclose(Z_AXIS))
+
+
+def _wcs_to_ocs_matrix(ocs: OCS) -> Optional[Matrix44]:
+    """Returns the transformation matrix from WCS into `ocs` or ``None``."""
+    if not ocs.transform:
+        return None
+    m = ocs.matrix.copy()
+    m.transpose()  # inverse of the orthonormal OCS matrix
+    return m
+
+
+def _geometry_to_wcs(e: DXFGraphic, ocs: OCS, elevation: float) -> None:
+    """Transforms entity `e` of the geometry block from the OCS of the DIMENSION
+    entity into the WCS inplace.
+    """
+    # - OCS entities have to get the extrusion vector and the
+    #   elevation of the DIMENSION entity
+    # - WCS entities have to be transformed to the WCS
+    dxftype = e.dxftype()
+    dxf = e.dxf
+    if dxftype == "LINE":
+        dxf.start = ocs.to_wcs(dxf.start.replace(z=elevation))
+        dxf.end = ocs.to_wcs(dxf.end.replace(z=elevation))
+    elif dxftype == "MTEXT":
+        e.convert_rotation_to_text_direction()  # type: ignore
+        dxf.extrusion = ocs.uz
+        dxf.text_direction = ocs.to_wcs(dxf.text_direction)
+        dxf.insert = ocs.to_wcs(dxf.insert.replace(z=elevation))
+    elif dxftype == "POINT":
+        dxf.location = ocs.to_wcs(dxf.location.replace(z=elevation))
+    elif _has_own_ocs(e):
+        # An OCS entity with an own OCS inside the OCS of the DIMENSION
+        # entity, e.g. a mirrored arrow block reference:
+        location = None
+        if dxf.hasattr("insert"):  # INSERT, TEXT
+            location = dxf.insert
+        elif dxf.hasattr("center"):  # ARC, CIRCLE
+            location = dxf.center
+        elif dxf.hasattr("vtx0"):  # SOLID
+            location = dxf.vtx0
+        m = ocs.matrix
+        if location is not None:
+            # move the entity to the elevation of the DIMENSION entity:
+            z = e.ocs().to_wcs(location).z
+            m = Matrix44.translate(0, 0, elevation - z) @ m
+        e.transform(m)
+    else:  # OCS entities
+        dxf.extrusion = ocs.uz
+        # set elevation:
+        if dxf.hasattr("insert"):  # INSERT, TEXT
+            dxf.insert = dxf.insert.replace(z=elevation)
+        elif dxf.hasattr("center"):  # ARC, CIRCLE
+            dxf.center = dxf.center.replace(z=elevation)
+        elif dxftype == "SOLID":
+            # AutoCAD uses the SOLID entity to render the "solid fill"
+            # arrow directly without using a block reference as usual. >:(
+            for vtx_name in const.VERTEXNAMES:
+                point = dxf.get(vtx_name, NULLVEC).replace(z=elevation)
+                dxf.set(vtx_name, point)
+
+
 @register_entity
 class Dimension(DXFGraphic, OverrideMixin):
     """DXF DIMENSION entity"""
@@ -520,8 +583,17 @@ class Dimension(DXFGraphic, OverrideMixin):
         if self.virtual_block_content and doc is not None:
             # create a new geometry block:
             block = doc.blocks.new_anonymous_block(type_char="D")
+            # The virtual block content is located in the WCS, but the content of
+            # the geometry block has to be located in the OCS of the DIMENSION
+            # entity:
+            to_ocs = _wcs_to_ocs_matrix(self.ocs())
             # move virtual block content to the new geometry block:
             for entity in self.virtual_block_content:
+                if to_ocs is not None:
+                    try:
+                        entity.transform(to_ocs)
+                    except (NotImplementedError, NonUniformScalingError):
+                        pass  # ignore transformation errors
                 block.add_entity(entity)
             self.dxf.geometry = block.name
             # unlink virtual block content:
@@ -565,6 +637,7 @@ class Dimension(DXFGraphic, OverrideMixin):
                     "horizontal_direction",
                     "oblique_angle",
                     "text_rotation",
+                    "extrusion",
                 ],
             )
             return
@@ -735,7 +808,14 @@ class Dimension(DXFGraphic, OverrideMixin):
                 dxf.set(name, func(dxf.get(name)))
 
         dxf = self.dxf
+        old_ocs = self.ocs()
+        old_elevation = Vec3(dxf.get("text_midpoint", NULLVEC)).z
         ocs = OCSTransform(self.dxf.extrusion, m)
+        if not ocs.scale_uniform:
+            # check before any change of the DIMENSION entity or the geometry block
+            raise NonUniformScalingError(
+                "DIMENSION does not support non uniform scaling"
+            )
 
         for vertex_name in ("text_midpoint", "defpoint5", "insert"):
             transform_if_exist(vertex_name, ocs.transform_vertex)
@@ -751,7 +831,7 @@ class Dimension(DXFGraphic, OverrideMixin):
         # ignore cloned geometry, this would transform the block content
         # multiple times:
         if not dxf.hasattr("insert"):
-            self._transform_block_content(m)
+            self._transform_block_content(m, old_ocs, old_elevation)
         self.post_transform(m)
         return self
 
@@ -762,45 +842,39 @@ class Dimension(DXFGraphic, OverrideMixin):
             content = self.get_geometry_block()  # type: ignore
         return content or []  # type: ignore
 
-    def _transform_block_content(self, m: Matrix44) -> None:
+    def _transform_block_content(
+        self, m: Matrix44, old_ocs: OCS, old_elevation: float
+    ) -> None:
+        new_ocs = self.ocs()
+        # The virtual block content is located in the WCS, see copy_data().
+        # The content of the geometry block is located in the OCS of the
+        # DIMENSION entity:
+        is_ocs_content = not (self.virtual_block_content or self.is_virtual)
+        to_new_ocs: Matrix44 | None = None
+        if is_ocs_content:
+            to_new_ocs = _wcs_to_ocs_matrix(new_ocs)
+        to_old_ocs: Matrix44 | None = None
+        if is_ocs_content:
+            to_old_ocs = _wcs_to_ocs_matrix(old_ocs)
         for entity in self._block_content():
+            in_wcs = False
             try:
+                if is_ocs_content and old_ocs.transform:
+                    _geometry_to_wcs(entity, old_ocs, old_elevation)
+                    in_wcs = True
                 entity.transform(m)
+                if to_new_ocs is not None:
+                    entity.transform(to_new_ocs)
             except (NotImplementedError, NonUniformScalingError):
-                pass  # ignore transformation errors
+                # ignore transformation errors, but keep the entity in the old OCS:
+                if in_wcs and to_old_ocs is not None:
+                    try:
+                        entity.transform(to_old_ocs)
+                    except (NotImplementedError, NonUniformScalingError):
+                        pass
 
     def __virtual_entities__(self) -> Iterator[DXFGraphic]:
         """Implements the SupportsVirtualEntities protocol."""
-
-        def ocs_to_wcs(e: DXFGraphic, elevation: float):
-            # - OCS entities have to get the extrusion vector and the
-            #   elevation of the DIMENSION entity
-            # - WCS entities have to be transformed to the WCS
-            dxftype = e.dxftype()
-            dxf = e.dxf
-            if dxftype == "LINE":
-                dxf.start = ocs.to_wcs(dxf.start.replace(z=elevation))
-                dxf.end = ocs.to_wcs(dxf.end.replace(z=elevation))
-            elif dxftype == "MTEXT":
-                e.convert_rotation_to_text_direction()  # type: ignore
-                dxf.extrusion = ocs.uz
-                dxf.text_direction = ocs.to_wcs(dxf.text_direction)
-                dxf.insert = ocs.to_wcs(dxf.insert.replace(z=elevation))
-            elif dxftype == "POINT":
-                dxf.location = ocs.to_wcs(dxf.location.replace(z=elevation))
-            else:  # OCS entities
-                dxf.extrusion = ocs.uz
-                # set elevation:
-                if dxf.hasattr("insert"):  # INSERT, TEXT
-                    dxf.insert = dxf.insert.replace(z=elevation)
-                elif dxf.hasattr("center"):  # ARC, CIRCLE
-                    dxf.center = dxf.center.replace(z=elevation)
-                elif dxftype == "SOLID":
-                    # AutoCAD uses the SOLID entity to render the "solid fill"
-                    # arrow directly without using a block reference as usual. >:(
-                    for vtx_name in const.VERTEXNAMES:
-                        point = dxf.get(vtx_name, NULLVEC).replace(z=elevation)
-                        dxf.set(vtx_name, point)
 
         ocs = self.ocs()
         dim_elevation = self.dxf.text_midpoint.z
@@ -810,17 +884,21 @@ class Dimension(DXFGraphic, OverrideMixin):
             insert = Vec3(ocs.to_wcs(insert))
             m = Matrix44.translate(insert.x, insert.y, insert.z)
 
+        # The virtual block content of a virtual copy is already located in the
+        # WCS, see copy_data(). Only the content of the geometry block is
+        # located in the OCS of the DIMENSION entity:
+        is_ocs_content = not self.virtual_block_content
         for entity in self._block_content():
             try:
                 copy = entity.copy(copy_strategy=default_copy)
             except CopyNotSupported:
                 continue
 
-            if ocs.transform:
+            if ocs.transform and is_ocs_content:
                 # All block content entities are located in the OCS defined by
                 # the DIMENSION entity, even the WCS entities LINE, MTEXT and
                 # POINT:
-                ocs_to_wcs(copy, dim_elevation)
+                _geometry_to_wcs(copy, ocs, dim_elevation)
 
             if m is not None:
                 copy.transform(m)

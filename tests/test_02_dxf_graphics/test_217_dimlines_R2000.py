@@ -1,7 +1,9 @@
 # Copyright (c) 2018-2021 Manfred Moitzi
 # License: MIT License
 import pytest
+import math
 import ezdxf
+from ezdxf.math import Vec3, Matrix44, UCS, Z_AXIS
 from ezdxf.entities.dimension import Dimension
 from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 
@@ -213,6 +215,91 @@ def test_add_virtual_dimension_copy_to_layout(dxf2000):
     ), "all entities should be bound to the document"
 
 
+def _dim_points(dimension) -> list[Vec3]:
+    """Returns the WCS locations of the POINT entities and the arrow blocks."""
+    points: list[Vec3] = []
+    for e in dimension.virtual_entities():
+        if e.dxftype() == "POINT":
+            points.append(e.dxf.location)
+        elif e.dxftype() == "INSERT":
+            points.append(e.ocs().to_wcs(e.dxf.insert))
+    return points
+
+
+def _add_3d_linear_dimension(layout):
+    ucs = UCS(origin=(0, 0, 1)).rotate_local_x(math.radians(60))
+    dimline = layout.add_linear_dim(base=(0, 2), p1=(0, 0), p2=(4, 0))
+    dimline.render(ucs=ucs)
+    return dimline.dimension
+
+
+def test_virtual_copy_of_3d_dimension_is_not_transformed_twice(dxf2000):
+    # The virtual block content of a copy is already located in the WCS.
+    original = _add_3d_linear_dimension(dxf2000.modelspace())
+    assert original.dxf.extrusion.isclose(Z_AXIS) is False
+
+    vcopy = original.copy()
+    original_points = _dim_points(original)
+    copy_points = _dim_points(vcopy)
+    assert len(copy_points) == len(original_points) == 5
+    for o, c in zip(original_points, copy_points):
+        assert c.isclose(o)
+
+
+def test_3d_dimension_in_block_reference(dxf2000):
+    block = dxf2000.blocks.new_anonymous_block()
+    dimension = _add_3d_linear_dimension(block)
+    original_points = _dim_points(dimension)
+
+    blockref = dxf2000.modelspace().add_blockref(block.name, (0, 0))
+    vdim = next(e for e in blockref.virtual_entities() if e.dxftype() == "DIMENSION")
+    for o, c in zip(original_points, _dim_points(vdim)):
+        assert c.isclose(o)
+
+
+def test_dimension_in_mirrored_block_reference(dxf2000):
+    block = dxf2000.blocks.new_anonymous_block()
+    dimline = block.add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
+    dimline.render()
+    dimension = dimline.dimension
+    original_points = _dim_points(dimension)
+
+    blockref = dxf2000.modelspace().add_blockref(
+        block.name, (0, 0), dxfattribs={"xscale": -1}
+    )
+    vdim = next(e for e in blockref.virtual_entities() if e.dxftype() == "DIMENSION")
+    mirrored_points = _dim_points(vdim)
+    assert len(mirrored_points) == len(original_points) == 5
+    for o, m in zip(original_points, mirrored_points):
+        assert m.isclose((-o.x, o.y, o.z))
+
+
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44.scale(-1, 1, 1),
+        Matrix44.axis_rotate((1, 2, 3), math.radians(50)),
+    ],
+    ids=["mirror", "3d-rotation"],
+)
+def test_add_transformed_virtual_dimension_copy_to_layout(dxf2000, m):
+    # The geometry block content has to be located in the OCS of the new
+    # DIMENSION entity.
+    msp = dxf2000.modelspace()
+    original = add_linear_dimension(dxf2000)
+    expected_points = list(m.transform_vertices(_dim_points(original)))
+
+    vcopy = original.copy()
+    vcopy.transform(m)
+    msp.add_entity(vcopy)
+    assert vcopy.dxf.extrusion.isclose(Z_AXIS) is False
+
+    points = _dim_points(vcopy)
+    assert len(points) == len(expected_points) == 5
+    for e, p in zip(expected_points, points):
+        assert p.isclose(e)
+
+
 def test_supports_virtual_entities_protocol(dxf2000):
     dimline = add_linear_dimension(dxf2000)
     assert isinstance(dimline, SupportsVirtualEntities) is True
@@ -392,3 +479,80 @@ def test_dimstyle_override_arrows(dxf2000):
     assert dstyle["dimblk2"] == arrows.box
     # create acad arrows on demand
     assert dstyle["dimldrblk"] == arrows.dot_small
+
+
+def test_export_extrusion_of_mirrored_dimension_copy_to_dxf_r12():
+    import io
+
+    doc = ezdxf.new("R12", setup=True)
+    msp = doc.modelspace()
+    dimline = msp.add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
+    dimline.render()
+    vcopy = dimline.dimension.copy()
+    vcopy.transform(Matrix44.scale(-1, 1, 1))
+    msp.add_entity(vcopy)
+    expected_points = _dim_points(vcopy)
+
+    stream = io.StringIO()
+    doc.write(stream)
+    doc2 = ezdxf.read(io.StringIO(stream.getvalue()))
+    loaded = doc2.entitydb[vcopy.dxf.handle]
+    assert loaded.dxf.extrusion.isclose((0, 0, -1))
+    for e, p in zip(expected_points, _dim_points(loaded)):
+        assert p.isclose(e)
+
+
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44.scale(-1, 1, 1),
+        Matrix44.x_rotate(math.radians(180)),
+        Matrix44.axis_rotate((1, 2, 3), math.radians(50)),
+    ],
+    ids=["mirror", "x-rotation", "3d-rotation"],
+)
+@pytest.mark.parametrize("is_3d", [False, True], ids=["2d", "3d"])
+def test_transform_dimension_with_geometry_block(dxf2000, m, is_3d):
+    # The content of the geometry block is located in the OCS of the DIMENSION
+    # entity and has to be transformed from the old OCS into the new OCS.
+    msp = dxf2000.modelspace()
+    if is_3d:
+        dimension = _add_3d_linear_dimension(msp)
+    else:
+        dimension = add_linear_dimension(dxf2000)
+    expected_points = list(m.transform_vertices(_dim_points(dimension)))
+
+    dimension.transform(m)
+    points = _dim_points(dimension)
+    assert len(points) == len(expected_points) == 5
+    for e, p in zip(expected_points, points):
+        assert p.isclose(e)
+
+
+def test_transform_bound_dimension_copy_back_and_forth(dxf2000):
+    msp = dxf2000.modelspace()
+    original = add_linear_dimension(dxf2000)
+    expected_points = _dim_points(original)
+
+    vcopy = original.copy()
+    vcopy.transform(Matrix44.x_rotate(math.radians(90)))
+    msp.add_entity(vcopy)
+    vcopy.transform(Matrix44.x_rotate(math.radians(-90)))
+
+    points = _dim_points(vcopy)
+    assert len(points) == len(expected_points) == 5
+    for e, p in zip(expected_points, points):
+        assert p.isclose(e)
+
+
+def test_non_uniform_scaling_does_not_change_the_dimension(dxf2000):
+    from ezdxf.math.transformtools import NonUniformScalingError
+
+    dimension = _add_3d_linear_dimension(dxf2000.modelspace())
+    attribs = dimension.dxfattribs()
+    points = _dim_points(dimension)
+    with pytest.raises(NonUniformScalingError):
+        dimension.transform(Matrix44.scale(1, 1, 2))
+    assert dimension.dxfattribs() == attribs
+    for e, p in zip(points, _dim_points(dimension)):
+        assert p.isclose(e)
