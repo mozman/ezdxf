@@ -30,6 +30,32 @@ def floats(items: Iterable) -> list[float]:
     return [float(v) for v in items]
 
 
+def matrix_values(values: Iterable) -> npt.NDArray[np.float64]:
+    """Returns the 16 matrix values as an array of doubles.
+
+    Replicates the conversion of the C implementation: values are converted by
+    the ``__float__`` protocol and the count of values must be exactly 16.
+    ``str`` and ``bytes`` values are rejected because Python's ``float()``
+    parses these but the C implementation does not.
+
+    Raises:
+        TypeError: a value is not a real number or `values` is not iterable.
+        ValueError: the count of values is not 16.
+
+    """
+    matrix = np.empty(16, dtype=np.float64)
+    count = 0
+    for value in values:
+        if count < 16:
+            if isinstance(value, (str, bytes)):
+                raise TypeError(f"must be real number, not {type(value).__name__}")
+            matrix[count] = float(value)
+        count += 1
+    if count != 16:
+        raise ValueError("invalid argument count")
+    return matrix
+
+
 class Matrix44:
     """An optimized 4x4 `transformation matrix`_.
 
@@ -45,6 +71,9 @@ class Matrix44:
           the matrix.
         - ``Matrix44(row1, row2, row3, row4)`` four rows, each row with four
           values.
+
+    Raises ``TypeError`` for non-numeric values and ``ValueError`` if the count
+    of values is not 16.
 
     .. _transformation matrix: https://en.wikipedia.org/wiki/Transformation_matrix
 
@@ -76,16 +105,13 @@ class Matrix44:
         if nargs == 0:
             self._matrix = Matrix44._identity.copy()
         elif nargs == 1:
-            self._matrix = np.array(args[0], dtype=np.float64)
+            self._matrix = matrix_values(args[0])
         elif nargs == 4:
-            self._matrix = np.array(list(chain(*args)), dtype=np.float64)
+            self._matrix = matrix_values(chain(*args))
         else:
             raise ValueError(
-                "Invalid count of arguments (4 row vectors or one "
-                "list with 16 values)."
+                "invalid argument count: 4 row vectors or iterable of 16 numbers"
             )
-        if self._matrix.shape != (16,):
-            raise ValueError("Invalid matrix count")
 
     def __repr__(self) -> str:
         """Returns the representation string of the matrix in row-major order:

@@ -118,6 +118,30 @@ class TestMatrix44:
         for v1, m1 in zip(values, matrix):
             assert v1 == m1
 
+    def test_matrix_constructor(self, m44):
+        values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        source = m44(values)
+        matrix = m44(source)
+        assert equal_matrix(matrix, source)
+        # the new matrix is independent of the source matrix:
+        matrix[0, 0] = 99
+        assert source[0, 0] == 0
+
+    def test_iterator_constructor(self, m44):
+        values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+        matrix = m44(iter(values))
+        for v1, m1 in zip(values, matrix):
+            assert v1 == m1
+
+    def test_invalid_value_type_constructor(self, m44):
+        # both implementations raise TypeError for non-numeric values
+        with pytest.raises(TypeError):
+            m44("0123456789abcdef")
+        with pytest.raises(TypeError):
+            m44([[0, 1, 2, 3], [4, 5, 6, 7], [8, 9, 10, 11], [12, 13, 14, 15]])
+        with pytest.raises(TypeError):
+            m44(5)
+
     def test_get_row_index_error(self, m44):
         with pytest.raises(IndexError):
             m44().get_row(-1)
