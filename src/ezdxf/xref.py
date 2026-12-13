@@ -1153,19 +1153,19 @@ class _Transfer:
         return None
 
     def get_layer(self, name: str) -> str:
-        return self.layer_mapping.get(name, name)
+        return self.layer_mapping.get(validator.make_table_key(name), name)
 
     def get_linetype(self, name: str) -> str:
-        return self.linetype_mapping.get(name, name)
+        return self.linetype_mapping.get(validator.make_table_key(name), name)
 
     def get_text_style(self, name: str) -> str:
-        return self.text_style_mapping.get(name, name)
+        return self.text_style_mapping.get(validator.make_table_key(name), name)
 
     def get_dim_style(self, name: str) -> str:
-        return self.dim_style_mapping.get(name, name)
+        return self.dim_style_mapping.get(validator.make_table_key(name), name)
 
     def get_block_name(self, name: str) -> str:
-        return self.block_name_mapping.get(name, name)
+        return self.block_name_mapping.get(validator.make_table_key(name), name)
 
     def get_entity_copy(self, entity: DXFEntity) -> Optional[DXFEntity]:
         """Returns the copy of graphic entities."""
@@ -1374,7 +1374,7 @@ class _Transfer:
                 self.replace_handle_mapping(layer.dxf.handle, special.dxf.handle)
                 layer.destroy()
                 return
-        old_name = layer.dxf.name
+        old_name = validator.make_table_key(layer.dxf.name)
         self.add_table_entry(tdoc.layers, layer)
         if layer.is_alive:
             self.layer_mapping[old_name] = layer.dxf.name
@@ -1386,14 +1386,14 @@ class _Transfer:
             self.replace_handle_mapping(linetype.dxf.handle, standard.dxf.handle)
             linetype.destroy()
             return
-        old_name = linetype.dxf.name
+        old_name = validator.make_table_key(linetype.dxf.name)
         self.add_table_entry(tdoc.linetypes, linetype)
         if linetype.is_alive:
             self.linetype_mapping[old_name] = linetype.dxf.name
 
     def add_text_style_entry(self, text_style: Textstyle) -> None:
         tdoc = self.registry.target_doc
-        old_name = text_style.dxf.name
+        old_name = validator.make_table_key(text_style.dxf.name)
         self.add_table_entry(tdoc.styles, text_style)
         if text_style.is_alive:
             self.text_style_mapping[old_name] = text_style.dxf.name
@@ -1411,7 +1411,7 @@ class _Transfer:
 
     def add_dim_style_entry(self, dim_style: DimStyle) -> None:
         tdoc = self.registry.target_doc
-        old_name = dim_style.dxf.name
+        old_name = validator.make_table_key(dim_style.dxf.name)
         self.add_table_entry(tdoc.dimstyles, dim_style)
         if dim_style.is_alive:
             self.dim_style_mapping[old_name] = dim_style.dxf.name
@@ -1419,7 +1419,7 @@ class _Transfer:
     def add_block_record_entry(self, block_record: BlockRecord, handle: str) -> None:
         tdoc = self.registry.target_doc
         block_name = block_record.dxf.name.upper()
-        old_name = block_record.dxf.name
+        old_name = validator.make_table_key(block_record.dxf.name)
 
         # is anonymous block name?
         if len(block_name) > 1 and block_name[0] == "*":
