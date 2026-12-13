@@ -64,6 +64,8 @@
 		- {{pr 1521}}
 	- BUGFIX: Fix case-insensitive names in `xref` resource mappings
 		- {{pr 1520}}
+	- BUGFIX: Fix `DIMENSION` geometry in mirrored and 3D block references
+		- {{pr 1514}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
