@@ -1,10 +1,17 @@
-#  Copyright (c) 2023, Manfred Moitzi
+#  Copyright (c) 2023-2026, Manfred Moitzi
 #  License: MIT License
-
+from __future__ import annotations
+from typing import TYPE_CHECKING
 import pytest
 import ezdxf
+
+from io import StringIO
 from ezdxf import xref, colors
 from ezdxf.document import Drawing
+
+if TYPE_CHECKING:
+    from ezdxf.layouts import BlockLayout
+    from ezdxf.entities import DXFGraphic
 
 
 def document_has_no_errors(doc: Drawing) -> bool:
@@ -689,91 +696,195 @@ class TestLoadEntityWithExistingMaterial:
         assert loaded_line.dxf.material_handle == loaded_mat0.dxf.handle
 
 
-if __name__ == "__main__":
-    pytest.main([__file__])
+CASE_INSENSITIVE_NAMES = ["Resource", "resource", "rEsOuRcE"]
+CONFLICT_POLICIES = list(xref.ConflictPolicy)
 
 
-@pytest.mark.parametrize(
-    "resource_kind", ["layer", "linetype", "style", "dimstyle", "block"]
-)
-@pytest.mark.parametrize("reference_name", ["Resource", "resource", "rEsOuRcE"])
-@pytest.mark.parametrize("policy", list(xref.ConflictPolicy))
-def test_loaded_entity_resource_names_are_case_insensitive(
-    resource_kind, reference_name, policy
-):
-    from io import StringIO
-
-    sdoc = ezdxf.new("R2018")
-    tdoc = ezdxf.new("R2018")
-    smsp = sdoc.modelspace()
-    if resource_kind == "layer":
-        sdoc.layers.add("Resource", color=colors.RED)
-        tdoc.layers.add("RESOURCE", color=colors.CYAN)
-        smsp.add_line((0, 0), (2, 0), dxfattribs={"layer": reference_name})
-        table_name, attrib_name, value_name = "layers", "layer", "color"
-        source_value, target_value = colors.RED, colors.CYAN
-    elif resource_kind == "linetype":
-        sdoc.linetypes.add("Resource", [0.4, 0.2, -0.2], description="source")
-        tdoc.linetypes.add("RESOURCE", [0.0], description="target")
-        smsp.add_line((0, 0), (2, 0), dxfattribs={"linetype": reference_name})
-        table_name, attrib_name, value_name = "linetypes", "linetype", "description"
-        source_value, target_value = "source", "target"
-    elif resource_kind == "style":
-        sdoc.styles.add("Resource", font="source.shx")
-        tdoc.styles.add("RESOURCE", font="target.shx")
-        smsp.add_text("test", dxfattribs={"style": reference_name})
-        table_name, attrib_name, value_name = "styles", "style", "font"
-        source_value, target_value = "source.shx", "target.shx"
-    elif resource_kind == "dimstyle":
-        sdoc.dimstyles.add("Resource", dxfattribs={"dimpost": "source"})
-        tdoc.dimstyles.add("RESOURCE", dxfattribs={"dimpost": "target"})
-        dimension = smsp.add_linear_dim(
-            base=(0, 1), p1=(0, 0), p2=(2, 0), dimstyle=reference_name
-        ).dimension
-        geometry = sdoc.blocks.new("DimensionGeometry")
-        geometry.add_line((0, 0), (2, 0))
-        dimension.dxf.geometry = geometry.name
-        dimension.dxf.text_midpoint = (1, 1, 0)
-        table_name, attrib_name, value_name = "dimstyles", "dimstyle", "dimpost"
-        source_value, target_value = "source", "target"
-    else:
-        sdoc.blocks.new("Resource").add_line((0, 0), (2, 0))
-        tdoc.blocks.new("RESOURCE").add_line((0, 0), (9, 0))
-        smsp.add_blockref(reference_name, (0, 0))
-        table_name, attrib_name, value_name = "blocks", "name", ""
-        source_value, target_value = 2, 9
-
-    def resource_value(doc, name):
-        resource = getattr(doc, table_name).get(name)
-        if resource_kind == "block":
-            return resource.query("LINE").first.dxf.end.x
-        return resource.dxf.get(value_name)
-
-    # Read a real source DXF before importing its geometry into the target.
+def write_and_read(doc: Drawing) -> Drawing:
+    """Write `doc` to a text stream and read the document back."""
     stream = StringIO()
-    sdoc.write(stream)
-    sdoc = ezdxf.read(StringIO(stream.getvalue()))
-    assert getattr(sdoc.modelspace()[0].dxf, attrib_name) == reference_name
-    assert resource_value(sdoc, "Resource") == source_value
+    doc.write(stream)
+    return ezdxf.read(StringIO(stream.getvalue()))
 
+
+def load_modelspace_as_xref(
+    sdoc: Drawing, tdoc: Drawing, policy: xref.ConflictPolicy
+) -> Drawing:
+    """Load the modelspace of `sdoc` into `tdoc` and return the reloaded target.
+
+    The target document is written to a text stream and read back, to verify the
+    names stored in the DXF file and not only the in memory state.
+    """
     loader = xref.Loader(sdoc, tdoc, conflict_policy=policy)
     loader.load_modelspace()
     loader.execute(xref_prefix="xref")
-    expected_name = {
-        xref.ConflictPolicy.KEEP: reference_name,
-        xref.ConflictPolicy.NUM_PREFIX: "$0$Resource",
-        xref.ConflictPolicy.XREF_PREFIX: "xref$0$Resource",
-    }[policy]
+    return write_and_read(tdoc)
 
-    stream = StringIO()
-    tdoc.write(stream)
-    restored = ezdxf.read(StringIO(stream.getvalue()))
-    loaded = restored.modelspace()[0]
-    assert getattr(loaded.dxf, attrib_name) == expected_name
-    expected_value = (
-        target_value if policy == xref.ConflictPolicy.KEEP else source_value
+
+def loaded_resource_name(
+    canonical_name: str, reference_name: str, policy: xref.ConflictPolicy
+) -> str:
+    """Returns the resource name the loaded entity should reference.
+
+    The KEEP policy keeps the existing target resource and thus the name used in
+    the source document, the other policies rename the loaded resource.
+    """
+    prefix = {
+        xref.ConflictPolicy.NUM_PREFIX: "$0$",
+        xref.ConflictPolicy.XREF_PREFIX: "xref$0$",
+    }.get(policy)
+    return reference_name if prefix is None else prefix + canonical_name
+
+
+def first_msp_entity(doc: Drawing) -> DXFGraphic:
+    return doc.modelspace()[0]
+
+
+@pytest.mark.parametrize("reference_name", CASE_INSENSITIVE_NAMES)
+@pytest.mark.parametrize("policy", CONFLICT_POLICIES)
+def test_loaded_layer_resource_names_are_case_insensitive(reference_name, policy):
+    """The loaded entity references the layer by a case variant of its name."""
+    sdoc = ezdxf.new("R2018")
+    sdoc.layers.add("Resource", color=colors.RED)
+    sdoc.modelspace().add_line((0, 0), (2, 0), dxfattribs={"layer": reference_name})
+    sdoc = write_and_read(sdoc)
+    assert first_msp_entity(sdoc).dxf.layer == reference_name
+    assert sdoc.layers.get("Resource").dxf.color == colors.RED
+
+    tdoc = ezdxf.new("R2018")
+    tdoc.layers.add("RESOURCE", color=colors.CYAN)
+    restored = load_modelspace_as_xref(sdoc, tdoc, policy)
+
+    keep = policy is xref.ConflictPolicy.KEEP
+    name = loaded_resource_name("Resource", reference_name, policy)
+    assert first_msp_entity(restored).dxf.layer == name
+    assert restored.layers.get(name).dxf.color == (colors.CYAN if keep else colors.RED)
+    assert restored.layers.get("RESOURCE").dxf.color == colors.CYAN
+
+    # the source document is not modified:
+    assert first_msp_entity(sdoc).dxf.layer == reference_name
+    assert sdoc.layers.get("Resource").dxf.color == colors.RED
+
+
+@pytest.mark.parametrize("reference_name", CASE_INSENSITIVE_NAMES)
+@pytest.mark.parametrize("policy", CONFLICT_POLICIES)
+def test_loaded_linetype_resource_names_are_case_insensitive(reference_name, policy):
+    """The loaded entity references the linetype by a case variant of its name."""
+    sdoc = ezdxf.new("R2018")
+    sdoc.linetypes.add("Resource", [0.4, 0.2, -0.2], description="source")
+    sdoc.modelspace().add_line((0, 0), (2, 0), dxfattribs={"linetype": reference_name})
+    sdoc = write_and_read(sdoc)
+    assert first_msp_entity(sdoc).dxf.linetype == reference_name
+    assert sdoc.linetypes.get("Resource").dxf.description == "source"
+
+    tdoc = ezdxf.new("R2018")
+    tdoc.linetypes.add("RESOURCE", [0.0], description="target")
+    restored = load_modelspace_as_xref(sdoc, tdoc, policy)
+
+    keep = policy is xref.ConflictPolicy.KEEP
+    name = loaded_resource_name("Resource", reference_name, policy)
+    assert first_msp_entity(restored).dxf.linetype == name
+    assert restored.linetypes.get(name).dxf.description == (
+        "target" if keep else "source"
     )
-    assert resource_value(restored, expected_name) == expected_value
-    assert resource_value(restored, "RESOURCE") == target_value
-    assert getattr(sdoc.modelspace()[0].dxf, attrib_name) == reference_name
-    assert resource_value(sdoc, "Resource") == source_value
+    assert restored.linetypes.get("RESOURCE").dxf.description == "target"
+
+    # the source document is not modified:
+    assert first_msp_entity(sdoc).dxf.linetype == reference_name
+    assert sdoc.linetypes.get("Resource").dxf.description == "source"
+
+
+@pytest.mark.parametrize("reference_name", CASE_INSENSITIVE_NAMES)
+@pytest.mark.parametrize("policy", CONFLICT_POLICIES)
+def test_loaded_style_resource_names_are_case_insensitive(reference_name, policy):
+    """The loaded entity references the text style by a case variant of its name."""
+    sdoc = ezdxf.new("R2018")
+    sdoc.styles.add("Resource", font="source.shx")
+    sdoc.modelspace().add_text("test", dxfattribs={"style": reference_name})
+    sdoc = write_and_read(sdoc)
+    assert first_msp_entity(sdoc).dxf.style == reference_name
+    assert sdoc.styles.get("Resource").dxf.font == "source.shx"
+
+    tdoc = ezdxf.new("R2018")
+    tdoc.styles.add("RESOURCE", font="target.shx")
+    restored = load_modelspace_as_xref(sdoc, tdoc, policy)
+
+    keep = policy is xref.ConflictPolicy.KEEP
+    name = loaded_resource_name("Resource", reference_name, policy)
+    assert first_msp_entity(restored).dxf.style == name
+    assert restored.styles.get(name).dxf.font == (
+        "target.shx" if keep else "source.shx"
+    )
+    assert restored.styles.get("RESOURCE").dxf.font == "target.shx"
+
+    # the source document is not modified:
+    assert first_msp_entity(sdoc).dxf.style == reference_name
+    assert sdoc.styles.get("Resource").dxf.font == "source.shx"
+
+
+@pytest.mark.parametrize("reference_name", CASE_INSENSITIVE_NAMES)
+@pytest.mark.parametrize("policy", CONFLICT_POLICIES)
+def test_loaded_dimstyle_resource_names_are_case_insensitive(reference_name, policy):
+    """The loaded entity references the dimension style by a case variant of its name."""
+    sdoc = ezdxf.new("R2018")
+    sdoc.dimstyles.add("Resource", dxfattribs={"dimpost": "source"})
+    dimension = (
+        sdoc.modelspace()
+        .add_linear_dim(base=(0, 1), p1=(0, 0), p2=(2, 0), dimstyle=reference_name)
+        .dimension
+    )
+    geometry = sdoc.blocks.new("DimensionGeometry")
+    geometry.add_line((0, 0), (2, 0))
+    dimension.dxf.geometry = geometry.name
+    dimension.dxf.text_midpoint = (1, 1, 0)
+    sdoc = write_and_read(sdoc)
+    assert first_msp_entity(sdoc).dxf.dimstyle == reference_name
+    assert sdoc.dimstyles.get("Resource").dxf.dimpost == "source"
+
+    tdoc = ezdxf.new("R2018")
+    tdoc.dimstyles.add("RESOURCE", dxfattribs={"dimpost": "target"})
+    restored = load_modelspace_as_xref(sdoc, tdoc, policy)
+
+    keep = policy is xref.ConflictPolicy.KEEP
+    name = loaded_resource_name("Resource", reference_name, policy)
+    assert first_msp_entity(restored).dxf.dimstyle == name
+    assert restored.dimstyles.get(name).dxf.dimpost == ("target" if keep else "source")
+    assert restored.dimstyles.get("RESOURCE").dxf.dimpost == "target"
+
+    # the source document is not modified:
+    assert first_msp_entity(sdoc).dxf.dimstyle == reference_name
+    assert sdoc.dimstyles.get("Resource").dxf.dimpost == "source"
+
+
+def end_x_of_first_line(block: BlockLayout) -> float:
+    return block.query("LINE").first.dxf.end.x
+
+
+@pytest.mark.parametrize("reference_name", CASE_INSENSITIVE_NAMES)
+@pytest.mark.parametrize("policy", CONFLICT_POLICIES)
+def test_loaded_block_resource_names_are_case_insensitive(reference_name, policy):
+    """The loaded entity references the block by a case variant of its name."""
+    sdoc = ezdxf.new("R2018")
+    sdoc.blocks.new("Resource").add_line((0, 0), (2, 0))
+    sdoc.modelspace().add_blockref(reference_name, (0, 0))
+    sdoc = write_and_read(sdoc)
+    assert first_msp_entity(sdoc).dxf.name == reference_name
+    assert end_x_of_first_line(sdoc.blocks["Resource"]) == 2
+
+    tdoc = ezdxf.new("R2018")
+    tdoc.blocks.new("RESOURCE").add_line((0, 0), (9, 0))
+    restored = load_modelspace_as_xref(sdoc, tdoc, policy)
+
+    keep = policy is xref.ConflictPolicy.KEEP
+    name = loaded_resource_name("Resource", reference_name, policy)
+    assert first_msp_entity(restored).dxf.name == name
+    assert end_x_of_first_line(restored.blocks[name]) == (9 if keep else 2)
+    assert end_x_of_first_line(restored.blocks["RESOURCE"]) == 9
+
+    # the source document is not modified:
+    assert first_msp_entity(sdoc).dxf.name == reference_name
+    assert end_x_of_first_line(sdoc.blocks["Resource"]) == 2
+
+
+if __name__ == "__main__":
+    pytest.main([__file__])
