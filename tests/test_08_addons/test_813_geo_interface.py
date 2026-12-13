@@ -14,6 +14,7 @@ from ezdxf.entities import (
 )
 from ezdxf.entities.polygon import DXFPolygon
 from ezdxf.addons import geo
+from ezdxf.lldxf import const
 from ezdxf.render.forms import square, translate
 
 EXTERIOR = [(0, 0), (10, 0), (10, 10), (0, 10), (0, 0)]
@@ -555,6 +556,35 @@ def test_three_polygons_from_one_hatch():
     mapping = geo.proxy(hatch).__geo_interface__
     assert mapping["type"] == "MultiPolygon"
     assert len(mapping["coordinates"]) == 3
+
+
+@pytest.mark.parametrize("force_line_string", [False, True])
+def test_ignore_hatch_style_keeps_separate_external_paths(force_line_string):
+    hatch = factory.new("HATCH", dxfattribs={"hatch_style": const.HATCH_STYLE_IGNORE})
+    other_exterior = [(x + 12, y) for x, y in EXTERIOR]
+    hatch.paths.add_polyline_path(EXTERIOR, flags=const.BOUNDARY_PATH_EXTERNAL)
+    hatch.paths.add_polyline_path(HOLE1, flags=const.BOUNDARY_PATH_OUTERMOST)
+    hatch.paths.add_polyline_path(other_exterior, flags=const.BOUNDARY_PATH_EXTERNAL)
+    hatch.paths.add_polyline_path(HOLE2, flags=const.BOUNDARY_PATH_DEFAULT)
+
+    mapping = geo.proxy(hatch, force_line_string=force_line_string).__geo_interface__
+    coordinates = mapping["coordinates"]
+    if force_line_string:
+        assert mapping["type"] == "MultiLineString"
+        assert sorted(coordinates) == [EXTERIOR, other_exterior]
+    else:
+        assert mapping["type"] == "MultiPolygon"
+        assert sorted(coordinates) == [[EXTERIOR], [other_exterior]]
+
+
+def test_ignore_hatch_style_keeps_nested_external_path_as_hole():
+    hatch = factory.new("HATCH", dxfattribs={"hatch_style": const.HATCH_STYLE_IGNORE})
+    hatch.paths.add_polyline_path(HOLE1, flags=const.BOUNDARY_PATH_EXTERNAL)
+    hatch.paths.add_polyline_path(EXTERIOR, flags=const.BOUNDARY_PATH_EXTERNAL)
+
+    mapping = geo.proxy(hatch).__geo_interface__
+    assert mapping["type"] == "Polygon"
+    assert mapping["coordinates"] == [EXTERIOR, HOLE1]
 
 
 @pytest.mark.parametrize(

@@ -810,7 +810,7 @@ def _hatch_as_polygon(
         raise ValueError(f"{hatch.dxftype()} without any boundary path.")
     # Take first path as exterior path, multiple EXTERNAL paths are possible
     exterior = boundaries[0]
-    if count == 1 or hatch_style == const.HATCH_STYLE_IGNORE:
+    if count == 1:
         points = boundary_to_vertices(exterior)
         return _line_string_or_polygon_mapping(points, force_line_string)
     else:
