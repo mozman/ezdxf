@@ -1249,13 +1249,18 @@ class EllipseEdge(AbstractEdge):
         )
 
     def transform(self, ocs: OCSTransform, elevation: float) -> None:
-        e = self.construction_tool()
-
-        # Transform old OCS representation to WCS
+        # Build the WCS representation by the constructor to get a correct
+        # minor axis, the minor axis is a plain attribute and does not update
+        # automatically when major axis and extrusion are changed:
         ocs_to_wcs = ocs.old_ocs.to_wcs
-        e.center = ocs_to_wcs(e.center.replace(z=elevation))
-        e.major_axis = ocs_to_wcs(e.major_axis)
-        e.extrusion = ocs.old_extrusion
+        e = ConstructionEllipse(
+            center=ocs_to_wcs(Vec3(self.center).replace(z=elevation)),
+            major_axis=ocs_to_wcs(Vec3(self.major_axis)),
+            extrusion=ocs.old_extrusion,
+            ratio=self.ratio,
+            start_param=self.start_param,
+            end_param=self.end_param,
+        )
 
         # Apply matrix transformation
         e.transform(ocs.m)
@@ -1268,12 +1273,8 @@ class EllipseEdge(AbstractEdge):
 
         # ConstructionEllipse() is always in ccw orientation
         # Start- and end params are always stored in ccw orientation
-        start_param = e.start_param
-        end_param = e.end_param
-        if e.extrusion.dot(ocs.new_extrusion) < 0.0:
-            start_param, end_param = -end_param, -start_param
-        self.start_param = start_param
-        self.end_param = end_param
+        self.start_param = e.start_param
+        self.end_param = e.end_param
 
         # The transformation of the ccw flag is not necessary for the current
         # implementation of OCS transformations.
