@@ -13,6 +13,7 @@ from ezdxf.math import (
     ellipse_param_span,
     Matrix44,
 )
+from ezdxf.math.ellipse import _param_rotation
 
 
 def test_default_init():
@@ -466,6 +467,21 @@ def test_transformation_keeps_circle(m):
     assert math.isclose(ellipse.minor_axis.magnitude, ellipse.major_axis.magnitude)
     for vertex, expected in zip(ellipse.vertices(params), expected_vertices):
         assert vertex.isclose(expected, abs_tol=1e-9)
+
+
+def test_circle_parametrization_is_not_rotated_by_rounding_errors():
+    # The Gram matrix entries of a circle are `uu == vv` and `uv == 0`. The
+    # fused multiply-add instruction of the C-extensions returns a tiny
+    # non-zero `uv` for a circle, which must not rotate the parametrization by
+    # ±π/4 (values from a failing CI run):
+    assert _param_rotation(36.00000000000001, 36.00000000000001, -1.3e-15) == 0.0
+    assert _param_rotation(36.0, 36.0, 1.3e-15) == 0.0
+
+
+def test_param_rotation_of_equal_length_diameters():
+    # equal length and not orthogonal diameters have principal axes rotated by
+    # π/4, this is not the degenerate circle case:
+    assert math.isclose(_param_rotation(1.0, 1.0, 1.0), math.pi / 4)
 
 
 def test_transformation_of_circle_to_ellipse():

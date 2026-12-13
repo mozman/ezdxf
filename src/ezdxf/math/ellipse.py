@@ -190,7 +190,9 @@ class ConstructionEllipse:
 
         The transformation rotates the parametrization of the ellipse. A point
         at param `t` of the source ellipse is located at param ``t - theta`` of
-        the transformed ellipse, where `theta` is a constant angle.
+        the transformed ellipse, where `theta` is a constant angle. A circle
+        keeps its parametrization, because a rotation by `theta` is not defined
+        for a circle.
 
         Raises:
             ArithmeticError: the transformation collapses the ellipse into a
@@ -209,7 +211,7 @@ class ConstructionEllipse:
         # singular values of the transformation and the direction of the
         # eigenvectors of the Gram matrix. The angle `theta` rotates the
         # parametric circle of the ellipse into the principal axis system:
-        theta = 0.5 * math.atan2(2.0 * uv, uu - vv)
+        theta = _param_rotation(uu, vv, uv)
         cos_theta = math.cos(theta)
         sin_theta = math.sin(theta)
         new_major_axis = u * cos_theta + v * sin_theta
@@ -433,6 +435,27 @@ class ConstructionEllipse:
 
 def minor_axis(major_axis: Vec3, extrusion: Vec3, ratio: float) -> Vec3:
     return extrusion.cross(major_axis).normalize(major_axis.magnitude * ratio)
+
+
+def _param_rotation(uu: float, vv: float, uv: float) -> float:
+    """Returns the rotation angle of the ellipse parametrization.
+
+    The arguments are the entries of the Gram matrix of the conjugated
+    semi-diameters of the transformed ellipse. The angle rotates the parametric
+    circle of the ellipse into the principal axis system.
+
+    A circle has no unique principal axes, therefore any pair of orthogonal
+    diameters are valid principal axes and ``uu == vv`` and ``uv == 0``. Tiny
+    values of `uv`, caused by rounding errors, would rotate the parametrization
+    of the circle by an arbitrary angle. This degenerate case returns the angle
+    0, to keep the parametrization of a circle unchanged.
+    """
+    # Gram matrix entries of a circle differ only by rounding errors:
+    if math.isclose(uu, vv, rel_tol=1e-12) and math.isclose(
+        uv, 0.0, rel_tol=0.0, abs_tol=1e-12 * (uu + vv)
+    ):
+        return 0.0
+    return 0.5 * math.atan2(2.0 * uv, uu - vv)
 
 
 def vertex(
