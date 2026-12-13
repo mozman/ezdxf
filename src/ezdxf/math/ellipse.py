@@ -182,115 +182,55 @@ class ConstructionEllipse:
                 )
 
     def transform(self, m: Matrix44) -> None:
-        """Transform ellipse in place by transformation matrix `m`."""
-        new_center = m.transform(self.center)
-        # 2021-01-28 removed % math.tau
-        old_start_param = start_param = self.start_param
-        old_end_param = end_param = self.end_param
-        old_minor_axis = minor_axis(self.major_axis, self.extrusion, self.ratio)
-        new_major_axis, new_minor_axis = m.transform_directions(
-            (self.major_axis, old_minor_axis)
-        )
-        # Original ellipse parameters stay untouched until end of transformation
-        dot_product = new_major_axis.normalize().dot(new_minor_axis.normalize())
-        if abs(dot_product) > 1e-6:
-            new_major_axis, new_minor_axis, new_ratio = rytz_axis_construction(
-                new_major_axis, new_minor_axis
-            )
-            new_extrusion = new_major_axis.cross(new_minor_axis).normalize()
-            adjust_params = True
-        else:
-            # New axis are nearly orthogonal:
-            new_ratio = new_minor_axis.magnitude / new_major_axis.magnitude
-            # New normal vector:
-            new_extrusion = new_major_axis.cross(new_minor_axis).normalize()
-            # Calculate exact minor axis:
-            new_minor_axis = minor_axis(new_major_axis, new_extrusion, new_ratio)
-            adjust_params = False
+        """Transform the ellipse in place by transformation matrix `m`.
 
-        if adjust_params and not math.isclose(start_param, end_param, abs_tol=1e-9):
-            # open ellipse, adjusting start- and end parameter
-            x_axis = new_major_axis.normalize()
-            y_axis = new_minor_axis.normalize()
-            # TODO: use ellipse_param_span()?
-            #  2021-01-28 this is possibly the source of errors!
-            old_param_span = (end_param - start_param) % math.tau
+        The result is the exact affine image of the source ellipse for any
+        affine transformation. This includes non-uniform scaling, shearing and
+        mirroring.
 
-            def param(vec: "Vec3") -> float:
-                dy = y_axis.dot(vec) / new_ratio  # adjust to circle
-                dx = x_axis.dot(vec)
-                return math.atan2(dy, dx) % math.tau
+        The transformation rotates the parametrization of the ellipse. A point
+        at param `t` of the source ellipse is located at param ``t - theta`` of
+        the transformed ellipse, where `theta` is a constant angle.
 
-            # transformed start- and end point of old ellipse
-            start_point = m.transform(
-                vertex(
-                    start_param,
-                    self.major_axis,
-                    old_minor_axis,
-                    self.center,
-                    self.ratio,
-                )
-            )
-            end_point = m.transform(
-                vertex(
-                    end_param,
-                    self.major_axis,
-                    old_minor_axis,
-                    self.center,
-                    self.ratio,
-                )
-            )
-
-            start_param = param(start_point - new_center)
-            end_param = param(end_point - new_center)
-
-            # Test if drawing the correct side of the curve
-            if not math.isclose(old_param_span, math.pi, abs_tol=1e-9):
-                # Equal param span check works well, except for a span of exact
-                # pi (180 deg).
-                # TODO: use ellipse_param_span()?
-                #  2021-01-28 this is possibly the source of errors!
-                new_param_span = (end_param - start_param) % math.tau
-                if not math.isclose(old_param_span, new_param_span, abs_tol=1e-9):
-                    start_param, end_param = end_param, start_param
-            else:  # param span is exact pi (180 deg)
-                # expensive but it seem to work:
-                old_chk_point = m.transform(
-                    vertex(
-                        mid_param(old_start_param, old_end_param),
-                        self.major_axis,
-                        old_minor_axis,
-                        self.center,
-                        self.ratio,
-                    )
-                )
-                new_chk_point = vertex(
-                    mid_param(start_param, end_param),
-                    new_major_axis,
-                    new_minor_axis,
-                    new_center,
-                    new_ratio,
-                )
-                if not old_chk_point.isclose(new_chk_point, abs_tol=1e-9):
-                    start_param, end_param = end_param, start_param
-
-        if new_ratio > 1:
-            new_major_axis = minor_axis(new_major_axis, new_extrusion, new_ratio)
-            new_ratio = 1.0 / new_ratio
-            new_minor_axis = minor_axis(new_major_axis, new_extrusion, new_ratio)
-            if not (math.isclose(start_param, 0) and math.isclose(end_param, math.tau)):
-                start_param -= HALF_PI
-                end_param -= HALF_PI
-
-        # TODO: remove normalize start- and end params?
-        #  2021-01-28 this is possibly the source of errors!
-        start_param = start_param % math.tau
-        end_param = end_param % math.tau
-        if math.isclose(start_param, end_param):
+        Raises:
+            ArithmeticError: the transformation collapses the ellipse into a
+                line or a point.
+        """
+        center = m.transform(self.center)
+        # The transformed curve is the ellipse with the conjugated
+        # semi-diameters `u` and `v`:
+        #   E(t) = center + cos(t) * u + sin(t) * v
+        u, v = m.transform_directions((self.major_axis, self.minor_axis))
+        # Entries of the Gram matrix of the conjugated semi-diameters:
+        uu = u.dot(u)
+        vv = v.dot(v)
+        uv = u.dot(v)
+        # The principal axes of the transformed ellipse have the length of the
+        # singular values of the transformation and the direction of the
+        # eigenvectors of the Gram matrix. The angle `theta` rotates the
+        # parametric circle of the ellipse into the principal axis system:
+        theta = 0.5 * math.atan2(2.0 * uv, uu - vv)
+        cos_theta = math.cos(theta)
+        sin_theta = math.sin(theta)
+        new_major_axis = u * cos_theta + v * sin_theta
+        new_minor_axis = v * cos_theta - u * sin_theta
+        major_axis_length = new_major_axis.magnitude
+        minor_axis_length = new_minor_axis.magnitude
+        if major_axis_length < 1e-12 or minor_axis_length < 1e-12:
+            raise ArithmeticError("Invalid transformation, ellipse degenerates.")
+        # The minor axis is never longer than the major axis:
+        new_ratio = minor_axis_length / major_axis_length
+        new_extrusion = new_major_axis.cross(new_minor_axis).normalize()
+        # Params are rotated by the angle `theta`:
+        start_param = (self.start_param - theta) % math.tau
+        end_param = (self.end_param - theta) % math.tau
+        # A full ellipse keeps the canonical param representation 0 ... 2π:
+        if math.isclose(self.start_param % math.tau, self.end_param % math.tau):
             start_param = 0.0
             end_param = math.tau
 
-        self.center = new_center
+        # Original ellipse parameters stay untouched until end of transformation
+        self.center = center
         self.major_axis = new_major_axis
         self.minor_axis = new_minor_axis
         self.extrusion = new_extrusion
@@ -489,12 +429,6 @@ class ConstructionEllipse:
             start_param=self.start_param,
             end_param=self.end_param,
         )
-
-
-def mid_param(start: float, end: float) -> float:
-    if end < start:
-        end += math.tau
-    return (start + end) / 2.0
 
 
 def minor_axis(major_axis: Vec3, extrusion: Vec3, ratio: float) -> Vec3:

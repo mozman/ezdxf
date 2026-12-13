@@ -11,6 +11,7 @@ from ezdxf.math import (
     angle_to_param,
     ConstructionEllipse,
     ellipse_param_span,
+    Matrix44,
 )
 
 
@@ -255,12 +256,8 @@ def test_params_from_vertices_random():
     # floating point inaccuracy produces unpredictable results:
     p1, p2 = e.params_from_vertices((v1, v2))
 
-    assert math.isclose(p1, 0, abs_tol=1e-9) or math.isclose(
-        p1, math.tau, abs_tol=1e-9
-    )
-    assert math.isclose(p2, 0, abs_tol=1e-9) or math.isclose(
-        p2, math.tau, abs_tol=1e-9
-    )
+    assert math.isclose(p1, 0, abs_tol=1e-9) or math.isclose(p1, math.tau, abs_tol=1e-9)
+    assert math.isclose(p2, 0, abs_tol=1e-9) or math.isclose(p2, math.tau, abs_tol=1e-9)
 
 
 def test_to_ocs():
@@ -293,3 +290,287 @@ def test_flattening_ellipse():
     e = ConstructionEllipse(major_axis=(3, 0), ratio=0.25)
     assert len(list(e.flattening(0.1))) == 13
     assert len(list(e.flattening(0.01))) == 37
+
+
+def base_ellipse(
+    m: Matrix44 | None = None, start_param: float = 0.2, end_param: float = 1.0
+) -> ConstructionEllipse:
+    e = ConstructionEllipse(
+        major_axis=(3, 0), ratio=0.5, start_param=start_param, end_param=end_param
+    )
+    if m is not None:
+        e.transform(m)
+    return e
+
+
+# Affine transformations, the scaling is applied first and the rotation last:
+MATRICES = [
+    Matrix44.translate(1, 2, 3),
+    Matrix44.scale(2, 0.5, 1) @ Matrix44.z_rotate(0.6) @ Matrix44.translate(1, 1, 1),
+    Matrix44.scale(2, 0.5, 1.5) @ Matrix44.x_rotate(0.3) @ Matrix44.y_rotate(0.5),
+    Matrix44.scale(-1.2, 1.5, 0.7)
+    @ Matrix44.x_rotate(1.1)
+    @ Matrix44.z_rotate(-0.4)
+    @ Matrix44.translate(1, 2, 3),
+    # rotation first and scaling last shears the conjugated diameters:
+    Matrix44.z_rotate(0.4) @ Matrix44.scale(2, 0.5, 1),
+    # scaling along the minor axis swaps major- and minor axis:
+    Matrix44.scale(1, 4, 1),
+    # shear matrix:
+    Matrix44([1, 0, 0, 0, 0.5, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
+    # mirroring in the ellipse plane:
+    Matrix44.scale(-0.8, 1, 1) @ Matrix44.z_rotate(0.3) @ Matrix44.translate(1, 2, 3),
+]
+IDS = [
+    "translated",
+    "xy-rotated",
+    "xyz-rotated",
+    "mirrored",
+    "scale-after-rotate",
+    "axis-swap",
+    "sheared",
+    "in-plane-mirror",
+]
+
+# Similarity transformations do not rotate the parametrization of the ellipse:
+SIMILARITY_MATRICES = [
+    Matrix44(),
+    Matrix44.translate(1, 2, 3),
+    Matrix44.scale(2) @ Matrix44.z_rotate(0.6) @ Matrix44.translate(1, 1, 1),
+    Matrix44.scale(0.5) @ Matrix44.x_rotate(0.3),
+]
+SIMILARITY_IDS = ["identity", "translated", "uniform-scale", "uniform-scale-3d"]
+
+PARAM_SPANS = [
+    (0.2, 1.0),
+    (0.0, math.pi),
+    (0.3, 3.4),
+    (5.5, 0.5),
+    (0.0, math.tau),
+    (0.5, 0.5 + math.tau),
+]
+PARAM_SPANS_IDS = [
+    "open-arc",
+    "span-pi",
+    "span-gt-pi",
+    "span-crosses-0",
+    "full",
+    "full-offset",
+]
+
+
+def param_offset(a: float, b: float) -> float:
+    """Returns the signed param offset from `a` to `b` in the range [-π, π)."""
+    return (a - b + math.pi) % math.tau - math.pi
+
+
+def assert_affine_image(ellipse: ConstructionEllipse, m: Matrix44) -> None:
+    """Verifies that `m` transforms `ellipse` into its exact affine image.
+
+    An affine transformation rotates the parametrization of the ellipse by a
+    constant angle, therefore vertices of the source- and the transformed
+    ellipse can not be compared at equal params.
+
+    """
+    params = list(ellipse.params(10))
+    original_vertices = list(ellipse.vertices(params))
+    center = ellipse.center
+    start_point = ellipse.start_point
+    end_point = ellipse.end_point
+    param_span = ellipse.param_span
+    is_full_ellipse = math.isclose(param_span, math.tau, abs_tol=1e-12)
+
+    ellipse.transform(m)
+
+    # The result is a valid ELLIPSE representation:
+    assert ellipse.ratio <= 1.0
+    major_axis, minor_axis = ellipse.major_axis, ellipse.minor_axis
+    assert math.isclose(
+        major_axis.normalize().dot(minor_axis.normalize()), 0.0, abs_tol=1e-12
+    )
+    assert math.isclose(minor_axis.magnitude, major_axis.magnitude * ellipse.ratio)
+    assert math.isclose(ellipse.extrusion.magnitude, 1.0)
+    assert math.isclose(
+        major_axis.normalize().dot(ellipse.extrusion), 0.0, abs_tol=1e-12
+    )
+
+    # Center, start- and end point are the images of the source points and the
+    # params span is unchanged:
+    assert ellipse.center.isclose(m.transform(center))
+    if is_full_ellipse:
+        # a full ellipse has no meaningful start- and end point:
+        assert ellipse.start_param == 0.0
+        assert math.isclose(ellipse.end_param, math.tau)
+        assert math.isclose(ellipse.param_span, math.tau, abs_tol=1e-12)
+    else:
+        assert ellipse.start_point.isclose(m.transform(start_point), abs_tol=1e-9)
+        assert ellipse.end_point.isclose(m.transform(end_point), abs_tol=1e-9)
+        assert math.isclose(ellipse.param_span, param_span, abs_tol=1e-9)
+
+    # All transformed vertices are located on the transformed ellipse and the
+    # param offset is constant:
+    expected_vertices = list(m.transform_vertices(original_vertices))
+    new_params = list(ellipse.params_from_vertices(expected_vertices))
+    offsets = [param_offset(p, q) for p, q in zip(params, new_params)]
+    for expected, new_param in zip(expected_vertices, new_params):
+        vertex = list(ellipse.vertices([new_param]))[0]
+        assert vertex.isclose(expected, abs_tol=1e-9)
+    for offset in offsets:
+        assert math.isclose(offset, offsets[0], abs_tol=1e-9)
+
+
+@pytest.mark.parametrize("m", MATRICES, ids=IDS)
+def test_non_uniform_transformation_2d_to_3d(m):
+    assert_affine_image(base_ellipse(), m)
+
+
+@pytest.mark.parametrize("m", MATRICES, ids=IDS)
+def test_non_uniform_transformation_3d_to_3d(m):
+    assert_affine_image(
+        base_ellipse(Matrix44.x_rotate(0.3) @ Matrix44.y_rotate(0.5)), m
+    )
+
+
+@pytest.mark.parametrize("m", MATRICES, ids=IDS)
+@pytest.mark.parametrize("start_param, end_param", PARAM_SPANS, ids=PARAM_SPANS_IDS)
+def test_transformation_of_param_spans(m, start_param, end_param):
+    # spans of exactly π, larger than π, crossing the 0 param and full ellipses
+    # are transformed as accurate as any other param span:
+    assert_affine_image(base_ellipse(None, start_param, end_param), m)
+
+
+@pytest.mark.parametrize("m", SIMILARITY_MATRICES, ids=SIMILARITY_IDS)
+def test_similarity_transformation_keeps_params(m):
+    # a similarity transformation does not rotate the parametrization:
+    ellipse = base_ellipse()
+    params = list(ellipse.params(10))
+    expected_vertices = list(m.transform_vertices(ellipse.vertices(params)))
+
+    ellipse.transform(m)
+
+    for vertex, expected in zip(ellipse.vertices(params), expected_vertices):
+        assert vertex.isclose(expected, abs_tol=1e-9)
+
+
+@pytest.mark.parametrize("m", SIMILARITY_MATRICES, ids=SIMILARITY_IDS)
+def test_transformation_keeps_circle(m):
+    ellipse = ConstructionEllipse(
+        major_axis=(3, 0), ratio=1.0, start_param=0.2, end_param=1.0
+    )
+    params = list(ellipse.params(10))
+    expected_vertices = list(m.transform_vertices(ellipse.vertices(params)))
+
+    ellipse.transform(m)
+
+    assert math.isclose(ellipse.ratio, 1.0, abs_tol=1e-12)
+    assert math.isclose(ellipse.minor_axis.magnitude, ellipse.major_axis.magnitude)
+    for vertex, expected in zip(ellipse.vertices(params), expected_vertices):
+        assert vertex.isclose(expected, abs_tol=1e-9)
+
+
+def test_transformation_of_circle_to_ellipse():
+    # non-uniform scaling turns a circle into an ellipse, the params stay
+    # unchanged because the source axes are parallel to the world axes:
+    ellipse = ConstructionEllipse(
+        major_axis=(3, 0), ratio=1.0, start_param=0.2, end_param=1.0
+    )
+
+    ellipse.transform(Matrix44.scale(2, 0.5, 1))
+
+    assert ellipse.major_axis.isclose((6, 0, 0))
+    assert ellipse.minor_axis.isclose((0, 1.5, 0))
+    assert math.isclose(ellipse.ratio, 0.25)
+    assert math.isclose(ellipse.start_param, 0.2)
+    assert math.isclose(ellipse.end_param, 1.0)
+
+
+@pytest.mark.parametrize("m", MATRICES, ids=IDS)
+def test_transformation_of_ellipse_with_ratio_greater_than_one(m):
+    # ConstructionEllipse() accepts a ratio > 1, the transformed ellipse is
+    # stored with a ratio <= 1 and the major axis as major axis:
+    ellipse = ConstructionEllipse(
+        major_axis=(5, 0), ratio=2, start_param=0.2, end_param=1.0
+    )
+    assert ellipse.minor_axis.magnitude > ellipse.major_axis.magnitude
+
+    assert_affine_image(ellipse, m)
+
+
+def test_transformation_swaps_major_and_minor_axis():
+    # scaling along the minor axis makes the minor axis the new major axis:
+    ellipse = base_ellipse()
+
+    ellipse.transform(Matrix44.scale(1, 4, 1))
+
+    assert ellipse.major_axis.isclose((0, 6, 0))
+    assert math.isclose(ellipse.ratio, 0.5)
+    # the params are rotated by π/2:
+    assert math.isclose(ellipse.start_param, (0.2 - math.pi / 2) % math.tau)
+    assert math.isclose(ellipse.end_param, (1.0 - math.pi / 2) % math.tau)
+
+
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44.scale(1, 0, 1),  # collapses the minor axis
+        Matrix44.scale(0, 0, 0),  # collapses the ellipse into a point
+        Matrix44([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),  # projection
+    ],
+    ids=["collapse-minor-axis", "collapse-to-point", "projection"],
+)
+def test_transformation_with_singular_matrix_raises(m):
+    ellipse = base_ellipse()
+
+    with pytest.raises(ArithmeticError):
+        ellipse.transform(m)
+
+    # the ellipse is unchanged:
+    assert ellipse.major_axis == (3, 0, 0)
+    assert ellipse.ratio == 0.5
+    assert ellipse.start_param == 0.2
+    assert ellipse.end_param == 1.0
+
+
+def test_transformation_roundtrip():
+    ellipse = base_ellipse()
+    params = list(ellipse.params(10))
+    original_vertices = list(ellipse.vertices(params))
+    start_param, end_param = ellipse.start_param, ellipse.end_param
+    m = (
+        Matrix44.scale(2, 0.5, 1.5)
+        @ Matrix44.x_rotate(0.3)
+        @ Matrix44.translate(1, 2, 3)
+    )
+    inverse = Matrix44(m)
+    inverse.inverse()
+
+    ellipse.transform(m)
+    ellipse.transform(inverse)
+
+    for vertex, expected in zip(ellipse.vertices(params), original_vertices):
+        assert vertex.isclose(expected, abs_tol=1e-9)
+    assert math.isclose(ellipse.start_param, start_param, abs_tol=1e-9)
+    assert math.isclose(ellipse.end_param, end_param, abs_tol=1e-9)
+
+
+@pytest.mark.parametrize("m", MATRICES, ids=IDS)
+def test_transformation_of_tangents(m):
+    # tangents are transformed by the linear part of the matrix, this verifies
+    # the mapping of the params to the transformed ellipse:
+    ellipse = base_ellipse()
+    params = list(ellipse.params(7))
+    original_vertices = list(ellipse.vertices(params))
+    original_tangents = list(ellipse.tangents(params))
+
+    ellipse.transform(m)
+
+    new_params = list(
+        ellipse.params_from_vertices(m.transform_vertices(original_vertices))
+    )
+    for new_param, tangent in zip(new_params, original_tangents):
+        expected = list(m.transform_directions([tangent]))[0].normalize()
+        assert next(ellipse.tangents([new_param])).isclose(expected, abs_tol=1e-9)
+
+
+if __name__ == "__main__":
+    pytest.main([__file__])
