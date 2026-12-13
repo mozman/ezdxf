@@ -541,7 +541,7 @@ def test_transformation_roundtrip():
         @ Matrix44.x_rotate(0.3)
         @ Matrix44.translate(1, 2, 3)
     )
-    inverse = Matrix44(m)
+    inverse = m.copy()
     inverse.inverse()
 
     ellipse.transform(m)
