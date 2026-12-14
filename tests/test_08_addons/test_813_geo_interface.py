@@ -3,6 +3,7 @@
 from typing import cast
 import pytest
 import copy
+import json
 import ezdxf
 from ezdxf.math import Vec3, Matrix44
 from ezdxf.entities import (
@@ -596,6 +597,26 @@ def test_hatch_style_ignore_keeps_nested_external_path_as_hole():
     mapping = geo.proxy(hatch).__geo_interface__
     assert mapping["type"] == "Polygon"
     assert mapping["coordinates"] == [EXTERIOR, HOLE1]
+
+
+@pytest.mark.parametrize(
+    "force_line_string, geo_type", [(False, "MultiPolygon"), (True, "MultiLineString")]
+)
+def test_serialize_iterable_of_multipart_hatches(force_line_string, geo_type):
+    hatch = hatch_with_two_exterior_paths()
+    hatch.dxf.hatch_style = const.HATCH_STYLE_NESTED
+    hatches = [hatch, hatch.copy().translate(30, 0, 0)]
+    mapping = geo.proxy(
+        iter(hatches), force_line_string=force_line_string
+    ).__geo_interface__
+    assert json.loads(json.dumps(mapping))["type"] == geo_type
+    assert mapping["coordinates"] == [
+        part
+        for entity in hatches
+        for part in geo.proxy(
+            entity, force_line_string=force_line_string
+        ).__geo_interface__["coordinates"]
+    ]
 
 
 @pytest.mark.parametrize(

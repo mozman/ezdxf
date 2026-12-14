@@ -978,8 +978,13 @@ def join_multi_single_type_mappings(geometries: Iterable[GeoMapping]) -> GeoMapp
         raise TypeError(f"Type mismatch: {str(types)}")
     elif len(types) == 0:
         return dict()
+
+    type_ = types.pop()
+    if type_ in (MULTI_LINE_STRING, MULTI_POLYGON):
+        data = [part for coordinates in data for part in coordinates]
     else:
-        return {TYPE: "Multi" + tuple(types)[0], COORDINATES: data}
+        type_ = "Multi" + type_
+    return {TYPE: type_, COORDINATES: data}
 
 
 def geometry_collection_mapping(geometries: Iterable[GeoMapping]) -> GeoMapping:
