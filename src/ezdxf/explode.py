@@ -2,13 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 import logging
-from typing import (
-    TYPE_CHECKING,
-    Iterable,
-    Callable,
-    Optional,
-    cast,
-)
+from typing import TYPE_CHECKING, Iterable, Callable, cast
 from ezdxf.lldxf import const
 from ezdxf.entities import factory
 from ezdxf.entities.boundary_paths import (
@@ -28,13 +22,7 @@ from ezdxf.query import EntityQuery
 from ezdxf.entities.copy import default_copy, CopyNotSupported
 
 if TYPE_CHECKING:
-    from ezdxf.entities import (
-        DXFGraphic,
-        Insert,
-        Attrib,
-        Text,
-        Dimension,
-    )
+    from ezdxf.entities import DXFGraphic, Insert, Attrib, Text, Dimension
     from ezdxf.entities.polygon import DXFPolygon
     from ezdxf.layouts import BaseLayout
 
@@ -109,7 +97,7 @@ def explode_block_reference(
             # Rendering such an entity again discards the OCS and creates wrong
             # geometry for mirrored and 3D block references. Therefore only
             # DIMENSION entities without any geometry need rendering:
-            dimension_to_render: Optional[Dimension] = None
+            dimension_to_render: Dimension | None = None
             if entity.dxftype() == "DIMENSION":
                 dimension = cast("Dimension", entity)
                 if not dimension.virtual_block_content:
@@ -174,7 +162,7 @@ def attrib_to_text(attrib: Attrib) -> Text:
 def virtual_block_reference_entities(
     block_ref: Insert,
     *,
-    skipped_entity_callback: Optional[Callable[[DXFGraphic, str], None]] = None,
+    skipped_entity_callback: Callable[[DXFGraphic, str], None] | None = None,
     redraw_order=False,
     copy_strategy=default_copy,
 ) -> Iterable[DXFGraphic]:
@@ -285,7 +273,7 @@ EXCLUDE_FROM_EXPLODE = {"POINT"}
 
 
 def explode_entity(
-    entity: DXFGraphic, target_layout: Optional[BaseLayout] = None
+    entity: DXFGraphic, target_layout: BaseLayout | None = None
 ) -> EntityQuery:
     """Explode parts of an entity as primitives into target layout, if target
     layout is ``None``, the target layout is the layout of the source entity.
