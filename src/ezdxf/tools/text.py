@@ -427,7 +427,8 @@ def fast_plain_mtext(text: str, split=False) -> Union[list[str], str]:
 
     This function is more than 4x faster than :func:`plain_mtext`, but does not
     remove single letter inline commands with arguments without a terminating
-    semicolon like this ``"\\C1red text"``.
+    semicolon like this ``"\\C1red text"``. It is overall less accurate than the 
+    regular :func:`plain_mtext` function and is meant for simple tasks.
 
     .. note::
 
