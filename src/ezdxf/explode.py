@@ -1,4 +1,4 @@
-# Copyright (c) 2020-2023, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 import logging
@@ -99,7 +99,7 @@ def explode_block_reference(
             "Block reference has to be assigned to a DXF document."
         )
 
-    def _explode_single_block_ref(block_ref):
+    def _explode_single_block_ref(block_ref: Insert) -> None:
         for entity in virtual_block_reference_entities(
             block_ref, redraw_order=redraw_order, copy_strategy=copy_strategy
         ):
