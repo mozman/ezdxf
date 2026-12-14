@@ -73,8 +73,8 @@ def explode_block_reference(
     Attached ATTRIB entities are converted to TEXT entities, this is the
     behavior of the BURST command of the AutoCAD Express Tools.
 
-    This method does not apply the clipping path created by the XCLIP command. 
-    The method returns all entities and ignores the clipping path polygon and no 
+    This method does not apply the clipping path created by the XCLIP command.
+    The method returns all entities and ignores the clipping path polygon and no
     entity is clipped.
 
     Args:
@@ -103,12 +103,20 @@ def explode_block_reference(
         for entity in virtual_block_reference_entities(
             block_ref, redraw_order=redraw_order, copy_strategy=copy_strategy
         ):
-            dxftype = entity.dxftype()
+            # A virtual DIMENSION entity carries its own geometry in the WCS.
+            # Binding it to the document creates the geometry block in the OCS
+            # of the DIMENSION entity, see Dimension.post_bind_hook().
+            # Rendering such an entity again discards the OCS and creates wrong
+            # geometry for mirrored and 3D block references. Therefore only
+            # DIMENSION entities without any geometry need rendering:
+            dimension_to_render: Optional[Dimension] = None
+            if entity.dxftype() == "DIMENSION":
+                dimension = cast("Dimension", entity)
+                if not dimension.virtual_block_content:
+                    dimension_to_render = dimension
             target_layout.add_entity(entity)
-            if dxftype == "DIMENSION":
-                # Render a graphical representation for each exploded DIMENSION
-                # entity as anonymous block.
-                cast("Dimension", entity).render()
+            if dimension_to_render is not None:
+                dimension_to_render.render()
             entities.append(entity)
 
         # Convert attached ATTRIB entities to TEXT entities:
@@ -182,8 +190,8 @@ def virtual_block_reference_entities(
     These entities are located at the 'exploded' positions, but are not stored in
     the entity database, have no handle and are not assigned to any layout.
 
-    This method does not apply the clipping path created by the XCLIP command. 
-    The method returns all entities and ignores the clipping path polygon and no 
+    This method does not apply the clipping path created by the XCLIP command.
+    The method returns all entities and ignores the clipping path polygon and no
     entity is clipped.
 
     Args:

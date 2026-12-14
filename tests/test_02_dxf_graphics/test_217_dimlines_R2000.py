@@ -274,6 +274,57 @@ def test_dimension_in_mirrored_block_reference(dxf2000):
         assert m.isclose((-o.x, o.y, o.z))
 
 
+@pytest.mark.parametrize("dxfattribs", [{}, {"xscale": -1}], ids=["plain", "mirrored"])
+def test_explode_dimension_in_block_reference(dxf2000, dxfattribs):
+    # explode() must not render the DIMENSION entity again, because rendering
+    # discards the OCS of the DIMENSION entity:
+    block = dxf2000.blocks.new_anonymous_block()
+    dimline = block.add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
+    dimline.render()
+    blockref = dxf2000.modelspace().add_blockref(
+        block.name, (0, 0), dxfattribs=dxfattribs
+    )
+    vdim = next(e for e in blockref.virtual_entities() if e.dxftype() == "DIMENSION")
+    expected_points = _dim_points(vdim)
+
+    dimension = blockref.explode().query("DIMENSION").first
+    assert dimension.dxf.hasattr("geometry") is True
+    points = _dim_points(dimension)
+    assert len(points) == len(expected_points) == 5
+    for e, p in zip(expected_points, points):
+        assert p.isclose(e)
+
+
+def test_explode_3d_dimension_in_block_reference(dxf2000):
+    block = dxf2000.blocks.new_anonymous_block()
+    _add_3d_linear_dimension(block)
+    blockref = dxf2000.modelspace().add_blockref(block.name, (0, 0))
+    vdim = next(e for e in blockref.virtual_entities() if e.dxftype() == "DIMENSION")
+    assert vdim.dxf.extrusion.isclose(Z_AXIS) is False
+    expected_points = _dim_points(vdim)
+
+    dimension = blockref.explode().query("DIMENSION").first
+    assert dimension.dxf.hasattr("geometry") is True
+    points = _dim_points(dimension)
+    assert len(points) == len(expected_points) == 5
+    for e, p in zip(expected_points, points):
+        assert p.isclose(e)
+
+
+def test_explode_dimension_without_geometry_block():
+    # A DIMENSION entity without a geometry block is still rendered by explode():
+    doc = ezdxf.new("R2000", setup=True)
+    block = doc.blocks.new_anonymous_block()
+    dimline = block.add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
+    dimline.render(discard=True)
+    assert dimline.dimension.dxf.hasattr("geometry") is False
+    blockref = doc.modelspace().add_blockref(block.name, (0, 0))
+
+    dimension = blockref.explode().query("DIMENSION").first
+    assert dimension.dxf.hasattr("geometry") is True
+    assert len(_dim_points(dimension)) == 5
+
+
 @pytest.mark.parametrize(
     "m",
     [
