@@ -476,6 +476,15 @@ def fast_plain_mtext(text: str, split=False) -> Union[list[str], str]:
                 try:
                     while char != ";":  # end of format marker
                         char = search_chars.pop()
+                        if (
+                            stacking
+                            and char == "\\"
+                            and search_chars
+                            and search_chars[-1] in "\\;"
+                        ):
+                            # escaped backslash or semicolon is user data
+                            chars.append(search_chars.pop())
+                            continue
                         if stacking and char != ";":
                             # append user data of stacking command
                             chars.append(char)

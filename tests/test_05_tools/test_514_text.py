@@ -310,6 +310,13 @@ def test_plain_mtext_decodes_escaped_backslashes(func):
 
 
 @pytest.mark.parametrize("func", [fast_plain_mtext, plain_mtext])
+def test_plain_mtext_decodes_escaped_chars_in_stacked_text(func):
+    # Escaped backslashes and semicolons are user data and do not end the stack:
+    assert func(r"\S1/\\;tail") == r"1/\tail"
+    assert func(r"\S1\;2/3;tail") == "1;2/3tail"
+
+
+@pytest.mark.parametrize("func", [fast_plain_mtext, plain_mtext])
 def test_plain_mtext_keeps_unicode_escape_sequences(func):
     # "\U+XXXX" has no terminating semicolon and must not swallow the text
     # up to the next ";" of a following inline code
