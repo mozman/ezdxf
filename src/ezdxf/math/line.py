@@ -1,7 +1,6 @@
-# Copyright (c) 2010-2024, Manfred Moitzi
+# Copyright (c) 2010-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Optional
 import math
 from ezdxf.math import Vec2, intersection_line_line_2d, UVec
 from .construct2d import is_point_left_of_line, TOLERANCE
@@ -12,12 +11,12 @@ __all__ = ["ConstructionRay", "ConstructionLine", "ParallelRaysError"]
 
 
 class ParallelRaysError(ArithmeticError):
-    pass
+    """Raised when an operation requires intersecting rays, but the rays are
+    parallel.
+    """
 
 
 HALF_PI = math.pi / 2.0
-THREE_PI_HALF = 1.5 * math.pi
-DOUBLE_PI = math.pi * 2.0
 ABS_TOL = 1e-12
 
 
@@ -26,191 +25,169 @@ class ConstructionRay:
 
     Args:
         p1: definition point 1
-        p2: ray direction as 2nd point or ``None``
-        angle: ray direction as angle in radians or ``None``
+        p2: 2nd point that defines the ray direction, or ``None``
+        angle: ray direction as angle in radians, or ``None``
+
+    Raises:
+        ValueError: if `p2` and `angle` are both ``None`` or if `p1` and `p2`
+            are the same point
 
     """
 
-    def __init__(
-        self, p1: UVec, p2: Optional[UVec] = None, angle: Optional[float] = None
-    ):
+    def __init__(self, p1: UVec, p2: UVec | None = None, angle: float | None = None):
         self._location = Vec2(p1)
-        self._angle: Optional[float]
-        self._slope: Optional[float]
-        self._yof0: Optional[float]
         self._direction: Vec2
-        self._is_vertical: bool
-        self._is_horizontal: bool
+        self._angle: float
 
         if p2 is not None:
-            p2_ = Vec2(p2)
-            if self._location.x < p2_.x:
-                self._direction = (p2_ - self._location).normalize()
-            else:
-                self._direction = (self._location - p2_).normalize()
+            offset = Vec2(p2) - self._location
+            if offset.is_null:
+                raise ValueError("p1 and p2 are identical")
+            self._direction = offset.normalize()
             self._angle = self._direction.angle
         elif angle is not None:
-            self._angle = angle
+            self._angle = float(angle)
             self._direction = Vec2.from_angle(angle)
         else:
             raise ValueError("p2 or angle required.")
 
+        self._slope: float | None
         if abs(self._direction.x) <= ABS_TOL:
             self._slope = None
-            self._yof0 = None
         else:
             self._slope = self._direction.y / self._direction.x
-            self._yof0 = self._location.y - self._slope * self._location.x
         self._is_vertical = self._slope is None
         self._is_horizontal = abs(self._direction.y) <= ABS_TOL
 
     @property
     def location(self) -> Vec2:
-        """Location vector as :class:`Vec2`."""
+        """Location point of the ray as :class:`Vec2` object."""
         return self._location
 
     @property
     def direction(self) -> Vec2:
-        """Direction vector as :class:`Vec2`."""
+        """Normalized direction vector of the ray as :class:`Vec2` object."""
         return self._direction
 
     @property
-    def slope(self) -> Optional[float]:
-        """Slope of ray or ``None`` if vertical."""
+    def slope(self) -> float | None:
+        """Slope of the ray, or ``None`` if the ray is vertical."""
         return self._slope
 
     @property
     def angle(self) -> float:
-        """Angle between x-axis and ray in radians."""
-        if self._angle is None:
-            return self._direction.angle
-        else:
-            return self._angle
+        """Angle between the x-axis and the ray in radians."""
+        return self._angle
 
     @property
     def angle_deg(self) -> float:
-        """Angle between x-axis and ray in degrees."""
-        return math.degrees(self.angle)
+        """Angle between the x-axis and the ray in degrees."""
+        return math.degrees(self._angle)
 
     @property
     def is_vertical(self) -> bool:
-        """``True`` if ray is vertical (parallel to y-axis)."""
+        """Returns ``True`` if the ray is parallel to the y-axis."""
         return self._is_vertical
 
     @property
     def is_horizontal(self) -> bool:
-        """``True`` if ray is horizontal (parallel to x-axis)."""
+        """Returns ``True`` if the ray is parallel to the x-axis."""
         return self._is_horizontal
 
     def __repr__(self) -> str:
         return (
-            "ConstructionRay(p1=({0.location.x:.3f}, {0.location.y:.3f}), "
-            "angle={0.angle:.5f})".format(self)
+            f"ConstructionRay(p1=({self._location.x:.3f}, "
+            f"{self._location.y:.3f}), angle={self._angle:.5f})"
         )
 
     def is_parallel(self, other: ConstructionRay) -> bool:
-        """Returns ``True`` if rays are parallel."""
-        if self._is_vertical:
-            return other._is_vertical
-        if other._is_vertical:
-            return False
-        if self._is_horizontal:
-            return other._is_horizontal
-        # guards above guarantee that no slope is None
-        return math.isclose(self._slope, other._slope, abs_tol=ABS_TOL)  # type: ignore
+        """Returns ``True`` if the ray is parallel to `other`."""
+        d1 = self._direction
+        d2 = other._direction
+        # The cross product of unit direction vectors is the sine of the
+        # enclosed angle. The tolerance accepts two rays that deviate from the
+        # same axis by up to ABS_TOL each.
+        return abs(d1.x * d2.y - d1.y * d2.x) <= 2.0 * ABS_TOL
 
     def intersect(self, other: ConstructionRay) -> Vec2:
-        """Returns the intersection point as ``(x, y)`` tuple of `self` and
-        `other`.
+        """Returns the intersection point of the ray and `other` as
+        :class:`Vec2` object.
 
         Raises:
-             ParallelRaysError: if rays are parallel
+            ParallelRaysError: if the rays are parallel
 
         """
-        ray1 = self
-        ray2 = other
-        if ray1.is_parallel(ray2):
+        if self.is_parallel(other):
             raise ParallelRaysError("Rays are parallel")
 
-        if ray1._is_vertical:
-            x = ray1._location.x
-            if ray2.is_horizontal:
-                y = ray2._location.y
-            else:
-                y = ray2.yof(x)
-        elif ray2._is_vertical:
-            x = ray2._location.x
-            if ray1.is_horizontal:
-                y = ray1._location.y
-            else:
-                y = ray1.yof(x)
-        elif ray1._is_horizontal:
-            y = ray1._location.y
-            x = ray2.xof(y)
-        elif ray2._is_horizontal:
-            y = ray2._location.y
-            x = ray1.xof(y)
-        else:
-            # Parametric intersection relative to ray1._location. Computing the
-            # hit point relative to a nearby location (instead of the slope /
-            # y-intercept form based on x=0) avoids catastrophic cancellation
-            # for near-axis-aligned rays with large coordinates.
-            # The is_parallel() guard above guarantees denom != 0 here.
-            o = ray2._location - ray1._location
-            d1 = ray1._direction
-            d2 = ray2._direction
-            denom = d1.x * d2.y - d1.y * d2.x
-            t = (o.x * d2.y - o.y * d2.x) / denom
-            x, y = ray1._location + d1 * t
-        return Vec2((x, y))
+        d1 = self._direction
+        d2 = other._direction
+        # Parametric intersection relative to self._location. Computing the
+        # intersection point relative to a nearby location avoids catastrophic
+        # cancellation for near-axis-aligned rays with large coordinates.
+        # The is_parallel() guard above guarantees that denom is not zero.
+        delta = other._location - self._location
+        denom = d1.x * d2.y - d1.y * d2.x
+        t = (delta.x * d2.y - delta.y * d2.x) / denom
+        return self._location + d1 * t
 
     def orthogonal(self, location: UVec) -> ConstructionRay:
-        """Returns orthogonal ray at `location`."""
-        return ConstructionRay(location, angle=self.angle + HALF_PI)
+        """Returns the orthogonal ray through `location`."""
+        return ConstructionRay(location, angle=self._angle + HALF_PI)
 
     def yof(self, x: float) -> float:
-        """Returns y-value of ray for `x` location.
+        """Returns the y-value of the ray at the x-axis value `x`.
 
         Raises:
-            ArithmeticError: for vertical rays
+            ArithmeticError: if the ray is vertical
 
         """
-        if self._is_vertical:
-            raise ArithmeticError
-        # guard above guarantee that slope is not None
-        return self._yof0 + float(x) * self._slope  # type: ignore
+        if self._slope is None:
+            raise ArithmeticError("Ray is vertical")
+        # compute relative to the location point to avoid cancellation for large
+        # coordinates
+        return self._location.y + (float(x) - self._location.x) * self._slope
 
     def xof(self, y: float) -> float:
-        """Returns x-value of ray for `y` location.
+        """Returns the x-value of the ray at the y-axis value `y`.
 
         Raises:
-            ArithmeticError: for horizontal rays
+            ArithmeticError: if the ray is horizontal
 
         """
-        if self._is_vertical:  # slope == None
+        if self._slope is None:  # vertical ray
             return self._location.x
-        elif not self._is_horizontal:  # slope != None & slope != 0
-            return (float(y) - self._yof0) / self._slope  # type: ignore
-        else:
-            raise ArithmeticError
+        elif self._is_horizontal:
+            raise ArithmeticError("Ray is horizontal")
+        # compute relative to the location point to avoid cancellation for large
+        # coordinates
+        return self._location.x + (float(y) - self._location.y) / self._slope
 
     def bisectrix(self, other: ConstructionRay) -> ConstructionRay:
-        """Bisectrix between `self` and `other`."""
+        """Returns the bisector ray between the ray and `other`.
+
+        Raises:
+            ParallelRaysError: if the rays are parallel
+
+        """
         intersection = self.intersect(other)
-        alpha = (self.angle + other.angle) / 2.0
-        return ConstructionRay(intersection, angle=alpha)
+        # The sum of the unit direction vectors points along the internal
+        # bisector and handles the wrap-around at the x-axis correctly.
+        direction = self._direction + other._direction
+        return ConstructionRay(intersection, angle=direction.angle)
 
 
 class ConstructionLine:
     """Construction tool for 2D lines.
 
     The :class:`ConstructionLine` class is similar to :class:`ConstructionRay`,
-    but has a start- and endpoint. The direction of line goes from start- to
-    endpoint, "left of line" is always in relation to this line direction.
+    but has a start- and an endpoint. The direction of the line goes from the
+    start- to the endpoint. "Left of line" is always in relation to this
+    direction.
 
     Args:
-        start: start point of line as :class:`Vec2` compatible object
-        end: end point of line as :class:`Vec2` compatible object
+        start: start point of the line as :class:`Vec2` compatible object
+        end: end point of the line as :class:`Vec2` compatible object
 
     """
 
@@ -219,20 +196,19 @@ class ConstructionLine:
         self.end = Vec2(end)
 
     def __repr__(self) -> str:
-        return "ConstructionLine({0.start}, {0.end})".format(self)
+        return f"ConstructionLine({self.start}, {self.end})"
 
     @property
     def bounding_box(self) -> BoundingBox2d:
-        """bounding box of line as :class:`BoundingBox2d` object."""
+        """Bounding box of the line as :class:`BoundingBox2d` object."""
         return BoundingBox2d((self.start, self.end))
 
     def translate(self, dx: float, dy: float) -> None:
-        """
-        Move line about `dx` in x-axis and about `dy` in y-axis.
+        """Move the line by `dx` along the x-axis and by `dy` along the y-axis.
 
         Args:
-            dx: translation in x-axis
-            dy: translation in y-axis
+            dx: translation in x-axis direction
+            dy: translation in y-axis direction
 
         """
         v = Vec2(dx, dy)
@@ -240,59 +216,59 @@ class ConstructionLine:
         self.end += v
 
     @property
-    def sorted_points(self):
+    def sorted_points(self) -> tuple[Vec2, Vec2]:
+        """Returns the start- and endpoint sorted by their :class:`Vec2` order."""
         return (
-            (self.end, self.start)
-            if self.start > self.end
-            else (self.start, self.end)
+            (self.end, self.start) if self.start > self.end else (self.start, self.end)
         )
 
     @property
-    def ray(self):
-        """collinear :class:`ConstructionRay`."""
+    def ray(self) -> ConstructionRay:
+        """Collinear :class:`ConstructionRay`."""
         return ConstructionRay(self.start, self.end)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, ConstructionLine):
-            raise TypeError(type(other))
+            return NotImplemented
         return self.sorted_points == other.sorted_points
 
     def __lt__(self, other: object) -> bool:
         if not isinstance(other, ConstructionLine):
-            raise TypeError(type(other))
+            return NotImplemented
         return self.sorted_points < other.sorted_points
 
     def length(self) -> float:
-        """Returns length of line."""
+        """Returns the length of the line."""
         return (self.end - self.start).magnitude
 
     def midpoint(self) -> Vec2:
-        """Returns mid point of line."""
+        """Returns the midpoint of the line as :class:`Vec2` object."""
         return self.start.lerp(self.end)
 
     @property
     def is_vertical(self) -> bool:
-        """``True`` if line is vertical."""
-        return math.isclose(self.start.x, self.end.x)
+        """Returns ``True`` if the line is parallel to the y-axis."""
+        return math.isclose(self.start.x, self.end.x, abs_tol=TOLERANCE)
 
     @property
     def is_horizontal(self) -> bool:
-        """``True`` if line is horizontal."""
-        return math.isclose(self.start.y, self.end.y)
+        """Returns ``True`` if the line is parallel to the x-axis."""
+        return math.isclose(self.start.y, self.end.y, abs_tol=TOLERANCE)
 
     def inside_bounding_box(self, point: UVec) -> bool:
-        """Returns ``True`` if `point` is inside of line bounding box."""
+        """Returns ``True`` if `point` is inside the line bounding box."""
         return self.bounding_box.inside(point)
 
     def intersect(
         self, other: ConstructionLine, abs_tol: float = TOLERANCE
-    ) -> Optional[Vec2]:
-        """Returns the intersection point of to lines or ``None`` if they have
-        no intersection point.
+    ) -> Vec2 | None:
+        """Returns the intersection point of the line and `other` as
+        :class:`Vec2` object, or ``None`` if the lines have no intersection
+        point.
 
         Args:
             other: other :class:`ConstructionLine`
-            abs_tol: tolerance for distance check
+            abs_tol: absolute tolerance for the intersection test
 
         """
         return intersection_line_line_2d(
@@ -305,16 +281,22 @@ class ConstructionLine:
     def has_intersection(
         self, other: ConstructionLine, abs_tol: float = TOLERANCE
     ) -> bool:
-        """Returns ``True`` if has intersection with `other` line."""
-        return self.intersect(other, abs_tol=abs_tol) is not None
+        """Returns ``True`` if the line intersects `other`.
 
-    def is_point_left_of_line(self, point: UVec, colinear=False) -> bool:
-        """Returns ``True`` if `point` is left of construction line in relation
-        to the line direction from start to end.
-
-        If `colinear` is ``True``, a colinear point is also left of the line.
+        Args:
+            other: other :class:`ConstructionLine`
+            abs_tol: absolute tolerance for the intersection test
 
         """
-        return is_point_left_of_line(
-            point, self.start, self.end, colinear=colinear
-        )
+        return self.intersect(other, abs_tol=abs_tol) is not None
+
+    def is_point_left_of_line(self, point: UVec, colinear: bool = False) -> bool:
+        """Returns ``True`` if `point` is left of the line in relation to the
+        line direction from start to end.
+
+        Args:
+            point: point to test
+            colinear: if ``True``, a collinear point is also left of the line
+
+        """
+        return is_point_left_of_line(point, self.start, self.end, colinear=colinear)
