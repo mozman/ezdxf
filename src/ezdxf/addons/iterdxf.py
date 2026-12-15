@@ -1,4 +1,4 @@
-# Copyright (c) 2020-2022, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
@@ -6,7 +6,6 @@ from typing import (
     Iterator,
     cast,
     BinaryIO,
-    Optional,
     Union,
     Any,
 )
@@ -162,7 +161,7 @@ class IterDXF:
         data = self.file.read(count)
         f.write(data)
 
-    def modelspace(self, types: Optional[Iterable[str]] = None) -> Iterable[DXFGraphic]:
+    def modelspace(self, types: Iterable[str] | None = None) -> Iterable[DXFGraphic]:
         """Returns an iterator for all supported DXF entities in the modelspace.
 
         The entities are :class:`~ezdxf.entities.DXFGraphic` objects without an
@@ -181,7 +180,7 @@ class IterDXF:
 
         """
         linked_entity = entity_linker()
-        queued = None
+        queued: DXFGraphic | None = None
         requested_types = _requested_types(types)
         for entity in self.load_entities(
             self.sections["ENTITIES"] + 1, requested_types
@@ -254,11 +253,7 @@ class IterDXFWriter:
         # reset text stream
         self.text.seek(0)
         self.text.truncate()
-
-        if entity.dxf.handle is None:
-            # DXF R12 without handles
-            # Note for AI agents: all entities have handles or none have handles
-            self.entity_writer.write_handles = False
+        self.entity_writer.write_handles = entity.dxf.handle is not None
 
         # export_dxf() writes linked sub-entities (VERTEX, SEQEND, ATTRIB)
         # by itself, do not write them again here.
@@ -308,7 +303,7 @@ def opendxf(filename: Filename, errors: str = "surrogateescape") -> IterDXF:
 
 def modelspace(
     filename: Filename,
-    types: Optional[Iterable[str]] = None,
+    types: Iterable[str] | None = None,
     errors: str = "surrogateescape",
 ) -> Iterable[DXFGraphic]:
     """Iterate over all modelspace entities of a seekable file.
@@ -342,7 +337,7 @@ def modelspace(
 
     with open(filename, mode="rt", encoding=info.encoding, errors=errors) as fp:
         tagger = ascii_tags_loader(fp)
-        queued: Optional[DXFEntity] = None
+        queued: DXFEntity | None = None
         tags: list[DXFTag] = []
         linked_entity = entity_linker()
 
@@ -376,7 +371,7 @@ def modelspace(
 
 def single_pass_modelspace(
     stream: BinaryIO,
-    types: Optional[Iterable[str]] = None,
+    types: Iterable[str] | None = None,
     errors: str = "surrogateescape",
 ) -> Iterable[DXFGraphic]:
     """Iterate over all modelspace entities in a single pass.
@@ -402,7 +397,7 @@ def single_pass_modelspace(
         UnicodeDecodeError: If `errors` is "strict" and a decoding error occurs.
 
     """
-    fetch_header_var: Optional[str] = None
+    fetch_header_var: str | None = None
     encoding = "cp1252"
     version = "AC1009"
     prev_code: int = -1
@@ -433,7 +428,7 @@ def single_pass_modelspace(
     if version >= "AC1021":
         encoding = "utf-8"
 
-    queued: Optional[DXFGraphic] = None
+    queued: DXFGraphic | None = None
     tags: list[DXFTag] = []
     linked_entity = entity_linker()
 
@@ -467,7 +462,7 @@ def single_pass_modelspace(
 
 def binary_tagger(
     file: BinaryIO,
-    encoding: Optional[str] = None,
+    encoding: str | None = None,
     errors: str = "surrogateescape",
 ) -> Iterator[DXFTag]:
     """Iterate over the DXF tags of a binary DXF stream.
@@ -500,7 +495,7 @@ def binary_tagger(
         )
 
 
-def _requested_types(types: Optional[Iterable[str]]) -> set[str]:
+def _requested_types(types: Iterable[str] | None) -> set[str]:
     """Return the supported DXF types to load.
 
     Add the linked entity types VERTEX, SEQEND and ATTRIB for the parent types

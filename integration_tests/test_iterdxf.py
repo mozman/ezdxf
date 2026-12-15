@@ -1,4 +1,4 @@
-# Copyright (c) 2024, Manfred Moitzi
+# Copyright (c) 2026, Manfred Moitzi
 # License: MIT License
 """Integration tests for the iterdxf addon.
 
