@@ -1,4 +1,4 @@
-# Copyright (c) 2009-2021, Manfred Moitzi
+# Copyright (c) 2009-2026, Manfred Moitzi
 # License: MIT License
 import math
 from math import isclose
@@ -331,3 +331,105 @@ def test_intersect_line_in_one_point(start, end):
 def test_intersect_line_in_two_points(start, end):
     circle = ConstructionCircle((0, 0), 1.0)
     assert len(circle.intersect_line(ConstructionLine(start, end))) == 2
+
+
+def test_invalid_radius():
+    with pytest.raises(ValueError):
+        ConstructionCircle((0, 0), 0.0)
+    with pytest.raises(ValueError):
+        ConstructionCircle((0, 0), -1.0)
+
+
+def test_bounding_box():
+    circle = ConstructionCircle((1, 2), 3)
+    bbox = circle.bounding_box
+    assert bbox.extmin.isclose((-2, -1))
+    assert bbox.extmax.isclose((4, 5))
+
+
+def test_translate():
+    circle = ConstructionCircle((1, 2), 3)
+    circle.translate(4, -1)
+    assert circle.center.isclose((5, 1))
+    assert circle.bounding_box.extmin.isclose((2, -2))
+    assert circle.bounding_box.extmax.isclose((8, 4))
+
+
+def test_inside_includes_boundary():
+    circle = ConstructionCircle((1, 2), 3)
+    assert circle.inside(circle.point_at(0.5)) is True
+
+
+def test_tangent_location_and_direction():
+    circle = ConstructionCircle((1, 2), 3)
+    ray = circle.tangent(0)
+    assert ray.location.isclose((4, 2))
+    assert isclose(ray.angle, HALF_PI)
+
+
+def test_from_3p_rejects_duplicate_points():
+    with pytest.raises(ValueError):
+        ConstructionCircle.from_3p((0, 0), (0, 0), (1, 1))
+    with pytest.raises(ValueError):
+        ConstructionCircle.from_3p((0, 0), (1, 1), (0, 0))
+    with pytest.raises(ValueError):
+        ConstructionCircle.from_3p((0, 0), (1, 1), (1, 1))
+
+
+def test_from_3p_rejects_collinear_points():
+    with pytest.raises(ValueError):
+        ConstructionCircle.from_3p((0, 0), (1, 1), (2, 2))
+
+
+def test_from_3p_is_point_order_independent():
+    p1 = (3.0, 3.0)
+    p2 = (5.0, 7.0)
+    p3 = (12.0, 5.0)
+    expected = ConstructionCircle.from_3p(p1, p2, p3)
+    for points in ((p2, p3, p1), (p3, p1, p2)):
+        circle = ConstructionCircle.from_3p(*points)
+        assert circle.center.isclose(expected.center, abs_tol=1e-9)
+        assert isclose(circle.radius, expected.radius, abs_tol=1e-9)
+
+
+def test_from_3p_large_coordinates():
+    circle = ConstructionCircle.from_3p(
+        (1_000_000.0, 1_000_000.0),
+        (1_000_001.0, 1_000_000.0),
+        (1_000_000.0, 1_000_001.0),
+    )
+    assert circle.center.isclose((1_000_000.5, 1_000_000.5), abs_tol=1e-6)
+    assert isclose(circle.radius, math.sqrt(0.5), abs_tol=1e-9)
+
+
+def test_intersect_ray_near_tangent_inside_tolerance():
+    circle = ConstructionCircle((0, 0), 2.0)
+    ray = ConstructionRay((-3.0, 2.0 - 5e-11), angle=0)
+    points = circle.intersect_ray(ray, abs_tol=1e-10)
+    assert len(points) == 1
+
+
+def test_intersect_ray_through_center_large_coordinates():
+    center = Vec2(1e6, 2e6)
+    circle = ConstructionCircle(center, 5.0)
+    ray = ConstructionRay(center, angle=math.radians(89.999999999))
+    points = circle.intersect_ray(ray)
+    assert len(points) == 2
+    for point in points:
+        assert isclose(point.distance(center), 5.0, abs_tol=1e-9)
+
+
+def test_intersect_circle_external_tangent_within_tolerance():
+    circle1 = ConstructionCircle((0, 0), 3.0)
+    circle2 = ConstructionCircle((6.0 + 5e-11, 0), 3.0)
+    points = circle1.intersect_circle(circle2, abs_tol=1e-10)
+    assert len(points) == 1
+    assert points[0].isclose((3, 0), abs_tol=1e-9)
+
+
+def test_intersect_circle_internal_tangent_within_tolerance():
+    circle1 = ConstructionCircle((0, 0), 5.0)
+    circle2 = ConstructionCircle((4.0 - 5e-11, 0), 1.0)
+    points = circle1.intersect_circle(circle2, abs_tol=1e-10)
+    assert len(points) == 1
+    assert points[0].isclose((5, 0), abs_tol=1e-9)
