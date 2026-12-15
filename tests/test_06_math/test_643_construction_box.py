@@ -1,7 +1,7 @@
-# Copyright (c) 2019-2020, Manfred Moitzi
+# Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
 import math
-from ezdxf.math import ConstructionBox, ConstructionLine
+from ezdxf.math import ConstructionBox, ConstructionLine, Vec2
 
 
 class TestTextBox:
@@ -257,3 +257,146 @@ def test_issue_2020_01_30():
     end = (-2.1084952758329149e-16, -6.15)
     assert box.is_inside(start) is False
     assert box.is_inside(end) is False
+
+
+def test_repr():
+    box = ConstructionBox(center=(1, 2), width=3, height=4, angle=30)
+    assert repr(box) == "ConstructionBox((1.0, 2.0), 3, 4, 30)"
+
+
+def test_iteration_and_slicing():
+    box = ConstructionBox()
+    corners = list(box)
+    assert len(corners) == 4
+    assert all(a == b for a, b in zip(corners, box.corners))
+    assert box[0].isclose((-0.5, -0.5))
+    assert box[-1].isclose((-0.5, 0.5))
+    assert len(box[:2]) == 2
+    assert box[:2] == (box[0], box[1])
+
+
+def test_bounding_box():
+    box = ConstructionBox(center=(1, 2), width=4, height=2, angle=0)
+    bbox = box.bounding_box
+    assert bbox.extmin.isclose((-1, 1))
+    assert bbox.extmax.isclose((3, 3))
+
+
+def test_bounding_box_rotated():
+    box = ConstructionBox(center=(0, 0), width=4, height=2, angle=45)
+    bbox = box.bounding_box
+    extent = math.sqrt(2) * 1.5
+    assert bbox.extmin.isclose((-extent, -extent), abs_tol=1e-9)
+    assert bbox.extmax.isclose((extent, extent), abs_tol=1e-9)
+
+
+def test_border_lines():
+    box = ConstructionBox()
+    border_lines = box.border_lines()
+    assert len(border_lines) == 4
+    for index, line in enumerate(border_lines):
+        assert line.start == box[index]
+        assert line.end == box[(index + 1) % 4]
+
+
+def test_rotate():
+    box = ConstructionBox(width=2, height=1)
+    box.rotate(90)
+    assert box.angle == 90
+    assert box[0].isclose((0.5, -1))
+    assert box[2].isclose((-0.5, 1))
+
+
+def test_mutation_updates_corners():
+    box = ConstructionBox()
+    assert box[2].isclose((0.5, 0.5))
+    box.angle = 90
+    assert box[2].isclose((-0.5, 0.5))
+    box.width = 2
+    assert box[2].isclose((-0.5, 1))
+    box.translate(1, 1)
+    assert box[2].isclose((0.5, 2))
+
+
+def test_intersect_through_corners_has_no_duplicates():
+    box = ConstructionBox()
+    line = ConstructionLine((-1, -1), (1, 1))
+    result = box.intersect(line)
+    assert len(result) == 2
+    assert result[0].isclose((-0.5, -0.5))
+    assert result[1].isclose((0.5, 0.5))
+
+
+def test_intersect_along_border():
+    box = ConstructionBox()
+    line = ConstructionLine((-1, 0.5), (1, 0.5))
+    result = box.intersect(line)
+    assert len(result) == 2
+    assert result[0].isclose((-0.5, 0.5))
+    assert result[1].isclose((0.5, 0.5))
+
+
+def test_intersect_line_inside_box():
+    box = ConstructionBox()
+    line = ConstructionLine((-0.2, 0), (0.2, 0))
+    assert box.intersect(line) == []
+
+
+def test_intersect_line_with_one_end_inside():
+    box = ConstructionBox()
+    line = ConstructionLine((-1, 0), (0, 0))
+    result = box.intersect(line)
+    assert len(result) == 1
+    assert result[0].isclose((-0.5, 0))
+
+
+def test_intersect_rotated_box():
+    box = ConstructionBox(width=2, height=1, angle=90)
+    line = ConstructionLine((-2, 0.5), (2, 0.5))
+    result = box.intersect(line)
+    assert len(result) == 2
+    assert result[0].isclose((-0.5, 0.5))
+    assert result[1].isclose((0.5, 0.5))
+
+
+def test_is_inside_rotated_box_border_precision():
+    box = ConstructionBox(center=(0, 0), width=2, height=1, angle=45)
+    u = Vec2.from_deg_angle(45)
+    v = Vec2.from_deg_angle(135)
+    for du, dv in ((1, 1), (1, -1), (-1, 1), (-1, -1)):
+        point = u * du + v * (dv * 0.5)
+        assert box.is_inside(point) is True
+        assert box.is_inside(point + u * (du * 1e-6)) is False
+        assert box.is_inside(point + v * (dv * 1e-6)) is False
+
+
+def test_is_inside_large_coordinates():
+    center = (1e6, 2e6)
+    box = ConstructionBox(center=center, width=2, height=2, angle=45)
+    assert box.is_inside(center) is True
+    assert box.is_inside((1e6 + 2, 2e6)) is False
+
+
+def test_is_overlapping_rotated_touching_edges():
+    box1 = ConstructionBox(width=2, height=2)
+    box2 = ConstructionBox(center=(1 + math.sqrt(2), 0), width=2, height=2, angle=45)
+    assert box1.is_overlapping(box2) is True
+    assert box2.is_overlapping(box1) is True
+
+
+def test_is_overlapping_rotated_separated():
+    box1 = ConstructionBox(width=2, height=2)
+    box2 = ConstructionBox(
+        center=(1 + math.sqrt(2) + 1e-3, 0), width=2, height=2, angle=45
+    )
+    assert box1.is_overlapping(box2) is False
+    assert box2.is_overlapping(box1) is False
+
+
+def test_is_overlapping_large_coordinates():
+    center = (1e6, 2e6)
+    box1 = ConstructionBox(center=center, width=2, height=2)
+    box2 = ConstructionBox(center=(1e6 + 2, 2e6), width=2, height=2)
+    assert box1.is_overlapping(box2) is True
+    box3 = ConstructionBox(center=(1e6 + 2.001, 2e6), width=2, height=2)
+    assert box1.is_overlapping(box3) is False
