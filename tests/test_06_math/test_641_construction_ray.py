@@ -150,6 +150,19 @@ class TestConstructionRay:
         with pytest.raises(ValueError):
             ConstructionRay((1, 1), (1, 1))
 
+    def test_micro_scale_definition_points(self):
+        ray = ConstructionRay((0, 0), (5e-13, 0))
+        assert ray.is_horizontal is True
+        assert ray.direction.isclose((1, 0))
+
+    def test_intersect_angle_built_axis_rays_at_large_coordinates(self):
+        ray1 = ConstructionRay((0, 1e9), angle=0)
+        ray2 = ConstructionRay((1e9 + 0.1, 0), angle=HALF_PI)
+        hit = ray1.intersect(ray2)
+        assert hit.x == 1e9 + 0.1
+        assert hit.y == 1e9
+        assert ray2.intersect(ray1) == hit
+
     def test_missing_direction_raises_value_error(self):
         with pytest.raises(ValueError):
             ConstructionRay((1, 1))

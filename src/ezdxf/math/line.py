@@ -41,7 +41,7 @@ class ConstructionRay:
 
         if p2 is not None:
             offset = Vec2(p2) - self._location
-            if offset.is_null:
+            if offset.magnitude == 0.0:
                 raise ValueError("p1 and p2 are identical")
             self._direction = offset.normalize()
             self._angle = self._direction.angle
@@ -120,6 +120,27 @@ class ConstructionRay:
         if self.is_parallel(other):
             raise ParallelRaysError("Rays are parallel")
 
+        if self._is_vertical:
+            x = self._location.x
+            if other._is_horizontal:
+                y = other._location.y
+            else:
+                y = other.yof(x)
+            return Vec2(x, y)
+        if other._is_vertical:
+            x = other._location.x
+            if self._is_horizontal:
+                y = self._location.y
+            else:
+                y = self.yof(x)
+            return Vec2(x, y)
+        if self._is_horizontal:
+            y = self._location.y
+            return Vec2(other.xof(y), y)
+        if other._is_horizontal:
+            y = other._location.y
+            return Vec2(self.xof(y), y)
+
         d1 = self._direction
         d2 = other._direction
         # Parametric intersection relative to self._location. Computing the
@@ -164,7 +185,7 @@ class ConstructionRay:
         return self._location.x + (float(y) - self._location.y) / self._slope
 
     def bisectrix(self, other: ConstructionRay) -> ConstructionRay:
-        """Returns the bisector ray between the ray and `other`.
+        """Returns the bisector ray between `self` and `other`.
 
         Raises:
             ParallelRaysError: if the rays are parallel
@@ -224,7 +245,12 @@ class ConstructionLine:
 
     @property
     def ray(self) -> ConstructionRay:
-        """Collinear :class:`ConstructionRay`."""
+        """Collinear :class:`ConstructionRay`.
+
+        Raises:
+            ValueError: if the start and end points are identical
+
+        """
         return ConstructionRay(self.start, self.end)
 
     def __eq__(self, other: object) -> bool:
@@ -248,12 +274,12 @@ class ConstructionLine:
     @property
     def is_vertical(self) -> bool:
         """Returns ``True`` if the line is parallel to the y-axis."""
-        return math.isclose(self.start.x, self.end.x, abs_tol=TOLERANCE)
+        return math.isclose(self.start.x, self.end.x, rel_tol=0.0, abs_tol=TOLERANCE)
 
     @property
     def is_horizontal(self) -> bool:
         """Returns ``True`` if the line is parallel to the x-axis."""
-        return math.isclose(self.start.y, self.end.y, abs_tol=TOLERANCE)
+        return math.isclose(self.start.y, self.end.y, rel_tol=0.0, abs_tol=TOLERANCE)
 
     def inside_bounding_box(self, point: UVec) -> bool:
         """Returns ``True`` if `point` is inside the line bounding box."""
