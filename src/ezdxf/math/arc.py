@@ -18,8 +18,12 @@ if TYPE_CHECKING:
 __all__ = ["ConstructionArc", "arc_chord_length", "arc_segment_count"]
 
 QUARTER_ANGLES = [0, math.pi * 0.5, math.pi, math.pi * 1.5]
-ABS_TOL = 1e-12
-ANGLE_TOL = 1e-10
+# Distance tolerance for lengths:
+DIST_TOL = 1e-12
+# Angle tolerance in degrees for validation and range tests. This value is
+# close to the 1e-13 degree internal tolerance of arc_angle_span_deg() and
+# avoids classifying near-full arcs as full circles:
+ANGLE_TOL_DEG = 1e-12
 
 
 class ConstructionArc:
@@ -71,8 +75,15 @@ class ConstructionArc:
 
     @property
     def is_passing_zero(self) -> bool:
-        """Returns ``True`` if the arc passes the x-axis (0 degree)."""
-        return self.start_angle > self.end_angle
+        """Returns ``True`` if the arc passes the x-axis (0 degree).
+
+        A full circle always passes the x-axis.
+        """
+        span: float = self.angle_span
+        if span >= 360.0 - ANGLE_TOL_DEG:
+            return True
+        start: float = self.start_angle % 360.0
+        return start + span >= 360.0 - ANGLE_TOL_DEG
 
     @property
     def circle(self) -> ConstructionCircle:
@@ -90,7 +101,8 @@ class ConstructionArc:
         """Yields `num` angles from the start- to the end angle in degrees.
 
         The angles are in counter-clockwise order and are normalized to the
-        range [0, 360).
+        range [0, 360). A degenerate arc yields `num` copies of the start
+        angle.
 
         Args:
             num: number of angles, must be >= 2
@@ -101,12 +113,10 @@ class ConstructionArc:
         """
         if num < 2:
             raise ValueError("num >= 2")
-        start: float = self.start_angle % 360
-        stop: float = self.end_angle % 360
-        if stop <= start:
-            stop += 360
-        for angle in np.linspace(start, stop, num=num, endpoint=True):
-            yield angle % 360
+        start: float = self.start_angle % 360.0
+        span: float = self.angle_span
+        for angle in np.linspace(start, start + span, num=num, endpoint=True):
+            yield angle % 360.0
 
     @property
     def angle_span(self) -> float:
@@ -148,7 +158,7 @@ class ConstructionArc:
         radius: float = abs(self.radius)
         if radius <= 0.0:
             return
-        span: float = arc_angle_span_deg(self.start_angle, self.end_angle)
+        span: float = self.angle_span
         if span == 0.0:
             return
         start: float = self.start_angle % 360.0
@@ -176,8 +186,9 @@ class ConstructionArc:
         """Yields the main axis points of the arc."""
         center: Vec2 = self.center
         radius: float = self.radius
+        span: float = self.angle_span
         for angle in QUARTER_ANGLES:
-            if self._is_angle_in_arc_range(math.degrees(angle)):
+            if self._is_angle_in_arc_range(math.degrees(angle), span):
                 yield center + Vec2.from_angle(angle, radius)
 
     def translate(self, dx: float, dy: float) -> ConstructionArc:
@@ -263,6 +274,7 @@ class ConstructionArc:
 
         The arc goes counter-clockwise from `start_point` to `end_point` by
         default. Set `ccw` to ``False`` to swap the start- and end point.
+        The method normalizes `angle` to the range [0, 360) before validation.
 
         Args:
             start_point: start point as :class:`Vec2` compatible object
@@ -281,10 +293,9 @@ class ConstructionArc:
         _start_point, _end_point = cls.validate_start_and_end_point(
             start_point, end_point
         )
-        if angle == 0:
-            raise ValueError("Angle can not be 0.")
-        if math.isclose(angle % 360.0, 0.0, abs_tol=ABS_TOL):
-            raise ValueError("Angle can not be a multiple of 360.")
+        angle %= 360.0
+        if angle <= ANGLE_TOL_DEG or angle >= 360.0 - ANGLE_TOL_DEG:
+            raise ValueError("Angle can not be 0 or a multiple of 360.")
         angle = math.radians(angle)
         if ccw is False:
             _start_point, _end_point = _end_point, _start_point
@@ -354,7 +365,7 @@ class ConstructionArc:
         distance_vector = _end_point - _start_point
         distance: float = distance_vector.magnitude
         if distance > 2.0 * radius and not math.isclose(
-            distance, 2.0 * radius, rel_tol=ABS_TOL, abs_tol=ABS_TOL
+            distance, 2.0 * radius, rel_tol=DIST_TOL, abs_tol=DIST_TOL
         ):
             raise ValueError(
                 "Radius is too small for the distance between start- and end point."
@@ -470,10 +481,11 @@ class ConstructionArc:
 
         """
         assert isinstance(ray, ConstructionRay)
+        span: float = self.angle_span
         return [
             point
             for point in self.circle.intersect_ray(ray, abs_tol)
-            if self._is_point_in_arc_range(point)
+            if self._is_point_in_arc_range(point, span)
         ]
 
     def intersect_line(
@@ -498,10 +510,11 @@ class ConstructionArc:
 
         """
         assert isinstance(line, ConstructionLine)
+        span: float = self.angle_span
         return [
             point
             for point in self.circle.intersect_line(line, abs_tol)
-            if self._is_point_in_arc_range(point)
+            if self._is_point_in_arc_range(point, span)
         ]
 
     def intersect_circle(
@@ -526,10 +539,11 @@ class ConstructionArc:
 
         """
         assert isinstance(circle, ConstructionCircle)
+        span: float = self.angle_span
         return [
             point
             for point in self.circle.intersect_circle(circle, abs_tol)
-            if self._is_point_in_arc_range(point)
+            if self._is_point_in_arc_range(point, span)
         ]
 
     def intersect_arc(
@@ -554,28 +568,31 @@ class ConstructionArc:
 
         """
         assert isinstance(other, ConstructionArc)
+        span: float = self.angle_span
+        other_span: float = other.angle_span
         return [
             point
             for point in self.circle.intersect_circle(other.circle, abs_tol)
-            if self._is_point_in_arc_range(point)
-            and other._is_point_in_arc_range(point)
+            if self._is_point_in_arc_range(point, span)
+            and other._is_point_in_arc_range(point, other_span)
         ]
 
-    def _is_point_in_arc_range(self, point: Vec2) -> bool:
+    def _is_point_in_arc_range(self, point: Vec2, span: float | None = None) -> bool:
         # The point has to be on the circle defined by the arc, this is not
         # tested here! Helper tool to check intersections.
         angle: float = (point - self.center).angle_deg
-        return self._is_angle_in_arc_range(angle)
+        return self._is_angle_in_arc_range(angle, span)
 
-    def _is_angle_in_arc_range(self, angle: float) -> bool:
-        span: float = arc_angle_span_deg(self.start_angle, self.end_angle)
-        if math.isclose(span, 360.0, abs_tol=ANGLE_TOL, rel_tol=0.0):
+    def _is_angle_in_arc_range(self, angle: float, span: float | None = None) -> bool:
+        if span is None:
+            span = self.angle_span
+        if span >= 360.0 - ANGLE_TOL_DEG:
             return True
         start: float = self.start_angle % 360.0
         offset: float = (angle - start) % 360.0
-        if offset <= span + ANGLE_TOL:
+        if offset <= span + ANGLE_TOL_DEG:
             return True
-        return offset >= 360.0 - ANGLE_TOL
+        return offset >= 360.0 - ANGLE_TOL_DEG
 
 
 def arc_chord_length(radius: float, sagitta: float) -> float:
@@ -605,19 +622,19 @@ def arc_segment_count(radius: float, angle: float, sagitta: float) -> int:
         radius: arc radius
         angle: angle span of the arc in radians
         sagitta: maximum distance from the center of an arc segment to the
-            center of its chord
+            center of its chord, in the range (0, 2 * radius]
 
     Returns:
-        The number of segments, at least 1.
+        The number of segments, at least 1. Returns 1 if `radius`, `angle`
+        or `sagitta` is not positive, or if `sagitta` is greater than
+        2 * radius.
 
     """
-    if radius <= 0.0 or sagitta <= 0.0:
+    if radius <= 0.0 or sagitta <= 0.0 or angle <= 0.0:
         return 1
     radicand = sagitta * (2.0 * radius - sagitta)
-    if radicand <= 0.0:
+    if radicand < 0.0:
         return 1
     half_chord = math.sqrt(radicand)
-    alpha = 2.0 * math.atan2(half_chord, abs(radius - sagitta))
-    if alpha == 0.0:
-        return 1
-    return math.ceil(angle / alpha)
+    alpha = 2.0 * math.atan2(half_chord, radius - sagitta)
+    return max(1, math.ceil(angle / alpha))

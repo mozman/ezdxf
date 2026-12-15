@@ -156,6 +156,11 @@ def test_angles():
     assert tuple(arc.angles(4)) == (270, 0, 90, 180)
 
 
+def test_angles_degenerate_arc():
+    arc = ConstructionArc(radius=1, start_angle=30, end_angle=30)
+    assert tuple(arc.angles(3)) == (30, 30, 30)
+
+
 def test_vertices():
     angles = [0, 45, 90, 135, -45, -90, -135, 180]
     arc = ConstructionArc(center=(1, 1))
@@ -217,7 +222,13 @@ class TestArcSegmentCountErrors:
     def test_radius_zero(self):
         assert arc_segment_count(radius=0, angle=math.tau, sagitta=1) == 1
 
+    def test_angle_zero_or_negative(self):
+        assert arc_segment_count(radius=1, angle=0, sagitta=0.5) == 1
+        assert arc_segment_count(radius=1, angle=-math.pi, sagitta=0.5) == 1
+
     def test_sagitta_gt_radius(self):
+        assert arc_segment_count(radius=1, angle=math.tau, sagitta=1.5) == 2
+        assert arc_segment_count(radius=1, angle=math.pi, sagitta=1.5) == 1
         assert arc_segment_count(radius=1, angle=math.tau, sagitta=2) == 1
 
 
@@ -397,8 +408,12 @@ def test_full_circle_bounding_box(start_angle, end_angle):
 
 def test_full_circle_range_and_intersections():
     arc = ConstructionArc((0, 0), 1, 0, 360)
-    for angle in (0, 45, 90, 180, 270):
-        assert arc._is_point_in_arc_range(Vec2.from_deg_angle(angle))
+    assert len(list(arc.main_axis_points())) == 4
+
+    line = ConstructionLine((0, 0), Vec2.from_deg_angle(45, 2))
+    points = arc.intersect_line(line)
+    assert len(points) == 1
+    assert points[0].isclose(Vec2.from_deg_angle(45))
 
     points = arc.intersect_line(ConstructionLine((-2, 0), (2, 0)))
     assert len(points) == 2
@@ -464,12 +479,26 @@ def test_intersect_ray_filters_by_arc_range():
 
 
 def test_from_2p_angle_rejects_zero_and_multiple_of_360():
-    with pytest.raises(ValueError):
-        ConstructionArc.from_2p_angle((0, 0), (2, 0), angle=0)
-    with pytest.raises(ValueError):
-        ConstructionArc.from_2p_angle((0, 0), (2, 0), angle=360)
-    with pytest.raises(ValueError):
-        ConstructionArc.from_2p_angle((0, 0), (2, 0), angle=-360)
+    for angle in (0, 360, -360, 1e-13, -1e-13):
+        with pytest.raises(ValueError):
+            ConstructionArc.from_2p_angle((0, 0), (2, 0), angle=angle)
+
+
+@pytest.mark.parametrize(
+    "angle, expected_span",
+    [
+        (-90, 270),
+        (270, 270),
+        (450, 90),
+    ],
+)
+def test_from_2p_angle_normalizes_angle(angle, expected_span):
+    arc = ConstructionArc.from_2p_angle((0, 0), (2, 0), angle=angle)
+    assert arc.radius > 0.0
+    assert isclose(arc.radius, math.sqrt(2))
+    assert arc.start_point.isclose((0, 0), abs_tol=1e-9)
+    assert arc.end_point.isclose((2, 0), abs_tol=1e-9)
+    assert isclose(arc.angle_span, expected_span, abs_tol=1e-9)
 
 
 def test_from_2p_angle_rejects_equal_points():
@@ -521,3 +550,22 @@ def test_arc_segment_count_limits():
     assert arc_segment_count(radius=1, angle=math.tau, sagitta=0) == 1
     assert arc_segment_count(radius=1, angle=math.pi, sagitta=1) == 1
     assert arc_segment_count(radius=1, angle=math.pi, sagitta=0.5) == 2
+    assert arc_segment_count(radius=1, angle=0, sagitta=0.5) == 1
+
+
+@pytest.mark.parametrize(
+    "start_angle, end_angle, expected",
+    [
+        (0, 360, True),
+        (30, 390, True),
+        (360, 0, True),
+        (-30, 30, True),
+        (300, 60, True),
+        (30, 60, False),
+        (30, 30, False),
+        (10, 350, False),
+    ],
+)
+def test_is_passing_zero(start_angle, end_angle, expected):
+    arc = ConstructionArc((0, 0), 1, start_angle, end_angle)
+    assert arc.is_passing_zero is expected
