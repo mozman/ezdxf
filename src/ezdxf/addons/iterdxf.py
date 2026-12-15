@@ -341,13 +341,13 @@ def modelspace(
         tags: list[DXFTag] = []
         linked_entity = entity_linker()
 
-        for tag in tag_compiler(tagger):
+        for tag in tagger:
             code = tag.code
             value = tag.value
             if entities:
                 if code == 0:
                     if len(tags) and tags[0].value in requested_types:
-                        entity = factory.load(ExtendedTags(tags))
+                        entity = factory.load(ExtendedTags(tag_compiler(iter(tags))))
                         if not linked_entity(entity) and entity.dxf.paperspace == 0:
                             # queue one entity for collecting linked entities:
                             # VERTEX, ATTRIB
@@ -432,13 +432,15 @@ def single_pass_modelspace(
     tags: list[DXFTag] = []
     linked_entity = entity_linker()
 
-    for tag in tag_compiler(binary_tagger(stream, encoding, errors)):
+    for tag in binary_tagger(stream, encoding, errors):
         code = tag.code
         value = tag.value
         if entities:
             if code == 0:
                 if len(tags) and tags[0].value in requested_types:
-                    entity = cast(DXFGraphic, factory.load(ExtendedTags(tags)))
+                    entity = cast(
+                        DXFGraphic, factory.load(ExtendedTags(tag_compiler(iter(tags))))
+                    )
                     if not linked_entity(entity) and entity.dxf.paperspace == 0:
                         # queue one entity for collecting linked entities:
                         # VERTEX, ATTRIB
