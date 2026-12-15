@@ -102,7 +102,7 @@ class IterDXF:
 
     def _load_index(self, name: str) -> tuple[fileindex.FileStructure, dict[str, int]]:
         structure = fileindex.load(name)
-        sections: dict[str, int] = dict()
+        sections: dict[str, int] = {}
         new_index = []
         for e in structure.index:
             if e.code == 0:
@@ -215,7 +215,7 @@ class IterDXF:
             data = self.file.read(size)
             if entry.value in requested_types:
                 xtags = ExtendedTags.from_text(to_str(data))
-                yield factory.load(xtags)  # type: ignore
+                yield cast(DXFGraphic, factory.load(xtags))
             entry = next_entry
 
     def close(self):
@@ -337,7 +337,7 @@ def modelspace(
 
     with open(filename, mode="rt", encoding=info.encoding, errors=errors) as fp:
         tagger = ascii_tags_loader(fp)
-        queued: DXFEntity | None = None
+        queued: DXFGraphic | None = None
         tags: list[DXFTag] = []
         linked_entity = entity_linker()
 
@@ -347,19 +347,22 @@ def modelspace(
             if entities:
                 if code == 0:
                     if len(tags) and tags[0].value in requested_types:
-                        entity = factory.load(ExtendedTags(tag_compiler(iter(tags))))
+                        entity = cast(
+                            DXFGraphic,
+                            factory.load(ExtendedTags(tag_compiler(iter(tags)))),
+                        )
                         if not linked_entity(entity) and entity.dxf.paperspace == 0:
                             # queue one entity for collecting linked entities:
                             # VERTEX, ATTRIB
                             if queued:
-                                yield queued  # type: ignore
+                                yield queued
                             queued = entity
                     tags = [tag]
                 else:
                     tags.append(tag)
                 if code == 0 and value == "ENDSEC":
                     if queued:
-                        yield queued  # type: ignore
+                        yield queued
                     return
                 continue  # if entities - nothing else matters
             elif code == 2 and prev_code == 0 and prev_value == "SECTION":
