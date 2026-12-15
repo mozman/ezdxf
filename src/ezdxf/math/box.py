@@ -1,7 +1,7 @@
 # Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Sequence, Iterable, Iterator
+from typing import Sequence, Iterator
 import math
 from ezdxf.math import Vec2, UVec
 from .bbox import BoundingBox2d
