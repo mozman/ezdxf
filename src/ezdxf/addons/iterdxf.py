@@ -24,7 +24,13 @@ from ezdxf.entities import factory
 from ezdxf.entities.subentity import entity_linker
 from ezdxf.tools.codepage import toencoding
 
-__all__ = ["opendxf", "single_pass_modelspace", "modelspace"]
+__all__ = [
+    "opendxf",
+    "single_pass_modelspace",
+    "modelspace",
+    "IterDXF",
+    "IterDXFWriter",
+]
 
 SUPPORTED_TYPES = {
     "ARC",
@@ -65,17 +71,20 @@ Filename = Union[Path, str]
 class IterDXF:
     """Iterator for DXF entities stored in the modelspace.
 
+    The iterator loads one entity at a time, the source file does not fit
+    into memory.
+
     Args:
-        name: filename, has to be a seekable file.
-        errors: specify decoding error handler
+        name: Filename of a seekable ASCII DXF file.
+        errors: DXF decoding error handler:
 
             - "surrogateescape" to preserve possible binary data (default)
             - "ignore" to use the replacement char U+FFFD "\ufffd" for invalid data
-            - "strict" to raise an :class:`UnicodeDecodeError`exception  for invalid data
+            - "strict" to raise a :class:`UnicodeDecodeError` for invalid data
 
     Raises:
-        DXFStructureError: invalid or incomplete DXF file
-        UnicodeDecodeError: if `errors` is "strict" and a decoding error occurs
+        DXFStructureError: Invalid or incomplete DXF file.
+        UnicodeDecodeError: If `errors` is "strict" and a decoding error occurs.
 
     """
 
@@ -106,21 +115,27 @@ class IterDXF:
         return structure, sections
 
     @property
-    def encoding(self):
+    def encoding(self) -> str:
+        """DXF encoding of the source file."""
         return self.structure.encoding
 
     @property
-    def dxfversion(self):
+    def dxfversion(self) -> str:
+        """DXF version of the source file."""
         return self.structure.version
 
     def export(self, name: Filename) -> IterDXFWriter:
-        """Returns a companion object to export parts from the source DXF file
-        into another DXF file, the new file will have the same HEADER, CLASSES,
-        TABLES, BLOCKS and OBJECTS sections, which guarantees all necessary
-        dependencies are present in the new file.
+        """Returns an :class:`IterDXFWriter` object for exporting entities.
+
+        The new file has the same HEADER, CLASSES, TABLES, BLOCKS and OBJECTS
+        sections as the source file, all required dependencies are present in
+        the new file.
 
         Args:
-            name: filename, no special requirements
+            name: Filename of the new DXF file.
+
+        Returns:
+            :class:`IterDXFWriter` object.
 
         """
         doc = IterDXFWriter(name, self)
@@ -133,6 +148,7 @@ class IterDXF:
         return doc
 
     def copy_objects_section(self, f: BinaryIO) -> None:
+        """Copy the OBJECTS section to an open file."""
         start_index = self.sections["OBJECTS"]
         try:
             end_index = self.structure.get(0, "ENDSEC", start_index)
@@ -147,16 +163,17 @@ class IterDXF:
         f.write(data)
 
     def modelspace(self, types: Optional[Iterable[str]] = None) -> Iterable[DXFGraphic]:
-        """Returns an iterator for all supported DXF entities in the
-        modelspace. These entities are regular :class:`~ezdxf.entities.DXFGraphic`
-        objects but without a valid document assigned. It is **not**
-        possible to add these entities to other `ezdxf` documents.
+        """Returns an iterator for all supported DXF entities in the modelspace.
 
-        It is only possible to recreate the objects by factory functions base
-        on attributes of the source entity.
-        For MESH, POLYMESH and POLYFACE it is possible to use the
-        :class:`~ezdxf.render.MeshTransformer` class to render (recreate) this
-        objects as new entities in another document.
+        The entities are :class:`~ezdxf.entities.DXFGraphic` objects without an
+        assigned document. Add simple entities to another document with the
+        :meth:`~ezdxf.layouts.BaseLayout.add_foreign_entity` method, entities
+        with dependencies on the BLOCKS or OBJECTS section like INSERT are not
+        supported.
+
+        For MESH and POLYLINE entities with polyface faces, use the
+        :class:`~ezdxf.render.MeshTransformer` class to recreate the entities
+        in another document.
 
         Args:
             types: DXF types like ``['LINE', '3DFACE']`` which should be
@@ -181,6 +198,8 @@ class IterDXF:
     def load_entities(
         self, start: int, requested_types: set[str]
     ) -> Iterable[DXFGraphic]:
+        """Load entities from the index position `start` until ENDSEC."""
+
         def to_str(data: bytes) -> str:
             return data.decode(self.encoding, errors=self.errors).replace("\r\n", "\n")
 
@@ -201,11 +220,16 @@ class IterDXF:
             entry = next_entry
 
     def close(self):
-        """Safe closing source DXF file."""
+        """Close the source DXF file."""
         self.file.close()
 
 
 class IterDXFWriter:
+    """Writes entities of the source file to a new DXF file.
+
+    Created by :meth:`IterDXF.export`, do not create this class directly.
+    """
+
     def __init__(self, name: Filename, loader: IterDXF):
         self.name = str(name)
         self.file: BinaryIO = open(name, mode="wb")
@@ -214,24 +238,19 @@ class IterDXFWriter:
         self.loader = loader
 
     def write_data(self, data: bytes):
+        """Write raw bytes to the export file."""
         self.file.write(data)
 
     def write(self, entity: DXFGraphic):
-        """Write a DXF entity from the source DXF file to the export file.
+        """Write a DXF entity from the source file to the export file.
 
-        Don't write entities from different documents than the source DXF file,
-        dependencies and resources will not match, maybe it will work once, but
-        not in a reliable way for different DXF documents.
+        The method writes linked sub-entities like VERTEX and ATTRIB with the
+        parent entity.
+
+        Write only entities of the source document. Entities of another
+        document have mismatching dependencies and resources.
 
         """
-        # Not necessary to remove this dependencies by copying
-        # them into the same document frame
-        # ---------------------------------
-        # remove all possible dependencies
-        # entity.xdata = None
-        # entity.appdata = None
-        # entity.extension_dict = None
-        # entity.reactors = None
         # reset text stream
         self.text.seek(0)
         self.text.truncate()
@@ -250,9 +269,10 @@ class IterDXFWriter:
         self.file.write(data)
 
     def close(self):
-        """Safe closing of exported DXF file. Copying of OBJECTS section
-        happens only at closing the file, without closing the new DXF file is
-        invalid.
+        """Close the export file.
+
+        The method writes the ENDSEC tag and copies the OBJECTS section, a
+        file without this step is invalid.
         """
         self.file.write(b"  0\r\nENDSEC\r\n")  # for ENTITIES section
         if self.loader.dxfversion > "AC1009":
@@ -262,22 +282,25 @@ class IterDXFWriter:
 
 
 def opendxf(filename: Filename, errors: str = "surrogateescape") -> IterDXF:
-    """Open DXF file for iterating, be sure to open valid DXF files, no DXF
-    structure checks will be applied.
+    """Open a DXF file for iterating.
 
-    Use this function to split up big DXF files as shown in the example above.
+    The file must be a seekable ASCII DXF file. The constructor checks the
+    presence of the ENTITIES section and, for DXF versions greater than
+    AC1009, of the OBJECTS section.
+
+    Use this function to split up big DXF files.
 
     Args:
-        filename: DXF filename of a seekable DXF file.
-        errors: specify decoding error handler
+        filename: Filename of a seekable DXF file.
+        errors: DXF decoding error handler:
 
             - "surrogateescape" to preserve possible binary data (default)
             - "ignore" to use the replacement char U+FFFD "\ufffd" for invalid data
-            - "strict" to raise an :class:`UnicodeDecodeError` exception for invalid data
+            - "strict" to raise a :class:`UnicodeDecodeError` for invalid data
 
     Raises:
-        DXFStructureError: invalid or incomplete DXF file
-        UnicodeDecodeError: if `errors` is "strict" and a decoding error occurs
+        DXFStructureError: Invalid or incomplete DXF file.
+        UnicodeDecodeError: If `errors` is "strict" and a decoding error occurs.
 
     """
     return IterDXF(filename, errors=errors)
@@ -288,25 +311,27 @@ def modelspace(
     types: Optional[Iterable[str]] = None,
     errors: str = "surrogateescape",
 ) -> Iterable[DXFGraphic]:
-    """Iterate over all modelspace entities as :class:`DXFGraphic` objects of
-    a seekable file.
+    """Iterate over all modelspace entities of a seekable file.
 
-    Use this function to iterate "quick" over modelspace entities of a DXF file,
-    filtering DXF types may speed up things if many entity types will be skipped.
+    The entities are :class:`DXFGraphic` objects without an assigned document.
+
+    Use this function to iterate over the modelspace entities of a DXF file.
+    Filtering DXF types can speed up iteration if the file contains many
+    entities of other types.
 
     Args:
-        filename: filename of a seekable DXF file
+        filename: Filename of a seekable DXF file.
         types: DXF types like ``['LINE', '3DFACE']`` which should be returned,
             ``None`` returns all supported types.
-        errors: specify decoding error handler
+        errors: DXF decoding error handler:
 
             - "surrogateescape" to preserve possible binary data (default)
             - "ignore" to use the replacement char U+FFFD "\ufffd" for invalid data
-            - "strict" to raise an :class:`UnicodeDecodeError` exception for invalid data
+            - "strict" to raise a :class:`UnicodeDecodeError` for invalid data
 
     Raises:
-        DXFStructureError: invalid or incomplete DXF file
-        UnicodeDecodeError: if `errors` is "strict" and a decoding error occurs
+        DXFStructureError: Invalid or incomplete DXF file.
+        UnicodeDecodeError: If `errors` is "strict" and a decoding error occurs.
 
     """
     info = dxf_file_info(str(filename))
@@ -354,26 +379,27 @@ def single_pass_modelspace(
     types: Optional[Iterable[str]] = None,
     errors: str = "surrogateescape",
 ) -> Iterable[DXFGraphic]:
-    """Iterate over all modelspace entities as :class:`DXFGraphic` objects in
-    a single pass.
+    """Iterate over all modelspace entities in a single pass.
 
-    Use this function to 'quick' iterate over modelspace entities of a **not**
-    seekable binary DXF stream, filtering DXF types may speed up things if many
-    entity types will be skipped.
+    The entities are :class:`DXFGraphic` objects without an assigned document.
+
+    Use this function to iterate over the modelspace entities of a **not**
+    seekable binary DXF stream. Filtering DXF types can speed up iteration if
+    the stream contains many entities of other types.
 
     Args:
-        stream: (not seekable) binary DXF stream
+        stream: Binary DXF stream, the stream is not seekable.
         types: DXF types like ``['LINE', '3DFACE']`` which should be returned,
             ``None`` returns all supported types.
-        errors: specify decoding error handler
+        errors: DXF decoding error handler:
 
             - "surrogateescape" to preserve possible binary data (default)
             - "ignore" to use the replacement char U+FFFD "\ufffd" for invalid data
-            - "strict" to raise an :class:`UnicodeDecodeError` exception for invalid data
+            - "strict" to raise a :class:`UnicodeDecodeError` for invalid data
 
     Raises:
-        DXFStructureError: Invalid or incomplete DXF file
-        UnicodeDecodeError: if `errors` is "strict" and a decoding error occurs
+        DXFStructureError: Invalid or incomplete DXF file.
+        UnicodeDecodeError: If `errors` is "strict" and a decoding error occurs.
 
     """
     fetch_header_var: Optional[str] = None
@@ -444,6 +470,21 @@ def binary_tagger(
     encoding: Optional[str] = None,
     errors: str = "surrogateescape",
 ) -> Iterator[DXFTag]:
+    """Iterate over the DXF tags of a binary DXF stream.
+
+    Args:
+        file: Binary DXF stream.
+        encoding: Decode tag values with this encoding, keep the raw bytes if
+            `None`.
+        errors: Decoding error handler.
+
+    Yields:
+        DXFTag: Next DXF tag, the tag values are bytes if `encoding` is `None`.
+
+    Raises:
+        DXFStructureError: Invalid group code.
+
+    """
     while True:
         line = file.readline()
         if not line:
@@ -451,7 +492,7 @@ def binary_tagger(
         try:
             code = int(line)
         except ValueError:
-            raise DXFStructureError(f"Invalid group code")
+            raise DXFStructureError("Invalid group code")
         value = file.readline().rstrip(b"\r\n")
         yield DXFTag(
             code,
@@ -460,6 +501,11 @@ def binary_tagger(
 
 
 def _requested_types(types: Optional[Iterable[str]]) -> set[str]:
+    """Return the supported DXF types to load.
+
+    Add the linked entity types VERTEX, SEQEND and ATTRIB for the parent types
+    POLYLINE and INSERT. Only top-level DXF types are meaningful in `types`.
+    """
     if types:
         requested = SUPPORTED_TYPES.intersection(set(types))
         if "POLYLINE" in requested:
