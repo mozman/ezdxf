@@ -21,18 +21,18 @@ class ConstructionCircle:
 
     Args:
         center: center point as :class:`Vec2` compatible object
-        radius: circle radius > 0
+        radius: circle radius, must be finite and > 0
 
     Raises:
-        ValueError: if `radius` is <= 0
+        ValueError: if `radius` is not finite or <= 0
 
     """
 
     def __init__(self, center: UVec, radius: float = 1.0):
         self.center = Vec2(center)
         self.radius = float(radius)
-        if self.radius <= 0.0:
-            raise ValueError("Radius has to be > 0.")
+        if not math.isfinite(self.radius) or self.radius <= 0.0:
+            raise ValueError("Radius has to be finite and > 0.")
 
     def __str__(self) -> str:
         """Returns the string representation of the circle."""
@@ -54,7 +54,8 @@ class ConstructionCircle:
             The new :class:`ConstructionCircle` object.
 
         Raises:
-            ValueError: if the points are identical or collinear
+            ValueError: if the points are collinear, or if two points are
+                coincident within tolerance
 
         """
         a = Vec2(p1)
@@ -181,11 +182,13 @@ class ConstructionCircle:
         # Normal vector from the closest point on the ray line to the center:
         normal_offset = offset - direction * offset.dot(direction)
         distance = normal_offset.magnitude
-        if math.isclose(distance, self.radius, abs_tol=abs_tol):
-            return (self.center - normal_offset,)
+        closest = self.center - normal_offset
+        if math.isclose(distance, self.radius, rel_tol=0.0, abs_tol=abs_tol):
+            if distance == 0.0:
+                return (self.point_at(ray.angle),)
+            return (self.point_at((closest - self.center).angle),)
         if distance > self.radius:
             return ()
-        closest = self.center - normal_offset
         half_chord = math.sqrt((self.radius - distance) * (self.radius + distance))
         return (
             closest - direction * half_chord,
@@ -214,11 +217,11 @@ class ConstructionCircle:
 
         """
         assert isinstance(line, ConstructionLine)
-        return [
+        return tuple(
             point
             for point in self.intersect_ray(line.ray, abs_tol=abs_tol)
             if is_point_in_line_range(line.start, line.end, point)
-        ]
+        )
 
     def intersect_circle(
         self, other: ConstructionCircle, abs_tol: float = 1e-10
@@ -246,13 +249,13 @@ class ConstructionCircle:
         r2 = other.radius
         offset = other.center - self.center
         distance = offset.magnitude
-        if distance < abs_tol:
+        if distance <= abs_tol:
             # Concentric circles do not intersect by definition.
             return ()
         d_max = r1 + r2
         d_min = abs(r1 - r2)
-        external_tangent = math.isclose(distance, d_max, abs_tol=abs_tol)
-        internal_tangent = math.isclose(distance, d_min, abs_tol=abs_tol)
+        external_tangent = math.isclose(distance, d_max, rel_tol=0.0, abs_tol=abs_tol)
+        internal_tangent = math.isclose(distance, d_min, rel_tol=0.0, abs_tol=abs_tol)
         if not (d_min <= distance <= d_max or external_tangent or internal_tangent):
             return ()
         angle = offset.angle
@@ -269,7 +272,7 @@ class ConstructionCircle:
         half_chord_squared = (r1 - base_distance) * (r1 + base_distance)
         base = self.center + unit * base_distance
         if half_chord_squared <= 0.0:
-            return (base,)
+            return (self.point_at((base - self.center).angle),)
         half_chord = math.sqrt(half_chord_squared)
         normal = unit.orthogonal()
         return (
