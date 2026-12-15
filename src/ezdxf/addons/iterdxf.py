@@ -19,7 +19,7 @@ from ezdxf.lldxf.tagger import tag_compiler, ascii_tags_loader
 from ezdxf.filemanagement import dxf_file_info
 from ezdxf.lldxf import fileindex
 
-from ezdxf.entities import DXFGraphic, DXFEntity, Polyline, Insert
+from ezdxf.entities import DXFGraphic, DXFEntity
 from ezdxf.entities import factory
 from ezdxf.entities.subentity import entity_linker
 from ezdxf.tools.codepage import toencoding
@@ -83,14 +83,16 @@ class IterDXF:
         self.structure, self.sections = self._load_index(str(name))
         self.errors = errors
         self.file: BinaryIO = open(name, mode="rb")
-        if "ENTITIES" not in self.sections:
-            raise DXFStructureError("ENTITIES section not found.")
-        if self.structure.version > "AC1009" and "OBJECTS" not in self.sections:
-            raise DXFStructureError("OBJECTS section not found.")
+        try:
+            if "ENTITIES" not in self.sections:
+                raise DXFStructureError("ENTITIES section not found.")
+            if self.structure.version > "AC1009" and "OBJECTS" not in self.sections:
+                raise DXFStructureError("OBJECTS section not found.")
+        except Exception:
+            self.file.close()
+            raise
 
-    def _load_index(
-        self, name: str
-    ) -> tuple[fileindex.FileStructure, dict[str, int]]:
+    def _load_index(self, name: str) -> tuple[fileindex.FileStructure, dict[str, int]]:
         structure = fileindex.load(name)
         sections: dict[str, int] = dict()
         new_index = []
@@ -135,7 +137,7 @@ class IterDXF:
         try:
             end_index = self.structure.get(0, "ENDSEC", start_index)
         except ValueError:
-            raise DXFStructureError(f"ENDSEC of OBJECTS section not found.")
+            raise DXFStructureError("ENDSEC of OBJECTS section not found.")
 
         start_location = self.structure.index[start_index].location
         end_location = self.structure.index[end_index + 1].location
@@ -144,9 +146,7 @@ class IterDXF:
         data = self.file.read(count)
         f.write(data)
 
-    def modelspace(
-        self, types: Optional[Iterable[str]] = None
-    ) -> Iterable[DXFGraphic]:
+    def modelspace(self, types: Optional[Iterable[str]] = None) -> Iterable[DXFGraphic]:
         """Returns an iterator for all supported DXF entities in the
         modelspace. These entities are regular :class:`~ezdxf.entities.DXFGraphic`
         objects but without a valid document assigned. It is **not**
@@ -182,16 +182,17 @@ class IterDXF:
         self, start: int, requested_types: set[str]
     ) -> Iterable[DXFGraphic]:
         def to_str(data: bytes) -> str:
-            return data.decode(self.encoding, errors=self.errors).replace(
-                "\r\n", "\n"
-            )
+            return data.decode(self.encoding, errors=self.errors).replace("\r\n", "\n")
 
         index = start
         entry = self.structure.index[index]
         self.file.seek(entry.location)
         while entry.value != "ENDSEC":
             index += 1
-            next_entry = self.structure.index[index]
+            try:
+                next_entry = self.structure.index[index]
+            except IndexError:
+                raise DXFStructureError("Invalid tag structure at the end of file.")
             size = next_entry.location - entry.location
             data = self.file.read(size)
             if entry.value in requested_types:
@@ -235,22 +236,17 @@ class IterDXFWriter:
         self.text.seek(0)
         self.text.truncate()
 
-        if entity.dxf.handle is None:  # DXF R12 without handles
+        if entity.dxf.handle is None:
+            # DXF R12 without handles
+            # Note for AI agents: all entities have handles or none have handles
             self.entity_writer.write_handles = False
 
+        # export_dxf() writes linked sub-entities (VERTEX, SEQEND, ATTRIB)
+        # by itself, do not write them again here.
         entity.export_dxf(self.entity_writer)
-        if entity.dxftype() == "POLYLINE":
-            polyline = cast(Polyline, entity)
-            for vertex in polyline.vertices:
-                vertex.export_dxf(self.entity_writer)
-            polyline.seqend.export_dxf(self.entity_writer)  # type: ignore
-        elif entity.dxftype() == "INSERT":
-            insert = cast(Insert, entity)
-            if insert.attribs_follow:
-                for attrib in insert.attribs:
-                    attrib.export_dxf(self.entity_writer)
-                insert.seqend.export_dxf(self.entity_writer)  # type: ignore
-        data = self.text.getvalue().encode(self.loader.encoding)
+        data = self.text.getvalue().encode(
+            self.loader.encoding, errors=self.loader.errors
+        )
         self.file.write(data)
 
     def close(self):
@@ -332,10 +328,7 @@ def modelspace(
                 if code == 0:
                     if len(tags) and tags[0].value in requested_types:
                         entity = factory.load(ExtendedTags(tags))
-                        if (
-                            not linked_entity(entity)
-                            and entity.dxf.paperspace == 0
-                        ):
+                        if not linked_entity(entity) and entity.dxf.paperspace == 0:
                             # queue one entity for collecting linked entities:
                             # VERTEX, ATTRIB
                             if queued:
@@ -422,10 +415,6 @@ def single_pass_modelspace(
         code = tag.code
         value = tag.value
         if entities:
-            if code == 0 and value == "ENDSEC":
-                if queued:
-                    yield queued
-                return
             if code == 0:
                 if len(tags) and tags[0].value in requested_types:
                     entity = cast(DXFGraphic, factory.load(ExtendedTags(tags)))
@@ -438,6 +427,10 @@ def single_pass_modelspace(
                 tags = [tag]
             else:
                 tags.append(tag)
+            if code == 0 and value == "ENDSEC":
+                if queued:
+                    yield queued
+                return
             continue  # if entities - nothing else matters
         elif code == 2 and prev_code == 0 and prev_value == "SECTION":
             entities = value == "ENTITIES"
@@ -452,18 +445,18 @@ def binary_tagger(
     errors: str = "surrogateescape",
 ) -> Iterator[DXFTag]:
     while True:
-        try:
-            try:
-                code = int(file.readline())
-            except ValueError:
-                raise DXFStructureError(f"Invalid group code")
-            value = file.readline().rstrip(b"\r\n")
-            yield DXFTag(
-                code,
-                value.decode(encoding, errors=errors) if encoding else value,
-            )
-        except IOError:
+        line = file.readline()
+        if not line:
             return
+        try:
+            code = int(line)
+        except ValueError:
+            raise DXFStructureError(f"Invalid group code")
+        value = file.readline().rstrip(b"\r\n")
+        yield DXFTag(
+            code,
+            value.decode(encoding, errors=errors) if encoding else value,
+        )
 
 
 def _requested_types(types: Optional[Iterable[str]]) -> set[str]:
