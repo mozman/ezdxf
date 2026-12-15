@@ -400,3 +400,112 @@ def test_is_overlapping_large_coordinates():
     assert box1.is_overlapping(box2) is True
     box3 = ConstructionBox(center=(1e6 + 2.001, 2e6), width=2, height=2)
     assert box1.is_overlapping(box3) is False
+
+
+def test_is_inside_all_corners_large_coordinates():
+    for center in ((1e6, 2e6), (1e9, -1e9)):
+        for angle in (0, 30, 45, 90, 137):
+            box = ConstructionBox(center=center, width=2, height=1, angle=angle)
+            assert all(box.is_inside(corner) for corner in box.corners)
+
+
+def test_is_overlapping_rotated_touching_large_coordinates():
+    for coord in (1e6, 1e9):
+        box1 = ConstructionBox(center=(coord, coord), width=2, height=2)
+        box2 = ConstructionBox(
+            center=(coord + 1 + math.sqrt(2), coord),
+            width=2,
+            height=2,
+            angle=45,
+        )
+        assert box1.is_overlapping(box2) is True
+        assert box2.is_overlapping(box1) is True
+        assert box1.is_overlapping(box1) is True
+
+        box3 = ConstructionBox(
+            center=(coord + 1 + math.sqrt(2) + 1e-3, coord),
+            width=2,
+            height=2,
+            angle=45,
+        )
+        assert box1.is_overlapping(box3) is False
+        assert box3.is_overlapping(box1) is False
+
+
+def test_is_inside_skinny_box_uses_per_axis_tolerance():
+    box = ConstructionBox(width=1e12, height=1)
+    assert box.is_inside((0, 0.5)) is True
+    assert box.is_inside((0, 1.4)) is False
+
+    box = ConstructionBox(width=1e9, height=1)
+    assert box.is_inside((0, 0.5)) is True
+    assert box.is_inside((0, 0.5005)) is False
+
+
+def test_intersect_long_segment_has_no_phantom_hit():
+    box = ConstructionBox(center=(5, 0.5), width=10, height=1)
+    result = box.intersect(ConstructionLine((5, 0.5), (1e13, 0.5)))
+    assert len(result) == 1
+    assert result[0].isclose((10, 0.5))
+
+    result = box.intersect(ConstructionLine((5, 0.5), (-1e13, 0.5)))
+    assert len(result) == 1
+    assert result[0].isclose((0, 0.5))
+
+
+def test_intersect_corner_cut_large_coordinates():
+    c = 1e9
+    box = ConstructionBox(center=(c, c), width=10, height=10)
+    line = ConstructionLine((c + 4.8, c + 5.1), (c + 5.1, c + 4.8))
+    result = box.intersect(line)
+    assert len(result) == 2
+    assert result[0].isclose((c + 4.9, c + 5.0), rel_tol=0.0, abs_tol=1e-6)
+    assert result[1].isclose((c + 5.0, c + 4.9), rel_tol=0.0, abs_tol=1e-6)
+
+
+def test_intersect_short_segment_on_border():
+    box = ConstructionBox()
+    cases = [
+        (ConstructionLine((-0.2, 0.5), (0.2, 0.5)), (-0.2, 0.5), (0.2, 0.5)),
+        (ConstructionLine((-0.2, 0.5), (0.4, 0.5)), (-0.2, 0.5), (0.4, 0.5)),
+        (ConstructionLine((0.2, 0.5), (0.8, 0.5)), (0.2, 0.5), (0.5, 0.5)),
+        (ConstructionLine((0.5, -0.2), (0.5, 0.2)), (0.5, -0.2), (0.5, 0.2)),
+    ]
+    for line, p1, p2 in cases:
+        result = box.intersect(line)
+        assert len(result) == 2
+        assert result[0].isclose(p1)
+        assert result[1].isclose(p2)
+
+
+def test_intersect_zero_length_line_on_border():
+    box = ConstructionBox()
+    point = Vec2(0.2, 0.5)
+    result = box.intersect(ConstructionLine(point, point))
+    assert len(result) == 1
+    assert result[0] == point
+    assert box.intersect(ConstructionLine((0, 0), (0, 0))) == []
+
+
+def test_expand_negative_clamps_to_zero():
+    box = ConstructionBox(width=1, height=1)
+    box.expand(-1.5, -0.5)
+    assert box.width == 0.0
+    assert box.height == 0.5
+    assert box.corners[0].isclose((0, -0.25))
+    assert box.corners[2].isclose((0, 0.25))
+
+
+def test_scale_negative_factors_use_absolute_values():
+    box = ConstructionBox(width=2, height=3)
+    box.scale(-2, -0.5)
+    assert box.width == 4
+    assert box.height == 1.5
+
+
+def test_mutation_updates_geometry_queries():
+    box = ConstructionBox(width=2, height=1)
+    assert box.is_inside((0.9, 0)) is True
+    box.rotate(90)
+    assert box.is_inside((0.9, 0)) is False
+    assert box.is_inside((0, 0.9)) is True

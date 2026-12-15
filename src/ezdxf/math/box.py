@@ -1,7 +1,7 @@
 # Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Sequence, Iterator
+from typing import Sequence, Iterator, overload
 import math
 from ezdxf.math import Vec2, UVec
 from .bbox import BoundingBox2d
@@ -9,8 +9,38 @@ from .line import ConstructionLine
 
 
 ABS_TOL = 1e-12
+_ULP_FACTOR = 4.0
 
 __all__ = ["ConstructionBox"]
+
+
+def _ulp_tolerance(value: float) -> float:
+    return _ULP_FACTOR * math.ulp(max(1.0, abs(value)))
+
+
+def _axis_tolerance(
+    dimension: float, axis: Vec2, x_scale: float, y_scale: float
+) -> float:
+    coord_tol = abs(axis.x) * _ulp_tolerance(x_scale) + abs(axis.y) * _ulp_tolerance(
+        y_scale
+    )
+    return ABS_TOL * max(1.0, abs(dimension)) + coord_tol
+
+
+def _clip_interval(
+    seg_min: float,
+    seg_max: float,
+    border_min: float,
+    border_max: float,
+    tol: float,
+) -> tuple[float, ...]:
+    lo = max(seg_min, border_min)
+    hi = min(seg_max, border_max)
+    if lo > hi:
+        if lo - hi > tol:
+            return ()
+        return (min(max(lo, border_min), border_max),)
+    return lo, hi
 
 
 class ConstructionBox:
@@ -39,7 +69,9 @@ class ConstructionBox:
         self._height: float = abs(height)
         self._angle: float = angle  # in degrees
         # corners: lower left, lower right, upper right, upper left:
-        self._corners: Sequence[Vec2] = tuple()
+        self._corners: tuple[Vec2, ...] = tuple()
+        self._axis_u: Vec2 = Vec2(1, 0)
+        self._axis_v: Vec2 = Vec2(0, 1)
         self._tainted: bool = True
 
     @classmethod
@@ -64,13 +96,20 @@ class ConstructionBox:
         return cls(center=center, width=width, height=height)
 
     def update(self) -> None:
-        """Updates the cached corner points after changes."""
+        """Updates the cached local axes and corner points after changes.
+
+        (internal API)
+        """
         if not self._tainted:
             return
-        center = self.center
-        u, v = self._local_axes()
-        w2 = u * (self._width * 0.5)
-        h2 = v * (self._height * 0.5)
+        angle = math.radians(self._angle)
+        cos_a = math.cos(angle)
+        sin_a = math.sin(angle)
+        self._axis_u = Vec2(cos_a, sin_a)
+        self._axis_v = Vec2(-sin_a, cos_a)
+        center = self._center
+        w2 = self._axis_u * (self._width * 0.5)
+        h2 = self._axis_v * (self._height * 0.5)
         self._corners = (
             center - w2 - h2,  # lower left
             center + w2 - h2,  # lower right
@@ -78,15 +117,6 @@ class ConstructionBox:
             center - w2 + h2,  # upper left
         )
         self._tainted = False
-
-    def _local_axes(self) -> tuple[Vec2, Vec2]:
-        angle = math.radians(self._angle)
-        cos_a = math.cos(angle)
-        sin_a = math.sin(angle)
-        return Vec2(cos_a, sin_a), Vec2(-sin_a, cos_a)
-
-    def _local_tolerance(self) -> float:
-        return ABS_TOL * max(1.0, self._width, self._height)
 
     @property
     def bounding_box(self) -> BoundingBox2d:
@@ -157,12 +187,25 @@ class ConstructionBox:
         """Yields the corner points as :class:`Vec2` objects."""
         return iter(self.corners)
 
-    def __getitem__(self, corner) -> Vec2:
-        """Returns the corner point at `corner`.
+    @overload
+    def __getitem__(self, corner: int) -> Vec2: ...
+
+    @overload
+    def __getitem__(self, corner: slice) -> tuple[Vec2, ...]: ...
+
+    def __getitem__(self, corner: int | slice) -> Vec2 | tuple[Vec2, ...]:
+        """Returns the corner point or corner points at `corner`.
 
         Slicing is supported like for a ``list``.
+
+        Args:
+            corner: corner index or slice
+
         """
-        return self.corners[corner]
+        self.update()
+        if isinstance(corner, slice):
+            return self._corners[corner]
+        return self._corners[corner]
 
     def __repr__(self) -> str:
         """Returns the string representation of the box as
@@ -185,16 +228,23 @@ class ConstructionBox:
     def expand(self, dw: float, dh: float) -> None:
         """Expands the box by `dw` in width and by `dh` in height.
 
+        Negative values shrink the box. The resulting dimensions are clamped
+        to 0.0.
+
         Args:
             dw: width change
             dh: height change
 
         """
-        self.width += dw
-        self.height += dh
+        self._width = max(0.0, self._width + dw)
+        self._height = max(0.0, self._height + dh)
+        self._tainted = True
 
     def scale(self, sw: float, sh: float) -> None:
         """Scales the box by `sw` in width and by `sh` in height.
+
+        Negative scale factors are converted to their absolute values. Scaling
+        a box around its center cannot mirror its orientation.
 
         Args:
             sw: width scale factor
@@ -221,12 +271,16 @@ class ConstructionBox:
 
         """
         point = Vec2(point)
-        u, v = self._local_axes()
-        offset = point - self._center
-        tol = self._local_tolerance()
+        self.update()
+        center = self._center
+        offset = point - center
+        x_scale = max(abs(point.x), abs(center.x))
+        y_scale = max(abs(point.y), abs(center.y))
+        tol_u = _axis_tolerance(self._width, self._axis_u, x_scale, y_scale)
+        tol_v = _axis_tolerance(self._height, self._axis_v, x_scale, y_scale)
         return (
-            abs(offset.dot(u)) <= self._width * 0.5 + tol
-            and abs(offset.dot(v)) <= self._height * 0.5 + tol
+            abs(offset.dot(self._axis_u)) <= self._width * 0.5 + tol_u
+            and abs(offset.dot(self._axis_v)) <= self._height * 0.5 + tol_v
         )
 
     def is_any_corner_inside(self, other: ConstructionBox) -> bool:
@@ -245,17 +299,20 @@ class ConstructionBox:
             other: other box
 
         """
-        axes = self._local_axes()
-        other_axes = other._local_axes()
-        delta = other.center - self.center
-        tolerance = max(self._local_tolerance(), other._local_tolerance())
-        for axis in (*axes, *other_axes):
+        self.update()
+        other.update()
+        axes = (self._axis_u, self._axis_v, other._axis_u, other._axis_v)
+        delta = other._center - self._center
+        x_scale = max(abs(self._center.x), abs(other._center.x))
+        y_scale = max(abs(self._center.y), abs(other._center.y))
+        for axis in axes:
             radius = (
-                abs(axis.dot(axes[0])) * self._width * 0.5
-                + abs(axis.dot(axes[1])) * self._height * 0.5
-                + abs(axis.dot(other_axes[0])) * other._width * 0.5
-                + abs(axis.dot(other_axes[1])) * other._height * 0.5
+                abs(axis.dot(self._axis_u)) * self._width * 0.5
+                + abs(axis.dot(self._axis_v)) * self._height * 0.5
+                + abs(axis.dot(other._axis_u)) * other._width * 0.5
+                + abs(axis.dot(other._axis_v)) * other._height * 0.5
             )
+            tolerance = _axis_tolerance(radius, axis, x_scale, y_scale)
             if abs(axis.dot(delta)) > radius + tolerance:
                 return False
         return True
@@ -278,11 +335,16 @@ class ConstructionBox:
     def intersect(self, line: ConstructionLine) -> list[Vec2]:
         """Returns the intersection points of `line` and the box border lines.
 
+        Segments collinear with a border line return the endpoints of the
+        clipped overlap. A zero-length line on the border returns this point.
+
         Args:
             line: line to intersect with the border lines
 
         Returns:
-            Sorted list of intersection points as :class:`Vec2` objects:
+            Sorted list of intersection points as :class:`Vec2` objects. The
+            list is sorted in lexicographic :class:`Vec2` order and not along
+            the line direction.
 
             =========== ==========================================
             List length Description
@@ -293,40 +355,95 @@ class ConstructionBox:
             =========== ==========================================
 
         """
-        u, v = self._local_axes()
+        self.update()
+        u = self._axis_u
+        v = self._axis_v
         center = self._center
-        start_offset = line.start - center
-        end_offset = line.end - center
+        start = line.start
+        end = line.end
+        start_offset = start - center
+        end_offset = end - center
         p0 = Vec2(start_offset.dot(u), start_offset.dot(v))
         p1 = Vec2(end_offset.dot(u), end_offset.dot(v))
         w2 = self._width * 0.5
         h2 = self._height * 0.5
-        tol = self._local_tolerance()
+        x_scale = max(abs(start.x), abs(end.x), abs(center.x))
+        y_scale = max(abs(start.y), abs(end.y), abs(center.y))
+        tol_u = _axis_tolerance(self._width, u, x_scale, y_scale)
+        tol_v = _axis_tolerance(self._height, v, x_scale, y_scale)
         dx = p1.x - p0.x
         dy = p1.y - p0.y
         local_points: list[Vec2] = []
 
+        if dx == 0.0 and dy == 0.0:
+            if self._is_on_border(p0, w2, h2, tol_u, tol_v):
+                return [start]
+            return []
+
+        seg_xmin = min(p0.x, p1.x) - tol_u
+        seg_xmax = max(p0.x, p1.x) + tol_u
+        seg_ymin = min(p0.y, p1.y) - tol_v
+        seg_ymax = max(p0.y, p1.y) + tol_v
+
         # Intersect the line segment with the vertical border lines:
-        if abs(dx) > ABS_TOL:
+        if abs(dx) > tol_u:
             for x in (-w2, w2):
+                if not (seg_xmin <= x <= seg_xmax):
+                    continue
                 t = (x - p0.x) / dx
-                if -ABS_TOL <= t <= 1.0 + ABS_TOL:
-                    y = p0.y + t * dy
-                    if -h2 - tol <= y <= h2 + tol:
-                        local_points.append(Vec2(x, y))
+                y = p0.y + t * dy
+                if seg_ymin <= y <= seg_ymax and -h2 - tol_v <= y <= h2 + tol_v:
+                    local_points.append(Vec2(x, min(max(y, -h2), h2)))
+        else:
+            # Collinear overlap with vertical border lines:
+            for x in (-w2, w2):
+                if abs(p0.x - x) <= tol_u and abs(p1.x - x) <= tol_u:
+                    local_points.extend(
+                        Vec2(x, y)
+                        for y in _clip_interval(
+                            min(p0.y, p1.y), max(p0.y, p1.y), -h2, h2, tol_v
+                        )
+                    )
 
         # Intersect the line segment with the horizontal border lines:
-        if abs(dy) > ABS_TOL:
+        if abs(dy) > tol_v:
             for y in (-h2, h2):
+                if not (seg_ymin <= y <= seg_ymax):
+                    continue
                 t = (y - p0.y) / dy
-                if -ABS_TOL <= t <= 1.0 + ABS_TOL:
-                    x = p0.x + t * dx
-                    if -w2 - tol <= x <= w2 + tol:
-                        local_points.append(Vec2(x, y))
+                x = p0.x + t * dx
+                if seg_xmin <= x <= seg_xmax and -w2 - tol_u <= x <= w2 + tol_u:
+                    local_points.append(Vec2(min(max(x, -w2), w2), y))
+        else:
+            # Collinear overlap with horizontal border lines:
+            for y in (-h2, h2):
+                if abs(p0.y - y) <= tol_v and abs(p1.y - y) <= tol_v:
+                    local_points.extend(
+                        Vec2(x, y)
+                        for x in _clip_interval(
+                            min(p0.x, p1.x), max(p0.x, p1.x), -w2, w2, tol_u
+                        )
+                    )
 
-        result: list[Vec2] = []
+        unique_points: list[Vec2] = []
         for local_point in local_points:
-            point = center + u * local_point.x + v * local_point.y
-            if not any(point.isclose(p, abs_tol=tol) for p in result):
-                result.append(point)
+            if not any(
+                abs(local_point.x - point.x) <= tol_u
+                and abs(local_point.y - point.y) <= tol_v
+                for point in unique_points
+            ):
+                unique_points.append(local_point)
+        result = [center + u * point.x + v * point.y for point in unique_points]
         return sorted(result)
+
+    @staticmethod
+    def _is_on_border(
+        point: Vec2, w2: float, h2: float, tol_u: float, tol_v: float
+    ) -> bool:
+        on_vertical = abs(abs(point.x) - w2) <= tol_u and (
+            -h2 - tol_v <= point.y <= h2 + tol_v
+        )
+        on_horizontal = abs(abs(point.y) - h2) <= tol_v and (
+            -w2 - tol_u <= point.x <= w2 + tol_u
+        )
+        return on_vertical or on_horizontal
