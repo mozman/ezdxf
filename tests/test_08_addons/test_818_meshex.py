@@ -52,6 +52,15 @@ class TestStlLoader:
         assert len(mesh.vertices) == 8
         assert len(mesh.faces) == 12
 
+    def test_read_binary_file_with_solid_header_and_trailing_bytes(self, tmp_path):
+        data = meshex.stl_dumpb(cube())
+        header = b"solid cube".ljust(80)
+        filename = tmp_path / "cube.stl"
+        filename.write_bytes(header + data[80:] + b"\n")
+        mesh = meshex.stl_readfile(filename)
+        assert len(mesh.vertices) == 8
+        assert len(mesh.faces) == 12
+
     def test_read_ascii_file(self, tmp_path):
         filename = tmp_path / "cube.stl"
         filename.write_text(meshex.stl_dumps(cube()))
