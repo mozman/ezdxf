@@ -9,6 +9,7 @@ import numpy as np
 from ezdxf.math import (
     Vec3,
     angle_to_param,
+    param_to_angle,
     ConstructionEllipse,
     ellipse_param_span,
     Matrix44,
@@ -64,6 +65,29 @@ def test_get_start_and_end_vertex():
     # for convenience, but vertices() is much more efficient:
     assert ellipse.start_point.isclose(Vec3(3.1, -0.8, 3), abs_tol=1e-6)
     assert ellipse.end_point.isclose(Vec3(-3, -1, 3), abs_tol=1e-6)
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"major_axis": (0, 0, 0)},
+        {"extrusion": (0, 0, 0)},
+        {"ratio": 0.0},
+        {"ratio": -0.5},
+        {"ratio": math.nan},
+        {"major_axis": (0, 0, 1)},  # parallel to the default extrusion
+        {"major_axis": (1, 0, 0), "extrusion": (2, 0, 0)},
+    ],
+)
+def test_constructor_rejects_invalid_data(kwargs):
+    with pytest.raises(ValueError):
+        ConstructionEllipse(**kwargs)
+
+
+def test_constructor_normalizes_extrusion():
+    ellipse = ConstructionEllipse(extrusion=(0, 0, 5))
+    assert ellipse.extrusion.isclose((0, 0, 1))
+    assert ellipse.minor_axis.isclose((0, 1, 0))
 
 
 def test_from_arc():
@@ -142,6 +166,31 @@ def test_params():
     params = list(e.params(count))
     expected = list(np.linspace(math.pi / 2, math.pi / 2.0 * 3.0, count))
     assert params == expected
+
+
+def test_params_of_zero_span_ellipse():
+    e = ConstructionEllipse(start_param=1.0, end_param=1.0)
+    assert e.param_span == 0.0
+    assert list(e.params(5)) == [1.0, 1.0, 1.0, 1.0, 1.0]
+    assert list(e.flattening(0.1)) == []
+
+
+def test_params_of_full_ellipse():
+    e = ConstructionEllipse(major_axis=(3, 0), ratio=0.5)
+    assert list(e.params(5)) == pytest.approx(
+        [0.0, math.pi / 2, math.pi, math.pi * 1.5, 0.0]
+    )
+
+
+def test_param_to_angle_range():
+    for ratio in (0.25, 1.0):
+        for param in (0.0, 0.5, math.pi, 1.5 * math.pi, math.tau - 0.1):
+            angle = param_to_angle(ratio, param)
+            assert 0.0 <= angle < math.tau
+            assert math.isclose(
+                angle_to_param(ratio, angle), param % math.tau, abs_tol=1e-12
+            )
+    assert math.isclose(param_to_angle(0.5, 1.5 * math.pi), 1.5 * math.pi)
 
 
 def test_angle_to_param():
@@ -291,6 +340,58 @@ def test_flattening_ellipse():
     e = ConstructionEllipse(major_axis=(3, 0), ratio=0.25)
     assert len(list(e.flattening(0.1))) == 13
     assert len(list(e.flattening(0.01))) == 37
+
+
+@pytest.mark.parametrize("distance", [0.0, -0.1, math.nan])
+def test_flattening_rejects_invalid_distance(distance):
+    e = ConstructionEllipse()
+    with pytest.raises(ValueError):
+        e.flattening(distance)
+
+
+@pytest.mark.parametrize("segments", [1, 0, -1])
+def test_flattening_rejects_invalid_segments(segments):
+    e = ConstructionEllipse()
+    with pytest.raises(ValueError):
+        e.flattening(0.1, segments=segments)
+
+
+def test_flattening_with_tiny_delta_terminates():
+    e = ConstructionEllipse(start_param=1.0, end_param=2.0)
+    vertices = list(e.flattening(1.0, segments=10**16))
+    assert len(vertices) >= 2
+    assert vertices[0].isclose(e.start_point)
+    assert vertices[-1].isclose(e.end_point)
+
+
+def test_swap_axis_full_ellipse_with_offset_params():
+    e = ConstructionEllipse(
+        major_axis=(5, 0),
+        ratio=2,
+        start_param=0.5,
+        end_param=0.5 + math.tau,
+    )
+    e.swap_axis()
+    assert e.start_param == 0.0
+    assert e.end_param == math.tau
+    assert math.isclose(e.param_span, math.tau, abs_tol=1e-12)
+    assert math.isclose(e.ratio, 0.5)
+    assert e.major_axis.isclose((0, 10, 0))
+    assert e.minor_axis.isclose((-5, 0, 0))
+
+
+def test_dxfattribs_of_offset_full_ellipse_with_ratio_gt_one():
+    e = ConstructionEllipse(
+        major_axis=(5, 0),
+        ratio=2,
+        start_param=0.5,
+        end_param=0.5 + math.tau,
+    )
+    attribs = e.dxfattribs()
+    assert attribs["start_param"] == 0.0
+    assert math.isclose(attribs["end_param"], math.tau)
+    assert math.isclose(attribs["ratio"], 0.5)
+    assert attribs["major_axis"].isclose((0, 10, 0))
 
 
 def base_ellipse(
@@ -545,6 +646,40 @@ def test_transformation_with_singular_matrix_raises(m):
     assert ellipse.ratio == 0.5
     assert ellipse.start_param == 0.2
     assert ellipse.end_param == 1.0
+
+
+def test_identity_transformation_of_tiny_ellipse():
+    ellipse = ConstructionEllipse(major_axis=(1e-13, 0, 0), ratio=0.5)
+    ellipse.transform(Matrix44())
+    assert ellipse.major_axis.isclose((1e-13, 0, 0))
+    assert ellipse.minor_axis.isclose((0, 5e-14, 0))
+    assert math.isclose(ellipse.ratio, 0.5)
+
+
+def test_transformation_rejects_ill_conditioned_ellipse():
+    ellipse = ConstructionEllipse(major_axis=(1e12, 0, 0), ratio=0.5)
+    with pytest.raises(ArithmeticError):
+        ellipse.transform(Matrix44.scale(1, 2.1e-24, 1))
+
+
+def test_transformation_does_not_promote_tiny_arc_to_full_ellipse():
+    ellipse = ConstructionEllipse(
+        major_axis=(3, 0),
+        ratio=0.5,
+        start_param=1.0,
+        end_param=1.0 + 1e-10,
+    )
+    m = Matrix44.scale(2, 0.5, 1) @ Matrix44.z_rotate(0.3)
+    expected_start = m.transform(ellipse.start_point)
+    expected_end = m.transform(ellipse.end_point)
+
+    ellipse.transform(m)
+
+    assert not (ellipse.start_param == 0.0 and ellipse.end_param == math.tau)
+    assert ellipse.start_param != ellipse.end_param
+    assert ellipse.start_point.isclose(expected_start, abs_tol=1e-12)
+    assert ellipse.end_point.isclose(expected_end, abs_tol=1e-12)
+    assert ellipse.start_point.distance(ellipse.end_point) > 1e-12
 
 
 def test_transformation_roundtrip():

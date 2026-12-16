@@ -924,24 +924,24 @@ ConstructionEllipse
 
     .. attribute:: minor_axis
 
-        minor axis as :class:`Vec3`, automatically calculated from
-        :attr:`major_axis` and :attr:`extrusion`.
+        minor axis as :class:`Vec3`, calculated from :attr:`major_axis`,
+        :attr:`extrusion` and :attr:`ratio`.
 
     .. attribute:: extrusion
 
-        extrusion vector (normal of ellipse plane) as :class:`Vec3`
+        extrusion vector (normal of ellipse plane) as :class:`Vec3`.
 
     .. attribute:: ratio
 
-        ratio of minor axis to major axis (float)
+        ratio of minor axis to major axis (float).
 
-    .. attribute:: start
+    .. attribute:: start_param
 
-        start param in radians (float)
+        start parameter in radians (float).
 
-    .. attribute:: end
+    .. attribute:: end_param
 
-        end param in radians (float)
+        end parameter in radians (float).
 
     .. autoattribute:: start_point
 

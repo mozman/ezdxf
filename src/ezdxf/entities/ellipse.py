@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2022 Manfred Moitzi
+# Copyright (c) 2019-2026 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Optional
@@ -56,8 +56,7 @@ def is_valid_ratio(ratio: float) -> bool:
 
 
 def clamp_axis_ratio(ratio: float) -> float:
-    """Clamp axis-ratio into valid range and remove possible floating point imprecision.
-    """
+    """Clamp axis-ratio into valid range and remove possible floating point imprecision."""
     sign = -1 if ratio < 0 else +1
     ratio = abs(ratio)
     if ratio < MIN_RATIO:
@@ -180,15 +179,18 @@ class Ellipse(DXFGraphic):
         return self  # floating interface
 
     def params(self, num: int) -> Iterable[float]:
-        """Returns `num` params from start- to end param in counter-clockwise
-        order.
+        """Return `num` parameters from start to end in counter-clockwise order.
 
-        All params are normalized in the range [0, 2π).
+        All yielded parameters are normalized to the range [0, 2π). A zero
+        parameter span yields `num` copies of the start parameter.
 
+        Args:
+            num: number of parameters, must be >= 2.
+
+        Raises:
+            ValueError: `num` is less than 2.
         """
-        start = self.dxf.start_param % math.tau
-        end = self.dxf.end_param % math.tau
-        yield from ellipse.get_params(start, end, num)
+        yield from ellipse.get_params(self.dxf.start_param, self.dxf.end_param, num)
 
     def vertices(self, params: Iterable[float]) -> Iterable[Vec3]:
         """Yields vertices on ellipse for iterable `params` in WCS.
@@ -202,17 +204,21 @@ class Ellipse(DXFGraphic):
         yield from self.construction_tool().vertices(params)
 
     def flattening(self, distance: float, segments: int = 8) -> Iterable[Vec3]:
-        """Adaptive recursive flattening. The argument `segments` is the
-        minimum count of approximation segments, if the distance from the center
-        of the approximation segment to the curve is bigger than `distance` the
-        segment will be subdivided. Returns a closed polygon for a full ellipse
-        where the start vertex has the same value as the end vertex.
+        """Yield vertices that approximate the ellipse within `distance`.
+
+        The method subdivides an initial approximation with `segments` line
+        segments until the distance from the curve midpoint to the chord is
+        less than `distance`. A full ellipse returns a closed polygon where
+        the start vertex equals the end vertex. A zero parameter span yields no
+        vertices.
 
         Args:
-            distance: maximum distance from the projected curve point onto the
-                segment chord.
-            segments: minimum segment count
+            distance: maximum distance from the curve to the chord, must be
+                > 0.
+            segments: minimum segment count, must be >= 2.
 
+        Raises:
+            ValueError: `distance` is not > 0 or `segments` is < 2.
         """
         return self.construction_tool().flattening(distance, segments)
 
