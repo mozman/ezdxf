@@ -193,6 +193,13 @@ def test_param_to_angle_range():
     assert math.isclose(param_to_angle(0.5, 1.5 * math.pi), 1.5 * math.pi)
 
 
+@pytest.mark.parametrize("ratio", [0.5, 1.0])
+@pytest.mark.parametrize("value", [math.tau, -1e-16, -math.tau, 0.0])
+def test_param_angle_conversion_boundary_range(ratio, value):
+    assert 0.0 <= param_to_angle(ratio, value) < math.tau
+    assert 0.0 <= angle_to_param(ratio, value) < math.tau
+
+
 def test_angle_to_param():
     random_tests_count = 100
     random.seed(0)
@@ -392,6 +399,88 @@ def test_dxfattribs_of_offset_full_ellipse_with_ratio_gt_one():
     assert math.isclose(attribs["end_param"], math.tau)
     assert math.isclose(attribs["ratio"], 0.5)
     assert attribs["major_axis"].isclose((0, 10, 0))
+
+
+@pytest.mark.parametrize("start_param", [500.0, 1000.0, 1e6])
+def test_swap_axis_full_ellipse_with_large_offset_params(start_param):
+    e = ConstructionEllipse(
+        major_axis=(5, 0),
+        ratio=2,
+        start_param=start_param,
+        end_param=start_param + math.tau,
+    )
+    e.swap_axis()
+    assert e.start_param == 0.0
+    assert e.end_param == math.tau
+    assert math.isclose(e.param_span, math.tau, abs_tol=1e-12)
+    assert math.isclose(e.ratio, 0.5)
+
+
+@pytest.mark.parametrize("start_param", [500.0, 1000.0, 1e6])
+def test_dxfattribs_of_full_ellipse_with_large_offset_params(start_param):
+    e = ConstructionEllipse(
+        major_axis=(5, 0),
+        ratio=2,
+        start_param=start_param,
+        end_param=start_param + math.tau,
+    )
+    attribs = e.dxfattribs()
+    assert attribs["start_param"] == 0.0
+    assert attribs["end_param"] == math.tau
+    assert math.isclose(e.param_span, math.tau, abs_tol=1e-12)
+
+
+@pytest.mark.parametrize(
+    "start_param, end_param, expected_span",
+    [
+        (1.0, 1.0 + 1e-10, 1e-10),
+        (0.0, 1e-10, 1e-10),
+        (0.0, 1e-14, 1e-14),
+    ],
+)
+def test_tiny_arc_param_span_params_and_flattening(
+    start_param, end_param, expected_span
+):
+    e = ConstructionEllipse(
+        major_axis=(3, 0),
+        ratio=0.5,
+        start_param=start_param,
+        end_param=end_param,
+    )
+    assert math.isclose(e.param_span, expected_span, rel_tol=1e-6)
+    assert len(list(e.params(3))) == 3
+    assert len(list(e.flattening(0.1))) >= 2
+
+
+@pytest.mark.parametrize(
+    "start_param, end_param, expected_span",
+    [
+        (0.0, 1e-14, 1e-14),
+        (1.0, 1.0 + 1e-10, 1e-10),
+    ],
+)
+def test_transformation_does_not_promote_tiny_arc(
+    start_param, end_param, expected_span
+):
+    e = ConstructionEllipse(
+        major_axis=(3, 0),
+        ratio=0.5,
+        start_param=start_param,
+        end_param=end_param,
+    )
+    e.transform(Matrix44.translate(1, 2, 3))
+
+    assert not (e.start_param == 0.0 and e.end_param == math.tau)
+    assert e.start_param != e.end_param
+    assert math.isclose(e.param_span, expected_span, rel_tol=1e-6)
+
+
+def test_transformation_accepts_uniform_contraction():
+    e = ConstructionEllipse(major_axis=(1e12, 0, 0), ratio=0.5)
+    e.transform(Matrix44.scale(1e-12, 1e-12, 1))
+    assert e.major_axis.isclose((1, 0, 0))
+    assert e.minor_axis.isclose((0, 0.5, 0))
+    assert math.isclose(e.ratio, 0.5)
 
 
 def base_ellipse(

@@ -12,7 +12,6 @@ from ezdxf.math import (
     Z_AXIS,
     OCS,
     Matrix44,
-    arc_angle_span_rad,
     distance_point_line_3d,
     enclosing_angles,
 )
@@ -32,7 +31,7 @@ HALF_PI = math.pi / 2.0
 _PARALLEL_TOL = 1e-12
 _ORTHOGONAL_TOL = 1e-9
 _DEGENERATE_TOL = 1e-12
-_FULL_SPAN_TOL = 1e-14
+_FULL_SPAN_ULP_TOL = 64
 
 
 class _EllipseFrame(NamedTuple):
@@ -57,15 +56,31 @@ def _make_frame(major_axis: Vec3, minor_axis: Vec3, ratio: float) -> _EllipseFra
     )
 
 
-def _has_full_param_span(start_param: float, end_param: float) -> bool:
+def _param_span(start_param: float, end_param: float) -> float:
+    """Return the counter-clockwise parameter span from start to end.
+
+    A span close to a non-zero integer multiple of 2π resolves to the full
+    ellipse span 2π. The tolerance scales with the parameter magnitudes because
+    subtracting large offset parameters loses precision.
+    """
     if start_param == end_param:
-        return False
-    return math.isclose(
-        start_param % math.tau,
-        end_param % math.tau,
-        rel_tol=0.0,
-        abs_tol=_FULL_SPAN_TOL,
-    )
+        return 0.0
+    raw_span = end_param - start_param
+    magnitude = max(abs(start_param), abs(end_param))
+    tolerance = _FULL_SPAN_ULP_TOL * math.ulp(magnitude)
+    full_span_count = round(raw_span / math.tau)
+    if full_span_count != 0 and math.isclose(
+        raw_span, full_span_count * math.tau, rel_tol=0.0, abs_tol=tolerance
+    ):
+        return math.tau
+    span = raw_span % math.tau
+    if span >= math.tau:
+        span = math.nextafter(math.tau, 0.0)
+    return span
+
+
+def _has_full_param_span(start_param: float, end_param: float) -> bool:
+    return _param_span(start_param, end_param) == math.tau
 
 
 class ConstructionEllipse:
@@ -209,14 +224,19 @@ class ConstructionEllipse:
             e.swap_axis()
         else:
             e = self
+        start_param = e.start_param
+        end_param = e.end_param
+        if _has_full_param_span(start_param, end_param):
+            start_param = 0.0
+            end_param = math.tau
         return {
             "center": e.center,
             "major_axis": e.major_axis,
             "extrusion": e.extrusion,
             # DXF ELLIPSE entities require an axis ratio in [1e-6, 1.0]:
             "ratio": max(e.ratio, 1e-6),
-            "start_param": e.start_param,
-            "end_param": e.end_param,
+            "start_param": start_param,
+            "end_param": end_param,
         }
 
     def main_axis_points(self) -> Iterable[Vec3]:
@@ -246,7 +266,6 @@ class ConstructionEllipse:
                 line or a point.
         """
         center = m.transform(self.center)
-        input_scale = max(self.major_axis.magnitude, self.minor_axis.magnitude)
         # The transformed curve is the ellipse with the conjugated
         # semi-diameters `u` and `v`:
         #   E(t) = center + cos(t) * u + sin(t) * v
@@ -273,12 +292,11 @@ class ConstructionEllipse:
                 major_axis_length,
             )
             theta += HALF_PI
-        scale = max(input_scale, major_axis_length)
         if (
             not math.isfinite(major_axis_length)
             or not math.isfinite(minor_axis_length)
-            or scale == 0.0
-            or minor_axis_length <= _DEGENERATE_TOL * scale
+            or major_axis_length == 0.0
+            or minor_axis_length <= _DEGENERATE_TOL * major_axis_length
         ):
             raise ArithmeticError("Invalid transformation, ellipse degenerates.")
         # The minor axis is never longer than the major axis:
@@ -310,7 +328,7 @@ class ConstructionEllipse:
         Returns:
             Parameter span in the range [0, 2π].
         """
-        return arc_angle_span_rad(self.start_param, self.end_param)
+        return _param_span(self.start_param, self.end_param)
 
     def params(self, num: int) -> Iterable[float]:
         """Yield `num` parameters from start to end in counter-clockwise order.
@@ -557,12 +575,7 @@ def get_params(start: float, end: float, num: int) -> Iterable[float]:
     """
     if num < 2:
         raise ValueError("num must be >= 2.")
-    if end == start:
-        span = 0.0
-    else:
-        span = (end - start) % math.tau
-        if span == 0.0 or math.isclose(span, math.tau, rel_tol=1e-12, abs_tol=0.0):
-            span = math.tau
+    span = _param_span(start, end)
     step = span / (num - 1)
     end_param = start + span
     for index in range(num):
@@ -571,6 +584,14 @@ def get_params(start: float, end: float, num: int) -> Iterable[float]:
         else:
             param = start + step * index
         yield float(param % math.tau)
+
+
+def _normalize_angle(angle: float) -> float:
+    if angle < 0.0:
+        angle += math.tau
+        if angle >= math.tau:
+            angle = 0.0
+    return angle
 
 
 def angle_to_param(ratio: float, angle: float) -> float:
@@ -585,7 +606,7 @@ def angle_to_param(ratio: float, angle: float) -> float:
     Returns:
         Ellipse parameter in the range [0, 2π).
     """
-    return math.atan2(math.sin(angle) / ratio, math.cos(angle)) % math.tau
+    return _normalize_angle(math.atan2(math.sin(angle) / ratio, math.cos(angle)))
 
 
 def param_to_angle(ratio: float, param: float) -> float:
@@ -599,7 +620,7 @@ def param_to_angle(ratio: float, param: float) -> float:
     Returns:
         Circle angle in the range [0, 2π).
     """
-    return math.atan2(math.sin(param) * ratio, math.cos(param)) % math.tau
+    return _normalize_angle(math.atan2(math.sin(param) * ratio, math.cos(param)))
 
 
 def rytz_axis_construction(d1: Vec3, d2: Vec3) -> tuple[Vec3, Vec3, float]:

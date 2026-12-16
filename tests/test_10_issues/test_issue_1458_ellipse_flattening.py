@@ -70,9 +70,15 @@ def test_flattening_translated_wrapped_near_tau():
         end_param=end_param,
     )
     translated = near_tau.transform(Matrix44.translate(1, 0, 0))
-    assert pytest.approx(translated.dxf.start_param) == 0
-    assert pytest.approx(translated.dxf.start_param) == end_param % math.tau
-    assert count(translated) == 9
+
+    assert translated.dxf.start_param == pytest.approx(0.0, abs=1e-12)
+    assert translated.dxf.end_param == pytest.approx(math.tau, abs=1e-12)
+    assert math.isclose(
+        translated.construction_tool().param_span,
+        math.tau,
+        abs_tol=1e-12,
+    )
+    assert count(translated) == 309
 
 
 if __name__ == "__main__":

@@ -56,7 +56,7 @@ def is_valid_ratio(ratio: float) -> bool:
 
 
 def clamp_axis_ratio(ratio: float) -> float:
-    """Clamp axis-ratio into valid range and remove possible floating point imprecision."""
+    """Clamp axis-ratio into valid range and remove floating point imprecision."""
     sign = -1 if ratio < 0 else +1
     ratio = abs(ratio)
     if ratio < MIN_RATIO:

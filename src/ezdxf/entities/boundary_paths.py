@@ -1171,6 +1171,10 @@ class EllipseEdge(AbstractEdge):
 
     @property
     def end_param(self) -> float:
+        if self.end_angle != 0.0 and math.isclose(
+            self.end_angle % 360.0, 0.0, abs_tol=1e-12
+        ):
+            return math.tau
         return angle_to_param(self.ratio, math.radians(self.end_angle))
 
     @end_param.setter
