@@ -41,6 +41,24 @@ class TestStlLoader:
         with pytest.raises(meshex.ParsingError):
             meshex.stl_loadb(b"\x00" * 20)
 
+    def test_read_binary_file_with_solid_header(self, tmp_path):
+        # Some CAD applications write binary STL files with a header that
+        # starts with "solid".
+        data = meshex.stl_dumpb(cube())
+        header = b"solid cube".ljust(80)
+        filename = tmp_path / "cube.stl"
+        filename.write_bytes(header + data[80:])
+        mesh = meshex.stl_readfile(filename)
+        assert len(mesh.vertices) == 8
+        assert len(mesh.faces) == 12
+
+    def test_read_ascii_file(self, tmp_path):
+        filename = tmp_path / "cube.stl"
+        filename.write_text(meshex.stl_dumps(cube()))
+        mesh = meshex.stl_readfile(filename)
+        assert len(mesh.vertices) == 8
+        assert len(mesh.faces) == 12
+
 
 OFF_VALID_1 = """OFF
 # just a comment
