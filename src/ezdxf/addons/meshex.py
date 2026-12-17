@@ -32,11 +32,21 @@ def stl_readfile(filename: Union[str, os.PathLike]) -> MeshTransformer:
     """
     with open(filename, "rb") as fp:
         buffer = fp.read()
-    if buffer.startswith(b"solid"):
+    if buffer.startswith(b"solid") and not _is_binary_stl(buffer):
         s = buffer.decode("ascii", errors="ignore")
         return stl_loads(s)
     else:
         return stl_loadb(buffer)
+
+
+def _is_binary_stl(buffer: bytes) -> bool:
+    # Some CAD applications write binary STL files with a header that starts
+    # with "solid". The size of a binary STL file is 84 bytes plus 50 bytes for
+    # each face. Some files have extra bytes at the end.
+    if len(buffer) < 84:
+        return False
+    n_faces = struct.unpack_from("<I", buffer, 80)[0]
+    return 84 + n_faces * 50 <= len(buffer)
 
 
 def stl_loads(content: str) -> MeshTransformer:
