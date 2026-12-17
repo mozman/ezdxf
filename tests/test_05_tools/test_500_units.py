@@ -1,5 +1,7 @@
 # Copyright (c) 2019-2020 Manfred Moitzi
 # License: MIT License
+import math
+
 import pytest
 from ezdxf.units import DrawingUnits, PaperSpaceUnits, conversion_factor, unit_name
 from math import isclose
@@ -168,3 +170,23 @@ def test_unit_name_valid_input():
 
 def test_unit_name_invalid_input():
     assert unit_name(-1) == "unitless"
+
+
+@pytest.mark.parametrize(
+    "source, target, factor",
+    [
+        [8, 1, 1e-6],  # microinches in inches
+        [9, 1, 0.001],  # mils in inches
+        [9, 4, 0.0254],  # mils in mm
+        [21, 6, 1200 / 3937],  # US survey feet in m
+        [22, 6, 100 / 3937],  # US survey inches in m
+        [23, 6, 3600 / 3937],  # US survey yards in m
+        [24, 6, 6336000 / 3937],  # US survey miles in m
+        [24, 21, 5280],  # US survey miles in US survey feet
+        [21, 22, 12],  # US survey feet in US survey inches
+        [19, 6, 9_460_730_472_580_800],  # light years in m, IAU definition
+        [20, 18, 648000 / math.pi],  # parsecs in astronomical units
+    ],
+)
+def test_conversion_factor_of_all_defined_units(source, target, factor):
+    assert conversion_factor(source, target) == pytest.approx(factor, rel=1e-12)

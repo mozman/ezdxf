@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2023 Manfred Moitzi
 # License: MIT License
+import math
 from typing import Optional
 from ezdxf.enums import InsertUnits
 
@@ -47,16 +48,16 @@ IMPERIAL_UNITS = {
 # 1 meter is ... [unit]
 METER_FACTOR = [
     None,  # 0 = Unitless - not supported
-    39.37007874,  # 1 = Inches
-    3.280839895,  # 2 = Feet
-    0.00062137119,  # 3 = Miles
+    1.0 / 0.0254,  # 1 = Inches = 0.0254 m
+    1.0 / 0.3048,  # 2 = Feet = 0.3048 m
+    1.0 / 1609.344,  # 3 = Miles = 1609.344 m
     1000.0,  # 4 = Millimeters
     100.0,  # 5 = Centimeters
     1.0,  # 6 = Meters
     0.001,  # 7 = Kilometers
-    None,  # 8 = Microinches = 1e-6 in
-    None,  # 9 = Mils = 0.001 in
-    1.093613298,  # 10 = Yards
+    1.0 / 0.0254e-6,  # 8 = Microinches = 1e-6 in
+    1.0 / 0.0254e-3,  # 9 = Mils = 0.001 in
+    1.0 / 0.9144,  # 10 = Yards = 0.9144 m
     10000000000.0,  # 11 = Angstroms = 1e-10m
     1000000000.0,  # 12 = Nanometers = 1e-9m
     1000000.0,  # 13 = Microns = 1e-6m
@@ -65,12 +66,12 @@ METER_FACTOR = [
     0.01,  # 16 = Hectometers = 100m
     0.000000001,  # 17 = Gigameters = 1e+9 m
     1.0 / 149597870700,  # 18 = Astronomical units = 149597870700m
-    1.0 / 9.46e15,  # 19 = Light years = 9.46e15 m
-    1.0 / 3.09e16,  # 20 = Parsecs =  3.09e16 m
-    None,  # 21 = US Survey Feet
-    None,  # 22 = US Survey Inch
-    None,  # 23 = US Survey Yard
-    None,  # 24 = US Survey Mile
+    1.0 / 9460730472580800,  # 19 = Light years = 9460730472580800 m (IAU)
+    math.pi / (648000 * 149597870700),  # 20 = Parsecs = 648000/pi au (IAU)
+    3937 / 1200,  # 21 = US Survey Feet = 1200/3937 m
+    3937 / 100,  # 22 = US Survey Inch = 1/12 US survey foot
+    3937 / 3600,  # 23 = US Survey Yard = 3 US survey feet
+    3937 / 6336000,  # 24 = US Survey Mile = 5280 US survey feet
 ]
 
 
@@ -138,12 +139,12 @@ class PaperSpaceUnits:
 # 16 = Hectometers = 100m
 # 17 = Gigameters = 1e+9 m
 # 18 = Astronomical units = 149597870700m = 1.58125074e−5 ly =  4.84813681e−6 Parsec
-# 19 = Light years = 9.46e15 m
-# 20 = Parsecs =  3.09e16 m
-# 21 = US Survey Feet
-# 22 = US Survey Inch
-# 23 = US Survey Yard
-# 24 = US Survey Mile
+# 19 = Light years = 9460730472580800 m
+# 20 = Parsecs = 648000/pi au = 3.0857e16 m
+# 21 = US Survey Feet = 1200/3937 m
+# 22 = US Survey Inch = 1/12 US survey foot
+# 23 = US Survey Yard = 3 US survey feet
+# 24 = US Survey Mile = 5280 US survey feet
 _unit_spec = [
     None,
     "in",

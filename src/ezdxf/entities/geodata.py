@@ -589,7 +589,7 @@ class GeoData(DXFObject):
         if doc is None:
             raise DXFValueError("Valid DXF document required.")
         wcs_units = doc.units
-        if units == 0:
+        if wcs_units == 0:
             raise DXFValueError(
                 "DXF document requires units to be set, " 'current state is "unitless".'
             )
