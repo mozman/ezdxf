@@ -443,3 +443,19 @@ def test_setup_local_grid_epsg_3395():
     assert geodata.dxf.north_direction == (0, 1)
     assert geodata.dxf.up_direction == (0, 0, 1)
     assert geodata.dxf.scale_estimation_method == geodata.NONE
+
+
+def test_setup_local_grid_us_survey_feet():
+    doc = ezdxf.new("R2010", units=21)  # US survey feet
+    geodata = doc.modelspace().new_geodata()
+    geodata.setup_local_grid(design_point=(0, 0, 0), reference_point=(0, 0, 0))
+    assert geodata.dxf.horizontal_units == 21
+    assert geodata.dxf.horizontal_unit_scale == pytest.approx(1200 / 3937)
+    assert geodata.dxf.vertical_unit_scale == pytest.approx(1200 / 3937)
+
+
+def test_setup_local_grid_requires_document_units():
+    doc = ezdxf.new("R2010", units=0)
+    geodata = doc.modelspace().new_geodata()
+    with pytest.raises(ezdxf.DXFValueError, match="unitless"):
+        geodata.setup_local_grid(design_point=(0, 0, 0), reference_point=(0, 0, 0))
