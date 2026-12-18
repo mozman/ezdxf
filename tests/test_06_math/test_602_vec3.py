@@ -290,6 +290,26 @@ def test_compare_with_mappings_returns_false(vec3):
         assert (mapping == v) is False
 
 
+class _BadFloat:
+    def __float__(self):
+        raise ValueError("invalid float conversion")
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        (10**400, 2, 3),
+        (1, 2, 10**400),
+        (_BadFloat(), 2, 3),
+        (1, 2, _BadFloat()),
+    ],
+)
+def test_equality_with_unconvertible_components_returns_false(vec3, other):
+    v = vec3(1, 2, 3)
+    assert (v == other) is False
+    assert (other == v) is False
+
+
 def test_equality_and_hash(vec3):
     v = vec3(1, 2, 3)
     assert v == vec3(1, 2, 3)

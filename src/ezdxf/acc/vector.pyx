@@ -91,21 +91,49 @@ cdef inline double v2_hypot(double x, double y):
     return m * sqrt(x * x + y * y)
 
 
+cdef object _PY_VEC2 = None
 cdef object _PY_VEC3 = None
-cdef bint _PY_VEC3_CHECKED = False
+cdef bint _PY_VECTOR_CHECKED = False
+
+
+cdef tuple get_py_vector_classes():
+    """Returns the Python Vec2 and Vec3 classes.
+
+    Returns ``(None, None)`` if the Python implementation is not available.
+    The import is lazy to avoid an import cycle between ezdxf.acc.vector and
+    ezdxf.math._vector. A failed import is not cached and is retried by the
+    next call.
+    """
+    global _PY_VEC2, _PY_VEC3, _PY_VECTOR_CHECKED
+    if not _PY_VECTOR_CHECKED:
+        try:
+            from ezdxf.math._vector import Vec2 as PyVec2, Vec3 as PyVec3
+        except ImportError:
+            return None, None
+        # Assign the caches before setting the checked flag: concurrent threads
+        # must never observe a checked flag with uninitialized caches.
+        _PY_VEC2 = PyVec2
+        _PY_VEC3 = PyVec3
+        _PY_VECTOR_CHECKED = True
+    return _PY_VEC2, _PY_VEC3
+
+
+cdef bint is_foreign_vec2(object other):
+    cdef tuple classes = get_py_vector_classes()
+    cdef object py_vec2 = classes[0]
+    return py_vec2 is not None and isinstance(other, py_vec2)
 
 
 cdef bint is_foreign_vec3(object other):
-    global _PY_VEC3, _PY_VEC3_CHECKED
-    if not _PY_VEC3_CHECKED:
-        _PY_VEC3_CHECKED = True
-        try:
-            from ezdxf.math._vector import Vec3 as PyVec3
-        except ImportError:
-            _PY_VEC3 = None
-        else:
-            _PY_VEC3 = PyVec3
-    return _PY_VEC3 is not None and isinstance(other, _PY_VEC3)
+    cdef tuple classes = get_py_vector_classes()
+    cdef object py_vec3 = classes[1]
+    return py_vec3 is not None and isinstance(other, py_vec3)
+
+
+cdef bint is_real_sequence(object other):
+    if isinstance(other, (str, bytes, bytearray)):
+        return False
+    return isinstance(other, (tuple, list, AbcSequence))
 
 
 cdef inline double v3_hypot(double x, double y, double z):
@@ -314,19 +342,17 @@ cdef class Vec2:
             if (<Vec3> other).z != 0.0:
                 return NotImplemented
             o = Vec2(other)
-        elif isinstance(other, AbcSequence) and not isinstance(
-            other, (str, bytes, bytearray)
-        ):
-            if (
-                not isinstance(other, (tuple, list))
-                and is_foreign_vec3(other)
-                and other.z != 0.0
-            ):
-                return NotImplemented
+        elif is_real_sequence(other):
             try:
                 o = Vec2(other)
-            except TypeError:
+            except (TypeError, ValueError, OverflowError):
                 return NotImplemented
+        elif is_foreign_vec3(other):
+            if other.z != 0.0:
+                return NotImplemented
+            o = Vec2(other)
+        elif is_foreign_vec2(other):
+            o = Vec2(other)
         else:
             return NotImplemented
         return self.x == o.x and self.y == o.y
@@ -759,13 +785,15 @@ cdef class Vec3:
         cdef Vec3 o
         if isinstance(other, Vec3):
             o = <Vec3> other
-        elif isinstance(other, Vec2) or (
-            isinstance(other, AbcSequence)
-            and not isinstance(other, (str, bytes, bytearray))
+        elif (
+            isinstance(other, Vec2)
+            or is_real_sequence(other)
+            or is_foreign_vec2(other)
+            or is_foreign_vec3(other)
         ):
             try:
                 o = Vec3(other)
-            except TypeError:
+            except (TypeError, ValueError, OverflowError):
                 return NotImplemented
         else:
             return NotImplemented
@@ -1019,7 +1047,3 @@ def lerp(p1: UVec, p2: UVec, double factor = 0.5) -> Vec3:
     cdef Vec3 a = Vec3(p1)
     cdef Vec3 b = Vec3(p2)
     return v3_lerp(a, b, factor)
-
-
-AbcSequence.register(Vec2)
-AbcSequence.register(Vec3)

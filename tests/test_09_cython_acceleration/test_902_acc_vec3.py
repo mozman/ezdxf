@@ -108,6 +108,22 @@ def test_compare():
     assert Vec3(1, 2) != Vec3(2, 1)
 
 
+def test_is_not_sequence():
+    from collections.abc import Sequence
+
+    assert not isinstance(Vec3(1, 2, 3), Sequence)
+
+
+def test_compare_with_unconvertible_components_returns_false():
+    class BadFloat:
+        def __float__(self):
+            raise ValueError("invalid float conversion")
+
+    v = Vec3(1, 2, 3)
+    assert (v == (10**400, 2, 3)) is False
+    assert (v == (BadFloat(), 2, 3)) is False
+
+
 def test_lower_than():
     assert Vec3(1, 2) < Vec3(2, 2)
     assert Vec3(2, 2) > Vec3(1, 2)

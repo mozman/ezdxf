@@ -233,6 +233,40 @@ def test_vec2_compare_with_mappings_returns_false(vec2):
         assert (mapping == v) is False
 
 
+class _BadFloat:
+    def __float__(self):
+        raise ValueError("invalid float conversion")
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        (10**400, 2),
+        (1, 10**400),
+        (_BadFloat(), 2),
+        (1, _BadFloat()),
+    ],
+)
+def test_equality_with_unconvertible_components_returns_false(vcls, other):
+    v = vcls(1, 2)
+    assert (v == other) is False
+    assert (other == v) is False
+
+
+def test_vectors_are_not_virtual_sequence_subclasses(vcls):
+    from collections.abc import Sequence
+
+    assert not issubclass(vcls, Sequence)
+    assert not isinstance(vcls(1, 2), Sequence)
+
+
+def test_geo_helper_rejects_vectors_as_coordinate_sequence(vcls):
+    from ezdxf.addons.geo import _is_coordinate_sequence
+
+    with pytest.raises(ValueError):
+        _is_coordinate_sequence(vcls(1, 2))
+
+
 @pytest.mark.parametrize("z, equal", [(0.0, True), (5.0, False)])
 def test_vec2_vec3_equality_is_symmetric(vec2, z, equal):
     v2 = vec2(1, 2)
@@ -256,6 +290,54 @@ def test_mixed_implementation_equality():
     assert Vec3(1, 2, 0) == CVec2(1, 2)
     assert CVec2(1, 2) != Vec3(1, 2, 5)
     assert Vec3(1, 2, 5) != CVec2(1, 2)
+
+
+@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension not available")
+def test_failed_cross_implementation_lookup_is_not_cached():
+    import subprocess
+    import sys
+
+    script = """
+import sys
+
+from ezdxf.acc.vector import Vec2 as CVec2
+from ezdxf.acc.vector import Vec3 as CVec3
+from ezdxf.math._vector import Vec2 as PyVec2
+from ezdxf.math._vector import Vec3 as PyVec3
+
+
+class Blocker:
+    def __init__(self, blocked_name):
+        self.blocked_name = blocked_name
+
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == self.blocked_name:
+            raise ImportError(f"blocked {fullname} for test")
+        return None
+
+
+def check_retry(blocked_name, left, right):
+    saved = sys.modules.pop(blocked_name)
+    blocker = Blocker(blocked_name)
+    sys.meta_path.insert(0, blocker)
+    try:
+        assert left.__eq__(right) is NotImplemented
+    finally:
+        sys.meta_path.remove(blocker)
+        sys.modules[blocked_name] = saved
+    assert left.__eq__(right) is True
+
+
+check_retry("ezdxf.math._vector", CVec2(1, 2), PyVec3(1, 2, 0))
+check_retry("ezdxf.acc.vector", PyVec2(1, 2), CVec3(1, 2, 0))
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_get_angle(vcls):
