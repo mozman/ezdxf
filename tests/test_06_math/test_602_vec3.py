@@ -25,6 +25,25 @@ def vec3(request):
     return request.param
 
 
+def _scaled_hypot2(x, y):
+    m = max(abs(x), abs(y))
+    if m == 0.0:
+        return 0.0
+    x /= m
+    y /= m
+    return m * math.sqrt(x * x + y * y)
+
+
+def _scaled_hypot3(x, y, z):
+    m = max(abs(x), abs(y), abs(z))
+    if m == 0.0:
+        return 0.0
+    x /= m
+    y /= m
+    z /= m
+    return m * math.sqrt(x * x + y * y + z * z)
+
+
 def test_default_constructor(vec3):
     assert vec3().xyz == (0, 0, 0)
 
@@ -223,6 +242,11 @@ def test_spatial_angle(vec3):
     assert math.isclose(vec3(0, 1, 0).spatial_angle, math.pi / 2)
 
 
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_spatial_angle_non_finite_values(vec3, value):
+    assert math.isnan(vec3(value, 0, 0).spatial_angle)
+
+
 def test_compare_vectors(vec3):
     v1 = vec3(1, 2, 3)
     assert v1 == vec3(1, 2, 3)
@@ -253,6 +277,17 @@ def test_compare_with_compatible_types(vec3):
     assert v != object()
     with pytest.raises(TypeError):
         _ = v < (2, 2, 2)
+
+
+def test_compare_with_mappings_returns_false(vec3):
+    v = vec3(1, 2, 3)
+    for mapping in (
+        {"a": 1, "b": 2, "c": 3},
+        {0: 1, 1: 2, 2: 3},
+        {0: 1, 1: 2, 2: 3, 3: 4},
+    ):
+        assert (v == mapping) is False
+        assert (mapping == v) is False
 
 
 def test_equality_and_hash(vec3):
@@ -317,8 +352,48 @@ def test_magnitude_exact_formula(vec3):
         (0.1, 0.2, 0.3),
     ]:
         v = vec3(x, y, z)
-        assert v.magnitude == math.sqrt(x * x + y * y + z * z)
-        assert v.magnitude_xy == math.sqrt(x * x + y * y)
+        assert v.magnitude == _scaled_hypot3(x, y, z)
+        assert v.magnitude_xy == _scaled_hypot2(x, y)
+
+
+def test_magnitude_extreme_scale(vec3):
+    assert vec3(1e200, 0, 0).magnitude == 1e200
+    assert math.isclose(
+        vec3(1e200, 1e200, 1e200).magnitude,
+        math.sqrt(3) * 1e200,
+        rel_tol=1e-9,
+    )
+    assert math.isclose(
+        vec3(1e-300, 1e-300, 1e-300).magnitude,
+        math.sqrt(3) * 1e-300,
+        rel_tol=1e-9,
+        abs_tol=0.0,
+    )
+    assert math.isclose(
+        vec3(1e200, 1e200, 0).magnitude_xy,
+        math.sqrt(2) * 1e200,
+        rel_tol=1e-9,
+    )
+
+
+def test_normalize_extreme_scale(vec3):
+    expected = vec3(1, 1, 1).normalize()
+    assert vec3(1e200, 1e200, 1e200).normalize().isclose(expected)
+    assert vec3(1e-300, 1e-300, 1e-300).normalize().isclose(expected)
+    huge = vec3(1.5e308, 1.5e308, 1.5e308)
+    assert math.isinf(huge.magnitude)
+    v = huge.normalize()
+    assert v.isclose(expected)
+    assert not v.is_null
+
+
+def test_rotate_extreme_scale(vec3):
+    v = vec3(1e-300, 0, 0).rotate(0.5)
+    assert v.x != 0.0
+    assert math.isclose(v.x, math.cos(0.5) * 1e-300, rel_tol=1e-9, abs_tol=0.0)
+    assert math.isclose(v.y, math.sin(0.5) * 1e-300, rel_tol=1e-9, abs_tol=0.0)
+    rotated = vec3(1e200, 1e200, 0).rotate(0.5)
+    assert math.isclose(rotated.magnitude, math.sqrt(2) * 1e200, rel_tol=1e-9)
 
 
 def test_magnitude_square(vec3):
@@ -497,17 +572,11 @@ def test_scalar_coercion_accepted(vec3):
             2 + f,
             3 + f,
         )
-        assert vec3.from_angle(scalar, scalar).isclose(
-            vec3.from_angle(f, f)
-        )
-        assert vec3.from_deg_angle(scalar, scalar).isclose(
-            vec3.from_deg_angle(f, f)
-        )
+        assert vec3.from_angle(scalar, scalar).isclose(vec3.from_angle(f, f))
+        assert vec3.from_deg_angle(scalar, scalar).isclose(vec3.from_deg_angle(f, f))
         assert v.rotate(scalar).isclose(v.rotate(f))
         assert v.rotate_deg(scalar).isclose(v.rotate_deg(f))
-        assert v.normalize(scalar).isclose(
-            vec3(1, 2, 3).normalize(f)
-        )
+        assert v.normalize(scalar).isclose(vec3(1, 2, 3).normalize(f))
 
 
 def test_scalar_coercion_rejected(vec3):

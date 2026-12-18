@@ -1,8 +1,21 @@
 # cython: language_level=3
 # Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
+from collections.abc import Sequence as AbcSequence
 from typing import Iterable, List, Sequence, TYPE_CHECKING, Tuple, Iterator
-from libc.math cimport fabs, sin, cos, M_PI, atan2, acos, sqrt, fmod, isfinite
+from libc.math cimport (
+    fabs,
+    sin,
+    cos,
+    M_PI,
+    atan2,
+    acos,
+    sqrt,
+    fmod,
+    isfinite,
+    isinf,
+    isnan,
+)
 import operator
 import random
 
@@ -15,7 +28,7 @@ cdef double RAD2DEG = 180.0 / M_PI
 cdef double DEG2RAD = M_PI / 180.0
 
 if TYPE_CHECKING:
-    from ezdxf.math import AnyVec, UVec
+    from ezdxf.math import UVec
 
 cdef bint isclose(double a, double b, double rel_tol, double abs_tol) except? -1:
     # Has to match the Python implementation!
@@ -53,6 +66,68 @@ def _normalize_deg_angle(double angle):
     # just for testing
     return normalize_deg_angle(angle)
 
+
+cdef double clamp_unit(double value):
+    if value < -1.0:
+        return -1.0
+    if value > 1.0:
+        return 1.0
+    return value
+
+
+cdef inline double v2_hypot(double x, double y):
+    cdef double ax, ay, m
+    if isnan(x) or isnan(y):
+        return x + y
+    ax = fabs(x)
+    ay = fabs(y)
+    m = ax if ax > ay else ay
+    if m == 0.0:
+        return 0.0
+    if isinf(m):
+        return m
+    x /= m
+    y /= m
+    return m * sqrt(x * x + y * y)
+
+
+cdef object _PY_VEC3 = None
+cdef bint _PY_VEC3_CHECKED = False
+
+
+cdef bint is_foreign_vec3(object other):
+    global _PY_VEC3, _PY_VEC3_CHECKED
+    if not _PY_VEC3_CHECKED:
+        _PY_VEC3_CHECKED = True
+        try:
+            from ezdxf.math._vector import Vec3 as PyVec3
+        except ImportError:
+            _PY_VEC3 = None
+        else:
+            _PY_VEC3 = PyVec3
+    return _PY_VEC3 is not None and isinstance(other, _PY_VEC3)
+
+
+cdef inline double v3_hypot(double x, double y, double z):
+    cdef double ax, ay, az, m
+    if isnan(x) or isnan(y) or isnan(z):
+        return x + y + z
+    ax = fabs(x)
+    ay = fabs(y)
+    az = fabs(z)
+    m = ax if ax > ay else ay
+    if az > m:
+        m = az
+    if m == 0.0:
+        return 0.0
+    if isinf(m):
+        return m
+    x /= m
+    y /= m
+    z /= m
+    return m * sqrt(x * x + y * y + z * z)
+
+
 cdef class Vec2:
     """Immutable 2D vector class.
 
@@ -72,7 +147,7 @@ cdef class Vec2:
           without numeric conversion raise ``TypeError``.
 
     Equality compares components exactly. A :class:`Vec2` compares equal to
-    another :class:`Vec2` object, a :class:`Vec3` object by the x- and y-axis,
+    another :class:`Vec2` object, a :class:`Vec3` object with a zero z-axis,
     or a compatible sequence of length 2 or 3. Unsupported objects are not
     equal. Ordering compares vectors of the same type only. Use
     :meth:`isclose` for tolerance-based comparisons.
@@ -182,11 +257,11 @@ cdef class Vec2:
         yield self.y
 
     def __abs__(self) -> float:
-        return sqrt(self.x * self.x + self.y * self.y)
+        return v2_hypot(self.x, self.y)
 
     @property
     def magnitude(self) -> float:
-        return sqrt(self.x * self.x + self.y * self.y)
+        return v2_hypot(self.x, self.y)
 
     @property
     def is_null(self) -> bool:
@@ -235,11 +310,25 @@ cdef class Vec2:
         cdef Vec2 o
         if isinstance(other, Vec2):
             o = <Vec2> other
-        else:
+        elif isinstance(other, Vec3):
+            if (<Vec3> other).z != 0.0:
+                return NotImplemented
+            o = Vec2(other)
+        elif isinstance(other, AbcSequence) and not isinstance(
+            other, (str, bytes, bytearray)
+        ):
+            if (
+                not isinstance(other, (tuple, list))
+                and is_foreign_vec3(other)
+                and other.z != 0.0
+            ):
+                return NotImplemented
             try:
                 o = Vec2(other)
             except TypeError:
                 return NotImplemented
+        else:
+            return NotImplemented
         return self.x == o.x and self.y == o.y
 
     def __lt__(self, other):
@@ -300,7 +389,7 @@ cdef class Vec2:
 
     def rotate(self, double angle) -> Vec2:
         cdef double self_angle = atan2(self.y, self.x)
-        cdef double magnitude = sqrt(self.x * self.x + self.y * self.y)
+        cdef double magnitude = v2_hypot(self.x, self.y)
         return v2_from_angle(self_angle + angle, magnitude)
 
     def rotate_deg(self, double angle) -> Vec2:
@@ -355,7 +444,7 @@ cdef double v2_det(Vec2 a, Vec2 b):
 cdef double v2_dist(Vec2 a, Vec2 b):
     cdef double dx = a.x - b.x
     cdef double dy = a.y - b.y
-    return sqrt(dx * dx + dy * dy)
+    return v2_hypot(dx, dy)
 
 cdef Vec2 v2_from_angle(double angle, double length):
     cdef Vec2 res = Vec2()
@@ -366,17 +455,25 @@ cdef Vec2 v2_from_angle(double angle, double length):
 cdef double v2_angle_between(Vec2 a, Vec2 b) except -1000:
     cdef double cos_theta = v2_dot(v2_normalize(a, 1.0), v2_normalize(b, 1.0))
     # avoid domain errors caused by floating point imprecision:
-    if cos_theta < -1.0:
-        cos_theta = -1.0
-    elif cos_theta > 1.0:
-        cos_theta = 1.0
-    return acos(cos_theta)
+    return acos(clamp_unit(cos_theta))
 
 cdef Vec2 v2_normalize(Vec2 a, double length):
-    cdef double factor = length / sqrt(a.x * a.x + a.y * a.y)
+    cdef double x = a.x
+    cdef double y = a.y
+    cdef double magnitude = v2_hypot(x, y)
+    cdef double scale
+    cdef double factor
     cdef Vec2 res = Vec2()
-    res.x = a.x * factor
-    res.y = a.y * factor
+    if isinf(magnitude) and isfinite(x) and isfinite(y):
+        scale = fabs(x)
+        if fabs(y) > scale:
+            scale = fabs(y)
+        x /= scale
+        y /= scale
+        magnitude = v2_hypot(x, y)
+    factor = length / magnitude
+    res.x = x * factor
+    res.y = y * factor
     return res
 
 cdef Vec2 v2_lerp(Vec2 a, Vec2 b, double factor):
@@ -590,7 +687,7 @@ cdef class Vec3:
 
     @property
     def magnitude_xy(self) -> float:
-        return sqrt(self.x * self.x + self.y * self.y)
+        return v2_hypot(self.x, self.y)
 
     @property
     def magnitude_square(self) -> float:
@@ -613,12 +710,7 @@ cdef class Vec3:
     @property
     def spatial_angle(self) -> float:
         cdef Vec3 normalized = v3_normalize(self, 1.0)
-        cdef double d = normalized.x
-        if d < -1.0:
-            d = -1.0
-        elif d > 1.0:
-            d = 1.0
-        return acos(d)
+        return acos(clamp_unit(normalized.x))
 
     @property
     def spatial_angle_deg(self) -> float:
@@ -667,11 +759,16 @@ cdef class Vec3:
         cdef Vec3 o
         if isinstance(other, Vec3):
             o = <Vec3> other
-        else:
+        elif isinstance(other, Vec2) or (
+            isinstance(other, AbcSequence)
+            and not isinstance(other, (str, bytes, bytearray))
+        ):
             try:
                 o = Vec3(other)
             except TypeError:
                 return NotImplemented
+        else:
+            return NotImplemented
         return self.x == o.x and self.y == o.y and self.z == o.z
 
     def __lt__(self, other):
@@ -755,7 +852,7 @@ cdef class Vec3:
 
     def rotate(self, double angle) -> Vec3:
         cdef double angle_ = atan2(self.y, self.x) + angle
-        cdef double magnitude_ = sqrt(self.x * self.x + self.y * self.y)
+        cdef double magnitude_ = v2_hypot(self.x, self.y)
         cdef Vec3 res = Vec3.from_angle(angle_, magnitude_)
         res.z = self.z
         return res
@@ -825,14 +922,14 @@ cdef inline double v3_magnitude_sqr(Vec3 a):
 
 
 cdef inline double v3_magnitude(Vec3 a):
-    return sqrt(v3_magnitude_sqr(a))
+    return v3_hypot(a.x, a.y, a.z)
 
 
 cdef double v3_dist(Vec3 a, Vec3 b):
     cdef double dx = a.x - b.x
     cdef double dy = a.y - b.y
     cdef double dz = a.z - b.z
-    return sqrt(dx * dx + dy * dy + dz * dz)
+    return v3_hypot(dx, dy, dz)
 
 
 cdef Vec3 v3_from_angle(double angle, double length):
@@ -845,11 +942,7 @@ cdef Vec3 v3_from_angle(double angle, double length):
 cdef double v3_angle_between(Vec3 a, Vec3 b) except -1000:
     cdef double cos_theta = v3_dot(v3_normalize(a, 1.0), v3_normalize(b, 1.0))
     # avoid domain errors caused by floating point imprecision:
-    if cos_theta < -1.0:
-        cos_theta = -1.0
-    elif cos_theta > 1.0:
-        cos_theta = 1.0
-    return acos(cos_theta)
+    return acos(clamp_unit(cos_theta))
 
 
 cdef double v3_angle_about(Vec3 a, Vec3 base, Vec3 target):
@@ -861,11 +954,27 @@ cdef double v3_angle_about(Vec3 a, Vec3 base, Vec3 target):
 
 
 cdef Vec3 v3_normalize(Vec3 a, double length):
-    cdef double factor = length / v3_magnitude(a)
+    cdef double x = a.x
+    cdef double y = a.y
+    cdef double z = a.z
+    cdef double magnitude = v3_hypot(x, y, z)
+    cdef double scale
+    cdef double factor
     cdef Vec3 res = Vec3()
-    res.x = a.x * factor
-    res.y = a.y * factor
-    res.z = a.z * factor
+    if isinf(magnitude) and isfinite(x) and isfinite(y) and isfinite(z):
+        scale = fabs(x)
+        if fabs(y) > scale:
+            scale = fabs(y)
+        if fabs(z) > scale:
+            scale = fabs(z)
+        x /= scale
+        y /= scale
+        z /= scale
+        magnitude = v3_hypot(x, y, z)
+    factor = length / magnitude
+    res.x = x * factor
+    res.y = y * factor
+    res.z = z * factor
     return res
 
 
@@ -910,3 +1019,7 @@ def lerp(p1: UVec, p2: UVec, double factor = 0.5) -> Vec3:
     cdef Vec3 a = Vec3(p1)
     cdef Vec3 b = Vec3(p2)
     return v3_lerp(a, b, factor)
+
+
+AbcSequence.register(Vec2)
+AbcSequence.register(Vec3)

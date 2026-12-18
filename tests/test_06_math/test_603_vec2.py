@@ -42,6 +42,15 @@ def vec3(request):
     return request.param
 
 
+def _scaled_hypot2(x, y):
+    m = max(abs(x), abs(y))
+    if m == 0.0:
+        return 0.0
+    x /= m
+    y /= m
+    return m * math.sqrt(x * x + y * y)
+
+
 def test_init_tuple(vcls):
     v = vcls((2, 3))
     assert v.x == 2
@@ -95,6 +104,8 @@ def test_vec2_constructor_contract(vec2):
     with pytest.raises(TypeError):
         vec2((1, 2, 3, 4))
     with pytest.raises(TypeError):
+        vec2(vec2(1, 2), 99)
+    with pytest.raises(TypeError):
         vec2(v=(1, 2))
     with pytest.raises(TypeError):
         vec2(1, y=2)
@@ -146,9 +157,7 @@ def test_from_angle(vcls):
     assert vcls.from_angle(angle, length) == vcls(
         (math.cos(angle) * length, math.sin(angle) * length)
     )
-    assert vcls.from_deg_angle(50, length).isclose(
-        vcls.from_angle(angle, length)
-    )
+    assert vcls.from_deg_angle(50, length).isclose(vcls.from_angle(angle, length))
 
 
 def test_vec2_as_tuple(vec2):
@@ -211,6 +220,42 @@ def test_vec2_equality_and_hash(vec2):
     assert d[vec2(1, 2)] == "value"
     with pytest.raises(TypeError):
         _ = v < (2, 2)
+
+
+def test_vec2_compare_with_mappings_returns_false(vec2):
+    v = vec2(1, 2)
+    for mapping in (
+        {"a": 1, "b": 2},
+        {0: 1, 1: 2},
+        {0: 1, 1: 2, 2: 3},
+    ):
+        assert (v == mapping) is False
+        assert (mapping == v) is False
+
+
+@pytest.mark.parametrize("z, equal", [(0.0, True), (5.0, False)])
+def test_vec2_vec3_equality_is_symmetric(vec2, z, equal):
+    v2 = vec2(1, 2)
+    v3cls = CVec3 if USE_C_EXT and vec2 is CVec2 else Vec3
+    v3 = v3cls(1, 2, z)
+    assert (v2 == v3) is equal
+    assert (v3 == v2) is equal
+
+
+@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension not available")
+def test_mixed_implementation_equality():
+    assert Vec2(1, 2) == CVec2(1, 2)
+    assert CVec2(1, 2) == Vec2(1, 2)
+    assert Vec3(1, 2, 3) == CVec3(1, 2, 3)
+    assert CVec3(1, 2, 3) == Vec3(1, 2, 3)
+    assert Vec2(1, 2) == CVec3(1, 2, 0)
+    assert CVec3(1, 2, 0) == Vec2(1, 2)
+    assert Vec2(1, 2) != CVec3(1, 2, 5)
+    assert CVec3(1, 2, 5) != Vec2(1, 2)
+    assert CVec2(1, 2) == Vec3(1, 2, 0)
+    assert Vec3(1, 2, 0) == CVec2(1, 2)
+    assert CVec2(1, 2) != Vec3(1, 2, 5)
+    assert Vec3(1, 2, 5) != CVec2(1, 2)
 
 
 def test_get_angle(vcls):
@@ -296,7 +341,40 @@ def test_magnitude_exact_formula(vec2):
         (0.1, 0.2),
     ]:
         v = vec2(x, y)
-        assert v.magnitude == math.sqrt(x * x + y * y)
+        assert v.magnitude == _scaled_hypot2(x, y)
+
+
+def test_magnitude_extreme_scale(vec2):
+    assert math.isclose(
+        vec2(1e200, 1e200).magnitude,
+        math.sqrt(2) * 1e200,
+        rel_tol=1e-9,
+    )
+    assert math.isclose(
+        vec2(1e-300, 1e-300).magnitude,
+        math.sqrt(2) * 1e-300,
+        rel_tol=1e-9,
+        abs_tol=0.0,
+    )
+
+
+def test_normalize_extreme_scale(vec2):
+    expected = vec2(1, 1).normalize()
+    assert vec2(1e200, 1e200).normalize().isclose(expected)
+    assert vec2(1e-300, 1e-300).normalize().isclose(expected)
+    huge = vec2(1.5e308, 1.5e308)
+    assert math.isinf(huge.magnitude)
+    v = huge.normalize()
+    assert v.isclose(expected)
+    assert not v.is_null
+
+
+def test_rotate_extreme_scale(vec2):
+    v = vec2(1e200, 1e200).rotate(0.5)
+    assert math.isclose(v.magnitude, math.sqrt(2) * 1e200, rel_tol=1e-9)
+    tiny = vec2(1e-300, 0).rotate(0.5)
+    assert tiny.x != 0.0
+    assert math.isclose(tiny.x, math.cos(0.5) * 1e-300, rel_tol=1e-9, abs_tol=0.0)
 
 
 def test_normalize(vcls):
@@ -474,12 +552,8 @@ def test_vec2_scalar_coercion_accepted(vec2):
         assert tuple(scalar * v) == (f, 2 * f)
         assert tuple(v / scalar) == (1 / f, 2 / f)
         assert tuple(v.lerp(vec2(2, 3), scalar)) == (1 + f, 2 + f)
-        assert vec2.from_angle(scalar, scalar).isclose(
-            vec2.from_angle(f, f)
-        )
-        assert vec2.from_deg_angle(scalar, scalar).isclose(
-            vec2.from_deg_angle(f, f)
-        )
+        assert vec2.from_angle(scalar, scalar).isclose(vec2.from_angle(f, f))
+        assert vec2.from_deg_angle(scalar, scalar).isclose(vec2.from_deg_angle(f, f))
         assert v.rotate(scalar).isclose(v.rotate(f))
         assert v.rotate_deg(scalar).isclose(v.rotate_deg(f))
         assert v.normalize(scalar).isclose(vec2(1, 2).normalize(f))
@@ -571,6 +645,12 @@ def test_angle_between(vcls):
 def test_angle_between_null_vector(vcls, v1, v2):
     with pytest.raises(ZeroDivisionError):
         vcls(v1).angle_between(vcls(v2))
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_angle_between_non_finite_values(vcls, value):
+    assert math.isnan(vcls(value, 0).angle_between(vcls(1, 0)))
+    assert math.isnan(vcls(1, 0).angle_between(vcls(value, 0)))
 
 
 def test_angle_between_outside_domain(vec3):

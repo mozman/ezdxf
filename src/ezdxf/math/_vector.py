@@ -1,12 +1,12 @@
 # Copyright (c) 2018-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
+from collections.abc import Sequence
 from typing import (
     TYPE_CHECKING,
     Iterable,
     Iterator,
     Optional,
-    Sequence,
     Tuple,
 )
 import math
@@ -27,6 +27,73 @@ def _as_float(value) -> float:
     if isinstance(value, (str, bytes, bytearray)):
         raise TypeError(f"must be real number, not {type(value).__name__}")
     return float(value)
+
+
+def _hypot2(x: float, y: float) -> float:
+    """Returns the Euclidean distance of (x, y) without intermediate
+    overflow or underflow.
+    """
+    if math.isnan(x) or math.isnan(y):
+        return x + y
+    ax = math.fabs(x)
+    ay = math.fabs(y)
+    m = ax if ax > ay else ay
+    if m == 0.0:
+        return 0.0
+    if math.isinf(m):
+        return m
+    x /= m
+    y /= m
+    return m * math.sqrt(x * x + y * y)
+
+
+def _hypot3(x: float, y: float, z: float) -> float:
+    """Returns the Euclidean distance of (x, y, z) without intermediate
+    overflow or underflow.
+    """
+    if math.isnan(x) or math.isnan(y) or math.isnan(z):
+        return x + y + z
+    ax = math.fabs(x)
+    ay = math.fabs(y)
+    az = math.fabs(z)
+    m = ax if ax > ay else ay
+    if az > m:
+        m = az
+    if m == 0.0:
+        return 0.0
+    if math.isinf(m):
+        return m
+    x /= m
+    y /= m
+    z /= m
+    return m * math.sqrt(x * x + y * y + z * z)
+
+
+def _clamp_unit(value: float) -> float:
+    """Clamp `value` to the range [-1.0, 1.0] without changing NaN."""
+    if value < -1.0:
+        return -1.0
+    if value > 1.0:
+        return 1.0
+    return value
+
+
+_ACC_VEC3: Optional[type] = None
+_ACC_VEC3_CHECKED = False
+
+
+def _is_acc_vec3(other: object) -> bool:
+    """Returns ``True`` if `other` is an accelerated :class:`Vec3` object."""
+    global _ACC_VEC3, _ACC_VEC3_CHECKED
+    if not _ACC_VEC3_CHECKED:
+        _ACC_VEC3_CHECKED = True
+        try:
+            from ezdxf.acc.vector import Vec3 as AccVec3
+        except ImportError:
+            _ACC_VEC3 = None
+        else:
+            _ACC_VEC3 = AccVec3
+    return _ACC_VEC3 is not None and isinstance(other, _ACC_VEC3)
 
 
 class Vec3:
@@ -74,8 +141,8 @@ class Vec3:
     equal. Ordering compares vectors of the same type only. Use
     :meth:`isclose` for tolerance-based comparisons::
 
-        Vec3(1, 2, 3) == Vec3(1, 2, 3) is True
-        Vec3(1, 2, 3) == (1, 2, 3) is True
+        (Vec3(1, 2, 3) == Vec3(1, 2, 3)) is True
+        (Vec3(1, 2, 3) == (1, 2, 3)) is True
         Vec3(1, 2, 3) < Vec3(2, 2, 2)
         bool(Vec3(1, 2, 3)) is True
         bool(Vec3(0, 0, 0)) is False
@@ -220,9 +287,7 @@ class Vec3:
             if isinstance(data, Vec2):
                 return data._x, data._y, 0.0
             if isinstance(data, (str, bytes, bytearray)):
-                raise TypeError(
-                    f"must be real number, not {type(data).__name__}"
-                )
+                raise TypeError(f"must be real number, not {type(data).__name__}")
             length = len(data)
             if length == 2:
                 x, y = data[0], data[1]
@@ -316,14 +381,12 @@ class Vec3:
     @property
     def magnitude(self) -> float:
         """Length of vector."""
-        x, y, z = self._x, self._y, self._z
-        return math.sqrt(x * x + y * y + z * z)
+        return _hypot3(self._x, self._y, self._z)
 
     @property
     def magnitude_xy(self) -> float:
         """Length of vector in the xy-plane."""
-        x, y = self._x, self._y
-        return math.sqrt(x * x + y * y)
+        return _hypot2(self._x, self._y)
 
     @property
     def magnitude_square(self) -> float:
@@ -364,7 +427,7 @@ class Vec3:
     def spatial_angle(self) -> float:
         """Spatial angle between vector and x-axis in radians."""
         d = self.normalize().x
-        return math.acos(max(-1.0, min(1.0, d)))
+        return math.acos(_clamp_unit(d))
 
     @property
     def spatial_angle_deg(self) -> float:
@@ -418,8 +481,21 @@ class Vec3:
     def normalize(self, length: float = 1.0) -> Vec3:
         """Returns normalized vector, optional scaled by `length`."""
         length = _as_float(length)
-        factor = length / self.magnitude
-        return Vec3(self._x * factor, self._y * factor, self._z * factor)
+        x, y, z = self._x, self._y, self._z
+        magnitude = _hypot3(x, y, z)
+        if (
+            math.isinf(magnitude)
+            and math.isfinite(x)
+            and math.isfinite(y)
+            and math.isfinite(z)
+        ):
+            scale = max(math.fabs(x), math.fabs(y), math.fabs(z))
+            x /= scale
+            y /= scale
+            z /= scale
+            magnitude = _hypot3(x, y, z)
+        factor = length / magnitude
+        return Vec3(x * factor, y * factor, z * factor)
 
     def reversed(self) -> Vec3:
         """Returns negated vector (-`self`)."""
@@ -459,16 +535,17 @@ class Vec3:
         """
         if isinstance(other, Vec3):
             o = other
-        else:
+        elif isinstance(other, Vec2) or (
+            isinstance(other, Sequence)
+            and not isinstance(other, (str, bytes, bytearray))
+        ):
             try:
                 o = Vec3(other)
             except TypeError:
                 return NotImplemented
-        return (
-            self._x == o._x
-            and self._y == o._y
-            and self._z == o._z
-        )
+        else:
+            return NotImplemented
+        return self._x == o._x and self._y == o._y and self._z == o._z
 
     def __lt__(self, other: object) -> bool:
         """Lower than operator.
@@ -557,7 +634,7 @@ class Vec3:
         dx = self._x - o._x
         dy = self._y - o._y
         dz = self._z - o._z
-        return math.sqrt(dx * dx + dy * dy + dz * dz)
+        return _hypot3(dx, dy, dz)
 
     def angle_between(self, other: UVec) -> float:
         """Returns angle between `self` and `other` in radians. +angle is
@@ -570,8 +647,7 @@ class Vec3:
         o = Vec3(other)
         cos_theta = self.normalize().dot(o.normalize())
         # avoid domain errors caused by floating point imprecision:
-        cos_theta = max(-1.0, min(1.0, cos_theta))
-        return math.acos(cos_theta)
+        return math.acos(_clamp_unit(cos_theta))
 
     def angle_about(self, base: UVec, target: UVec) -> float:
         """Returns counter-clockwise angle in radians about `self` from `base`
@@ -604,9 +680,7 @@ class Vec3:
         """
         angle = _as_float(angle)
         x, y = self._x, self._y
-        v = Vec3.from_angle(
-            math.atan2(y, x) + angle, math.sqrt(x * x + y * y)
-        )
+        v = Vec3.from_angle(math.atan2(y, x) + angle, _hypot2(x, y))
         return Vec3(v._x, v._y, self._z)
 
     def rotate_deg(self, angle: float) -> Vec3:
@@ -667,7 +741,7 @@ class Vec2:
           without numeric conversion raise ``TypeError``.
 
     Equality compares components exactly. A :class:`Vec2` compares equal to
-    another :class:`Vec2` object, a :class:`Vec3` object by the x- and y-axis,
+    another :class:`Vec2` object, a :class:`Vec3` object with a zero z-axis,
     or a compatible sequence of length 2 or 3. Unsupported objects are not
     equal. Ordering compares vectors of the same type only. Use
     :meth:`isclose` for tolerance-based comparisons.
@@ -692,9 +766,7 @@ class Vec2:
                 x, y = arg._x, arg._y
             else:
                 if isinstance(arg, (str, bytes, bytearray)):
-                    raise TypeError(
-                        f"must be real number, not {type(arg).__name__}"
-                    )
+                    raise TypeError(f"must be real number, not {type(arg).__name__}")
                 count = len(arg)
                 if count > 3 or count < 2:
                     raise TypeError("invalid argument count")
@@ -831,8 +903,7 @@ class Vec2:
     @property
     def magnitude(self) -> float:
         """Returns length of vector."""
-        x, y = self._x, self._y
-        return math.sqrt(x * x + y * y)
+        return _hypot2(self._x, self._y)
 
     @property
     def is_null(self) -> bool:
@@ -886,8 +957,15 @@ class Vec2:
     def normalize(self, length: float = 1.0) -> Vec2:
         """Returns normalized vector, optional scaled by `length`."""
         length = _as_float(length)
-        factor = length / self.magnitude
-        return Vec2(self._x * factor, self._y * factor)
+        x, y = self._x, self._y
+        magnitude = _hypot2(x, y)
+        if math.isinf(magnitude) and math.isfinite(x) and math.isfinite(y):
+            scale = max(math.fabs(x), math.fabs(y))
+            x /= scale
+            y /= scale
+            magnitude = _hypot2(x, y)
+        factor = length / magnitude
+        return Vec2(x * factor, y * factor)
 
     def reversed(self) -> Vec2:
         """Returns negated vector (-`self`)."""
@@ -916,9 +994,7 @@ class Vec2:
         abs_tol = _as_float(abs_tol)
         return math.isclose(
             self._x, o._x, rel_tol=rel_tol, abs_tol=abs_tol
-        ) and math.isclose(
-            self._y, o._y, rel_tol=rel_tol, abs_tol=abs_tol
-        )
+        ) and math.isclose(self._y, o._y, rel_tol=rel_tol, abs_tol=abs_tol)
 
     def __eq__(self, other: object) -> bool:
         """Equal operator.
@@ -929,11 +1005,25 @@ class Vec2:
         """
         if isinstance(other, Vec2):
             o = other
-        else:
+        elif isinstance(other, Vec3):
+            if other._z != 0.0:
+                return NotImplemented
+            o = Vec2(other._x, other._y)
+        elif isinstance(other, Sequence) and not isinstance(
+            other, (str, bytes, bytearray)
+        ):
+            if (
+                not isinstance(other, (tuple, list))
+                and _is_acc_vec3(other)
+                and getattr(other, "z", 0.0) != 0.0
+            ):
+                return NotImplemented
             try:
                 o = Vec2(other)
             except TypeError:
                 return NotImplemented
+        else:
+            return NotImplemented
         return self._x == o._x and self._y == o._y
 
     def __lt__(self, other: object) -> bool:
@@ -988,7 +1078,7 @@ class Vec2:
         o = Vec2(other)
         dx = self._x - o._x
         dy = self._y - o._y
-        return math.sqrt(dx * dx + dy * dy)
+        return _hypot2(dx, dy)
 
     def angle_between(self, other: UVec) -> float:
         """Calculate angle between `self` and `other` in radians. +angle is
@@ -1001,8 +1091,7 @@ class Vec2:
         o = Vec2(other)
         cos_theta = self.normalize().dot(o.normalize())
         # avoid domain errors caused by floating point imprecision:
-        cos_theta = max(-1.0, min(1.0, cos_theta))
-        return math.acos(cos_theta)
+        return math.acos(_clamp_unit(cos_theta))
 
     def rotate(self, angle: float) -> Vec2:
         """Rotate vector around origin.
@@ -1013,9 +1102,7 @@ class Vec2:
         """
         angle = _as_float(angle)
         x, y = self._x, self._y
-        return Vec2.from_angle(
-            math.atan2(y, x) + angle, math.sqrt(x * x + y * y)
-        )
+        return Vec2.from_angle(math.atan2(y, x) + angle, _hypot2(x, y))
 
     def rotate_deg(self, angle: float) -> Vec2:
         """Rotate vector around origin.
@@ -1035,3 +1122,7 @@ class Vec2:
             x += v._x
             y += v._y
         return Vec2(x, y)
+
+
+Sequence.register(Vec3)
+Sequence.register(Vec2)

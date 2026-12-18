@@ -4,9 +4,11 @@
 # Full testing and compatibility check with Python implementation
 # is located in test suite 603.
 
-import pytest
+import inspect
 import math
 import pickle
+
+import pytest
 
 cyvec = pytest.importorskip("ezdxf.acc.vector")
 Vec2 = cyvec.Vec2
@@ -124,6 +126,15 @@ def test_isclose_non_finite_values():
     assert Vec2(inf, 0).isclose((inf, 0)) is True
     assert Vec2(inf, 0).isclose((-inf, 0)) is False
     assert Vec2(nan, 0).isclose((nan, 0)) is False
+
+
+def test_isclose_defaults_match_python_constants():
+    from ezdxf.math import ABS_TOL, REL_TOL
+
+    for cls in (cyvec.Vec2, cyvec.Vec3):
+        signature = inspect.signature(cls.isclose)
+        assert signature.parameters["rel_tol"].default == REL_TOL
+        assert signature.parameters["abs_tol"].default == ABS_TOL
 
 
 def test_isclose_negative_tolerance():
