@@ -113,6 +113,15 @@ def test_polyline_path_with_arcs_to_edge_path():
     assert arc.ccw is False
 
 
+def test_polyline_to_edge_path_keeps_path_type_flags():
+    paths = BoundaryPaths()
+    paths.add_polyline_path([(0, 0), (10, 0, 1), (10, 4), (0, 4)], flags=1)
+    paths.add_polyline_path([(2, 1), (4, 1, 1), (4, 3), (2, 3)], flags=16)
+    paths.polyline_to_edge_paths()
+    assert [p.type for p in paths] == [BoundaryPathType.EDGE] * 2
+    assert [p.path_type_flags for p in paths] == [1, 16]
+
+
 def test_arc_to_ellipse_edges():
     paths = BoundaryPaths()
     paths.add_polyline_path(
