@@ -66,3 +66,9 @@ def test_wgs84_invalid_inputs_raise_value_error():
         construct.world_mercator_to_gps(0, 0, tol=0)
     with pytest.raises(ValueError):
         construct.world_mercator_to_gps(0, -1e10)
+    with pytest.raises(ValueError):
+        construct.world_mercator_to_gps(0, 1e10)
+    with pytest.raises(ValueError):
+        construct.world_mercator_to_gps(0, 239_000_000)
+    with pytest.raises(ValueError):
+        construct.gps_to_world_mercator(1e308, 0)

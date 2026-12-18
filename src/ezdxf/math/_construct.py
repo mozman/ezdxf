@@ -386,8 +386,8 @@ def gps_to_world_mercator(longitude: float, latitude: float) -> tuple[float, flo
         World Mercator x- and y-coordinates in meters
 
     Raises:
-        ValueError: an input value is not finite or `latitude` is not in the
-            range (-90, 90)
+        ValueError: an input value is not finite, `latitude` is not in the
+            range (-90, 90), or a finite `longitude` overflows the projection
 
     .. versionadded:: 1.3.0
 
@@ -410,6 +410,8 @@ def gps_to_world_mercator(longitude: float, latitude: float) -> tuple[float, flo
     c = math.pow((1.0 - e_sin_lat) / (1.0 + e_sin_lat), e / 2.0)  # 7-7 p.44
     y = a * math.log(math.tan(CONST_PI_4 + latitude / 2.0) * c)  # 7-7 p.44
     x = a * longitude
+    if not math.isfinite(x) or not math.isfinite(y):
+        raise ValueError("longitude is out of range")
     return x, y
 
 
@@ -432,8 +434,9 @@ def world_mercator_to_gps(x: float, y: float, tol: float = 1e-6) -> tuple[float,
         Longitude and latitude in decimal degrees
 
     Raises:
-        ValueError: an input value is not finite, `tol` is not positive, `y`
-            is out of range, or the latitude iteration does not converge
+        ValueError: an input value is not finite, `tol` is not positive, the
+            resulting latitude is not in the range (-90, 90), or the latitude
+            iteration does not converge
 
     .. versionadded:: 1.3.0
 
@@ -470,5 +473,8 @@ def world_mercator_to_gps(x: float, y: float, tol: float = 1e-6) -> tuple[float,
     else:
         raise ValueError("latitude iteration did not converge")
 
-    longitude = x / a  # 7-12 p.45
-    return math.degrees(longitude), math.degrees(latitude)
+    longitude_deg = math.degrees(x / a)  # 7-12 p.45
+    latitude_deg = math.degrees(latitude)
+    if not (-90.0 < latitude_deg < 90.0):
+        raise ValueError("y is out of range")
+    return longitude_deg, latitude_deg

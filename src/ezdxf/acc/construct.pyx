@@ -433,8 +433,8 @@ def gps_to_world_mercator(double longitude, double latitude) -> tuple[float, flo
         World Mercator x- and y-coordinates in meters
 
     Raises:
-        ValueError: an input value is not finite or `latitude` is not in the
-            range (-90, 90)
+        ValueError: an input value is not finite, `latitude` is not in the
+            range (-90, 90), or a finite `longitude` overflows the projection
 
     .. versionadded:: 1.3.0
 
@@ -458,6 +458,8 @@ def gps_to_world_mercator(double longitude, double latitude) -> tuple[float, flo
     )  # 7-7 p.44
     y = WGS84_SEMI_MAJOR_AXIS * log(tan(M_PI_4 + latitude / 2.0) * c)  # 7-7 p.44
     x = WGS84_SEMI_MAJOR_AXIS * longitude
+    if not isfinite(x) or not isfinite(y):
+        raise ValueError("longitude is out of range")
     return x, y
 
 
@@ -480,8 +482,9 @@ def world_mercator_to_gps(double x, double y, double tol = 1e-6) -> tuple[float,
         Longitude and latitude in decimal degrees
 
     Raises:
-        ValueError: an input value is not finite, `tol` is not positive, `y`
-            is out of range, or the latitude iteration does not converge
+        ValueError: an input value is not finite, `tol` is not positive, the
+            resulting latitude is not in the range (-90, 90), or the latitude
+            iteration does not converge
 
     .. versionadded:: 1.3.0
 
@@ -517,5 +520,8 @@ def world_mercator_to_gps(double x, double y, double tol = 1e-6) -> tuple[float,
     else:
         raise ValueError("latitude iteration did not converge")
 
-    longitude = x / WGS84_SEMI_MAJOR_AXIS  # 7-12 p.45
-    return longitude * DEGREES, latitude * DEGREES
+    longitude = x / WGS84_SEMI_MAJOR_AXIS * DEGREES  # 7-12 p.45
+    latitude *= DEGREES
+    if not (-90.0 < latitude < 90.0):
+        raise ValueError("y is out of range")
+    return longitude, latitude

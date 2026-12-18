@@ -131,6 +131,20 @@ class TestIntersectionRayRay3d:
         with pytest.raises(ZeroDivisionError):
             construct.intersection_ray_ray_3d(ray1, ray2)
 
+    def test_large_world_coordinates(self, construct):
+        offset = 1e8
+        ray1 = (
+            (offset, offset + 1.0, offset),
+            (offset + 1.0, offset + 1.0, offset),
+        )
+        ray2 = (
+            (offset + 0.5, offset, offset),
+            (offset + 0.5, offset + 2.0, offset),
+        )
+        result = construct.intersection_ray_ray_3d(ray1, ray2)
+        assert len(result) == 1
+        assert result[0].isclose((offset + 0.5, offset + 1.0, offset), abs_tol=1e-6)
+
 
 class TestArcAngleSpan:
     @pytest.mark.parametrize(
@@ -279,6 +293,8 @@ class TestWgs84Transform:
             (math.nan, 0),
             (math.inf, 0),
             (0, math.inf),
+            (1e308, 0),
+            (-1e308, 0),
         ],
     )
     def test_gps_to_world_mercator_rejects_invalid_input(
@@ -299,11 +315,21 @@ class TestWgs84Transform:
             (0, 0, math.nan),
             (0, 0, math.inf),
             (0, -1e10, 1e-6),
+            (0, 239_000_000, 1e-6),
+            (0, -239_000_000, 1e-6),
+            (0, 1e10, 1e-6),
+            (0, 1e308, 1e6),
         ],
     )
     def test_world_mercator_to_gps_rejects_invalid_input(self, construct, x, y, tol):
         with pytest.raises(ValueError):
             construct.world_mercator_to_gps(x, y, tol)
 
+    def test_world_mercator_to_gps_stays_inside_latitude_domain(self, construct):
+        _, latitude = construct.world_mercator_to_gps(0, 200_000_000)
+        assert -90.0 < latitude < 90.0
+
     def test_world_mercator_to_gps_small_tol_converges(self, construct):
-        assert construct.world_mercator_to_gps(0, 0, tol=1e-300) == (0, 0)
+        x, y = construct.gps_to_world_mercator(15, 47)
+        result = construct.world_mercator_to_gps(x, y, tol=1e-300)
+        assert Vec2(result).isclose((15, 47), abs_tol=1e-9)
