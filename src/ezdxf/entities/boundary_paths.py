@@ -307,6 +307,9 @@ class BoundaryPaths:
 
         def to_edge_path(polyline_path) -> EdgePath:
             edge_path = EdgePath()
+            edge_path.path_type_flags = (
+                polyline_path.path_type_flags & ~const.BOUNDARY_PATH_POLYLINE
+            )
             vertices: list = list(polyline_path.vertices)
             if polyline_path.is_closed:
                 vertices.append(vertices[0])
