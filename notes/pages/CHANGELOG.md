@@ -74,6 +74,8 @@
 		- {{commit 480345b7d}}
 	- BUGFIX: Fix conversion factors
 		- {{pr 1525}}
+	- BUGFIX: Keep boundary path flags in `polyline_to_edge_paths()`
+		- {{pr 1527}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
