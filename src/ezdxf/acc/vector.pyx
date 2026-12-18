@@ -1,9 +1,9 @@
 # cython: language_level=3
 # cython: c_api_binop_methods=True
-# Copyright (c) 2020-2024, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from typing import Iterable, List, Sequence, TYPE_CHECKING, Tuple, Iterator
-from libc.math cimport fabs, sin, cos, M_PI, hypot, atan2, acos, sqrt, fmod
+from libc.math cimport fabs, sin, cos, M_PI, hypot, atan2, acos, sqrt, fmod, isfinite
 import random
 
 cdef extern from "constants.h":
@@ -19,6 +19,10 @@ if TYPE_CHECKING:
 
 cdef bint isclose(double a, double b, double rel_tol, double abs_tol):
     # Has to match the Python implementation!
+    if a == b:
+        return True
+    if not isfinite(a) or not isfinite(b):
+        return False
     cdef double diff = fabs(b - a)
     return diff <= fabs(rel_tol * b) or \
            diff <= fabs(rel_tol * a) or \

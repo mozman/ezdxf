@@ -1,18 +1,32 @@
 # cython: language_level=3
-# Copyright (c) 2020-2024, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from typing import Iterable, TYPE_CHECKING, Sequence, Optional
-from libc.math cimport fabs, M_PI, M_PI_2, M_PI_4, M_E, sin, tan, pow, atan, log
+from libc.math cimport (
+    fabs,
+    M_PI,
+    M_PI_2,
+    M_PI_4,
+    sin,
+    tan,
+    pow,
+    atan,
+    log,
+    exp,
+    hypot,
+    sqrt,
+    isfinite,
+)
 from .vector cimport (
-    isclose, 
-    Vec2, 
-    v2_isclose, 
-    Vec3, 
-    v3_sub, 
-    v3_add, 
-    v3_mul, 
-    v3_normalize, 
-    v3_cross, 
+    isclose,
+    Vec2,
+    v2_isclose,
+    Vec3,
+    v3_sub,
+    v3_add,
+    v3_mul,
+    v3_normalize,
+    v3_cross,
     v3_magnitude_sqr,
     v3_isclose,
 )
@@ -30,10 +44,52 @@ cdef extern from "constants.h":
 cdef double RAD_ABS_TOL = 1e-15
 cdef double DEG_ABS_TOL = 1e-13
 cdef double TOLERANCE = 1e-10
+cdef int MAX_ITERATIONS = 100
+cdef double MAX_EXPONENT = 709.782712893384
+
+
+cdef inline Vec2 _as_vec2(object point):
+    if isinstance(point, Vec2):
+        return <Vec2> point
+    if hasattr(point, "x") and hasattr(point, "y"):
+        return Vec2(point.x, point.y)
+    return Vec2(point)
+
+
+cdef inline bint _is_on_segment(
+    double x,
+    double y,
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+    double abs_tol,
+):
+    cdef double dx, dy, dxp, dyp, len_sq, proj, cross, tol_sq
+    if abs_tol < 0.0:
+        return False
+    dx = x2 - x1
+    dy = y2 - y1
+    dxp = x - x1
+    dyp = y - y1
+    len_sq = dx * dx + dy * dy
+    tol_sq = abs_tol * abs_tol
+    if len_sq == 0.0:
+        return dxp * dxp + dyp * dyp <= tol_sq
+    proj = dxp * dx + dyp * dy
+    if proj <= 0.0:
+        return dxp * dxp + dyp * dyp <= tol_sq
+    if proj >= len_sq:
+        dxp = x - x2
+        dyp = y - y2
+        return dxp * dxp + dyp * dyp <= tol_sq
+    cross = dxp * dy - dyp * dx
+    return fabs(cross) <= abs_tol * sqrt(len_sq)
+
 
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
-    """ Returns True if 2D `vertices` have clockwise orientation. Ignores
-    z-axis of all vertices.
+    """Returns ``True`` if the 2D `vertices` have clockwise orientation.
+    Ignores the z-axis of all vertices.
 
     Args:
         vertices: iterable of :class:`Vec2` compatible objects
@@ -42,57 +98,76 @@ def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
         ValueError: less than 3 vertices
 
     """
-    cdef list _vertices = [Vec2(v) for v in vertices]
-    if len(_vertices) < 3:
-        raise ValueError('At least 3 vertices required.')
-
-    cdef Vec2 p1 = <Vec2> _vertices[0]
-    cdef Vec2 p2 = <Vec2> _vertices[-1]
-    cdef double s = 0.0
+    cdef list _vertices = [_as_vec2(v) for v in vertices]
     cdef Py_ssize_t index
+    cdef Vec2 p1, p2
+    cdef double s = 0.0
+    cdef double origin_x, origin_y
+    cdef double x1 = 0.0, y1 = 0.0, x2, y2
 
-    # Using the same tolerance as the Python implementation:
+    if len(_vertices) < 3:
+        raise ValueError("At least 3 vertices required.")
+
+    p1 = <Vec2> _vertices[0]
+    p2 = <Vec2> _vertices[-1]
+
+    # close polygon:
     if not v2_isclose(p1, p2, REL_TOL, ABS_TOL):
         _vertices.append(p1)
 
+    # Translate all vertices by the first vertex to reduce the loss of
+    # precision for polygons far from the origin:
+    origin_x = p1.x
+    origin_y = p1.y
     for index in range(1, len(_vertices)):
         p2 = <Vec2> _vertices[index]
-        s += (p2.x - p1.x) * (p2.y + p1.y)
-        p1 = p2
+        x2 = p2.x - origin_x
+        y2 = p2.y - origin_y
+        s += (x2 - x1) * (y2 + y1)
+        x1 = x2
+        y1 = y2
     return s > 0.0
+
 
 def intersection_line_line_2d(
         line1: Sequence[Vec2],
         line2: Sequence[Vec2],
         bint virtual=True,
         double abs_tol=TOLERANCE) -> Optional[Vec2]:
-    """
-    Compute the intersection of two lines in the xy-plane.
+    """Compute the intersection of two lines in the xy-plane.
+
+    When `virtual` is ``False``, the intersection point must be on both closed
+    line segments. The endpoint checks are exact and do not use `abs_tol`.
 
     Args:
-        line1: start- and end point of first line to test
-            e.g. ((x1, y1), (x2, y2)).
-        line2: start- and end point of second line to test
-            e.g. ((x3, y3), (x4, y4)).
+        line1: start and end point of the first line as a sequence of two
+            :class:`Vec2` compatible points, e.g. ``((x1, y1), (x2, y2))``
+        line2: start and end point of the second line as a sequence of two
+            :class:`Vec2` compatible points, e.g. ``((x3, y3), (x4, y4))``
         virtual: ``True`` returns any intersection point, ``False`` returns
-            only real intersection points.
-        abs_tol: tolerance for intersection test.
+            only real intersection points
+        abs_tol: absolute tolerance for the parallel line test. The determinant
+            is compared to ``abs_tol * length(line1) * length(line2)``.
 
     Returns:
-        ``None`` if there is no intersection point (parallel lines) or
+        ``None`` if there is no intersection point (parallel lines) or the
         intersection point as :class:`Vec2`
 
     """
     # Algorithm based on: http://paulbourke.net/geometry/pointlineplane/
     # chapter: Intersection point of two line segments in 2 dimensions
+    cdef object s1_obj, s2_obj, c1_obj, c2_obj
     cdef Vec2 s1, s2, c1, c2, res
-    cdef double s1x, s1y, s2x, s2y, c1x, c1y, c2x, c2y, den, us, uc
+    cdef double s1x, s1y, s2x, s2y, c1x, c1y, c2x, c2y
+    cdef double dx1, dy1, dx2, dy2, den, us, uc
     cdef double lwr = 0.0, upr = 1.0
 
-    s1 = line1[0]
-    s2 = line1[1]
-    c1 = line2[0]
-    c2 = line2[1]
+    s1_obj, s2_obj = line1
+    c1_obj, c2_obj = line2
+    s1 = _as_vec2(s1_obj)
+    s2 = _as_vec2(s2_obj)
+    c1 = _as_vec2(c1_obj)
+    c2 = _as_vec2(c2_obj)
 
     s1x = s1.x
     s1y = s1.y
@@ -103,17 +178,22 @@ def intersection_line_line_2d(
     c2x = c2.x
     c2y = c2.y
 
-    den = (c2y - c1y) * (s2x - s1x) - (c2x - c1x) * (s2y - s1y)
+    dx1 = s2x - s1x
+    dy1 = s2y - s1y
+    dx2 = c2x - c1x
+    dy2 = c2y - c1y
+    den = dy2 * dx1 - dx2 * dy1
 
-    if fabs(den) <= abs_tol:
+    if den == 0.0 or fabs(den) <= (
+        abs_tol * hypot(dx1, dy1) * hypot(dx2, dy2)
+    ):
         return None
-
 
     # den near zero is checked by if-statement above:
     with cython.cdivision(True):
-        us = ((c2x - c1x) * (s1y - c1y) - (c2y - c1y) * (s1x - c1x)) / den
+        us = (dx2 * (s1y - c1y) - dy2 * (s1x - c1x)) / den
 
-    res = Vec2(s1x + us * (s2x - s1x), s1y + us * (s2y - s1y))
+    res = Vec2(s1x + us * dx1, s1y + us * dy1)
     if virtual:
         return res
 
@@ -122,30 +202,44 @@ def intersection_line_line_2d(
     # otherwise: linear interpolation
     if lwr <= us <= upr:  # intersection point is on the subject line
         with cython.cdivision(True):
-            uc = ((s2x - s1x) * (s1y - c1y) - (s2y - s1y) * (s1x - c1x)) / den
+            uc = (dx1 * (s1y - c1y) - dy1 * (s1x - c1x)) / den
         if lwr <= uc <= upr:  # intersection point is on the clipping line
             return res
     return None
+
 
 cdef double _determinant(Vec3 v1, Vec3 v2, Vec3 v3):
     return v1.x * v2.y * v3.z + v1.y * v2.z * v3.x + \
            v1.z * v2.x * v3.y - v1.z * v2.y * v3.x - \
            v1.x * v2.z * v3.y - v1.y * v2.x * v3.z
 
+
 def intersection_ray_ray_3d(
-        ray1: tuple[Vec3, Vec3],
-        ray2: tuple[Vec3, Vec3],
+        ray1: Sequence[Vec3],
+        ray2: Sequence[Vec3],
         double abs_tol=TOLERANCE
     ) -> Sequence[Vec3]:
-    """
-    Calculate intersection of two 3D rays, returns a 0-tuple for parallel rays,
-    a 1-tuple for intersecting rays and a 2-tuple for not intersecting and not
-    parallel rays with points of closest approach on each ray.
+    """Calculate the intersection of two 3D rays.
+
+    Returns a 0-tuple for parallel rays, a 1-tuple for intersecting rays, and a
+    2-tuple for skew rays. The 2-tuple contains the points of closest approach
+    on each ray.
 
     Args:
-        ray1: first ray as tuple of two points as Vec3() objects
-        ray2: second ray as tuple of two points as Vec3() objects
-        abs_tol: absolute tolerance for comparisons
+        ray1: first ray as a sequence of two :class:`Vec3` compatible points
+        ray2: second ray as a sequence of two :class:`Vec3` compatible points
+        abs_tol: absolute tolerance for comparisons. This value is the threshold
+            for the squared magnitude of the cross product of the normalized
+            ray directions to detect parallel rays. It is also the absolute
+            distance tolerance to test if the closest points intersect. The
+            point comparison uses a fixed relative tolerance of 1e-9.
+
+    Returns:
+        0-tuple for parallel rays, 1-tuple for intersecting rays, or a 2-tuple
+        with the points of closest approach on each ray
+
+    Raises:
+        ZeroDivisionError: a ray has zero length
 
     """
     # source: http://www.realtimerendering.com/intersections.html#I304
@@ -180,14 +274,29 @@ def intersection_ray_ray_3d(
             # p1 and p2 are the points of closest approach on each ray
             return p1, p2
 
+
 def arc_angle_span_deg(double start, double end) -> float:
+    """Returns the counter-clockwise angle span from `start` to `end` in degrees.
+
+    Returns the angle span in the range of [0, 360]. 360 is a full circle.
+    Full circle handling is a special case, because normalization of angles
+    which describe a full circle would return 0 if treated as regular angles.
+    For example, (0, 360) → 360, (0, -360) → 360, and (180, -180) → 360.
+    Input angles with the same value always return 0 by definition: (0, 0) → 0,
+    (-180, -180) → 0, and (360, 360) → 0.
+
+    """
+    # Input values are equal, returns 0 by definition:
     if isclose(start, end, REL_TOL, DEG_ABS_TOL):
         return 0.0
 
+    # Normalized start- and end angles are equal, but input values are
+    # different, returns 360 by definition:
     start %= 360.0
     if isclose(start, end % 360.0, REL_TOL, DEG_ABS_TOL):
         return 360.0
 
+    # Special treatment for end angle == 360 deg:
     if not isclose(end, 360.0, REL_TOL, DEG_ABS_TOL):
         end %= 360.0
 
@@ -195,14 +304,29 @@ def arc_angle_span_deg(double start, double end) -> float:
         end += 360.0
     return end - start
 
+
 def arc_angle_span_rad(double start, double end) -> float:
+    """Returns the counter-clockwise angle span from `start` to `end` in radians.
+
+    Returns the angle span in the range of [0, 2π]. 2π is a full circle.
+    Full circle handling is a special case, because normalization of angles
+    which describe a full circle would return 0 if treated as regular angles.
+    For example, (0, 2π) → 2π, (0, -2π) → 2π, and (π, -π) → 2π.
+    Input angles with the same value always return 0 by definition: (0, 0) → 0,
+    (-π, -π) → 0, and (2π, 2π) → 0.
+
+    """
+    # Input values are equal, returns 0 by definition:
     if isclose(start, end, REL_TOL, RAD_ABS_TOL):
         return 0.0
 
+    # Normalized start- and end angles are equal, but input values are
+    # different, returns 360 by definition:
     start %= M_TAU
     if isclose(start, end % M_TAU, REL_TOL, RAD_ABS_TOL):
         return M_TAU
 
+    # Special treatment for end angle == 2π:
     if not isclose(end, M_TAU, REL_TOL, RAD_ABS_TOL):
         end %= M_TAU
 
@@ -212,69 +336,66 @@ def arc_angle_span_rad(double start, double end) -> float:
 
 
 def is_point_in_polygon_2d(
-    point: Vec2, polygon: list[Vec2], double abs_tol=TOLERANCE
+    point, polygon: list[Vec2], double abs_tol=TOLERANCE
 ) -> int:
-    """
-    Test if `point` is inside `polygon`.  Returns +1 for inside, 0 for on the 
-    boundary and  -1 for outside.
+    """Test if `point` is inside `polygon`.
 
-    Supports convex and concave polygons with clockwise or counter-clockwise oriented
-    polygon vertices.  Does not raise an exception for degenerated polygons.
+    Returns ``+1`` for inside, ``0`` for on the boundary, and ``-1`` for
+    outside.
 
+    Supports convex and concave polygons with clockwise or counter-clockwise
+    orientation. Does not raise an exception for degenerated polygons with
+    fewer than 3 vertices.
 
     Args:
-        point: 2D point to test as :class:`Vec2`
-        polygon: list of 2D points as :class:`Vec2`
-        abs_tol: tolerance for distance check
+        point: 2D point to test as :class:`Vec2` compatible object
+        polygon: list of 2D points as :class:`Vec2` compatible objects
+        abs_tol: absolute distance tolerance for the boundary test
 
     Returns:
-        +1 for inside, 0 for on the boundary, -1 for outside
+        +1 for inside, 0 for on the boundary, or -1 for outside
+
+    Raises:
+        TypeError: `polygon` is not a list
 
     """
     # Source: http://www.faqs.org/faqs/graphics/algorithms-faq/
     # Subject 2.03: How do I find if a point lies within a polygon?
-    # Numpy version was just 10x faster, this version is 23x faster than the Python 
-    # version!
-    cdef double  a, b, c, d, x, y, x1, y1, x2, y2
-    cdef list vertices = polygon
-    cdef Vec2 p1, p2
-    cdef int size, last, i
+    cdef list vertices
+    cdef Py_ssize_t size, i
     cdef bint inside = 0
+    cdef Vec2 point_v, first, last_v, p1, p2
+    cdef double x, y, x1, y1, x2, y2
 
+    if not isinstance(polygon, list):
+        raise TypeError("polygon must be a list of Vec2 compatible objects")
+    vertices = <list> polygon
     size = len(vertices)
-    if size < 3:  # empty polygon
+    if size < 3:  # fewer than 3 vertices
         return -1
-    last = size - 1
-    p1 = <Vec2> vertices[0]
-    p2 = <Vec2> vertices[last]
 
-    if v2_isclose(p1, p2, REL_TOL, ABS_TOL):  # open polygon
+    point_v = _as_vec2(point)
+    first = _as_vec2(vertices[0])
+    last_v = _as_vec2(vertices[size - 1])
+    if v2_isclose(first, last_v, REL_TOL, ABS_TOL):  # open polygon
         size -= 1
-        last -= 1
     if size < 3:
         return -1
 
-    x = point.x
-    y = point.y
-    p1 = <Vec2> vertices[last]
+    x = point_v.x
+    y = point_v.y
+    p1 = _as_vec2(vertices[size - 1])
     x1 = p1.x
     y1 = p1.y
 
     for i in range(size):
-        p2 = <Vec2> vertices[i]
+        p2 = _as_vec2(vertices[i])
         x2 = p2.x
         y2 = p2.y
 
-        # is point on polygon boundary line:
-        # is point in x-range of line
-        a, b = (x2, x1) if x2 < x1 else (x1, x2)
-        if a <= x <= b:
-            # is point in y-range of line
-            c, d = (y2, y1) if y2 < y1 else (y1, y2)
-            if (c <= y <= d) and fabs(
-                (y2 - y1) * x - (x2 - x1) * y + (x2 * y1 - y2 * x1)
-            ) <= abs_tol:
-                return 0  # on boundary line
+        # is the point on the polygon boundary line?
+        if _is_on_segment(x, y, x1, y1, x2, y2, abs_tol):
+            return 0  # on boundary line
         if ((y1 <= y < y2) or (y2 <= y < y1)) and (
             x < (x2 - x1) * (y - y1) / (y2 - y1) + x1
         ):
@@ -286,23 +407,36 @@ def is_point_in_polygon_2d(
     else:
         return -1  # outside polygon
 
+
 cdef double WGS84_SEMI_MAJOR_AXIS = 6378137
-cdef double WGS84_SEMI_MINOR_AXIS = 6356752.3142
+# The eccentricity is derived from the GeoData axes a=6378137 and
+# b=6356752.3142. It differs slightly from the official WGS84 eccentricity and
+# is kept for compatibility with existing transformations.
 cdef double WGS84_ELLIPSOID_ECCENTRIC = 0.08181919092890624
 cdef double RADIANS = M_PI / 180.0
 cdef double DEGREES = 180.0 / M_PI
 
 
 def gps_to_world_mercator(double longitude, double latitude) -> tuple[float, float]:
-    """Transform GPS (long/lat) to World Mercator.
-    
-    Transform WGS84 `EPSG:4326 <https://epsg.io/4326>`_ location given as
-    latitude and longitude in decimal degrees as used by GPS into World Mercator
-    cartesian 2D coordinates in meters `EPSG:3395 <https://epsg.io/3395>`_.
+    """Transform GPS (longitude and latitude) to World Mercator.
+
+    Transform a WGS84 `EPSG:4326 <https://epsg.io/4326>`_ location from decimal
+    degrees as used by GPS to World Mercator cartesian 2D coordinates in meters
+    `EPSG:3395 <https://epsg.io/3395>`_.
 
     Args:
-        longitude: represents the longitude value (East-West) in decimal degrees 
-        latitude: represents the latitude value (North-South) in decimal degrees.
+        longitude: longitude value (East-West) in decimal degrees
+        latitude: latitude value (North-South) in decimal degrees. Valid values
+            are in the open interval (-90, 90).
+
+    Returns:
+        World Mercator x- and y-coordinates in meters
+
+    Raises:
+        ValueError: an input value is not finite or `latitude` is not in the
+            range (-90, 90)
+
+    .. versionadded:: 1.3.0
 
     """
     # From: https://epsg.io/4326
@@ -310,10 +444,16 @@ def gps_to_world_mercator(double longitude, double latitude) -> tuple[float, flo
     # To: https://epsg.io/3395
     # EPSG:3395 - World Mercator
     # Source: https://gis.stackexchange.com/questions/259121/transformation-functions-for-epsg3395-projection-vs-epsg3857
+    cdef double e_sin_lat, c, y, x
+    if not isfinite(longitude) or not isfinite(latitude):
+        raise ValueError("longitude and latitude must be finite")
+    if latitude <= -90.0 or latitude >= 90.0:
+        raise ValueError("latitude must be in the range (-90, 90)")
+
     longitude = longitude * RADIANS  # east
     latitude = latitude * RADIANS  # north
-    cdef double e_sin_lat = sin(latitude) * WGS84_ELLIPSOID_ECCENTRIC
-    cdef double c = pow(
+    e_sin_lat = sin(latitude) * WGS84_ELLIPSOID_ECCENTRIC
+    c = pow(
         (1.0 - e_sin_lat) / (1.0 + e_sin_lat), WGS84_ELLIPSOID_ECCENTRIC / 2.0
     )  # 7-7 p.44
     y = WGS84_SEMI_MAJOR_AXIS * log(tan(M_PI_4 + latitude / 2.0) * c)  # 7-7 p.44
@@ -324,15 +464,26 @@ def gps_to_world_mercator(double longitude, double latitude) -> tuple[float, flo
 def world_mercator_to_gps(double x, double y, double tol = 1e-6) -> tuple[float, float]:
     """Transform World Mercator to GPS.
 
-    Transform WGS84 World Mercator `EPSG:3395 <https://epsg.io/3395>`_
-    location given as cartesian 2D coordinates x, y in meters into WGS84 decimal
+    Transform a WGS84 World Mercator `EPSG:3395 <https://epsg.io/3395>`_
+    location from cartesian 2D coordinates x and y in meters to WGS84 decimal
     degrees as longitude and latitude `EPSG:4326 <https://epsg.io/4326>`_ as
     used by GPS.
 
     Args:
-        x: coordinate WGS84 World Mercator
-        y: coordinate WGS84 World Mercator
-        tol: accuracy for latitude calculation
+        x: x-coordinate in WGS84 World Mercator meters
+        y: y-coordinate in WGS84 World Mercator meters
+        tol: maximum absolute latitude difference between iterations in
+            radians. Must be a positive finite number. The default is 1e-6
+            radians.
+
+    Returns:
+        Longitude and latitude in decimal degrees
+
+    Raises:
+        ValueError: an input value is not finite, `tol` is not positive, `y`
+            is out of range, or the latitude iteration does not converge
+
+    .. versionadded:: 1.3.0
 
     """
     # From: https://epsg.io/3395
@@ -341,19 +492,30 @@ def world_mercator_to_gps(double x, double y, double tol = 1e-6) -> tuple[float,
     # EPSG:4326 WGS84 - World Geodetic System 1984, used in GPS
     # Source: Map Projections - A Working Manual
     # https://pubs.usgs.gov/pp/1395/report.pdf
-    cdef double eccentric_2 = WGS84_ELLIPSOID_ECCENTRIC / 2.0
-    cdef double t = pow(M_E, (-y / WGS84_SEMI_MAJOR_AXIS))  # 7-10 p.44
-    cdef double e_sin_lat, latitude, latitude_prev
+    cdef double eccentric_2, exponent, t, e_sin_lat, latitude, latitude_prev, longitude
+    cdef int _iteration
+    if not isfinite(x) or not isfinite(y):
+        raise ValueError("x and y must be finite")
+    if not isfinite(tol) or tol <= 0.0:
+        raise ValueError("tol must be a positive finite number")
 
+    eccentric_2 = WGS84_ELLIPSOID_ECCENTRIC / 2.0
+    exponent = -y / WGS84_SEMI_MAJOR_AXIS
+    if exponent > MAX_EXPONENT:
+        raise ValueError("y is out of range")
+    t = exp(exponent)  # 7-10 p.44
     latitude_prev = M_PI_2 - 2.0 * atan(t)  # 7-11 p.45
-    while True:
+    latitude = latitude_prev
+    for _iteration in range(MAX_ITERATIONS):
         e_sin_lat = sin(latitude_prev) * WGS84_ELLIPSOID_ECCENTRIC
         latitude = M_PI_2 - 2.0 * atan(
             t * pow(((1.0 - e_sin_lat) / (1.0 + e_sin_lat)), eccentric_2)
         )  # 7-9 p.44
-        if fabs(latitude - latitude_prev) < tol:
+        if fabs(latitude - latitude_prev) <= tol:
             break
         latitude_prev = latitude
+    else:
+        raise ValueError("latitude iteration did not converge")
 
     longitude = x / WGS84_SEMI_MAJOR_AXIS  # 7-12 p.45
     return longitude * DEGREES, latitude * DEGREES

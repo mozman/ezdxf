@@ -1,4 +1,4 @@
-#  Copyright (c) 2020, Manfred Moitzi
+#  Copyright (c) 2020-2026, Manfred Moitzi
 #  License: MIT License
 # Test only basic features of Cython implementation,
 # Full testing and compatibility check with Python implementation
@@ -93,6 +93,14 @@ def test_bool():
 def test_does_not_support_slicing():
     with pytest.raises(TypeError):
         _ = Vec2(2, 1)[:]
+
+
+def test_isclose_non_finite_values():
+    inf = float("inf")
+    nan = float("nan")
+    assert Vec2(inf, 0).isclose((inf, 0)) is True
+    assert Vec2(inf, 0).isclose((-inf, 0)) is False
+    assert Vec2(nan, 0).isclose((nan, 0)) is False
 
 
 @pytest.mark.parametrize(
