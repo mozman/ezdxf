@@ -2,11 +2,13 @@
 #  License: MIT License
 
 import pytest
-from ezdxf.math import Vec3
+from ezdxf.lldxf import const
+from ezdxf.math import Vec3, Matrix44
 from ezdxf.entities import (
     BoundaryPaths,
     BoundaryPathType,
     EdgeType,
+    Hatch,
 )
 
 
@@ -111,6 +113,43 @@ def test_polyline_path_with_arcs_to_edge_path():
     assert arc.end_angle == pytest.approx(90)
     # but ccw flag forces clockwise DXF export
     assert arc.ccw is False
+
+
+@pytest.mark.parametrize(
+    "flags",
+    [
+        const.BOUNDARY_PATH_DEFAULT,
+        const.BOUNDARY_PATH_EXTERNAL,
+        const.BOUNDARY_PATH_OUTERMOST,
+        const.BOUNDARY_PATH_EXTERNAL | const.BOUNDARY_PATH_DERIVED,
+    ],
+)
+def test_polyline_to_edge_path_keeps_path_type_flags(flags):
+    paths = BoundaryPaths()
+    paths.add_polyline_path([(-2, 0, 1), (2, 0, 1)], flags=flags)
+    paths.polyline_to_edge_paths()
+    path = paths[0]
+    assert path.type == BoundaryPathType.EDGE
+    assert path.path_type_flags == flags
+
+
+def test_non_uniform_scaling_keeps_hole_of_curved_path():
+    hatch = Hatch.new()
+    hatch.dxf.hatch_style = const.HATCH_STYLE_OUTERMOST
+    hatch.paths.add_polyline_path(
+        [(-5, -4), (5, -4), (5, 4), (-5, 4)],
+        flags=const.BOUNDARY_PATH_EXTERNAL,
+    )
+    hatch.paths.add_polyline_path(
+        [(-2, 0, 1), (2, 0, 1)], flags=const.BOUNDARY_PATH_OUTERMOST
+    )
+    hatch.transform(Matrix44.scale(2, 1, 1))
+    outer, hole = hatch.paths
+    assert outer.path_type_flags == (
+        const.BOUNDARY_PATH_EXTERNAL | const.BOUNDARY_PATH_POLYLINE
+    )
+    assert hole.type == BoundaryPathType.EDGE
+    assert hole.path_type_flags == const.BOUNDARY_PATH_OUTERMOST
 
 
 def test_arc_to_ellipse_edges():
