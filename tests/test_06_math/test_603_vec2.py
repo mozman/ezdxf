@@ -1,8 +1,12 @@
-# Copyright (c) 2019-2020 Manfred Moitzi
+# Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
-import pytest
+from decimal import Decimal
+from fractions import Fraction
+import copy
 import math
 import pickle
+
+import pytest
 
 # Import from 'ezdxf.math._vector' to test Python implementation
 from ezdxf.math._vector import Vec2, Vec3
@@ -10,12 +14,15 @@ from ezdxf.acc import USE_C_EXT
 
 all_vec_classes = [Vec2, Vec3]
 vec2_only = [Vec2]
+vec3_only = [Vec3]
 
 if USE_C_EXT:
     from ezdxf.acc.vector import Vec2 as CVec2
+    from ezdxf.acc.vector import Vec3 as CVec3
 
-    all_vec_classes.append(CVec2)
+    all_vec_classes.extend([CVec2, CVec3])
     vec2_only.append(CVec2)
+    vec3_only.append(CVec3)
 
 
 # Vec2 is a sub set of Vec3, Vec3 can do everything Vec2 can do, but not every
@@ -30,16 +37,26 @@ def vec2(request):
     return request.param
 
 
+@pytest.fixture(params=vec3_only)
+def vec3(request):
+    return request.param
+
+
 def test_init_tuple(vcls):
     v = vcls((2, 3))
     assert v.x == 2
     assert v.y == 3
+    v = vcls((2, 3, 4))
+    assert v.x == 2
+    assert v.y == 3
+    if len(v) == 3:
+        assert v.z == 4
 
 
 def test_empty_init(vcls):
     v = vcls()
-    assert v.x == 0.
-    assert v.y == 0.
+    assert v.x == 0.0
+    assert v.y == 0.0
 
 
 def test_init_vec2(vcls):
@@ -48,27 +65,79 @@ def test_init_vec2(vcls):
     assert v.y == 3
 
 
-def test_compatible_to_vector():
-    v = Vec3(Vec2(1, 2))
-    assert v == (1, 2, 0)
-
-    v = Vec2(Vec3(1, 2, 3))
+def test_compatible_to_vector(vec2):
+    v3cls = CVec3 if USE_C_EXT and vec2 is CVec2 else Vec3
+    v = v3cls(Vec2(1, 2))
+    assert v.xyz == (1, 2, 0)
+    v = vec2(v3cls(1, 2, 3))
     assert v.x == 1
     assert v.y == 2
 
 
-def test_vec3(vec2):
+def test_vec2_constructor_contract(vec2):
+    assert tuple(vec2()) == (0.0, 0.0)
+    assert tuple(vec2((1, 2))) == (1.0, 2.0)
+    assert tuple(vec2((1, 2, 3))) == (1.0, 2.0)
+    assert tuple(vec2(1, 2)) == (1.0, 2.0)
+    assert tuple(vec2(1, 2, 3)) == (1.0, 2.0)
+    assert tuple(vec2(1, 2, "ignored")) == (1.0, 2.0)
+    assert tuple(vec2((1, 2, "ignored"))) == (1.0, 2.0)
+    assert tuple(vec2(Decimal("1"), Fraction(3, 2))) == (1.0, 1.5)
+    assert tuple(vec2(True, False)) == (1.0, 0.0)
+    with pytest.raises(TypeError):
+        vec2(1)
+    with pytest.raises(TypeError):
+        vec2((1,))
+    with pytest.raises(TypeError):
+        vec2(())
+    with pytest.raises(TypeError):
+        vec2(1, 2, 3, 4)
+    with pytest.raises(TypeError):
+        vec2((1, 2, 3, 4))
+    with pytest.raises(TypeError):
+        vec2(v=(1, 2))
+    with pytest.raises(TypeError):
+        vec2(1, y=2)
+    with pytest.raises(TypeError):
+        vec2(1, "2")
+    with pytest.raises(TypeError):
+        vec2(1, b"2")
+    with pytest.raises(TypeError):
+        vec2("xyz")
+    with pytest.raises(TypeError):
+        vec2(b"12")
+
+    class Point:
+        x = 1
+        y = 2
+
+    with pytest.raises(TypeError):
+        vec2(Point())
+
+
+def test_vec2_immutable(vec2):
     v = vec2(1, 2)
-    assert len(v) == 2
-    v3 = v.vec3
-    assert len(v3) == 3
-    assert v3 == (1, 2, 0)
+    with pytest.raises(AttributeError):
+        v.x = 99
+    with pytest.raises(AttributeError):
+        v.y = 99
 
 
-def test_round(vec2):
-    v = vec2(1.123, 2.123)
+def test_vec3(vcls):
+    v = vcls(1, 2)
+    if vcls in vec2_only:
+        assert len(v) == 2
+        v3 = v.vec3
+        assert len(v3) == 3
+        assert v3.xyz == (1, 2, 0)
+    else:
+        assert len(v) == 3
+
+
+def test_round(vcls):
+    v = vcls(1.123, 2.123)
     v2 = v.round(1)
-    assert v2 == (1.1, 2.1)
+    assert v2 == vcls(1.1, 2.1)
 
 
 def test_from_angle(vcls):
@@ -76,6 +145,9 @@ def test_from_angle(vcls):
     length = 3.0
     assert vcls.from_angle(angle, length) == vcls(
         (math.cos(angle) * length, math.sin(angle) * length)
+    )
+    assert vcls.from_deg_angle(50, length).isclose(
+        vcls.from_angle(angle, length)
     )
 
 
@@ -89,27 +161,56 @@ def test_vec2_as_tuple(vec2):
     # negative indices not supported
     with pytest.raises(IndexError):
         _ = v[-1]
+    with pytest.raises(TypeError):
+        _ = v[1.0]
+    with pytest.raises(TypeError):
+        _ = v[:]
 
 
 def test_iter(vcls):
     assert sum(vcls(1, 2)) == 3
 
 
-def test_deep_copy():
-    import copy
-
-    v = Vec2(1, 2)
+def test_deep_copy(vec2):
+    v = vec2(1, 2)
     l1 = [v, v, v]
     l2 = copy.copy(l1)
     assert l2[0] is l2[1]
     assert l2[1] is l2[2]
     assert l2[0] is v
+    assert v.copy() is v
+    assert copy.copy(v) is v
+    assert copy.deepcopy(v) is v
 
-    # Vec3, CVec2 and CVec3 are immutable and do not create copies of itself!
+    # Vec2 and Vec3 are immutable and do not create copies of themselves!
     l3 = copy.deepcopy(l1)
     assert l3[0] is l3[1]
     assert l3[1] is l3[2]
-    assert l3[0] is not v
+    assert l3[0] is v
+
+
+def test_vec2_equality_and_hash(vec2):
+    v = vec2(1, 2)
+    v3cls = CVec3 if USE_C_EXT and vec2 is CVec2 else Vec3
+    other = v3cls(1, 2, 0)
+    assert v == vec2(1, 2)
+    assert v == (1, 2)
+    assert (1, 2) == v
+    assert v == (1, 2, 3)
+    assert v == [1, 2]
+    assert v != (1, 3)
+    assert v != None
+    assert not v == None
+    assert v != 42
+    assert not v == 42
+    assert v == other
+    assert other == v
+    assert hash(v) == hash(vec2(1, 2))
+    assert len({v, vec2(1, 2)}) == 1
+    d = {v: "value"}
+    assert d[vec2(1, 2)] == "value"
+    with pytest.raises(TypeError):
+        _ = v < (2, 2)
 
 
 def test_get_angle(vcls):
@@ -131,6 +232,21 @@ def test_is_close(vcls):
     v1 = vcls(421846.9857097387, -36908.41493252139)
     v2 = vcls(421846.9857097387, -36908.41493252141)
     assert v1.isclose(v2) is True
+
+
+def test_isclose_negative_tolerance(vcls):
+    with pytest.raises(ValueError):
+        vcls(1, 0).isclose((2, 0), rel_tol=-1)
+    with pytest.raises(ValueError):
+        vcls(1, 0).isclose((2, 0), abs_tol=-1)
+
+
+def test_isclose_non_finite_values(vcls):
+    inf = float("inf")
+    nan = float("nan")
+    assert vcls(inf, 0).isclose((inf, 0)) is True
+    assert vcls(inf, 0).isclose((-inf, 0)) is False
+    assert vcls(nan, 0).isclose((nan, 0)) is False
 
 
 def test_is_null(vcls):
@@ -173,53 +289,63 @@ def test_magnitude(vcls):
     assert math.isclose(v.magnitude, 5)
 
 
+def test_magnitude_exact_formula(vec2):
+    for x, y in [
+        (3.0, 4.0),
+        (-886897.2645463826, -830256.0096821567),
+        (0.1, 0.2),
+    ]:
+        v = vec2(x, y)
+        assert v.magnitude == math.sqrt(x * x + y * y)
+
+
 def test_normalize(vcls):
     v = vcls(2, 0)
-    assert v.normalize() == (1, 0)
+    assert v.normalize() == vcls(1, 0)
 
 
 def test_normalize_to_length(vcls):
     v = vcls(2, 0)
-    assert v.normalize(4) == (4, 0)
+    assert v.normalize(4) == vcls(4, 0)
 
 
 def test_orthogonal_ccw(vcls):
     v = vcls(3, 4)
-    assert v.orthogonal() == (-4, 3)
+    assert v.orthogonal() == vcls(-4, 3)
 
 
 def test_orthogonal_cw(vcls):
     v = vcls(3, 4)
-    assert v.orthogonal(False) == (4, -3)
+    assert v.orthogonal(False) == vcls(4, -3)
 
 
 def test_negative(vcls):
     v = vcls(2, 3)
-    assert -v == (-2, -3)
+    assert -v == vcls(-2, -3)
 
 
 def test_add_vector(vcls):
-    assert vcls(2, 3) + vcls(7, 7) == (9, 10)
+    assert vcls(2, 3) + vcls(7, 7) == vcls(9, 10)
 
 
 def test_add_vec3(vec2):
-    assert vec2(2, 3) + Vec3(7, 7) == (9, 10)
+    assert vec2(2, 3) + Vec3(7, 7) == vec2(9, 10)
 
 
 def test_iadd_vector(vec2):
-    v = Vec2(2, 3)
-    v += Vec2(7, 7)
-    assert v == (9, 10)
+    v = vec2(2, 3)
+    v += vec2(7, 7)
+    assert v == vec2(9, 10)
 
 
-def test_inplace_operations_do_not_mutate_vec2_inplace():
-    v = Vec2(2, 3)
+def test_inplace_operations_do_not_mutate_vec2_inplace(vec2):
+    v = vec2(2, 3)
     v_check = v
-    v += Vec2(7, 7)
+    v += vec2(7, 7)
     assert v_check is not v, "__iadd__ should not operate inplace"
 
     v_check = v
-    v -= Vec2(7, 7)
+    v -= vec2(7, 7)
     assert v_check is not v, "__isub__ should not operate inplace"
 
     v_check = v
@@ -253,17 +379,17 @@ def test_radd_tuple_type_error(vec2):
 
 
 def test_sub_vector(vcls):
-    assert vcls(2, 3) - vcls(7, 7) == (-5, -4)
+    assert vcls(2, 3) - vcls(7, 7) == vcls(-5, -4)
 
 
 def test_isub_vector(vec2):
-    v = Vec2(2, 3)
-    v -= Vec2(7, 7)
-    assert v == (-5, -4)
+    v = vec2(2, 3)
+    v -= vec2(7, 7)
+    assert v == vec2(-5, -4)
 
 
 def test_sub_vec3(vec2):
-    assert vec2(2, 3) - Vec3(7, 7) == (-5, -4)
+    assert vec2(2, 3) - Vec3(7, 7) == vec2(-5, -4)
 
 
 def test_sub_scalar_type_error(vcls):
@@ -289,17 +415,22 @@ def test_rsub_scalar_type_error(vcls):
 
 def test_mul_scalar(vcls):
     v = vcls(2, 3)
-    assert v * 2 == (4, 6)
+    assert v * 2 == vcls(4, 6)
+
+
+def test_mul_vector_type_error(vcls):
+    with pytest.raises(TypeError):
+        vcls(2, 3) * vcls(2, 3)
 
 
 def test_imul_scalar(vcls):
     v = vcls(2, 3)
     v *= 2
-    assert v == (4, 6)
+    assert v == vcls(4, 6)
 
 
 def test_rmul_scalar(vcls):
-    assert 2 * vcls(2, 3) == (4, 6)
+    assert 2 * vcls(2, 3) == vcls(4, 6)
 
 
 def test_mul_tuple_type_error(vcls):
@@ -320,13 +451,90 @@ def test_imul_tuple_type_error(vcls):
 
 def test_div_scalar(vcls):
     v = vcls(2, 3)
-    assert v / 2 == (1, 1.5)
+    assert v / 2 == vcls(1, 1.5)
+    with pytest.raises(ZeroDivisionError):
+        _ = v / 0
+
+
+def test_exact_division(vec2):
+    assert vec2(7, 3) / 5 == vec2(7 / 5, 3 / 5)
 
 
 def test_idiv_scalar(vcls):
     v = vcls(2, 3)
     v /= 2
-    assert v == (1, 1.5)
+    assert v == vcls(1, 1.5)
+
+
+def test_vec2_scalar_coercion_accepted(vec2):
+    v = vec2(1, 2)
+    for scalar in [2, 2.0, Decimal("2"), Fraction(2, 1), True]:
+        f = float(scalar)
+        assert tuple(v * scalar) == (f, 2 * f)
+        assert tuple(scalar * v) == (f, 2 * f)
+        assert tuple(v / scalar) == (1 / f, 2 / f)
+        assert tuple(v.lerp(vec2(2, 3), scalar)) == (1 + f, 2 + f)
+        assert vec2.from_angle(scalar, scalar).isclose(
+            vec2.from_angle(f, f)
+        )
+        assert vec2.from_deg_angle(scalar, scalar).isclose(
+            vec2.from_deg_angle(f, f)
+        )
+        assert v.rotate(scalar).isclose(v.rotate(f))
+        assert v.rotate_deg(scalar).isclose(v.rotate_deg(f))
+        assert v.normalize(scalar).isclose(vec2(1, 2).normalize(f))
+
+
+def test_vec2_scalar_coercion_rejected(vec2):
+    v = vec2(1, 2)
+    for scalar in ["2", b"2", bytearray(b"2"), (2,), None, v]:
+        with pytest.raises(TypeError):
+            _ = v * scalar
+        with pytest.raises(TypeError):
+            _ = scalar * v
+        with pytest.raises(TypeError):
+            _ = v / scalar
+        with pytest.raises(TypeError):
+            _ = v.lerp(vec2(2, 3), scalar)
+        with pytest.raises(TypeError):
+            _ = v.normalize(scalar)
+        with pytest.raises(TypeError):
+            _ = vec2.from_angle(scalar)
+        with pytest.raises(TypeError):
+            _ = vec2.from_deg_angle(scalar)
+        with pytest.raises(TypeError):
+            _ = v.rotate(scalar)
+        with pytest.raises(TypeError):
+            _ = v.rotate_deg(scalar)
+
+
+def test_vec2_operand_matrix(vec2):
+    v = vec2(1, 2)
+    assert v + (3, 4) == vec2(4, 6)
+    assert v + [3, 4] == vec2(4, 6)
+    assert v + Vec3(3, 4, 5) == vec2(4, 6)
+    assert v - (1, 1) == vec2(0, 1)
+    assert v - [1, 1] == vec2(0, 1)
+    assert v - Vec3(1, 1, 5) == vec2(0, 1)
+    assert v.dot((3, 4)) == 11.0
+    assert v.dot([3, 4]) == 11.0
+    assert v.dot(Vec3(3, 4, 5)) == 11.0
+    assert v.det((3, 4)) == -2.0
+    assert v.distance((3, 4)) == math.sqrt(8)
+    assert v.lerp((3, 4)) == vec2(2, 3)
+    assert v.project((3, 4)).isclose(vec2(2.2, 4.4))
+    assert math.isclose(v.angle_between((1, 0)), math.acos(1 / math.sqrt(5)))
+
+
+def test_vec2_sum_accepts_sequences(vec2):
+    assert vec2.sum([]).is_null is True
+    assert vec2.sum([vec2(1, 1)]) == vec2(1, 1)
+    assert vec2.sum([(1, 1), (2, 2)]) == vec2(3, 3)
+    assert vec2.sum([Vec3(1, 2, 3)]) == vec2(1, 2)
+
+
+def test_vec3_sum_with_vec2(vec3):
+    assert vec3.sum([Vec2(1, 2)]) == vec3(1, 2, 0)
 
 
 def test_dot_product(vcls):
@@ -365,9 +573,9 @@ def test_angle_between_null_vector(vcls, v1, v2):
         vcls(v1).angle_between(vcls(v2))
 
 
-def test_angle_between_outside_domain():
-    v1 = Vec3(721.046967113573, 721.0469671135688, 0.0)
-    v2 = Vec3(-721.0469671135725, -721.0469671135688, 0.0)
+def test_angle_between_outside_domain(vec3):
+    v1 = vec3(721.046967113573, 721.0469671135688, 0.0)
+    v2 = vec3(-721.0469671135725, -721.0469671135688, 0.0)
     angle = v1.angle_between(v2)
     assert math.isclose(angle, math.pi)
     # reverse order, same result
@@ -382,16 +590,16 @@ def test_rotate(vcls):
 def test_lerp(vcls):
     v1 = vcls(1, 1)
     v2 = vcls(4, 4)
-    assert v1.lerp(v2, 0.5) == (2.5, 2.5)
-    assert v1.lerp(v2, 0) == (1, 1)
-    assert v1.lerp(v2, 1) == (4, 4)
+    assert v1.lerp(v2, 0.5) == vcls(2.5, 2.5)
+    assert v1.lerp(v2, 0) == vcls(1, 1)
+    assert v1.lerp(v2, 1) == vcls(4, 4)
 
 
 def test_project(vcls):
     v = vcls(10, 0)
-    assert v.project(vcls(5, 0)) == (5, 0)
-    assert v.project(vcls(5, 5)) == (5, 0)
-    assert v.project(vcls(5, 5)) == (5, 0)
+    assert v.project(vcls(5, 0)) == vcls(5, 0)
+    assert v.project(vcls(5, 5)) == vcls(5, 0)
+    assert v.project(vcls(5, 5)) == vcls(5, 0)
 
     v = vcls(10, 10)
     assert v.project(vcls(10, 0)).isclose(vcls(5, 5))
@@ -404,12 +612,34 @@ def test_det(vec2):
 
 def test_sum(vcls):
     assert vcls.sum([]).is_null is True
-    assert vcls.sum([vcls(1, 1)]) == (1, 1)
-    assert vcls.sum([vcls(1, 1), vcls(2, 2)]) == (3, 3)
+    assert vcls.sum([vcls(1, 1)]) == vcls(1, 1)
+    assert vcls.sum([vcls(1, 1), vcls(2, 2)]) == vcls(3, 3)
+    assert vcls.sum([(1, 1), (2, 2)]) == vcls(3, 3)
 
 
 def test_picklable(vec2):
     for v in [vec2((1, 2.5)), vec2(1, 2.5)]:
-        pickled_v = pickle.loads(pickle.dumps(v))
-        assert v == pickled_v
-        assert type(v) is type(pickled_v)
+        for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+            pickled_v = pickle.loads(pickle.dumps(v, protocol=protocol))
+            assert v == pickled_v
+            assert type(v) is type(pickled_v)
+
+
+def test_vec2_subclass_operations_return_base_class(vec2):
+    class MyVec(vec2):
+        pass
+
+    v = MyVec(1, 2)
+    assert isinstance(v, MyVec)
+    assert type(v + vec2(1, 1)) is vec2
+    assert type(v - vec2(1, 1)) is vec2
+    assert type(v * 2) is vec2
+    assert type(v / 2) is vec2
+    assert type(-v) is vec2
+    assert type(v.normalize()) is vec2
+    assert type(v.orthogonal()) is vec2
+    assert type(v.round()) is vec2
+    assert type(v.rotate(0.5)) is vec2
+    assert type(vec2.from_angle(0)) is vec2
+    assert type(vec2.list([(1, 2)])[0]) is vec2
+    assert type(pickle.loads(pickle.dumps(v))) is vec2

@@ -6,6 +6,7 @@
 
 import pytest
 import math
+import pickle
 
 cyvec = pytest.importorskip("ezdxf.acc.vector")
 Vec2 = cyvec.Vec2
@@ -59,27 +60,44 @@ def test_init_type_error():
     with pytest.raises(TypeError):
         Vec2(1)
     with pytest.raises(TypeError):
+        Vec2((1,))
+    with pytest.raises(TypeError):
+        Vec2(())
+    with pytest.raises(TypeError):
         Vec2(1, 2, 3, 4)
+    with pytest.raises(TypeError):
+        Vec2((1, 2, 3, 4))
     with pytest.raises(TypeError):
         Vec2("xyz")
     with pytest.raises(TypeError):
         Vec2("xyz", "abc")
+    with pytest.raises(TypeError):
+        Vec2(v=(1, 2))
+    with pytest.raises(TypeError):
+        Vec2(1, y=2)
 
 
 def test_compare():
     assert Vec2(1, 2) == Vec2(1, 2)
     assert Vec2(1, 2) == (1, 2)
     assert (1, 2) == Vec2(1, 2)
-    assert Vec2(1, 2) != (
+    assert Vec2(1, 2) != (1, 2.0000000000001)
+    assert Vec2(1, 2) != (2, 1)
+    assert Vec2(1, 2) != None
+    assert not Vec2(1, 2) == None
+    assert Vec2(1, 2) != 42
+    assert Vec2(1, 2) != Vec2(
         1,
         2.0000000000001,
     ), "__eq__() should use the full floating point precision"
-    assert Vec2(1, 2) != (2, 1)
+    assert Vec2(1, 2) != Vec2(2, 1)
 
 
 def test_lower_than():
     assert Vec2(1, 2) < Vec2(2, 2)
     assert Vec2(2, 2) > Vec2(1, 2)
+    with pytest.raises(TypeError):
+        _ = Vec2(1, 2) < (2, 2)
 
 
 def test_is_null():
@@ -95,12 +113,36 @@ def test_does_not_support_slicing():
         _ = Vec2(2, 1)[:]
 
 
+def test_does_not_accept_float_indices():
+    with pytest.raises(TypeError):
+        _ = Vec2(1, 5)[1.5]
+
+
 def test_isclose_non_finite_values():
     inf = float("inf")
     nan = float("nan")
     assert Vec2(inf, 0).isclose((inf, 0)) is True
     assert Vec2(inf, 0).isclose((-inf, 0)) is False
     assert Vec2(nan, 0).isclose((nan, 0)) is False
+
+
+def test_isclose_negative_tolerance():
+    with pytest.raises(ValueError):
+        Vec2(1, 0).isclose((2, 0), rel_tol=-1)
+    with pytest.raises(ValueError):
+        Vec2(1, 0).isclose((2, 0), abs_tol=-1)
+
+
+def test_exact_division():
+    assert Vec2(7, 3) / 5 == Vec2(7 / 5, 3 / 5)
+
+
+def test_picklable():
+    v = Vec2(1, 2.5)
+    for protocol in range(pickle.HIGHEST_PROTOCOL + 1):
+        pickled_v = pickle.loads(pickle.dumps(v, protocol=protocol))
+        assert v == pickled_v
+        assert type(v) is type(pickled_v)
 
 
 @pytest.mark.parametrize(

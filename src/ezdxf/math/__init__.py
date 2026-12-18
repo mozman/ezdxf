@@ -28,8 +28,7 @@ from .transformtools import *
 from .curvetools import *
 from .polyline import *
 
-ABS_TOL = 1e-12
-REL_TOL = 1e-9
+from ._vector import ABS_TOL, REL_TOL
 
 
 def close_vectors(a: Iterable[AnyVec], b: Iterable[UVec], *,
