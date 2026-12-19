@@ -178,6 +178,57 @@ class TestLineAndArcToPolyline:
         assert path.has_lines is True
 
 
+class TestReversedPolylineWithBulges:
+    """The same loop as in TestLineAndArcToPolyline, but the half circle is a
+    polyline with a bulge, drawn against the direction of the loop.
+    """
+
+    @pytest.fixture(scope="class", params=["LWPOLYLINE", "POLYLINE"])
+    @classmethod
+    def edges(cls, request) -> Sequence[em.Edge]:
+        layout = VirtualLayout()
+        layout.add_line((0, 0), (6, 0))
+        # clockwise half circle from (6, 6) to (6, 0), apex at (9, 3)
+        if request.param == "LWPOLYLINE":
+            layout.add_lwpolyline([(6, 6, -1), (6, 0, 0)], format="xyb")
+        else:
+            layout.add_polyline2d([(6, 6, -1), (6, 0, 0)], format="xyb")
+        layout.add_line((6, 6), (0, 6))
+        layout.add_line((0, 6), (0, 0))
+        edges = em.find_sequential_chain(list(es.edges_from_entities_2d(layout)))
+        assert len(edges) == 4
+        assert edges[1].is_reverse is True
+        return edges
+
+    def test_create_lwpolyline(self, edges: Sequence[em.Edge]):
+        pl = es.lwpolyline_from_chain(edges)
+        assert pl.get_points("xyb") == [
+            (0, 0, 0),
+            (6, 0, 1),  # counter-clockwise from (6, 0) to (6, 6)
+            (6, 6, 0),
+            (0, 6, 0),
+            (0, 0, 0),
+        ]
+
+    def test_create_polyline2d(self, edges: Sequence[em.Edge]):
+        pl = es.polyline2d_from_chain(edges)
+        vertices = [(*v.dxf.location.vec2, v.dxf.bulge) for v in pl.vertices]
+        assert vertices[1] == (6, 0, 1)
+        assert vertices[2] == (6, 6, 0)
+
+    def test_create_polyline_path(self, edges: Sequence[em.Edge]):
+        pl_path = es.polyline_path_from_chain(edges)
+        assert pl_path.vertices[1] == (6, 0, 1)
+        assert pl_path.vertices[2] == (6, 6, 0)
+
+    def test_reversed_polyline_with_more_bulges(self):
+        layout = VirtualLayout()
+        layout.add_lwpolyline([(0, 0, 0.5), (4, 0, -0.3), (4, 3, 0)], format="xyb")
+        edge = es.make_edge_2d(layout[0])
+        pl = es.lwpolyline_from_chain([edge.reversed()])
+        assert pl.get_points("xyb") == [(4, 3, 0.3), (4, 0, -0.5), (0, 0, 0)]
+
+
 class TestBoundingBox:
     def test_empty_sequence(self):
         bbox = es.bounding_box_2d([])
