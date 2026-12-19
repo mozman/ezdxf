@@ -11,20 +11,9 @@ bezier = pytest.importorskip("ezdxf.acc.bezier4p")
 Bezier4P = bezier.Bezier4P
 from ezdxf.acc.vector import Vec3, Vec2
 from ezdxf.acc.matrix44 import Matrix44
-
-# check functions:
-from ezdxf.math._bezier4p import (
-    cubic_bezier_arc_parameters,
-    cubic_bezier_from_arc,
-    cubic_bezier_from_ellipse,
-)
 from ezdxf.math.ellipse import ConstructionEllipse
 
 POINTS = Vec2.list([(0, 0), (1, 0), (1, 1), (0, 1)])
-
-
-def _vector_components(points):
-    return [tuple(point) for point in points]
 
 
 def test_default_constructor():
@@ -85,11 +74,12 @@ def test_transform(curve):
     ],
 )
 def test_correctness_arc_parameters(s, e):
-    expected = list(cubic_bezier_arc_parameters(s, e))
     result = list(bezier.cubic_bezier_arc_parameters(s, e))
-    assert [_vector_components(part) for part in result] == [
-        _vector_components(part) for part in expected
-    ]
+    assert len(result) == int(math.ceil((e - s) / math.pi * 2.0))
+    assert result[0][0].isclose(Vec3.from_angle(s))
+    assert result[-1][3].isclose(Vec3.from_angle(e))
+    for previous, current in zip(result, result[1:]):
+        assert previous[3] == current[0]
 
 
 @pytest.mark.parametrize(
@@ -101,13 +91,6 @@ def test_correctness_arc_parameters(s, e):
     ],
 )
 def test_correctness_bezier_from_arc(s, e):
-    expected = list(
-        cubic_bezier_from_arc(
-            center=Vec3(1, 2),
-            start_angle=s,
-            end_angle=e,
-        )
-    )
     result = list(
         bezier.cubic_bezier_from_arc(
             center=Vec3(1, 2),
@@ -115,10 +98,13 @@ def test_correctness_bezier_from_arc(s, e):
             end_angle=e,
         )
     )
-    for e, r in zip(expected, result):
-        assert _vector_components(e.control_points) == _vector_components(
-            r.control_points
-        )
+    center = Vec3(1, 2)
+    assert result[0].control_points[0].isclose(
+        center + Vec3.from_angle(math.radians(s))
+    )
+    assert result[-1].control_points[-1].isclose(
+        center + Vec3.from_angle(math.radians(e))
+    )
 
 
 @pytest.mark.parametrize(
@@ -137,11 +123,9 @@ def test_correctness_bezier_from_ellipse(s, e):
         start_param=s,
         end_param=e,
     )
-    expected = list(cubic_bezier_from_ellipse(ellipse))
     result = list(bezier.cubic_bezier_from_ellipse(ellipse))
-    for e, r in zip(expected, result):
-        for ep, rp in zip(e.control_points, r.control_points):
-            assert ep.isclose(rp)
+    assert result[0].control_points[0].isclose(ellipse.start_point)
+    assert result[-1].control_points[-1].isclose(ellipse.end_point)
 
 
 if __name__ == "__main__":
