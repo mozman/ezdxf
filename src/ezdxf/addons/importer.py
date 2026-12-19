@@ -337,6 +337,8 @@ class Importer:
                 if isinstance(entity, Insert):  # import arrow blocks
                     self.import_block(entity.dxf.name, rename=False)
                 self._add_used_resources(entity)
+            # create the geometry block of the DIMENSION in the target document
+            dimension.post_bind_hook()
         else:
             logger.error("The required geometry block for DIMENSION is not defined.")
 

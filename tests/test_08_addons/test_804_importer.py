@@ -218,3 +218,21 @@ def test_import_insert_with_attribs():
     assert len(tinsert.attribs) == 2
     assert tinsert.seqend is not None
     assert tinsert.seqend.dxf.layer == tinsert.dxf.layer
+
+
+def test_import_dimension_creates_geometry_block():
+    source = ezdxf.new("R2010", setup=True)
+    source.modelspace().add_linear_dim(base=(0, 2), p1=(0, 0), p2=(3, 0)).render()
+    target = ezdxf.new("R2010")
+    importer = Importer(source, target)
+    importer.import_modelspace()
+    importer.finalize()
+
+    dimension = target.modelspace().query("DIMENSION").first
+    block = dimension.get_geometry_block()
+    assert block is not None
+    source_block = source.modelspace().query("DIMENSION").first.get_geometry_block()
+    assert [e.dxftype() for e in block] == [e.dxftype() for e in source_block]
+    # the auditor removes DIMENSION entities without a geometry block
+    assert len(target.audit().fixes) == 0
+    assert len(target.modelspace().query("DIMENSION")) == 1
