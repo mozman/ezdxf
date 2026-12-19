@@ -23,6 +23,10 @@ from ezdxf.math.ellipse import ConstructionEllipse
 POINTS = Vec2.list([(0, 0), (1, 0), (1, 1), (0, 1)])
 
 
+def _vector_components(points):
+    return [tuple(point) for point in points]
+
+
 def test_default_constructor():
     c = Bezier4P(POINTS)
     assert c.control_points == Vec3.tuple(POINTS)
@@ -83,7 +87,9 @@ def test_transform(curve):
 def test_correctness_arc_parameters(s, e):
     expected = list(cubic_bezier_arc_parameters(s, e))
     result = list(bezier.cubic_bezier_arc_parameters(s, e))
-    assert result == expected
+    assert [_vector_components(part) for part in result] == [
+        _vector_components(part) for part in expected
+    ]
 
 
 @pytest.mark.parametrize(
@@ -110,7 +116,9 @@ def test_correctness_bezier_from_arc(s, e):
         )
     )
     for e, r in zip(expected, result):
-        assert e.control_points == r.control_points
+        assert _vector_components(e.control_points) == _vector_components(
+            r.control_points
+        )
 
 
 @pytest.mark.parametrize(

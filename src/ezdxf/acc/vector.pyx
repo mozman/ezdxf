@@ -1,6 +1,10 @@
 # cython: language_level=3
 # Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
+# The pure Python implementation (ezdxf.math._vector) and the Cython
+# implementation (ezdxf.acc.vector) are never used together in practice.
+# Mixing both implementations is a usage error by the library user, except
+# in the test suite of this library.
 from collections.abc import Sequence as AbcSequence
 from typing import Iterable, List, Sequence, TYPE_CHECKING, Tuple, Iterator
 from libc.math cimport (
@@ -89,45 +93,6 @@ cdef inline double v2_hypot(double x, double y):
     x /= m
     y /= m
     return m * sqrt(x * x + y * y)
-
-
-cdef object _PY_VEC2 = None
-cdef object _PY_VEC3 = None
-cdef bint _PY_VECTOR_CHECKED = False
-
-
-cdef tuple get_py_vector_classes():
-    """Returns the Python Vec2 and Vec3 classes.
-
-    Returns ``(None, None)`` if the Python implementation is not available.
-    The import is lazy to avoid an import cycle between ezdxf.acc.vector and
-    ezdxf.math._vector. A failed import is not cached and is retried by the
-    next call.
-    """
-    global _PY_VEC2, _PY_VEC3, _PY_VECTOR_CHECKED
-    if not _PY_VECTOR_CHECKED:
-        try:
-            from ezdxf.math._vector import Vec2 as PyVec2, Vec3 as PyVec3
-        except ImportError:
-            return None, None
-        # Assign the caches before setting the checked flag: concurrent threads
-        # must never observe a checked flag with uninitialized caches.
-        _PY_VEC2 = PyVec2
-        _PY_VEC3 = PyVec3
-        _PY_VECTOR_CHECKED = True
-    return _PY_VEC2, _PY_VEC3
-
-
-cdef bint is_foreign_vec2(object other):
-    cdef tuple classes = get_py_vector_classes()
-    cdef object py_vec2 = classes[0]
-    return py_vec2 is not None and isinstance(other, py_vec2)
-
-
-cdef bint is_foreign_vec3(object other):
-    cdef tuple classes = get_py_vector_classes()
-    cdef object py_vec3 = classes[1]
-    return py_vec3 is not None and isinstance(other, py_vec3)
 
 
 cdef bint is_real_sequence(object other):
@@ -347,12 +312,6 @@ cdef class Vec2:
                 o = Vec2(other)
             except (TypeError, ValueError, OverflowError):
                 return NotImplemented
-        elif is_foreign_vec3(other):
-            if other.z != 0.0:
-                return NotImplemented
-            o = Vec2(other)
-        elif is_foreign_vec2(other):
-            o = Vec2(other)
         else:
             return NotImplemented
         return self.x == o.x and self.y == o.y
@@ -785,12 +744,7 @@ cdef class Vec3:
         cdef Vec3 o
         if isinstance(other, Vec3):
             o = <Vec3> other
-        elif (
-            isinstance(other, Vec2)
-            or is_real_sequence(other)
-            or is_foreign_vec2(other)
-            or is_foreign_vec3(other)
-        ):
+        elif isinstance(other, Vec2) or is_real_sequence(other):
             try:
                 o = Vec3(other)
             except (TypeError, ValueError, OverflowError):

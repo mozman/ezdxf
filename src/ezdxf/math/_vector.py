@@ -1,5 +1,9 @@
 # Copyright (c) 2018-2026, Manfred Moitzi
 # License: MIT License
+# The pure Python implementation (ezdxf.math._vector) and the Cython
+# implementation (ezdxf.acc.vector) are never used together in practice.
+# Mixing both implementations is a usage error by the library user, except
+# in the test suite of this library.
 from __future__ import annotations
 from collections.abc import Sequence
 from typing import (
@@ -7,9 +11,7 @@ from typing import (
     Iterable,
     Iterator,
     Optional,
-    Protocol,
     Tuple,
-    TypeGuard,
 )
 import math
 import operator
@@ -78,54 +80,6 @@ def _clamp_unit(value: float) -> float:
     if value > 1.0:
         return 1.0
     return value
-
-
-_ACC_VEC2: Optional[type] = None
-_ACC_VEC3: Optional[type] = None
-_ACC_VECTOR_CHECKED = False
-
-
-class _AccVec2(Protocol):
-    x: float
-    y: float
-
-
-class _AccVec3(_AccVec2, Protocol):
-    z: float
-
-
-def _get_acc_vector_classes() -> tuple[Optional[type], Optional[type]]:
-    """Returns the accelerated Vec2 and Vec3 classes.
-
-    Returns ``(None, None)`` if the accelerated implementation is not available.
-    The import is lazy to avoid an import cycle between
-    :mod:`ezdxf.math._vector` and :mod:`ezdxf.acc.vector`. A failed import is
-    not cached and is retried by the next call.
-    """
-    global _ACC_VEC2, _ACC_VEC3, _ACC_VECTOR_CHECKED
-    if not _ACC_VECTOR_CHECKED:
-        try:
-            from ezdxf.acc.vector import Vec2 as AccVec2, Vec3 as AccVec3
-        except ImportError:
-            return None, None
-        # Assign the caches before setting the checked flag: concurrent threads
-        # must never observe a checked flag with uninitialized caches.
-        _ACC_VEC2 = AccVec2
-        _ACC_VEC3 = AccVec3
-        _ACC_VECTOR_CHECKED = True
-    return _ACC_VEC2, _ACC_VEC3
-
-
-def _is_acc_vec2(other: object) -> TypeGuard[_AccVec2]:
-    """Returns ``True`` if `other` is an accelerated :class:`Vec2` object."""
-    acc_vec2, _ = _get_acc_vector_classes()
-    return acc_vec2 is not None and isinstance(other, acc_vec2)
-
-
-def _is_acc_vec3(other: object) -> TypeGuard[_AccVec3]:
-    """Returns ``True`` if `other` is an accelerated :class:`Vec3` object."""
-    _, acc_vec3 = _get_acc_vector_classes()
-    return acc_vec3 is not None and isinstance(other, acc_vec3)
 
 
 def _is_real_sequence(other: object) -> bool:
@@ -574,12 +528,7 @@ class Vec3:
         """
         if isinstance(other, Vec3):
             o = other
-        elif (
-            isinstance(other, Vec2)
-            or _is_real_sequence(other)
-            or _is_acc_vec2(other)
-            or _is_acc_vec3(other)
-        ):
+        elif isinstance(other, Vec2) or _is_real_sequence(other):
             try:
                 o = Vec3(other)
             except (TypeError, ValueError, OverflowError):
@@ -1055,12 +1004,6 @@ class Vec2:
                 o = Vec2(other)
             except (TypeError, ValueError, OverflowError):
                 return NotImplemented
-        elif _is_acc_vec3(other):
-            if other.z != 0.0:
-                return NotImplemented
-            o = Vec2(other.x, other.y)
-        elif _is_acc_vec2(other):
-            o = Vec2(other.x, other.y)
         else:
             return NotImplemented
         return self._x == o._x and self._y == o._y
