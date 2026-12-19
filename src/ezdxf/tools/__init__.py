@@ -21,7 +21,9 @@ def float2transparency(value: float) -> int:
            is opaque and ``1`` is 100% transparency.
 
     """
-    return int((1.0 - float(value)) * 255) | 0x02000000
+    # The small offset absorbs the float error of 1 - alpha / 255, otherwise
+    # transparency2float() values like 1 - 1 / 255 are truncated to alpha - 1.
+    return int((1.0 - float(value)) * 255 + 1e-9) | 0x02000000
 
 
 def transparency2float(value: int) -> float:
