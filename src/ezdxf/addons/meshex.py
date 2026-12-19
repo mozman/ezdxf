@@ -67,7 +67,7 @@ def stl_loads(content: str) -> MeshTransformer:
     mesh = MeshVertexMerger()
     face: list[Vec3] = []
     for num, line in enumerate(content.split("\n"), start=1):
-        line = line.strip(" \r")
+        line = line.strip()
         if line.startswith("vertex"):
             try:
                 face.append(parse_vertex(line))
