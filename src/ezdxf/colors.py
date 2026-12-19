@@ -208,7 +208,7 @@ TRANSPARENCY_40 = 0x2000099
 TRANSPARENCY_50 = 0x200007F
 TRANSPARENCY_60 = 0x2000066
 TRANSPARENCY_70 = 0x200004C
-TRANSPARENCY_80 = 0x2000032
+TRANSPARENCY_80 = 0x2000033
 TRANSPARENCY_90 = 0x2000019
 
 
@@ -222,7 +222,9 @@ def float2transparency(value: float) -> int:
             opaque and 1 is 100% transparent.
 
     """
-    return int((1.0 - float(value)) * 255) | 0x02000000
+    # The small offset absorbs the float error of 1 - alpha / 255, otherwise
+    # transparency2float() values like 1 - 1 / 255 are truncated to alpha - 1.
+    return int((1.0 - float(value)) * 255 + 1e-9) | 0x02000000
 
 
 def transparency2float(value: int) -> float:
