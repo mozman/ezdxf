@@ -218,3 +218,26 @@ def test_import_insert_with_attribs():
     assert len(tinsert.attribs) == 2
     assert tinsert.seqend is not None
     assert tinsert.seqend.dxf.layer == tinsert.dxf.layer
+
+
+def test_import_insert_with_resources_of_attribs():
+    source = ezdxf.new("R2010")
+    source.styles.add("ATTRIB_STYLE", font="arial.ttf")
+    source.layers.add("ATTRIB_LAYER", color=1)
+    block = source.blocks.new("TAG")
+    block.add_attdef("NAME", (0, 0))
+    insert = source.modelspace().add_blockref("TAG", (0, 0))
+    insert.add_attrib(
+        "NAME",
+        "value",
+        (0, 0),
+        dxfattribs={"style": "ATTRIB_STYLE", "layer": "ATTRIB_LAYER"},
+    )
+    target = ezdxf.new("R2010")
+    importer = Importer(source, target)
+    importer.import_modelspace()
+    importer.finalize()
+
+    assert "ATTRIB_STYLE" in target.styles
+    assert target.layers.get("ATTRIB_LAYER").color == 1
+    assert len(target.audit().fixes) == 0

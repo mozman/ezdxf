@@ -309,6 +309,7 @@ class Importer:
         # remove all possible source document dependencies from sub entities
         for attrib in insert.attribs:
             remove_dependencies(attrib)
+            self._add_used_resources(attrib)
 
     def _import_polyline(self, polyline: Polyline):
         # remove all possible source document dependencies from sub entities
