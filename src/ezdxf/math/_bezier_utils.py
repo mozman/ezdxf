@@ -35,6 +35,8 @@ def as_float(value: Any) -> float:
     """
     if type(value) is float:
         return value
+    if isinstance(value, float):
+        return float.__float__(value)
     value_type = type(value)
     if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
         raise TypeError(f"must be real number, not {value_type.__name__}")
@@ -116,12 +118,7 @@ def flatten_curve(curve, distance, segments) -> list[Vec3]:
     """Returns a flattened polyline approximation of the curve."""
     distance = validate_distance(distance)
     count = as_segment_count(segments)
-    try:
-        dt = 1.0 / count
-    except OverflowError:
-        dt = 1.0
-    if dt <= 0.0 or 1.0 + dt == 1.0:
-        dt = 1.0
+    dt = 1.0 / count
     cp = curve.control_points
     start_point: Vec3 = cp[0]
     curve_end_point: Vec3 = cp[-1]

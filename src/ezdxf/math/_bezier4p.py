@@ -247,8 +247,8 @@ def cubic_bezier_from_arc(
 ) -> Iterator[Bezier4P[Vec3]]:
     """Returns an approximation of a circular 2D arc as cubic Bézier curves.
 
-    The function normalizes the start angle and the end angle to the range
-    [0, 2π).
+    The function normalizes the start angle to the range [0, 2π) and measures
+    the arc counter-clockwise from the start angle to the end angle.
 
     Args:
         center: circle center as :class:`Vec3` compatible object.
@@ -374,7 +374,8 @@ def cubic_bezier_arc_parameters(
     Raises:
         TypeError: a numeric argument has an invalid type.
         ValueError: an angle is not finite, `segments` is outside the range
-            [1, 1000000], or `end_angle` is not greater than `start_angle`.
+            [1, 1000000], the angle span requires more than 1000000 curve
+            segments, or `end_angle` is not greater than `start_angle`.
 
     """
     start = as_float(start_angle)

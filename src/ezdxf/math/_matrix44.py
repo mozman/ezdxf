@@ -33,6 +33,8 @@ def _as_float(value: Any) -> float:
     """
     if type(value) is float:
         return value
+    if isinstance(value, float):
+        return float.__float__(value)
     value_type = type(value)
     if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
         raise TypeError(f"must be real number, not {value_type.__name__}")

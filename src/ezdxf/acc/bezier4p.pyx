@@ -224,8 +224,6 @@ cdef class Bezier4P:
             raise ValueError("distance must be a positive finite number")
         cdef Py_ssize_t count = _as_segment_count(segments)
         cdef double dt = 1.0 / count
-        if dt <= 0.0 or 1.0 + dt == 1.0:
-            dt = 1.0
         cdef double t0 = 0.0, t1
         cdef _Flattening f = _Flattening(self, distance)
         cdef Vec3 start_point = self.start_point
@@ -367,7 +365,8 @@ def cubic_bezier_arc_parameters(
     Raises:
         TypeError: a numeric argument has an invalid type.
         ValueError: an angle is not finite, `segments` is outside the range
-            [1, 1000000], or `end_angle` is not greater than `start_angle`.
+            [1, 1000000], the angle span requires more than 1000000 curve
+            segments, or `end_angle` is not greater than `start_angle`.
 
     """
     cdef double start = _as_float(start_angle)
@@ -421,8 +420,8 @@ def cubic_bezier_from_arc(
 ) -> Iterable[Bezier4P]:
     """Returns an approximation of a circular 2D arc as cubic Bézier curves.
 
-    The function normalizes the start angle and the end angle to the range
-    [0, 2π).
+    The function normalizes the start angle to the range [0, 2π) and measures
+    the arc counter-clockwise from the start angle to the end angle.
 
     Args:
         center: circle center as :class:`Vec3` compatible object.

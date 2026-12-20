@@ -85,6 +85,37 @@ def test_arc_and_ellipse_validation():
             bezier.cubic_bezier_from_ellipse(ellipse, segments)
 
 
+def test_arc_scalar_validation():
+    for value in ("1", b"1", None):
+        with pytest.raises(TypeError):
+            bezier.cubic_bezier_from_arc(radius=value)
+        with pytest.raises(TypeError):
+            bezier.cubic_bezier_from_arc(start_angle=value)
+        with pytest.raises(TypeError):
+            bezier.cubic_bezier_from_arc(end_angle=value)
+    for value in (math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError):
+            bezier.cubic_bezier_from_arc(radius=value)
+        with pytest.raises(ValueError):
+            bezier.cubic_bezier_from_arc(start_angle=value)
+        with pytest.raises(ValueError):
+            bezier.cubic_bezier_from_arc(end_angle=value)
+
+
+def test_from_arc_normalizes_start_angle():
+    reference = list(bezier.cubic_bezier_from_arc(start_angle=0, end_angle=90))
+    assert len(reference) == 1
+    for start, end in ((360, 450), (720, 810)):
+        curves = list(bezier.cubic_bezier_from_arc(start_angle=start, end_angle=end))
+        assert len(curves) == 1
+        for point, expected in zip(
+            curves[0].control_points, reference[0].control_points
+        ):
+            assert point.isclose(expected)
+    curves = list(bezier.cubic_bezier_from_arc(start_angle=1e10, end_angle=1e10 + 90))
+    assert len(curves) == 1
+
+
 @pytest.fixture
 def curve():
     return Bezier4P(POINTS)

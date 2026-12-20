@@ -192,8 +192,6 @@ cdef class Bezier3P:
             raise ValueError("distance must be a positive finite number")
         cdef Py_ssize_t count = _as_segment_count(segments)
         cdef double dt = 1.0 / count
-        if dt <= 0.0 or 1.0 + dt == 1.0:
-            dt = 1.0
         cdef double t0 = 0.0, t1
         cdef _Flattening f = _Flattening(self, distance)
         cdef Vec3 start_point = self.start_point

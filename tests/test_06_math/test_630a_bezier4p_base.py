@@ -20,7 +20,7 @@ from ezdxf.acc import USE_C_EXT
 # Each entry:
 # curve class, arc parameters function, arc function, ellipse function,
 # Vec2 class, Vec3 class, result Vec3 class, factory result Vec3 class,
-# matrix class, is Cython
+# matrix class
 IMPLEMENTATIONS = [
     pytest.param(
         (
@@ -33,7 +33,6 @@ IMPLEMENTATIONS = [
             PyVec3,
             PyVec3,
             PyMatrix44,
-            False,
         ),
         id="python",
     )
@@ -64,7 +63,6 @@ if USE_C_EXT:
                     CVec3,
                     PyVec3,
                     CMatrix44,
-                    False,
                 ),
                 id="python-cython-vectors",
             ),
@@ -79,7 +77,6 @@ if USE_C_EXT:
                     CVec3,
                     CVec3,
                     CMatrix44,
-                    True,
                 ),
                 id="cython",
             ),
@@ -120,7 +117,7 @@ def defpoints3d(vec_cls):
 
 
 def test_accepts_2d_points(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(defpoints2d(vec2_cls))
     for index, chk in enumerate(POINTS2D):
         point = curve.point(index * 0.1)
@@ -129,7 +126,7 @@ def test_accepts_2d_points(impl):
 
 
 def test_objects_are_immutable(impl):
-    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _ = impl
     curve = curve_cls(defpoints3d(vec3_cls))
     with pytest.raises(TypeError):
         curve.control_points[0] = (1, 2, 3)
@@ -144,7 +141,7 @@ def test_objects_are_immutable(impl):
 
 
 def test_constructor_requires_four_points(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     points = defpoints3d(vec3_cls)
     for defpoints in (
         [],
@@ -156,7 +153,7 @@ def test_constructor_requires_four_points(impl):
 
 
 def test_mixed_2d_and_3d_points_are_normalized(impl):
-    curve_cls, _, _, _, vec2_cls, vec3_cls, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, vec3_cls, result_cls, _, _ = impl
     curve = curve_cls(
         [
             vec3_cls(0, 0, 1),
@@ -172,7 +169,7 @@ def test_mixed_2d_and_3d_points_are_normalized(impl):
 
 
 def test_rejects_non_vector_points(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     for defpoints in (
         [object(), object(), object(), object()],
         ["a", "b", "c", "d"],
@@ -243,13 +240,13 @@ def test_python_accepts_mixed_vector_families():
 
 
 def test_rejects_tuple_points(impl):
-    curve_cls, _, _, _, _, _, _, _, _, _ = impl
+    curve_cls, _, _, _, _, _, _, _, _ = impl
     with pytest.raises(TypeError):
         curve_cls([(0, 0), (3, 0), (7, 10), (10, 10)])
 
 
 def test_accepts_2d_tangent_computation(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     dbcurve = curve_cls(defpoints2d(vec2_cls))
     for index, chk in enumerate(TANGENTS2D):
         tangent = dbcurve.tangent(index * 0.1)
@@ -258,7 +255,7 @@ def test_accepts_2d_tangent_computation(impl):
 
 
 def test_approximate(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(
         [
             vec2_cls(0, 0),
@@ -293,7 +290,7 @@ def test_approximate(impl):
 
 
 def test_point_and_tangent_validation(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(defpoints2d(vec2_cls))
     for t in (-0.1, 1.1, math.nan, math.inf, -math.inf):
         with pytest.raises(ValueError):
@@ -315,8 +312,21 @@ def test_point_and_tangent_validation(impl):
         assert curve.tangent(value).isclose(tangent)
 
 
+def test_float_subclass_coercion_matches_cython(impl):
+    curve_cls, _, arc, _, _, vec3_cls, _, _, _ = impl
+
+    class WeirdFloat(float):
+        def __float__(self):
+            return 100.0
+
+    curve = curve_cls(vec3_cls.list(DEFPOINTS3D_COORDS))
+    assert curve.point(WeirdFloat(0.5)).isclose(curve.point(0.5))
+    curves = list(arc(radius=WeirdFloat(1.0)))
+    assert curves[0].control_points[0].isclose((1.0, 0.0, 0.0))
+
+
 def test_point_endpoints_return_stored_points(impl):
-    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _ = impl
     points = vec3_cls.list(FRACTIONAL_COORDS)
     curve = curve_cls(points)
     for index, point in enumerate(curve.control_points):
@@ -333,7 +343,7 @@ def test_point_endpoints_return_stored_points(impl):
 
 
 def test_reverse(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(defpoints2d(vec2_cls))
     vertices = curve.approximate(10)
     rev_curve = curve.reverse()
@@ -345,7 +355,7 @@ def test_reverse(impl):
 
 
 def test_transform_interface(impl):
-    curve_cls, _, _, _, _, vec3_cls, result_cls, _, matrix_cls, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, result_cls, _, matrix_cls = impl
     curve = curve_cls(defpoints3d(vec3_cls))
     new = curve.transform(matrix_cls.translate(1, 2, 3))
     assert type(new) is curve_cls
@@ -357,7 +367,7 @@ def test_transform_interface(impl):
 
 
 def test_transform_returns_always_3d_curves(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, matrix_cls, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, matrix_cls = impl
     curve = curve_cls(defpoints2d(vec2_cls))
     new = curve.transform(matrix_cls.translate(1, 2, 3))
     assert len(new.control_points[0]) == 3
@@ -366,7 +376,7 @@ def test_transform_returns_always_3d_curves(impl):
 
 
 def test_flattening(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(
         [
             vec2_cls(0, 0),
@@ -386,7 +396,7 @@ def test_flattening(impl):
 
 
 def test_flattening_for_equal_start_and_end_points(impl):
-    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(
         [
             vec2_cls(0, 0),
@@ -401,7 +411,7 @@ def test_flattening_for_equal_start_and_end_points(impl):
 
 
 def test_flattening_with_large_elevation(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     elevation = 1.391912e19
     curve = curve_cls(
         vec3_cls.list(
@@ -417,7 +427,7 @@ def test_flattening_with_large_elevation(impl):
 
 
 def test_flattening_for_equal_start_and_end_points_large_elevation(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     elevation = 1.391912e19
     curve = curve_cls(
         vec3_cls.list(
@@ -456,7 +466,7 @@ def test_flattening_for_equal_start_and_end_points_large_elevation(impl):
 )
 def test_flattening_big_z_coordinates(impl, z):
     """Test based on issue #574"""
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     cp = vec3_cls.list(
         [
             (888, 770, z),
@@ -472,7 +482,7 @@ def test_flattening_big_z_coordinates(impl, z):
 
 
 def test_flattening_rejects_invalid_distance(impl):
-    curve_cls, _, _, _, vec2_cls, _, _, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, _, _, _ = impl
     curve = curve_cls(defpoints2d(vec2_cls))
     for distance in (0.0, -0.1, math.nan, math.inf, -math.inf):
         with pytest.raises(ValueError):
@@ -483,7 +493,7 @@ def test_flattening_rejects_invalid_distance(impl):
 
 
 def test_flattening_rejects_invalid_segments(impl):
-    curve_cls, _, _, _, vec2_cls, _, _, _, _, _ = impl
+    curve_cls, _, _, _, vec2_cls, _, _, _, _ = impl
     curve = curve_cls(defpoints2d(vec2_cls))
     for segments in (0, -1, 10**15, 10**16):
         with pytest.raises(ValueError):
@@ -494,7 +504,7 @@ def test_flattening_rejects_invalid_segments(impl):
 
 
 def test_flattening_recursion_limit_raises_quickly(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     curve = curve_cls(
         vec3_cls.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0), (2, 0, 0)])
     )
@@ -503,7 +513,7 @@ def test_flattening_recursion_limit_raises_quickly(impl):
 
 
 def test_approximated_length(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     curve = curve_cls(defpoints3d(vec3_cls))
     length = curve.approximated_length(64)
     assert isinstance(length, float)
@@ -514,7 +524,7 @@ def test_approximated_length(impl):
 
 
 def test_approximated_length_validates_segments(impl):
-    curve_cls, _, _, _, _, vec3_cls, _, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
     curve = curve_cls(defpoints3d(vec3_cls))
     for segments in (0, -1, 10**15):
         with pytest.raises(ValueError):
@@ -525,7 +535,7 @@ def test_approximated_length_validates_segments(impl):
 
 
 def test_pickle_support(impl):
-    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _, _ = impl
+    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _ = impl
     points = vec3_cls.list(FRACTIONAL_COORDS)
     curve = curve_cls(points)
     pickled_curve = pickle.loads(pickle.dumps(curve))
@@ -536,7 +546,7 @@ def test_pickle_support(impl):
 
 
 def test_cubic_bezier_arc_parameters_computation(impl):
-    _, arc_params, _, _, _, _, _, factory_result_cls, _, _ = impl
+    _, arc_params, _, _, _, _, _, factory_result_cls, _ = impl
     parts = list(arc_params(0, math.tau))
     assert len(parts) == 4
     for part in parts:
@@ -570,7 +580,7 @@ def test_cubic_bezier_arc_parameters_computation(impl):
 
 
 def test_cubic_bezier_arc_parameters_validation(impl):
-    _, arc_params, _, _, _, _, _, _, _, _ = impl
+    _, arc_params, _, _, _, _, _, _, _ = impl
     for start, end in ((0, 0), (math.pi, 0), (math.tau, 0)):
         with pytest.raises(ValueError):
             arc_params(start, end)
@@ -598,7 +608,7 @@ def test_cubic_bezier_arc_parameters_validation(impl):
 
 
 def test_from_circular_arc(impl):
-    curve_cls, _, arc, _, _, _, _, factory_result_cls, _, _ = impl
+    curve_cls, _, arc, _, _, _, _, factory_result_cls, _ = impl
     curves = list(arc(end_angle=90))
     assert len(curves) == 1
 
@@ -615,13 +625,13 @@ def test_from_circular_arc(impl):
 
 
 def test_from_circular_full_arc(impl):
-    _, _, arc, _, _, _, _, _, _, _ = impl
+    _, _, arc, _, _, _, _, _, _ = impl
     curves = list(arc(start_angle=180, end_angle=-180))
     assert len(curves) == 4
 
 
 def test_from_circular_arc_normalizes_start_angle(impl):
-    _, _, arc, _, _, _, _, _, _, _ = impl
+    _, _, arc, _, _, _, _, _, _ = impl
     reference = list(arc(start_angle=0, end_angle=90))[0].control_points
     for start_angle, end_angle in ((360, 450), (720, 810)):
         curves = list(arc(start_angle=start_angle, end_angle=end_angle))
@@ -643,7 +653,7 @@ def test_from_circular_arc_normalizes_start_angle(impl):
 
 
 def test_from_circular_arc_validation(impl):
-    _, _, arc, _, _, _, _, _, _, _ = impl
+    _, _, arc, _, _, _, _, _, _ = impl
     for segments in (0, -1, 10**15):
         with pytest.raises(ValueError):
             arc(segments=segments)
@@ -676,7 +686,7 @@ def test_from_circular_arc_validation(impl):
 
 
 def test_bezier_curves_from_simple_elliptic_arc(impl):
-    curve_cls, _, _, ellipse, _, _, _, factory_result_cls, _, _ = impl
+    curve_cls, _, _, ellipse, _, _, _, factory_result_cls, _ = impl
     ellipse_ = ConstructionEllipse(
         center=(1, 1),
         major_axis=(2, 0),
@@ -698,7 +708,7 @@ def test_bezier_curves_from_simple_elliptic_arc(impl):
 
 
 def test_bezier_curves_from_complex_elliptic_arc(impl):
-    curve_cls, _, _, ellipse, _, _, _, factory_result_cls, _, _ = impl
+    curve_cls, _, _, ellipse, _, _, _, factory_result_cls, _ = impl
     ellipse_ = ConstructionEllipse(
         center=(49.64089977339618, 36.43095770602131, 0.0),
         major_axis=(16.69099826506408, 6.96203799241026, 0.0),
@@ -719,7 +729,7 @@ def test_bezier_curves_from_complex_elliptic_arc(impl):
 
 
 def test_bezier_curves_from_ellipse_validation(impl):
-    _, _, _, ellipse, _, _, _, _, _, _ = impl
+    _, _, _, ellipse, _, _, _, _, _ = impl
     ellipse_ = ConstructionEllipse(
         center=(1, 1),
         major_axis=(2, 0),
@@ -745,7 +755,7 @@ def test_bezier_curves_from_ellipse_validation(impl):
 
 
 def test_arc_params_issue_708(impl):
-    _, arc_params, _, _, _, _, _, _, _, _ = impl
+    _, arc_params, _, _, _, _, _, _, _ = impl
     cpts = list(arc_params(-2.498091544796509, -0.6435011087932844))
     assert (
         all(
@@ -781,7 +791,7 @@ def test_arc_params_issue_708(impl):
 
 
 def test_bezier_curves_ellipse_issue_708(impl):
-    _, _, _, ellipse, _, _, _, _, _, _ = impl
+    _, _, _, ellipse, _, _, _, _, _ = impl
     ellipse_ = ConstructionEllipse(
         center=(1.5, 0.375, 0.0),
         major_axis=(0.625, 0.0, 0.0),
