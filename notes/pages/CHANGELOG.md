@@ -1,4 +1,11 @@
-## Version 1.4.6 - dev
+## Version 1.5.0 - dev
+	- CHANGE: AI refactoring and hardening of many low level modules
+		- Interfaces, function and method signatures, and behavior have been preserved wherever possible.
+		- Certain specific requirements necessitated a change in behavior:
+			- Correct or improved exceptions
+			- Handling of tolerances as well as edge or special cases
+			- Unification of Cython and pure Python implementations
+		- These refactorings are not mentioned in the changelog, but they are documented in the entries under `notes/journals` for the year 2026 and subsequent years.
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
 	- BUGFIX: xclip: apply the clip boundary transform to the clipping path
@@ -76,6 +83,8 @@
 		- {{pr 1525}}
 	- BUGFIX: Keep boundary path flags in `polyline_to_edge_paths()`
 		- {{pr 1527}}
+	- BUGFIX: Invert bulges of reversed polylines in `edgesmith`
+		- {{pr 1529}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
