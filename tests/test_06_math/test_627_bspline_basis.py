@@ -112,6 +112,16 @@ def test_rejects_invalid_count(impl, count):
         basis_cls(knots=(), order=ORDER, count=count)
 
 
+@pytest.mark.parametrize(
+    ("order", "count"),
+    [(1, 1.5), (1, "x"), (13, 1.5)],
+)
+def test_invalid_argument_type_precedence(impl, order, count):
+    basis_cls, _, _ = impl
+    with pytest.raises(TypeError):
+        basis_cls(knots=make_knots(), order=order, count=count)
+
+
 def test_rejects_invalid_knot_count(impl):
     basis_cls, _, _ = impl
     knots = make_knots()
@@ -304,7 +314,7 @@ def test_evaluator_accepts_vector_tuple(impl):
 
 
 def test_evaluator_rejects_fractional_derivative_orders(impl):
-    basis_cls, evaluator_cls, vec_cls = impl
+    _, evaluator_cls, vec_cls = impl
     basis = make_basis(impl)
     evaluator = evaluator_cls(basis, make_points(vec_cls))
     for bad in (1.0, 1.5, "1", None):

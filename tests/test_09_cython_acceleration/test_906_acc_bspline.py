@@ -206,6 +206,7 @@ def test_cython_huge_integers():
     result = next(evaluator.derivatives([u], huge))
     assert all(p.isclose(q) for p, q in zip(result, expected))
 
+
 def test_max_order_12():
     order = 12
     count = 12

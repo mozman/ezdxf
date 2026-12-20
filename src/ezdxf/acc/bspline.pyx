@@ -5,6 +5,7 @@ from typing import Iterable, Sequence, Iterator
 import cython
 import operator
 from cpython.mem cimport PyMem_Malloc, PyMem_Free
+from libc.limits cimport INT_MAX
 from .vector cimport Vec3, isclose, v3_mul, v3_sub
 
 __all__ = ['Basis', 'Evaluator']
@@ -114,9 +115,9 @@ cdef class Basis:
             weights: Sequence[float] = None
         ):
         order = _as_int(order)
+        count = _as_int(count)
         if order < 2 or order > MAX_SPLINE_ORDER:
             raise ValueError('invalid order')
-        count = _as_int(count)
         if count < 2:
             raise ValueError('invalid count')
         if weights is None:
@@ -130,6 +131,8 @@ cdef class Basis:
 
         self.knots_ = _as_float_tuple(knots)
         if len(self.knots_) != order + count:
+            raise ValueError('invalid knot count')
+        if order + count > INT_MAX:
             raise ValueError('invalid knot count')
 
         self.order = <int> order
@@ -183,7 +186,7 @@ cdef class Basis:
         cdef int front = span - p
         cdef int back = self.count - span - 1
         cdef list result = [0.0] * front
-        result.extend(self.basis_funcs(span, t))
+        result.extend(self._basis_funcs(span, t))
         if back > 0:
             result.extend([0.0] * back)
         assert len(result) == self.count
@@ -248,17 +251,21 @@ cdef class Basis:
 
         """
         # Source: The NURBS Book: Algorithm A2.2
-        cdef int order = self.order
-        cdef int p = order - 1
-        cdef double *knots = self._knots
-        cdef double[MAX_SPLINE_ORDER] N, left, right  # pyright: ignore
-        cdef list result
-        cdef int j, r, i1, span_index
-        cdef double temp, saved, temp_r, temp_l
+        cdef int p = self.order - 1
+        cdef int span_index
         span = _as_int(span)
         if span < p or span >= self.count:
             raise ValueError("invalid span")
         span_index = <int> span
+        return self._basis_funcs(span_index, u)
+
+    cdef list _basis_funcs(self, int span_index, double u):
+        cdef int order = self.order
+        cdef double *knots = self._knots
+        cdef double[MAX_SPLINE_ORDER] N, left, right  # pyright: ignore
+        cdef list result
+        cdef int j, r, i1
+        cdef double temp, saved, temp_r, temp_l
         reset_double_array(N, order, 0.0)
         reset_double_array(left, order, 0.0)
         reset_double_array(right, order, 0.0)
@@ -280,7 +287,7 @@ cdef class Basis:
             N[j] = saved
         result = [x for x in N[:order]]
         if self.is_rational:
-            return self.span_weighting(result, span_index)
+            return self._span_weighting(result, span_index)
         else:
             return result
 
@@ -301,11 +308,14 @@ cdef class Basis:
         """
         cdef int degree = self.order - 1
         cdef int span_index
-        cdef list products
         span = _as_int(span)
         if span < degree or span >= self.count:
             raise ValueError("invalid span")
         span_index = <int> span
+        return self._span_weighting(nbasis, span_index)
+
+    cdef list _span_weighting(self, list nbasis, int span_index):
+        cdef list products
         products = [
             nb * w for nb, w in zip(
                 nbasis,
@@ -339,6 +349,24 @@ cdef class Basis:
             ValueError: `span` is outside the valid range or `n` is negative.
 
         """
+        cdef int order = self.order
+        cdef int p = order - 1
+        cdef int span_index, n_index
+        span = _as_int(span)
+        n = _as_int(n)
+        if span < p or span >= self.count:
+            raise ValueError("invalid span")
+        if n < 0:
+            raise ValueError("n must be >= 0")
+        if n > p:
+            n = p
+        span_index = <int> span
+        n_index = <int> n
+        return self._basis_funcs_derivatives(span_index, u, n_index)
+
+    cdef list _basis_funcs_derivatives(
+        self, int span_index, double u, int n_index
+    ):
         # pyright: reportUndefinedVariable=false
         # pyright flags Cython multi-arrays incorrect:
         # cdef double[4][4] a  # this is a valid array definition in Cython!
@@ -352,19 +380,8 @@ cdef class Basis:
         cdef double[MAX_SPLINE_ORDER][MAX_SPLINE_ORDER] derivatives  # pyright: ignore
         cdef double[2][MAX_SPLINE_ORDER] a  # pyright: ignore
         cdef int j, r, i1, s1, s2, k, rk, pk, j1, j2, t
-        cdef int span_index, n_index
         cdef double temp, saved, tmp_r, tmp_l, d, rr
         cdef list result, row
-        span = _as_int(span)
-        n = _as_int(n)
-        if span < p or span >= self.count:
-            raise ValueError("invalid span")
-        if n < 0:
-            raise ValueError("n must be >= 0")
-        if n > p:
-            n = p
-        span_index = <int> span
-        n_index = <int> n
         reset_double_array(left, order, 1.0)
         reset_double_array(right, order, 1.0)
         reset_double_array(<double *> ndu, order * MAX_SPLINE_ORDER, 1.0)
@@ -499,7 +516,7 @@ cdef class Evaluator:
         cdef:
             int p = basis.order - 1
             int span = basis.find_span(u)
-            list N = basis.basis_funcs(span, u)
+            list N = basis._basis_funcs(span, u)
             int i
             Vec3 cpoint, v3_sum = Vec3()
             tuple control_points = self._control_points
@@ -548,6 +565,15 @@ cdef class Evaluator:
             ValueError: `n` is negative.
 
         """
+        cdef int p = self._basis.order - 1
+        n = _as_int(n)
+        if n < 0:
+            raise ValueError("n must be >= 0")
+        if n > p:
+            n = p
+        return self._derivative(u, <int> n)
+
+    cdef list _derivative(self, double u, int n_deriv):
         # Source: The NURBS Book: Algorithm A3.2
         cdef Basis basis = self._basis
         cdef int p = basis.order - 1
@@ -556,18 +582,12 @@ cdef class Evaluator:
         cdef tuple weights
         cdef Vec3 cpoint, v3_sum
         cdef double wder, bas_func_weight, bas_func
-        cdef int k, j, i, span, n_deriv
+        cdef int k, j, i, span
         cdef list basis_funcs_ders
-        n = _as_int(n)
-        if n < 0:
-            raise ValueError("n must be >= 0")
-        if n > p:
-            n = p
-        n_deriv = <int> n
         if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
             u = basis.max_t
         span = basis.find_span(u)
-        basis_funcs_ders = basis.basis_funcs_derivatives(span, u, n_deriv)
+        basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n_deriv)
 
         if basis.is_rational:
             # Homogeneous point representation required:
@@ -642,4 +662,4 @@ cdef class Evaluator:
             n = max_n
         n_deriv = <int> n
         for u in t:
-            yield self.derivative(u, n_deriv)
+            yield self._derivative(u, n_deriv)
