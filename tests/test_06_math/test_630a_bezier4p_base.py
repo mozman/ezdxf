@@ -350,6 +350,114 @@ def test_bezier_curves_ellipse_issue_708(ellipse):
     )
 
 
+def test_constructor_requires_four_points(bezier):
+    points = DEFPOINTS3D
+    with pytest.raises(ValueError, match="Four control points required."):
+        bezier([])
+    with pytest.raises(ValueError, match="Four control points required."):
+        bezier(points[:3])
+    with pytest.raises(ValueError, match="Four control points required."):
+        bezier(points + [Vec3()])
+
+
+def test_mixed_2d_and_3d_points_are_normalized(bezier):
+    curve = bezier([Vec3(0, 0, 1), Vec2(3, 0), Vec2(7, 10), Vec3(10, 10, 3)])
+    assert all(type(point) is Vec3 for point in curve.control_points)
+    point = curve.point(0.5)
+    assert type(point) is Vec3
+    assert point.isclose((5.0, 5.0, 0.5))
+
+
+@pytest.mark.filterwarnings("ignore::DeprecationWarning")
+def test_rejects_non_vector_points(bezier):
+    with pytest.raises(TypeError):
+        bezier([object(), object(), object(), object()])
+
+
+def test_python_rejects_tuple_points():
+    with pytest.raises(TypeError):
+        Bezier4P([(0, 0), (3, 0), (7, 10), (10, 10)])
+
+
+def test_python_implementation_accepts_pure_python_vectors():
+    from ezdxf.math._vector import Vec2 as PyVec2, Vec3 as PyVec3
+
+    curve = Bezier4P(
+        PyVec2.list([(0, 0), (3, 0), (7, 10), (10, 10)])
+    )
+    assert type(curve.point(0.5)) is PyVec3
+    assert type(curve.control_points[0]) is PyVec3
+    assert type(curve.flattening(0.1)[0]) is PyVec3
+    assert type(curve.approximate(4)[0]) is PyVec3
+    assert type(curve.start_point) is PyVec3
+    assert type(curve.end_point) is PyVec3
+
+
+def test_approximate_returns_list_and_validates_segments(bezier):
+    curve = bezier(DEFPOINTS2D)
+    result = curve.approximate(3)
+    assert isinstance(result, list)
+    assert len(result) == 4
+    with pytest.raises(ValueError):
+        curve.approximate(0)
+    with pytest.raises(ValueError):
+        curve.approximate(-1)
+    for segments in (1.5, "2", None):
+        with pytest.raises(TypeError):
+            curve.approximate(segments)
+
+
+def test_flattening_returns_list_and_validates_arguments(bezier):
+    curve = bezier(DEFPOINTS2D)
+    result = curve.flattening(0.1, segments=4)
+    assert isinstance(result, list)
+    for distance in (0.0, -0.1, math.nan, math.inf, -math.inf):
+        with pytest.raises(ValueError):
+            curve.flattening(distance)
+    for segments in (0, -1):
+        with pytest.raises(ValueError):
+            curve.flattening(0.1, segments)
+    for segments in (1.5, "2", None):
+        with pytest.raises(TypeError):
+            curve.flattening(0.1, segments)
+
+
+def test_flattening_with_huge_segment_count_terminates(bezier):
+    curve = bezier(DEFPOINTS2D)
+    points = curve.flattening(0.1, segments=10**16)
+    assert len(points) >= 2
+    assert points[0].isclose(DEFPOINTS2D[0])
+    assert points[-1].isclose(DEFPOINTS2D[-1])
+
+
+def test_flattening_recursion_limit_raises_quickly(bezier):
+    curve = bezier(
+        Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0), (2, 0, 0)])
+    )
+    with pytest.raises(RecursionError, match="Bezier4P flattening error"):
+        curve.flattening(0.1)
+
+
+def test_approximated_length_validates_segments(bezier):
+    curve = bezier(DEFPOINTS3D)
+    for segments in (0, -1):
+        with pytest.raises(ValueError):
+            curve.approximated_length(segments)
+    for segments in (1.5, "2", None):
+        with pytest.raises(TypeError):
+            curve.approximated_length(segments)
+
+
+def test_start_and_end_points(bezier):
+    curve = bezier(DEFPOINTS3D)
+    assert curve.start_point.isclose(DEFPOINTS3D[0])
+    assert curve.end_point.isclose(DEFPOINTS3D[-1])
+    with pytest.raises(AttributeError):
+        curve.start_point = Vec3()
+    with pytest.raises(AttributeError):
+        curve.end_point = Vec3()
+
+
 POINTS2D = [
     (0.000, 0.000),
     (0.928, 0.280),

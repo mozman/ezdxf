@@ -1,4 +1,4 @@
-# Copyright (c) 2010-2024 Manfred Moitzi
+# Copyright (c) 2010-2026 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
@@ -15,6 +15,12 @@ import math
 from ._vector import Vec3, Vec2
 from ._matrix44 import Matrix44
 from ._construct import arc_angle_span_deg
+from ._bezier_utils import (
+    approximate_curve,
+    curve_length,
+    flatten_curve,
+    normalize_points,
+)
 
 if TYPE_CHECKING:
     from ezdxf.math import UVec
@@ -31,17 +37,22 @@ T = TypeVar("T", Vec2, Vec3)
 
 
 class Bezier4P(Generic[T]):
-    """Implements an optimized cubic `Bézier curve`_ for exact 4 control points.
+    """Implements an optimized cubic `Bézier curve`_ with four control points.
 
-    A `Bézier curve`_ is a parametric curve, parameter `t` goes from 0 to 1,
-    where 0 is the first control point and 1 is the fourth control point.
-
-    The class supports points of type :class:`Vec2` and :class:`Vec3` as input, the
-    class instances are immutable.
+    A `Bézier curve`_ is a parametric curve. The parameter `t` goes from 0 to
+    1, where 0 is the first control point and 1 is the fourth control point.
+    The class accepts :class:`Vec2` and :class:`Vec3` objects as input and
+    stores all control points as :class:`Vec3` objects. The class instances are
+    immutable.
 
     Args:
-        defpoints: sequence of definition points as :class:`Vec2` or
-            :class:`Vec3` compatible objects.
+        defpoints: sequence of exactly four control points as :class:`Vec2`
+            or :class:`Vec3` objects.
+
+    Raises:
+        ValueError: `defpoints` does not contain exactly four points.
+        TypeError: a control point is not a :class:`Vec2` or :class:`Vec3`
+            object.
 
     """
 
@@ -50,115 +61,112 @@ class Bezier4P(Generic[T]):
     def __init__(self, defpoints: Sequence[T]):
         if len(defpoints) != 4:
             raise ValueError("Four control points required.")
-        point_type = defpoints[0].__class__
-        if not point_type.__name__ in ("Vec2", "Vec3"):  # Cython types!!!
-            raise TypeError(f"invalid point type: {point_type.__name__}")
+        p0, p1, p2, p3 = defpoints
+        points = normalize_points((p0, p1, p2, p3))
+        # The start point is the curve offset:
+        offset = points[0]
+        self._offset: Vec3 = offset
+        # Moving the curve to the origin reduces floating point errors:
+        self._control_points: tuple[Vec3, Vec3, Vec3, Vec3] = (
+            points[0] - offset,
+            points[1] - offset,
+            points[2] - offset,
+            points[3] - offset,
+        )
 
-        # The start point is the curve offset
-        offset: T = defpoints[0]
-        self._offset: T = offset
-        # moving the curve to the origin reduces floating point errors:
-        self._control_points: tuple[T, ...] = tuple(p - offset for p in defpoints)
+    def __reduce__(self):
+        return Bezier4P, (self.control_points,)
 
     @property
-    def control_points(self) -> Sequence[T]:
-        """Control points as tuple of :class:`Vec3` or :class:`Vec2` objects."""
+    def start_point(self) -> Vec3:
+        """Start point of the curve as :class:`Vec3` object (read-only)."""
+        return self._offset
+
+    @property
+    def end_point(self) -> Vec3:
+        """End point of the curve as :class:`Vec3` object (read-only)."""
+        return self._control_points[3] + self._offset
+
+    @property
+    def control_points(self) -> tuple[Vec3, Vec3, Vec3, Vec3]:
+        """Control points as tuple of four :class:`Vec3` objects."""
         # ezdxf optimization: p0 is always (0, 0, 0)
-        p0, p1, p2, p3 = self._control_points
+        _, p1, p2, p3 = self._control_points
         offset = self._offset
         return offset, p1 + offset, p2 + offset, p3 + offset
 
-    def tangent(self, t: float) -> T:
-        """Returns direction vector of tangent for location `t` at the
-        Bèzier-curve.
+    def tangent(self, t: float) -> Vec3:
+        """Returns the direction vector of the tangent at parameter `t`.
 
         Args:
-            t: curve position in the range ``[0, 1]``
+            t: curve parameter in the range [0, 1].
+
+        Raises:
+            ValueError: `t` is outside the range [0, 1].
 
         """
         if not (0 <= t <= 1.0):
             raise ValueError("t not in range [0 to 1]")
         return self._get_curve_tangent(t)
 
-    def point(self, t: float) -> T:
-        """Returns point for location `t` at the Bèzier-curve.
+    def point(self, t: float) -> Vec3:
+        """Returns the curve point at parameter `t`.
 
         Args:
-            t: curve position in the range ``[0, 1]``
+            t: curve parameter in the range [0, 1].
+
+        Raises:
+            ValueError: `t` is outside the range [0, 1].
 
         """
         if not (0 <= t <= 1.0):
             raise ValueError("t not in range [0 to 1]")
         return self._get_curve_point(t)
 
-    def approximate(self, segments: int) -> Iterator[T]:
-        """Approximate `Bézier curve`_ by vertices, yields `segments` + 1
-        vertices as ``(x, y[, z])`` tuples.
+    def approximate(self, segments: int) -> list[Vec3]:
+        """Returns an approximation of the curve as a list of vertices.
+
+        The result contains `segments` + 1 :class:`Vec3` points.
 
         Args:
-            segments: count of segments for approximation
+            segments: count of approximation segments, must be >= 1.
+
+        Returns:
+            List of :class:`Vec3` points.
+
+        Raises:
+            TypeError: `segments` is not an integer.
+            ValueError: `segments` is < 1.
 
         """
-        if segments < 1:
-            raise ValueError(segments)
-        delta_t = 1.0 / segments
-        cp = self.control_points
-        yield cp[0]
-        for segment in range(1, segments):
-            yield self._get_curve_point(delta_t * segment)
-        yield cp[3]
+        return approximate_curve(self, segments)
 
-    def flattening(self, distance: float, segments: int = 4) -> Iterator[T]:
-        """Adaptive recursive flattening. The argument `segments` is the
-        minimum count of approximation segments, if the distance from the center
-        of the approximation segment to the curve is bigger than `distance` the
-        segment will be subdivided.
+    def flattening(self, distance: float, segments: int = 4) -> list[Vec3]:
+        """Returns an adaptive recursive flattening of the curve.
+
+        The method subdivides each initial segment until the distance from the
+        curve midpoint to the chord midpoint is less than `distance`.
 
         Args:
-            distance: maximum distance from the center of the cubic (C3)
-                curve to the center of the linear (C1) curve between two
-                approximation points to determine if a segment should be
-                subdivided.
-            segments: minimum segment count
+            distance: maximum distance from the curve midpoint to the chord
+                midpoint, must be a positive finite number.
+            segments: minimum count of initial approximation segments, must be
+                >= 1.
+
+        Returns:
+            List of :class:`Vec3` points.
+
+        Raises:
+            TypeError: a numeric argument has an invalid type.
+            ValueError: `distance` is not positive and finite, or `segments` is
+                < 1.
+            RecursionError: the subdivision depth exceeds the recursion limit.
+                Check the input coordinates for very large or non-finite values.
 
         """
-        stack: list[tuple[float, T]] = []
-        dt: float = 1.0 / segments
-        t0: float = 0.0
-        t1: float
-        cp = self.control_points
-        start_point: T = cp[0]
-        end_point: T
+        return flatten_curve(self, distance, segments)
 
-        yield start_point
-        while t0 < 1.0:
-            t1 = t0 + dt
-            if math.isclose(t1, 1.0):
-                end_point = cp[3]
-                t1 = 1.0
-            else:
-                end_point = self._get_curve_point(t1)
-
-            while True:
-                mid_t: float = (t0 + t1) * 0.5
-                mid_point: T = self._get_curve_point(mid_t)
-                chk_point: T = start_point.lerp(end_point)
-
-                d = chk_point.distance(mid_point)
-                if d < distance:
-                    yield end_point
-                    t0 = t1
-                    start_point = end_point
-                    if stack:
-                        t1, end_point = stack.pop()
-                    else:
-                        break
-                else:
-                    stack.append((t1, end_point))
-                    t1 = mid_t
-                    end_point = mid_point
-
-    def _get_curve_point(self, t: float) -> T:
+    def _get_curve_point(self, t: float) -> Vec3:
         # 1st control point (p0) is always (0, 0, 0)
         # => p0 * a is always (0, 0, 0)
         # add offset at last - it is maybe very large
@@ -171,7 +179,7 @@ class Bezier4P(Generic[T]):
         d = t2 * t
         return p1 * b + p2 * c + p3 * d + self._offset
 
-    def _get_curve_tangent(self, t: float) -> T:
+    def _get_curve_tangent(self, t: float) -> Vec3:
         # tangent vector is independent from offset location!
         # 1st control point (p0) is always (0, 0, 0)
         # => p0 * a is always (0, 0, 0)
@@ -184,27 +192,31 @@ class Bezier4P(Generic[T]):
         return p1 * b + p2 * c + p3 * d
 
     def approximated_length(self, segments: int = 128) -> float:
-        """Returns estimated length of Bèzier-curve as approximation by line
-        `segments`.
-        """
-        length = 0.0
-        prev_point = None
-        for point in self.approximate(segments):
-            if prev_point is not None:
-                length += prev_point.distance(point)
-            prev_point = point
-        return length
-
-    def reverse(self) -> Bezier4P[T]:
-        """Returns a new Bèzier-curve with reversed control point order."""
-        return Bezier4P(list(reversed(self.control_points)))
-
-    def transform(self, m: Matrix44) -> Bezier4P[Vec3]:
-        """General transformation interface, returns a new :class:`Bezier4p`
-        curve as a 3D curve.
+        """Returns the estimated curve length as polyline approximation.
 
         Args:
-             m: 4x4 transformation :class:`Matrix44`
+            segments: count of approximation segments, must be >= 1. The
+                default is 128.
+
+        Returns:
+            Estimated curve length.
+
+        Raises:
+            TypeError: `segments` is not an integer.
+            ValueError: `segments` is < 1.
+
+        """
+        return curve_length(self, segments)
+
+    def reverse(self) -> Bezier4P[Vec3]:
+        """Returns a new curve with the control points in reverse order."""
+        return Bezier4P(tuple(reversed(self.control_points)))
+
+    def transform(self, m: Matrix44) -> Bezier4P[Vec3]:
+        """Returns a new transformed curve as 3D curve.
+
+        Args:
+            m: 4x4 transformation matrix (:class:`~ezdxf.math.Matrix44`).
 
         """
         defpoints = Vec3.generate(self.control_points)
@@ -218,16 +230,16 @@ def cubic_bezier_from_arc(
     end_angle: float = 360,
     segments: int = 1,
 ) -> Iterator[Bezier4P[Vec3]]:
-    """Returns an approximation for a circular 2D arc by multiple cubic
-    Bézier-curves.
+    """Returns an approximation of a circular 2D arc by multiple cubic
+    Bézier curves.
 
     Args:
         center: circle center as :class:`Vec3` compatible object
         radius: circle radius
         start_angle: start angle in degrees
         end_angle: end angle in degrees
-        segments: count of Bèzier-curve segments, at least one segment for each
-            quarter (90 deg), 1 for as few as possible.
+        segments: count of Bézier curve segments. The value is at least one
+            segment for each quarter (90 deg), 1 for as few as possible.
 
     """
     center_: Vec3 = Vec3(center)
@@ -253,14 +265,14 @@ PI_2: float = math.pi / 2.0
 def cubic_bezier_from_ellipse(
     ellipse: "ConstructionEllipse", segments: int = 1
 ) -> Iterator[Bezier4P[Vec3]]:
-    """Returns an approximation for an elliptic arc by multiple cubic
-    Bézier-curves.
+    """Returns an approximation of an elliptic arc by multiple cubic Bézier
+    curves.
 
     Args:
         ellipse: ellipse parameters as :class:`~ezdxf.math.ConstructionEllipse`
             object
-        segments: count of Bèzier-curve segments, at least one segment for each
-            quarter (π/2), 1 for as few as possible.
+        segments: count of Bézier curve segments. The value is at least one
+            segment for each quarter (π/2), 1 for as few as possible.
 
     """
     param_span: float = ellipse.param_span
@@ -297,15 +309,19 @@ TANGENT_FACTOR = DEFAULT_TANGENT_FACTOR
 def cubic_bezier_arc_parameters(
     start_angle: float, end_angle: float, segments: int = 1
 ) -> Iterator[tuple[Vec3, Vec3, Vec3, Vec3]]:
-    """Yields cubic Bézier-curve parameters for a circular 2D arc with center
+    """Yields cubic Bézier curve parameters for a circular 2D arc with center
     at (0, 0) and a radius of 1 in the form of [start point, 1. control point,
     2. control point, end point].
 
     Args:
         start_angle: start angle in radians
         end_angle: end angle in radians (end_angle > start_angle!)
-        segments: count of Bèzier-curve segments, at least one segment for each
-            quarter (π/2)
+        segments: count of Bézier curve segments. The value is at least one
+            segment for each quarter (π/2).
+
+    Raises:
+        ValueError: `segments` is < 1 or `end_angle` is not greater than
+            `start_angle`.
 
     """
     if segments < 1:

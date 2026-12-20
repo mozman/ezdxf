@@ -1204,6 +1204,10 @@ Bezier4P
 
 .. autoclass:: Bezier4P
 
+    .. autoattribute:: start_point
+
+    .. autoattribute:: end_point
+
     .. autoattribute:: control_points
 
     .. automethod:: reverse
@@ -1224,6 +1228,10 @@ Bezier3P
 --------
 
 .. autoclass:: Bezier3P
+
+    .. autoattribute:: start_point
+
+    .. autoattribute:: end_point
 
     .. autoattribute:: control_points
 
