@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Iterable, Sequence, Optional, Any
 import math
 import bisect
+import operator
 
 # The pure Python implementation can't import from ._ctypes or ezdxf.math!
 from ._vector import Vec3, NULLVEC, ABS_TOL, REL_TOL
@@ -32,14 +33,8 @@ def _as_float(value: Any) -> float:
 
 
 def _as_int(value: Any) -> int:
-    """Converts `value` to an int like the Cython int conversion."""
-    if isinstance(value, (str, bytes, bytearray, memoryview)):
-        raise TypeError("an integer is required")
-    if type(value) is int:
-        return value
-    if not hasattr(type(value), "__int__"):
-        raise TypeError("an integer is required")
-    return int(value)
+    """Converts `value` to an int by the :func:`operator.index` protocol."""
+    return operator.index(value)
 
 
 def _as_float_tuple(values: Iterable[Any]) -> tuple[float, ...]:
@@ -373,7 +368,8 @@ class Evaluator:
     Args:
         basis: :class:`Basis` object of the B-spline.
         control_points: sequence of `basis.count` control points as
-            :class:`Vec3` compatible objects.
+            :class:`Vec3` compatible objects. Foreign vector types are
+            converted into :class:`Vec3` objects.
 
     Raises:
         TypeError: an argument has an invalid type.
@@ -386,7 +382,13 @@ class Evaluator:
     def __init__(self, basis: Basis, control_points: Sequence[Vec3]):
         if not isinstance(basis, Basis):
             raise TypeError("basis must be a Basis object")
-        points = Vec3.tuple(control_points)
+        points: Sequence[Vec3]
+        if type(control_points) is tuple and all(
+            type(point) is Vec3 for point in control_points
+        ):
+            points = control_points
+        else:
+            points = Vec3.tuple(control_points)
         if len(points) != basis.count:
             raise ValueError("invalid control point count")
         self._basis = basis

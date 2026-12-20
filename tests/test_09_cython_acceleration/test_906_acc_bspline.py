@@ -153,6 +153,59 @@ def test_cython_validation():
         basis.basis_funcs_derivatives(basis.find_span(1.5), 1.5, -1)
 
 
+def test_cython_rejects_fractional_integers():
+    knots = tuple(range(COUNT + ORDER))
+    for bad in (4.0, 4.5, "4", None):
+        with pytest.raises(TypeError):
+            Basis(knots, bad, COUNT)
+        with pytest.raises(TypeError):
+            Basis(knots, ORDER, bad)
+    basis = Basis(knots, ORDER, COUNT)
+    evaluator = Evaluator(basis, POINTS)
+    u = 1.5
+    span = basis.find_span(u)
+    with pytest.raises(TypeError):
+        basis.basis_funcs(span + 0.5, u)
+    with pytest.raises(TypeError):
+        basis.span_weighting([0.0] * ORDER, span + 0.5)
+    with pytest.raises(TypeError):
+        basis.basis_funcs_derivatives(span + 0.5, u, 1)
+    with pytest.raises(TypeError):
+        basis.basis_funcs_derivatives(span, u, 1.5)
+    with pytest.raises(TypeError):
+        evaluator.derivative(u, 1.5)
+    with pytest.raises(TypeError):
+        list(evaluator.derivatives([u], 1.5))
+
+
+def test_cython_huge_integers():
+    knots = tuple(range(COUNT + ORDER))
+    huge = 10**20
+    with pytest.raises(ValueError, match="order"):
+        Basis(knots, huge, COUNT)
+    with pytest.raises(ValueError, match="knot count"):
+        Basis(knots, ORDER, huge)
+    basis = Basis(knots, ORDER, COUNT)
+    u = 1.5
+    span = basis.find_span(u)
+    with pytest.raises(ValueError, match="span"):
+        basis.basis_funcs(huge, u)
+    with pytest.raises(ValueError, match="span"):
+        basis.span_weighting([0.0] * ORDER, huge)
+    with pytest.raises(ValueError, match="span"):
+        basis.basis_funcs_derivatives(huge, u, 1)
+    expected_rows = basis.basis_funcs_derivatives(span, u, ORDER - 1)
+    rows = basis.basis_funcs_derivatives(span, u, huge)
+    assert len(rows) == ORDER
+    assert rows == expected_rows
+    evaluator = Evaluator(basis, POINTS)
+    expected = evaluator.derivative(u, ORDER - 1)
+    clamped = evaluator.derivative(u, huge)
+    assert len(clamped) == ORDER
+    assert all(p.isclose(q) for p, q in zip(clamped, expected))
+    result = next(evaluator.derivatives([u], huge))
+    assert all(p.isclose(q) for p, q in zip(result, expected))
+
 def test_max_order_12():
     order = 12
     count = 12

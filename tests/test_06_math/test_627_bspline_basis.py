@@ -133,14 +133,43 @@ def test_rejects_invalid_weight_count(impl):
 def test_scalar_type_conversion(impl):
     basis_cls, _, _ = impl
     knots = make_knots()
-    for bad in ("4", b"4", bytearray(b"4"), None):
+    for bad in ("4", b"4", bytearray(b"4"), None, 4.0, 4.5):
         with pytest.raises(TypeError):
             basis_cls(knots=knots, order=bad, count=COUNT)
         with pytest.raises(TypeError):
             basis_cls(knots=knots, order=ORDER, count=bad)
-    basis = basis_cls(knots=knots, order=ORDER + 0.9, count=COUNT + 0.9)
-    assert basis.order == ORDER
-    assert basis.count == COUNT
+
+
+def test_rejects_fractional_spans_and_derivative_orders(impl):
+    basis = make_basis(impl)
+    u = 1.5
+    span = basis.find_span(u)
+    with pytest.raises(TypeError):
+        basis.basis_funcs(span + 0.5, u)
+    with pytest.raises(TypeError):
+        basis.span_weighting([0.0] * ORDER, span + 0.5)
+    with pytest.raises(TypeError):
+        basis.basis_funcs_derivatives(span + 0.5, u, 1)
+    with pytest.raises(TypeError):
+        basis.basis_funcs_derivatives(span, u, 1.5)
+
+
+def test_basis_rejects_huge_integers(impl):
+    basis_cls, _, _ = impl
+    knots = make_knots()
+    huge = 10**20
+    with pytest.raises(ValueError, match="order"):
+        basis_cls(knots=knots, order=huge, count=COUNT)
+    with pytest.raises(ValueError, match="knot count"):
+        basis_cls(knots=knots, order=ORDER, count=huge)
+    basis = make_basis(impl)
+    u = 1.5
+    with pytest.raises(ValueError, match="span"):
+        basis.basis_funcs(huge, u)
+    with pytest.raises(ValueError, match="span"):
+        basis.span_weighting([0.0] * ORDER, huge)
+    with pytest.raises(ValueError, match="span"):
+        basis.basis_funcs_derivatives(huge, u, 1)
 
 
 def test_float_conversion(impl):
@@ -226,10 +255,11 @@ def test_basis_funcs_derivatives_n_validation(impl):
     span = basis.find_span(u)
     with pytest.raises(ValueError, match="n"):
         basis.basis_funcs_derivatives(span, u, -1)
-    rows = basis.basis_funcs_derivatives(span, u, DEGREE + 5)
     expected = basis.basis_funcs_derivatives(span, u, DEGREE)
-    assert len(rows) == DEGREE + 1
-    assert_close_rows(rows, expected)
+    for n in (DEGREE + 5, 10**20):
+        rows = basis.basis_funcs_derivatives(span, u, n)
+        assert len(rows) == DEGREE + 1
+        assert_close_rows(rows, expected)
     assert_close_values(
         basis.basis_funcs_derivatives(span, u, 0)[0],
         basis.basis_funcs(span, u),
@@ -262,6 +292,39 @@ def test_evaluator_validation(impl, rational):
             evaluator_cls(basis, invalid_points)
     with pytest.raises(TypeError):
         evaluator_cls(basis, [1] * COUNT)
+
+
+def test_evaluator_accepts_vector_tuple(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    basis = make_basis(impl)
+    points = make_points(vec_cls)
+    expected = evaluator_cls(basis, points).point(1.5)
+    evaluator = evaluator_cls(basis, tuple(points))
+    assert evaluator.point(1.5).isclose(expected)
+
+
+def test_evaluator_rejects_fractional_derivative_orders(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    basis = make_basis(impl)
+    evaluator = evaluator_cls(basis, make_points(vec_cls))
+    for bad in (1.0, 1.5, "1", None):
+        with pytest.raises(TypeError):
+            evaluator.derivative(1.5, bad)
+        with pytest.raises(TypeError):
+            list(evaluator.derivatives([1.5], bad))
+
+
+def test_evaluator_clamps_huge_derivative_orders(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    basis = make_basis(impl)
+    evaluator = evaluator_cls(basis, make_points(vec_cls))
+    u = 1.5
+    expected = evaluator.derivative(u, DEGREE)
+    clamped = evaluator.derivative(u, 10**20)
+    assert len(clamped) == DEGREE + 1
+    assert_close_points(clamped, expected)
+    result = next(evaluator.derivatives([u], 10**20))
+    assert_close_points(result, expected)
 
 
 def test_evaluator_copies_control_points(impl):
@@ -313,14 +376,15 @@ def test_evaluator_derivative_validation(impl, rational):
     with pytest.raises(ValueError, match="n"):
         list(evaluator.derivatives([], -1))
 
-    clamped = evaluator.derivative(u, DEGREE + 5)
     expected = evaluator.derivative(u, DEGREE)
-    assert len(clamped) == DEGREE + 1
-    assert_close_points(clamped, expected)
+    for n in (DEGREE + 5, 10**20):
+        clamped = evaluator.derivative(u, n)
+        assert len(clamped) == DEGREE + 1
+        assert_close_points(clamped, expected)
+        assert_close_points(next(evaluator.derivatives([u], n)), clamped)
     zero_order = evaluator.derivative(u, 0)
     assert len(zero_order) == 1
     assert zero_order[0].isclose(evaluator.point(u))
-    assert_close_points(next(evaluator.derivatives([u], DEGREE + 5)), clamped)
 
 
 def test_bspline_basis_vector_derivative_against_finite_difference(impl):
@@ -379,6 +443,20 @@ def test_python_cython_parity():
         assert_close_values(py_wbasis.basis_vector(u), cy_wbasis.basis_vector(u))
         assert py_weval.point(u).isclose(cy_weval.point(u))
         assert_close_points(py_weval.derivative(u, 2), cy_weval.derivative(u, 2))
+
+
+@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension is not available")
+def test_evaluator_converts_foreign_vector_family():
+    knots = make_knots()
+    py_basis = PyBasis(knots, ORDER, COUNT)
+    cy_basis = CyBasis(knots, ORDER, COUNT)
+    py_eval = PyEvaluator(py_basis, make_points(CyVec3))
+    cy_eval = CyEvaluator(cy_basis, make_points(PyVec3))
+    py_point = py_eval.point(1.5)
+    cy_point = cy_eval.point(1.5)
+    assert type(py_point) is PyVec3
+    assert type(cy_point) is CyVec3
+    assert py_point.isclose(cy_point)
 
 
 if __name__ == "__main__":
