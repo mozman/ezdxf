@@ -363,7 +363,8 @@ def test_weired_closed_spline(weired_spline1):
         first.isclose(last, abs_tol=1e-9) is False
     ), "The loaded SPLINE is not a correct closed B-spline."
     for t, p in [
-        (0.0, Vec3(-52.08772752271847, 158.6939842216689, 0.0)),
+        # 0.0 is below the lower knot domain bound and uses the clamped span
+        (0.0, Vec3(-52.13549628905382, 158.86994306980958, 0.0)),
         (0.1, Vec3(-52.11342028962843, 158.42762802551263, 0.0)),
         (0.2, Vec3(-52.32946275107123, 158.16060743164581, 0.0)),
         (0.3, Vec3(-52.61574269538248, 158.1996048336622, 0.0)),
@@ -632,6 +633,25 @@ def test_bspline_point_calculation_against_derivative_calculation():
     curve_points = [p[0] for p in spline.derivatives(PARAMS, n=1)]
     for p, expected in zip(curve_points, spline.points(PARAMS)):
         assert p.isclose(expected)
+
+
+def test_max_spline_order_12():
+    control_points = [Vec3(i, (i * i) % 7, 0) for i in range(12)]
+    spline = BSpline(control_points, order=12)
+    assert spline.order == 12
+    assert spline.degree == 11
+    assert spline.point(0.0).isclose(control_points[0])
+    assert spline.point(spline.max_t).isclose(control_points[-1])
+    assert len(spline.derivative(spline.max_t / 2.0, n=2)) == 3
+
+
+def test_point_slightly_outside_domain():
+    spline = BSpline(DEFPOINTS, order=4)
+    assert spline.point(-1e-16).isclose(spline.point(0.0), abs_tol=1e-9)
+    assert spline.point(spline.max_t + 1e-16).isclose(
+        spline.point(spline.max_t), abs_tol=1e-9
+    )
+    assert len(spline.derivative(0.5, n=10)) == spline.order
 
 
 def test_bezier_decomposition_issue_1261():

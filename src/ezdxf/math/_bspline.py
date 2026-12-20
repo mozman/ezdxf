@@ -1,20 +1,74 @@
-# Copyright (c) 2021-2022, Manfred Moitzi
+# Copyright (c) 2021-2026, Manfred Moitzi
 # License: MIT License
 # Pure Python implementation of the B-spline basis function.
 from __future__ import annotations
-from typing import Iterable, Sequence, Optional
+from typing import Iterable, Sequence, Optional, Any
 import math
 import bisect
 
 # The pure Python implementation can't import from ._ctypes or ezdxf.math!
-from ._vector import Vec3, NULLVEC
+from ._vector import Vec3, NULLVEC, ABS_TOL, REL_TOL
 from .linalg import binomial_coefficient
 
 __all__ = ["Basis", "Evaluator"]
 
+MAX_SPLINE_ORDER = 12
+
+
+def _as_float(value: Any) -> float:
+    """Converts `value` to a float like the Cython double conversion.
+
+    Rejects strings and buffer objects which Python's ``float()`` function
+    parses.
+    """
+    if type(value) is float:
+        return value
+    if isinstance(value, float):
+        return float.__float__(value)
+    value_type = type(value)
+    if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
+        raise TypeError(f"must be real number, not {value_type.__name__}")
+    return float(value)
+
+
+def _as_int(value: Any) -> int:
+    """Converts `value` to an int like the Cython int conversion."""
+    if isinstance(value, (str, bytes, bytearray, memoryview)):
+        raise TypeError("an integer is required")
+    if type(value) is int:
+        return value
+    if not hasattr(type(value), "__int__"):
+        raise TypeError("an integer is required")
+    return int(value)
+
+
+def _as_float_tuple(values: Iterable[Any]) -> tuple[float, ...]:
+    """Converts an iterable of real numbers to a tuple of floats."""
+    if isinstance(values, (str, bytes, bytearray, memoryview)):
+        raise TypeError("invalid float sequence")
+    return tuple(_as_float(value) for value in values)
+
 
 class Basis:
-    """Immutable Basis function class."""
+    """Immutable B-spline basis function class.
+
+    The class implements the algorithms A2.2 and A2.3 from "The NURBS Book"
+    by Piegl and Tiller.
+
+    Args:
+        knots: iterable of knot values. The knot vector must contain
+            `order` + `count` values.
+        order: spline order in the range [2, 12].
+        count: count of control points, at least 2.
+        weights: optional iterable of weights. The weight vector must be empty
+            or contain `count` values.
+
+    Raises:
+        TypeError: an argument has an invalid type.
+        ValueError: `order`, `count`, the weight count, or the knot count is
+            invalid.
+
+    """
 
     __slots__ = ("_knots", "_weights", "_order", "_count")
 
@@ -25,77 +79,148 @@ class Basis:
         count: int,
         weights: Optional[Sequence[float]] = None,
     ):
-        self._knots = tuple(knots)
-        self._weights = tuple(weights or [])
-        self._order: int = int(order)
-        self._count: int = int(count)
-
-        # validation checks:
-        len_weights = len(self._weights)
-        if len_weights != 0 and len_weights != self._count:
+        order = _as_int(order)
+        count = _as_int(count)
+        if order < 2 or order > MAX_SPLINE_ORDER:
+            raise ValueError("invalid order")
+        if count < 2:
+            raise ValueError("invalid count")
+        if weights is None:
+            weights_tuple: tuple[float, ...] = tuple()
+        else:
+            weights_tuple = _as_float_tuple(weights)
+        if len(weights_tuple) != 0 and len(weights_tuple) != count:
             raise ValueError("invalid weight count")
-        if len(self._knots) != self._order + self._count:
+        knots_tuple = _as_float_tuple(knots)
+        if len(knots_tuple) != order + count:
             raise ValueError("invalid knot count")
+        self._knots = knots_tuple
+        self._weights = weights_tuple
+        self._order = order
+        self._count = count
 
     @property
     def max_t(self) -> float:
+        """Returns the largest knot value."""
         return self._knots[-1]
 
     @property
     def order(self) -> int:
+        """Returns the spline order (degree + 1)."""
         return self._order
 
     @property
     def degree(self) -> int:
+        """Returns the spline degree (order - 1)."""
         return self._order - 1
 
     @property
+    def count(self) -> int:
+        """Returns the count of control points (n + 1 in text book notation)."""
+        return self._count
+
+    @property
     def knots(self) -> tuple[float, ...]:
+        """Returns the knot vector as tuple of floats."""
         return self._knots
 
     @property
     def weights(self) -> tuple[float, ...]:
+        """Returns the weight vector as tuple of floats, or an empty tuple."""
         return self._weights
 
     @property
     def is_rational(self) -> bool:
-        """Returns ``True`` if curve is a rational B-spline. (has weights)"""
+        """Returns ``True`` if the curve is a rational B-spline."""
         return bool(self._weights)
 
     def basis_vector(self, t: float) -> list[float]:
-        """Returns the expanded basis vector."""
+        """Returns the expanded basis vector for parameter `t`.
+
+        Args:
+            t: curve parameter.
+
+        Returns:
+            List of `count` floats.
+
+        Raises:
+            TypeError: `t` is not a real number.
+
+        """
+        t = _as_float(t)
         span = self.find_span(t)
         p = self._order - 1
         front = span - p
         back = self._count - span - 1
         basis = self.basis_funcs(span, t)
-        return ([0.0] * front) + basis + ([0.0] * back)
+        result = [0.0] * front + basis + [0.0] * back
+        assert len(result) == self._count
+        return result
 
     def find_span(self, u: float) -> int:
-        """Determine the knot span index."""
+        """Returns the knot span index for parameter `u`.
+
+        Parameters outside the knot domain return the first or last span. The
+        result is in the range [degree, count - 1].
+
+        Args:
+            u: curve parameter.
+
+        Returns:
+            Knot span index.
+
+        Raises:
+            TypeError: `u` is not a real number.
+
+        """
         # Linear search is more reliable than binary search of the Algorithm A2.1
         # from The NURBS Book by Piegl & Tiller.
+        u = _as_float(u)
         knots = self._knots
         count = self._count  # text book: n+1
+        p = self._order - 1
         if u >= knots[count]:  # special case
             return count - 1  # n
-        p = self._order - 1
         # common clamped spline:
         if knots[p] == 0.0:  # use binary search
             # This is fast and works most of the time,
             # but Test 621 : test_weired_closed_spline()
             # goes into an infinity loop, because of
             # a weird knot configuration.
-            return bisect.bisect_right(knots, u, p, count) - 1
+            span = bisect.bisect_right(knots, u, p, count) - 1
         else:  # use linear search
             span = 0
-            while knots[span] <= u and span < count:
+            while span < count and knots[span] <= u:
                 span += 1
-            return span - 1
+            span -= 1
+        if span < p:
+            span = p
+        if span >= count:
+            span = count - 1
+        return span
 
     def basis_funcs(self, span: int, u: float) -> list[float]:
+        """Returns the non-zero basis functions for `span` at parameter `u`.
+
+        Args:
+            span: knot span index in the range [degree, count - 1].
+            u: curve parameter.
+
+        Returns:
+            List of `order` floats.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `span` is outside the valid range.
+
+        """
         # Source: The NURBS Book: Algorithm A2.2
+        span = _as_int(span)
+        u = _as_float(u)
         order = self._order
+        p = order - 1
+        if span < p or span >= self._count:
+            raise ValueError("invalid span")
         knots = self._knots
         N = [0.0] * order
         left = list(N)
@@ -116,6 +241,23 @@ class Basis:
             return N
 
     def span_weighting(self, nbasis: list[float], span: int) -> list[float]:
+        """Returns the weighted basis functions for `span`.
+
+        Args:
+            nbasis: non-zero basis functions for `span`.
+            span: knot span index in the range [degree, count - 1].
+
+        Returns:
+            List of weighted basis functions.
+
+        Raises:
+            TypeError: `span` is not an integer.
+            ValueError: `span` is outside the valid range.
+
+        """
+        span = _as_int(span)
+        if span < self._order - 1 or span >= self._count:
+            raise ValueError("invalid span")
         size = len(nbasis)
         weights = self._weights[span - self._order + 1 : span + 1]
         if len(weights) != size:
@@ -123,12 +265,39 @@ class Basis:
 
         products = [nb * w for nb, w in zip(nbasis, weights)]
         s = sum(products)
-        return nbasis if s == 0.0 else [p / s for p in products]
+        return nbasis if s == 0.0 else [value / s for value in products]
 
-    def basis_funcs_derivatives(self, span: int, u: float, n: int = 1):
+    def basis_funcs_derivatives(
+        self, span: int, u: float, n: int = 1
+    ) -> list[list[float]]:
+        """Returns the derivatives of the basis functions for `span`.
+
+        Args:
+            span: knot span index in the range [degree, count - 1].
+            u: curve parameter.
+            n: highest derivative order in the range [0, degree]. Values
+                greater than `degree` are clamped to `degree`. The default is
+                1.
+
+        Returns:
+            List of derivative rows up to the clamped order, each row
+            contains `order` floats.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `span` is outside the valid range or `n` is negative.
+
+        """
         # Source: The NURBS Book: Algorithm A2.3
+        span = _as_int(span)
+        u = _as_float(u)
+        n = _as_int(n)
         order = self._order
         p = order - 1
+        if span < p or span >= self._count:
+            raise ValueError("invalid span")
+        if n < 0:
+            raise ValueError("n must be >= 0")
         n = min(n, p)
 
         knots = self._knots
@@ -190,50 +359,108 @@ class Basis:
                 s1, s2 = s2, s1
 
         # Multiply through by the correct factors
-        r = float(p)  # type: ignore
+        factor: float = p
         for k in range(1, n + 1):
             for j in range(order):
-                derivatives[k][j] *= r
-            r *= p - k
+                derivatives[k][j] *= factor
+            factor *= p - k
         return derivatives[: n + 1]
 
 
 class Evaluator:
-    """B-spline curve point and curve derivative evaluator."""
+    """B-spline curve point and derivative evaluator.
+
+    Args:
+        basis: :class:`Basis` object of the B-spline.
+        control_points: sequence of `basis.count` control points as
+            :class:`Vec3` compatible objects.
+
+    Raises:
+        TypeError: an argument has an invalid type.
+        ValueError: the control point count does not match `basis.count`.
+
+    """
 
     __slots__ = ["_basis", "_control_points"]
 
     def __init__(self, basis: Basis, control_points: Sequence[Vec3]):
+        if not isinstance(basis, Basis):
+            raise TypeError("basis must be a Basis object")
+        points = Vec3.tuple(control_points)
+        if len(points) != basis.count:
+            raise ValueError("invalid control point count")
         self._basis = basis
-        self._control_points = control_points
+        self._control_points = points
 
     def point(self, u: float) -> Vec3:
+        """Returns the curve point at parameter `u`.
+
+        Args:
+            u: curve parameter.
+
+        Returns:
+            Point as :class:`Vec3` object.
+
+        Raises:
+            TypeError: `u` is not a real number.
+
+        """
         # Source: The NURBS Book: Algorithm A3.1
+        u = _as_float(u)
         basis = self._basis
         control_points = self._control_points
-        if math.isclose(u, basis.max_t):
+        if math.isclose(u, basis.max_t, rel_tol=REL_TOL, abs_tol=ABS_TOL):
             u = basis.max_t
 
         p = basis.degree
         span = basis.find_span(u)
         N = basis.basis_funcs(span, u)
-        return Vec3.sum(
-            N[i] * control_points[span - p + i] for i in range(p + 1)
-        )
+        return Vec3.sum(N[i] * control_points[span - p + i] for i in range(p + 1))
 
     def points(self, t: Iterable[float]) -> Iterable[Vec3]:
+        """Yields curve points for parameter vector `t`.
+
+        Args:
+            t: iterable of curve parameters.
+
+        Returns:
+            Iterator of :class:`Vec3` objects.
+
+        """
         for u in t:
             yield self.point(u)
 
     def derivative(self, u: float, n: int = 1) -> list[Vec3]:
-        """Return point and derivatives up to n <= degree for parameter u."""
+        """Returns the point and derivatives up to order `n` at parameter `u`.
+
+        Derivative orders greater than the curve degree are clamped to the
+        curve degree.
+
+        Args:
+            u: curve parameter.
+            n: highest derivative order, must be >= 0. The default is 1.
+
+        Returns:
+            List of `n` + 1 :class:`Vec3` objects after clamping `n` to the
+            curve degree.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `n` is negative.
+
+        """
         # Source: The NURBS Book: Algorithm A3.2
+        u = _as_float(u)
+        n = _as_int(n)
+        if n < 0:
+            raise ValueError("n must be >= 0")
         basis = self._basis
         control_points = self._control_points
-        if math.isclose(u, basis.max_t):
+        if math.isclose(u, basis.max_t, rel_tol=REL_TOL, abs_tol=ABS_TOL):
             u = basis.max_t
 
         p = basis.degree
+        n = min(n, p)
         span = basis.find_span(u)
         basis_funcs_ders = basis.basis_funcs_derivatives(span, u, n)
         if basis.is_rational:
@@ -271,8 +498,27 @@ class Evaluator:
             ]
         return CK
 
-    def derivatives(
-        self, t: Iterable[float], n: int = 1
-    ) -> Iterable[list[Vec3]]:
+    def derivatives(self, t: Iterable[float], n: int = 1) -> Iterable[list[Vec3]]:
+        """Yields the point and derivatives for parameter vector `t`.
+
+        Derivative orders greater than the curve degree are clamped to the
+        curve degree.
+
+        Args:
+            t: iterable of curve parameters.
+            n: highest derivative order, must be >= 0. The default is 1.
+
+        Returns:
+            Iterator of lists with `n` + 1 :class:`Vec3` objects.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `n` is negative.
+
+        """
+        n = _as_int(n)
+        if n < 0:
+            raise ValueError("n must be >= 0")
+        n = min(n, self._basis.degree)
         for u in t:
             yield self.derivative(u, n)

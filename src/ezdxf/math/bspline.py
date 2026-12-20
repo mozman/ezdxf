@@ -1121,7 +1121,8 @@ class BSpline:
     def derivative(self, t: float, n: int = 2) -> list[Vec3]:
         """Return point and derivatives up to `n` <= degree for parameter `t`.
 
-        e.g. n=1 returns point and 1st derivative.
+        e.g. n=1 returns point and 1st derivative. Values of `n` greater than
+        the degree are clamped to the degree.
 
         Args:
             t: parameter in range [0, max_t]
@@ -1137,7 +1138,8 @@ class BSpline:
         """Yields points and derivatives up to `n` <= degree for parameter
         vector `t`.
 
-        e.g. n=1 returns point and 1st derivative.
+        e.g. n=1 returns point and 1st derivative. Values of `n` greater than
+        the degree are clamped to the degree.
 
         Args:
             t: parameters in range [0, max_t]

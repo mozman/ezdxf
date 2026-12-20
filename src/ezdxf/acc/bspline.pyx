@@ -1,5 +1,5 @@
 # cython: language_level=3
-# Copyright (c) 2021-2024, Manfred Moitzi
+# Copyright (c) 2021-2026, Manfred Moitzi
 # License: MIT License
 from typing import Iterable, Sequence, Iterator
 import cython
@@ -20,20 +20,39 @@ cdef double[19] FACTORIAL = [
     20922789888000., 355687428096000., 6402373705728000.
 ]
 
-NULL_LIST = [0.0]
-ONE_LIST = [1.0]
 
-cdef Vec3 NULLVEC = Vec3()
+cdef double _as_float(object value) except *:
+    cdef type value_type
+    if type(value) is float:
+        return <double> value
+    value_type = type(value)
+    if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
+        raise TypeError(f"must be real number, not {value_type.__name__}")
+    return <double> value
+
+
+cdef tuple _as_float_tuple(object values):
+    if isinstance(values, (str, bytes, bytearray, memoryview)):
+        raise TypeError("invalid float sequence")
+    cdef list result = []
+    cdef double value
+    for item in values:
+        value = _as_float(item)
+        result.append(value)
+    return tuple(result)
+
 
 @cython.cdivision(True)
-cdef double binomial_coefficient(int k, int i):
-    cdef double k_fact = FACTORIAL[k]
-    cdef double i_fact = FACTORIAL[i]
-    cdef double k_i_fact
+cdef double binomial_coefficient(int k, int i) except? -1:
+    if k < 0 or k > 18 or i < 0:
+        raise ValueError("invalid binomial coefficient")
     if i > k:
         return 0.0
-    k_i_fact = FACTORIAL[k - i]
+    cdef double k_fact = FACTORIAL[k]
+    cdef double i_fact = FACTORIAL[i]
+    cdef double k_i_fact = FACTORIAL[k - i]
     return k_fact / (k_i_fact * i_fact)
+
 
 @cython.boundscheck(False)
 cdef int bisect_right(double *a, double x, int lo, int hi):
@@ -46,48 +65,74 @@ cdef int bisect_right(double *a, double x, int lo, int hi):
             lo = mid + 1
     return lo
 
+
 cdef reset_double_array(double *a, int count, double value):
     cdef int i
     for i in range(count):
         a[i] = value
 
+
 cdef class Basis:
-    """ Immutable Basis function class. """
+    """Immutable B-spline basis function class.
+
+    The class implements the algorithms A2.2 and A2.3 from "The NURBS Book"
+    by Piegl and Tiller.
+
+    Args:
+        knots: iterable of knot values. The knot vector must contain
+            `order` + `count` values.
+        order: spline order in the range [2, 12].
+        count: count of control points, at least 2.
+        weights: optional iterable of weights. The weight vector must be empty
+            or contain `count` values.
+
+    Raises:
+        TypeError: an argument has an invalid type.
+        ValueError: `order`, `count`, the weight count, or the knot count is
+            invalid.
+
+    """
     # public:
     cdef readonly int order
     cdef readonly int count
     cdef readonly double max_t
     cdef tuple weights_  # public attribute for Cython Evaluator
     # private:
+    cdef tuple knots_
     cdef double *_knots
     cdef int knot_count
 
     def __cinit__(
-            self, knots: Iterable[float], 
-            int order, 
+            self, knots: Iterable[float],
+            int order,
             int count,
             weights: Sequence[float] = None
         ):
-        if order < 2 or order >= MAX_SPLINE_ORDER:
+        if order < 2 or order > MAX_SPLINE_ORDER:
             raise ValueError('invalid order')
         self.order = order
         if count < 2:
             raise ValueError('invalid count')
         self.count = count
         self.knot_count = self.order + self.count
-        self.weights_ = tuple(float(x) for x in weights) if weights else tuple()
+        if weights is None:
+            self.weights_ = tuple()
+        else:
+            self.weights_ = _as_float_tuple(weights)
 
         cdef Py_ssize_t i = len(self.weights_)
         if i != 0 and i != self.count:
             raise ValueError('invalid weight count')
 
-        knots = [float(x) for x in knots]
-        if len(knots) != self.knot_count:
+        self.knots_ = _as_float_tuple(knots)
+        if len(self.knots_) != self.knot_count:
             raise ValueError('invalid knot count')
 
         self._knots = <double *> PyMem_Malloc(self.knot_count * sizeof(double))
+        if self._knots == NULL:
+            raise MemoryError("memory allocation failed")
         for i in range(self.knot_count):
-            self._knots[i] = knots[i]
+            self._knots[i] = <double> self.knots_[i]
         self.max_t = self._knots[self.knot_count - 1]
 
     def __dealloc__(self):
@@ -95,40 +140,64 @@ cdef class Basis:
 
     @property
     def degree(self) -> int:
+        """Returns the spline degree (order - 1)."""
         return self.order - 1
 
     @property
     def knots(self) -> tuple[float, ...]:
-        return tuple(x for x in self._knots[:self.knot_count])
+        """Returns the knot vector as tuple of floats."""
+        return self.knots_
 
     @property
     def weights(self) -> tuple[float, ...]:
+        """Returns the weight vector as tuple of floats, or an empty tuple."""
         return self.weights_
 
     @property
     def is_rational(self) -> bool:
-        """ Returns ``True`` if curve is a rational B-spline. (has weights) """
+        """Returns ``True`` if the curve is a rational B-spline."""
         return bool(self.weights_)
 
     cpdef list basis_vector(self, double t):
-        """ Returns the expanded basis vector. """
+        """Returns the expanded basis vector for parameter `t`.
 
+        Args:
+            t: curve parameter.
+
+        Returns:
+            List of `count` floats.
+
+        Raises:
+            TypeError: `t` is not a real number.
+
+        """
         cdef int span = self.find_span(t)
         cdef int p = self.order - 1
         cdef int front = span - p
         cdef int back = self.count - span - 1
-        cdef list result
-        if front > 0:
-            result = NULL_LIST * front
-            result.extend(self.basis_funcs(span, t))
-        else:
-            result = self.basis_funcs(span, t)
+        cdef list result = [0.0] * front
+        result.extend(self.basis_funcs(span, t))
         if back > 0:
-            result.extend(NULL_LIST * back)
+            result.extend([0.0] * back)
+        assert len(result) == self.count
         return result
 
     cpdef int find_span(self, double u):
-        """ Determine the knot span index. """
+        """Returns the knot span index for parameter `u`.
+
+        Parameters outside the knot domain return the first or last span. The
+        result is in the range [degree, count - 1].
+
+        Args:
+            u: curve parameter.
+
+        Returns:
+            Knot span index.
+
+        Raises:
+            TypeError: `u` is not a real number.
+
+        """
         # Linear search is more reliable than binary search of the Algorithm A2.1
         # from The NURBS Book by Piegl & Tiller.
         cdef double *knots = self._knots
@@ -144,25 +213,47 @@ cdef class Basis:
             # but Test 621 : test_weired_closed_spline()
             # goes into an infinity loop, because of
             # a weird knot configuration.
-            return bisect_right(knots, u, p, count) - 1
+            span = bisect_right(knots, u, p, count) - 1
         else:  # use linear search
             span = 0
-            while knots[span] <= u and span < count:
+            while span < count and knots[span] <= u:
                 span += 1
-            return span - 1
+            span -= 1
+        if span < p:
+            span = p
+        if span >= count:
+            span = count - 1
+        return span
 
     cpdef list basis_funcs(self, int span, double u):
+        """Returns the non-zero basis functions for `span` at parameter `u`.
+
+        Args:
+            span: knot span index in the range [degree, count - 1].
+            u: curve parameter.
+
+        Returns:
+            List of `order` floats.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `span` is outside the valid range.
+
+        """
         # Source: The NURBS Book: Algorithm A2.2
         cdef int order = self.order
+        cdef int p = order - 1
         cdef double *knots = self._knots
         cdef double[MAX_SPLINE_ORDER] N, left, right  # pyright: ignore
         cdef list result
+        cdef int j, r, i1
+        cdef double temp, saved, temp_r, temp_l
+        if span < p or span >= self.count:
+            raise ValueError("invalid span")
         reset_double_array(N, order, 0.0)
         reset_double_array(left, order, 0.0)
         reset_double_array(right, order, 0.0)
 
-        cdef int j, r, i1
-        cdef double temp, saved, temp_r, temp_l
         N[0] = 1.0
         for j in range(1, order):
             i1 = span + 1 - j
@@ -185,7 +276,25 @@ cdef class Basis:
             return result
 
     cpdef list span_weighting(self, nbasis: list[float], int span):
-        cdef list products = [
+        """Returns the weighted basis functions for `span`.
+
+        Args:
+            nbasis: non-zero basis functions for `span`.
+            span: knot span index in the range [degree, count - 1].
+
+        Returns:
+            List of weighted basis functions.
+
+        Raises:
+            TypeError: `span` is not an integer.
+            ValueError: `span` is outside the valid range.
+
+        """
+        cdef int degree = self.order - 1
+        cdef list products
+        if span < degree or span >= self.count:
+            raise ValueError("invalid span")
+        products = [
             nb * w for nb, w in zip(
                 nbasis,
                 self.weights_[span - self.order + 1: span + 1]
@@ -195,30 +304,54 @@ cdef class Basis:
             return nbasis
         s = sum(products)
         if s != 0:
-            return [p / s for p in products]
+            return [value / s for value in products]
         else:
             return nbasis
 
     cpdef list basis_funcs_derivatives(self, int span, double u, int n = 1):
+        """Returns the derivatives of the basis functions for `span`.
+
+        Args:
+            span: knot span index in the range [degree, count - 1].
+            u: curve parameter.
+            n: highest derivative order in the range [0, degree]. Values
+                greater than `degree` are clamped to `degree`. The default is
+                1.
+
+        Returns:
+            List of derivative rows up to the clamped order, each row
+            contains `order` floats.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `span` is outside the valid range or `n` is negative.
+
+        """
         # pyright: reportUndefinedVariable=false
-        # pyright flags Cython multi-arrays incorrect: 
+        # pyright flags Cython multi-arrays incorrect:
         # cdef double[4][4] a  # this is a valid array definition in Cython!
         # https://cython.readthedocs.io/en/latest/src/userguide/language_basics.html#c-arrays
         # Source: The NURBS Book: Algorithm A2.3
         cdef int order = self.order
         cdef int p = order - 1
-        if n > p:
-            n = p
         cdef double *knots = self._knots
         cdef double[MAX_SPLINE_ORDER] left, right  # pyright: ignore
+        cdef double[MAX_SPLINE_ORDER][MAX_SPLINE_ORDER] ndu  # pyright: ignore
+        cdef double[MAX_SPLINE_ORDER][MAX_SPLINE_ORDER] derivatives  # pyright: ignore
+        cdef double[2][MAX_SPLINE_ORDER] a  # pyright: ignore
+        cdef int j, r, i1, s1, s2, k, rk, pk, j1, j2, t
+        cdef double temp, saved, tmp_r, tmp_l, d, rr
+        cdef list result, row
+        if span < p or span >= self.count:
+            raise ValueError("invalid span")
+        if n < 0:
+            raise ValueError("n must be >= 0")
+        if n > p:
+            n = p
         reset_double_array(left, order, 1.0)
         reset_double_array(right, order, 1.0)
+        reset_double_array(<double *> ndu, order * MAX_SPLINE_ORDER, 1.0)
 
-        cdef double[MAX_SPLINE_ORDER][MAX_SPLINE_ORDER] ndu  # pyright: ignore
-        reset_double_array(<double *> ndu, MAX_SPLINE_ORDER*MAX_SPLINE_ORDER, 1.0)
-
-        cdef int j, r, i1
-        cdef double temp, saved, tmp_r, tmp_l
         for j in range(1, order):
             i1 = span + 1 - j
             if i1 < 0:
@@ -238,19 +371,13 @@ cdef class Basis:
             ndu[j][j] = saved
 
         # load the basis_vector functions
-        cdef double[MAX_SPLINE_ORDER][MAX_SPLINE_ORDER] derivatives  # pyright: ignore
         reset_double_array(
-            <double *> derivatives, MAX_SPLINE_ORDER*MAX_SPLINE_ORDER, 0.0
+            <double *> derivatives, order * MAX_SPLINE_ORDER, 0.0
         )
         for j in range(order):
             derivatives[0][j] = ndu[j][p]
 
         # loop over function index
-        cdef double[2][MAX_SPLINE_ORDER] a  # pyright: ignore
-        reset_double_array(<double *> a, 2*MAX_SPLINE_ORDER, 1.0)
-
-        cdef int s1, s2, k, rk, pk, j1, j2, t
-        cdef double d
         for r in range(order):
             s1 = 0
             s2 = 1
@@ -287,14 +414,14 @@ cdef class Basis:
                 s2 = t
 
         # Multiply through by the correct factors
-        cdef double rr = p
+        rr = p
         for k in range(1, n + 1):
             for j in range(order):
                 derivatives[k][j] *= rr
             rr *= (p - k)
 
         # return result as Python lists
-        cdef list result = [], row
+        result = []
         for k in range(0, n + 1):
             row = []
             result.append(row)
@@ -303,15 +430,50 @@ cdef class Basis:
         return result
 
 cdef class Evaluator:
-    """ B-spline curve point and curve derivative evaluator. """
+    """B-spline curve point and derivative evaluator.
+
+    Args:
+        basis: :class:`Basis` object of the B-spline.
+        control_points: sequence of `basis.count` control points as
+            :class:`Vec3` compatible objects.
+
+    Raises:
+        TypeError: an argument has an invalid type.
+        ValueError: the control point count does not match `basis.count`.
+
+    """
     cdef Basis _basis
     cdef tuple _control_points
 
     def __cinit__(self, basis: Basis, control_points: Sequence[Vec3]):
+        cdef bint reuse = type(control_points) is tuple
+        cdef object point
         self._basis = basis
-        self._control_points = Vec3.tuple(control_points)
+        if reuse:
+            for point in control_points:
+                if type(point) is not Vec3:
+                    reuse = False
+                    break
+        if reuse:
+            self._control_points = <tuple> control_points
+        else:
+            self._control_points = Vec3.tuple(control_points)
+        if len(self._control_points) != basis.count:
+            raise ValueError("invalid control point count")
 
     cpdef Vec3 point(self, double u):
+        """Returns the curve point at parameter `u`.
+
+        Args:
+            u: curve parameter.
+
+        Returns:
+            Point as :class:`Vec3` object.
+
+        Raises:
+            TypeError: `u` is not a real number.
+
+        """
         # Source: The NURBS Book: Algorithm A3.1
         cdef Basis basis = self._basis
         if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
@@ -324,9 +486,11 @@ cdef class Evaluator:
             Vec3 cpoint, v3_sum = Vec3()
             tuple control_points = self._control_points
             double factor
-            
+
         for i in range(p + 1):
             factor = <double> N[i]
+            # _control_points contains only exact Vec3 instances because
+            # __cinit__ validates or converts the input.
             cpoint = <Vec3> control_points[span - p + i]
             v3_sum.x += cpoint.x * factor
             v3_sum.y += cpoint.y * factor
@@ -334,26 +498,56 @@ cdef class Evaluator:
         return v3_sum
 
     def points(self, t: Iterable[float]) -> Iterator[Vec3]:
+        """Yields curve points for parameter vector `t`.
+
+        Args:
+            t: iterable of curve parameters.
+
+        Returns:
+            Iterator of :class:`Vec3` objects.
+
+        """
         cdef double u
         for u in t:
             yield self.point(u)
 
     cpdef list derivative(self, double u, int n = 1):
-        """ Return point and derivatives up to n <= degree for parameter u. """
+        """Returns the point and derivatives up to order `n` at parameter `u`.
+
+        Derivative orders greater than the curve degree are clamped to the
+        curve degree.
+
+        Args:
+            u: curve parameter.
+            n: highest derivative order, must be >= 0. The default is 1.
+
+        Returns:
+            List of `n` + 1 :class:`Vec3` objects after clamping `n` to the
+            curve degree.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `n` is negative.
+
+        """
         # Source: The NURBS Book: Algorithm A3.2
-        
         cdef Basis basis = self._basis
+        cdef int p = basis.order - 1
+        cdef list CK = [], CKw = [], wders = []
+        cdef tuple control_points = self._control_points
+        cdef tuple weights
+        cdef Vec3 cpoint, v3_sum
+        cdef double wder, bas_func_weight, bas_func
+        cdef int k, j, i, span
+        cdef list basis_funcs_ders
+        if n < 0:
+            raise ValueError("n must be >= 0")
+        if n > p:
+            n = p
         if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
             u = basis.max_t
-        cdef:
-            list CK = [], CKw = [], wders = []
-            tuple control_points = self._control_points
-            tuple weights
-            Vec3 cpoint, v3_sum
-            double wder, bas_func_weight, bas_func
-            int k, j, i, p = basis.degree
-            int span = basis.find_span(u)
-            list basis_funcs_ders = basis.basis_funcs_derivatives(span, u, n)
+        span = basis.find_span(u)
+        basis_funcs_ders = basis.basis_funcs_derivatives(span, u, n)
 
         if basis.is_rational:
             # Homogeneous point representation required:
@@ -366,6 +560,8 @@ cdef class Evaluator:
                     i = span - p + j
                     bas_func_weight = basis_funcs_ders[k][j] * weights[i]
                     # control_point * weight * bas_func_der = (x*w, y*w, z*w) * bas_func_der
+                    # _control_points contains only exact Vec3 instances because
+                    # __cinit__ validates or converts the input.
                     cpoint = <Vec3> control_points[i]
                     v3_sum.x += cpoint.x * bas_func_weight
                     v3_sum.y += cpoint.y * bas_func_weight
@@ -389,7 +585,9 @@ cdef class Evaluator:
                 v3_sum = Vec3()
                 for j in range(p + 1):
                     bas_func = basis_funcs_ders[k][j]
-                    cpoint = <Vec3> control_points[span - p + j] 
+                    # _control_points contains only exact Vec3 instances because
+                    # __cinit__ validates or converts the input.
+                    cpoint = <Vec3> control_points[span - p + j]
                     v3_sum.x += cpoint.x * bas_func
                     v3_sum.y += cpoint.y * bas_func
                     v3_sum.z += cpoint.z * bas_func
@@ -397,6 +595,28 @@ cdef class Evaluator:
         return CK
 
     def derivatives(self, t: Iterable[float], int n = 1) -> Iterator[list[Vec3]]:
+        """Yields the point and derivatives for parameter vector `t`.
+
+        Derivative orders greater than the curve degree are clamped to the
+        curve degree.
+
+        Args:
+            t: iterable of curve parameters.
+            n: highest derivative order, must be >= 0. The default is 1.
+
+        Returns:
+            Iterator of lists with `n` + 1 :class:`Vec3` objects.
+
+        Raises:
+            TypeError: an argument has an invalid type.
+            ValueError: `n` is negative.
+
+        """
         cdef double u
+        cdef int max_n = self._basis.order - 1
+        if n < 0:
+            raise ValueError("n must be >= 0")
+        if n > max_n:
+            n = max_n
         for u in t:
             yield self.derivative(u, n)

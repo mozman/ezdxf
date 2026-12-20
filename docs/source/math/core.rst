@@ -1082,11 +1082,42 @@ Curves
     :nosignatures:
 
     ApproxParamT
+    Basis
     BSpline
     Bezier
     Bezier3P
     Bezier4P
+    Evaluator
     EulerSpiral
+
+Basis
+-----
+
+.. autoclass:: Basis
+
+    .. autoproperty:: order
+
+    .. autoproperty:: degree
+
+    .. autoproperty:: count
+
+    .. autoproperty:: max_t
+
+    .. autoproperty:: knots
+
+    .. autoproperty:: weights
+
+    .. autoproperty:: is_rational
+
+    .. automethod:: basis_vector
+
+    .. automethod:: find_span
+
+    .. automethod:: basis_funcs
+
+    .. automethod:: span_weighting
+
+    .. automethod:: basis_funcs_derivatives
 
 BSpline
 -------
@@ -1154,6 +1185,19 @@ BSpline
     .. automethod:: measure
 
     .. automethod:: split
+
+Evaluator
+---------
+
+.. autoclass:: Evaluator
+
+    .. automethod:: point
+
+    .. automethod:: points
+
+    .. automethod:: derivative
+
+    .. automethod:: derivatives
 
 
 .. autoclass:: ezdxf.math.bspline.Measurement
