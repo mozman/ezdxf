@@ -7,6 +7,7 @@ from typing import Sequence, Generic, TypeVar
 from ._vector import Vec3, Vec2
 from ._matrix44 import Matrix44
 from ._bezier_utils import (
+    as_float,
     approximate_curve,
     curve_length,
     flatten_curve,
@@ -17,9 +18,11 @@ from ._bezier_utils import (
 __all__ = ["Bezier3P"]
 
 
-def check_if_in_valid_range(t: float) -> None:
+def check_if_in_valid_range(t: float) -> float:
+    t = as_float(t)
     if not 0.0 <= t <= 1.0:
         raise ValueError("t not in range [0 to 1]")
+    return t
 
 
 T = TypeVar("T", Vec2, Vec3)
@@ -45,21 +48,26 @@ class Bezier3P(Generic[T]):
 
     """
 
-    __slots__ = ("_control_points", "_offset")
+    __slots__ = ("_defpoints", "_control_points", "_offset")
 
     def __init__(self, defpoints: Sequence[T]):
         if len(defpoints) != 3:
             raise ValueError("Three control points required.")
         p0, p1, p2 = defpoints
         points = normalize_points((p0, p1, p2))
+        self._defpoints: tuple[Vec3, Vec3, Vec3] = (
+            points[0],
+            points[1],
+            points[2],
+        )
         # The start point is the curve offset:
-        offset = points[0]
+        offset = self._defpoints[0]
         self._offset: Vec3 = offset
         # Moving the curve to the origin reduces floating point errors:
         self._control_points: tuple[Vec3, Vec3, Vec3] = (
-            points[0] - offset,
-            points[1] - offset,
-            points[2] - offset,
+            self._defpoints[0] - offset,
+            self._defpoints[1] - offset,
+            self._defpoints[2] - offset,
         )
 
     def __reduce__(self):
@@ -68,20 +76,17 @@ class Bezier3P(Generic[T]):
     @property
     def start_point(self) -> Vec3:
         """Start point of the curve as :class:`Vec3` object (read-only)."""
-        return self._offset
+        return self._defpoints[0]
 
     @property
     def end_point(self) -> Vec3:
         """End point of the curve as :class:`Vec3` object (read-only)."""
-        return self._control_points[2] + self._offset
+        return self._defpoints[2]
 
     @property
     def control_points(self) -> tuple[Vec3, Vec3, Vec3]:
         """Control points as tuple of three :class:`Vec3` objects."""
-        # ezdxf optimization: p0 is always (0, 0, 0)
-        _, p1, p2 = self._control_points
-        offset = self._offset
-        return offset, p1 + offset, p2 + offset
+        return self._defpoints
 
     def tangent(self, t: float) -> Vec3:
         """Returns the direction vector of the tangent at parameter `t`.
@@ -90,10 +95,11 @@ class Bezier3P(Generic[T]):
             t: curve parameter in the range [0, 1].
 
         Raises:
+            TypeError: `t` is not a real number.
             ValueError: `t` is outside the range [0, 1].
 
         """
-        check_if_in_valid_range(t)
+        t = check_if_in_valid_range(t)
         return self._get_curve_tangent(t)
 
     def point(self, t: float) -> Vec3:
@@ -103,10 +109,15 @@ class Bezier3P(Generic[T]):
             t: curve parameter in the range [0, 1].
 
         Raises:
+            TypeError: `t` is not a real number.
             ValueError: `t` is outside the range [0, 1].
 
         """
-        check_if_in_valid_range(t)
+        t = check_if_in_valid_range(t)
+        if t == 0.0:
+            return self.start_point
+        if t == 1.0:
+            return self.end_point
         return self._get_curve_point(t)
 
     def approximate(self, segments: int) -> list[Vec3]:
@@ -115,14 +126,15 @@ class Bezier3P(Generic[T]):
         The result contains `segments` + 1 :class:`Vec3` points.
 
         Args:
-            segments: count of approximation segments, must be >= 1.
+            segments: count of approximation segments in the range
+                [1, 1000000].
 
         Returns:
             List of :class:`Vec3` points.
 
         Raises:
             TypeError: `segments` is not an integer.
-            ValueError: `segments` is < 1.
+            ValueError: `segments` is outside the range [1, 1000000].
 
         """
         return approximate_curve(self, segments)
@@ -131,15 +143,15 @@ class Bezier3P(Generic[T]):
         """Returns the estimated curve length as polyline approximation.
 
         Args:
-            segments: count of approximation segments, must be >= 1. The
-                default is 128.
+            segments: count of approximation segments in the range
+                [1, 1000000]. The default is 128.
 
         Returns:
             Estimated curve length.
 
         Raises:
             TypeError: `segments` is not an integer.
-            ValueError: `segments` is < 1.
+            ValueError: `segments` is outside the range [1, 1000000].
 
         """
         return curve_length(self, segments)
@@ -153,8 +165,8 @@ class Bezier3P(Generic[T]):
         Args:
             distance: maximum distance from the curve midpoint to the chord
                 midpoint, must be a positive finite number.
-            segments: minimum count of initial approximation segments, must be
-                >= 1.
+            segments: minimum count of initial approximation segments in the
+                range [1, 1000000].
 
         Returns:
             List of :class:`Vec3` points.
@@ -162,7 +174,7 @@ class Bezier3P(Generic[T]):
         Raises:
             TypeError: a numeric argument has an invalid type.
             ValueError: `distance` is not positive and finite, or `segments` is
-                < 1.
+                outside the range [1, 1000000].
             RecursionError: the subdivision depth exceeds the recursion limit.
                 Check the input coordinates for very large or non-finite values.
 

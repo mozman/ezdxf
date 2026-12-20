@@ -31,6 +31,60 @@ def test_rejects_mixed_vector_and_tuple_points():
         Bezier4P([Vec2(0, 0), (1, 0), Vec2(1, 1), Vec2(0, 1)])
 
 
+def test_flattening_validation_and_recursion_limit():
+    curve = Bezier4P(POINTS)
+    for distance in (0.0, -0.1, math.nan, math.inf):
+        with pytest.raises(ValueError):
+            curve.flattening(distance)
+    for segments in (0, -1, 10**15, 10**16):
+        with pytest.raises(ValueError):
+            curve.flattening(0.1, segments)
+    for segments in (1.5, "2", None):
+        with pytest.raises(TypeError):
+            curve.flattening(0.1, segments)
+    bad_curve = Bezier4P(Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0), (2, 0, 0)]))
+    with pytest.raises(RecursionError):
+        bad_curve.flattening(0.1)
+
+
+def test_segment_count_validation():
+    curve = Bezier4P(POINTS)
+    for method in (curve.approximate, curve.approximated_length):
+        for segments in (0, -1, 10**15):
+            with pytest.raises(ValueError):
+                method(segments)
+        for segments in (1.5, "2", None):
+            with pytest.raises(TypeError):
+                method(segments)
+
+
+def test_arc_and_ellipse_validation():
+    for segments in (0, -1, 10**15):
+        with pytest.raises(ValueError):
+            bezier.cubic_bezier_arc_parameters(0, math.pi, segments)
+        with pytest.raises(ValueError):
+            bezier.cubic_bezier_from_arc(segments=segments)
+    for segments in (1.5, "2", None):
+        with pytest.raises(TypeError):
+            bezier.cubic_bezier_arc_parameters(0, math.pi, segments)
+        with pytest.raises(TypeError):
+            bezier.cubic_bezier_from_arc(segments=segments)
+
+    ellipse = ConstructionEllipse(
+        center=(1, 2),
+        major_axis=(2, 0),
+        ratio=0.5,
+        start_param=0,
+        end_param=math.pi / 2,
+    )
+    for segments in (0, -1, 10**15):
+        with pytest.raises(ValueError):
+            bezier.cubic_bezier_from_ellipse(ellipse, segments)
+    for segments in (1.5, "2", None):
+        with pytest.raises(TypeError):
+            bezier.cubic_bezier_from_ellipse(ellipse, segments)
+
+
 @pytest.fixture
 def curve():
     return Bezier4P(POINTS)

@@ -17,13 +17,16 @@ cdef extern from "constants.h":
     const double REL_TOL
 
 cdef int RECURSION_LIMIT = 1000
+cdef Py_ssize_t MAX_SEGMENTS = 1_000_000
 
 
 cdef Py_ssize_t _as_segment_count(object segments) except -1:
-    cdef Py_ssize_t count = operator.index(segments)
+    cdef object count = operator.index(segments)
     if count < 1:
-        raise ValueError(segments)
-    return count
+        raise ValueError("segments must be >= 1")
+    if count > MAX_SEGMENTS:
+        raise ValueError(f"segments must be <= {MAX_SEGMENTS}")
+    return <Py_ssize_t> count
 
 
 cdef inline void _validate_point(object point) except *:
@@ -106,10 +109,15 @@ cdef class Bezier3P:
             t: curve parameter in the range [0, 1].
 
         Raises:
+            TypeError: `t` is not a real number.
             ValueError: `t` is outside the range [0, 1].
 
         """
         if 0.0 <= t <= 1.0:
+            if t == 0.0:
+                return self.start_point
+            if t == 1.0:
+                return self.end_point
             return self.curve.point(t)
         else:
             raise ValueError("t not in range [0 to 1]")
@@ -121,6 +129,7 @@ cdef class Bezier3P:
             t: curve parameter in the range [0, 1].
 
         Raises:
+            TypeError: `t` is not a real number.
             ValueError: `t` is outside the range [0, 1].
 
         """
@@ -135,14 +144,15 @@ cdef class Bezier3P:
         The result contains `segments` + 1 :class:`Vec3` points.
 
         Args:
-            segments: count of approximation segments, must be >= 1.
+            segments: count of approximation segments in the range
+                [1, 1000000].
 
         Returns:
             List of :class:`Vec3` points.
 
         Raises:
             TypeError: `segments` is not an integer.
-            ValueError: `segments` is < 1.
+            ValueError: `segments` is outside the range [1, 1000000].
 
         """
         cdef Py_ssize_t count = _as_segment_count(segments)
@@ -164,8 +174,8 @@ cdef class Bezier3P:
         Args:
             distance: maximum distance from the curve midpoint to the chord
                 midpoint, must be a positive finite number.
-            segments: minimum count of initial approximation segments, must be
-                >= 1.
+            segments: minimum count of initial approximation segments in the
+                range [1, 1000000].
 
         Returns:
             List of :class:`Vec3` points.
@@ -173,21 +183,15 @@ cdef class Bezier3P:
         Raises:
             TypeError: a numeric argument has an invalid type.
             ValueError: `distance` is not positive and finite, or `segments` is
-                < 1.
+                outside the range [1, 1000000].
             RecursionError: the subdivision depth exceeds the recursion limit.
                 Check the input coordinates for very large or non-finite values.
 
         """
         if not isfinite(distance) or distance <= 0.0:
             raise ValueError("distance must be a positive finite number")
-        count_obj = operator.index(segments)
-        if count_obj < 1:
-            raise ValueError(segments)
-        cdef double dt
-        try:
-            dt = 1.0 / count_obj
-        except OverflowError:
-            dt = 1.0
+        cdef Py_ssize_t count = _as_segment_count(segments)
+        cdef double dt = 1.0 / count
         if dt <= 0.0 or 1.0 + dt == 1.0:
             dt = 1.0
         cdef double t0 = 0.0, t1
@@ -217,15 +221,15 @@ cdef class Bezier3P:
         """Returns the estimated curve length as polyline approximation.
 
         Args:
-            segments: count of approximation segments, must be >= 1. The
-                default is 128.
+            segments: count of approximation segments in the range
+                [1, 1000000]. The default is 128.
 
         Returns:
             Estimated curve length.
 
         Raises:
             TypeError: `segments` is not an integer.
-            ValueError: `segments` is < 1.
+            ValueError: `segments` is outside the range [1, 1000000].
 
         """
         cdef Py_ssize_t count = _as_segment_count(segments)

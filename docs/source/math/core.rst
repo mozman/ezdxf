@@ -167,6 +167,7 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
     best_fit_normal
     bezier_to_bspline
     closed_uniform_bspline
+    cubic_bezier_arc_parameters
     cubic_bezier_bbox
     cubic_bezier_from_3p
     cubic_bezier_from_arc
@@ -215,6 +216,8 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
 .. autofunction:: bezier_to_bspline
 
 .. autofunction:: closed_uniform_bspline
+
+.. autofunction:: cubic_bezier_arc_parameters
 
 .. autofunction:: cubic_bezier_bbox
 

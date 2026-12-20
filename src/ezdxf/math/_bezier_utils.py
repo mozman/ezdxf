@@ -24,6 +24,21 @@ else:
 
 _VECTOR_TYPES = _VEC2_TYPES + _VEC3_TYPES
 RECURSION_LIMIT = 1000
+MAX_SEGMENTS = 1_000_000
+
+
+def as_float(value: Any) -> float:
+    """Converts `value` to a float like the Cython double conversion.
+
+    Rejects strings and buffer objects which Python's ``float()`` function
+    parses.
+    """
+    if type(value) is float:
+        return value
+    value_type = type(value)
+    if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
+        raise TypeError(f"must be real number, not {value_type.__name__}")
+    return float(value)
 
 
 def as_vec3(point: Any, vector_class: type = Vec3) -> Vec3:
@@ -52,17 +67,21 @@ def normalize_points(points) -> tuple[Vec3, ...]:
 
 
 def as_segment_count(segments) -> int:
-    """Returns a validated segment count as integer."""
+    """Returns a validated segment count in the range [1, MAX_SEGMENTS]."""
     count = operator.index(segments)
     if count < 1:
-        raise ValueError(segments)
+        raise ValueError("segments must be >= 1")
+    if count > MAX_SEGMENTS:
+        raise ValueError(f"segments must be <= {MAX_SEGMENTS}")
     return count
 
 
-def validate_distance(distance) -> None:
-    """Validates that `distance` is a positive finite number."""
-    if not math.isfinite(distance) or distance <= 0.0:
+def validate_distance(distance) -> float:
+    """Returns `distance` as float and validates a positive finite number."""
+    value = as_float(distance)
+    if not math.isfinite(value) or value <= 0.0:
         raise ValueError("distance must be a positive finite number")
+    return value
 
 
 def approximate_curve(curve, segments) -> list[Vec3]:
@@ -95,7 +114,7 @@ def curve_length(curve, segments) -> float:
 
 def flatten_curve(curve, distance, segments) -> list[Vec3]:
     """Returns a flattened polyline approximation of the curve."""
-    validate_distance(distance)
+    distance = validate_distance(distance)
     count = as_segment_count(segments)
     try:
         dt = 1.0 / count

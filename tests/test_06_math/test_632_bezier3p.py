@@ -153,6 +153,8 @@ def test_approximate(bezier):
     for segments in (1.5, "2", None):
         with pytest.raises(TypeError):
             curve.approximate(segments)
+    with pytest.raises(ValueError):
+        curve.approximate(10**15)
 
     result = curve.approximate(1)
     assert isinstance(result, list)
@@ -261,14 +263,12 @@ def test_flattening_rejects_invalid_segments(bezier):
             curve.flattening(0.1, segments)
 
 
-def test_flattening_with_huge_segment_count_terminates(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+def test_flattening_rejects_huge_segment_count(bezier):
+    curve_cls, vec2_cls, _, _, _ = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
-    points = curve.flattening(0.1, segments=10**16)
-    assert len(points) >= 2
-    assert type(points[0]) is result_cls
-    assert points[0].isclose((0, 0, 0))
-    assert points[-1].isclose((10, 0, 0))
+    for segments in (10**15, 10**16):
+        with pytest.raises(ValueError):
+            curve.flattening(0.1, segments)
 
 
 def test_flattening_recursion_limit_raises_quickly(bezier):
@@ -332,6 +332,8 @@ def test_approximated_length_validation(bezier):
     for segments in (1.5, "2", None):
         with pytest.raises(TypeError):
             curve.approximated_length(segments)
+    with pytest.raises(ValueError):
+        curve.approximated_length(10**15)
     start = curve.start_point
     end = curve.end_point
     assert curve.approximated_length(1) == pytest.approx(start.distance(end))

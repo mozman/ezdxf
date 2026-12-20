@@ -49,8 +49,9 @@ def test_flattening_validation_and_recursion_limit():
     for segments in (1.5, "2", None):
         with pytest.raises(TypeError):
             curve.flattening(0.1, segments)
-    huge = curve.flattening(0.1, segments=10**16)
-    assert len(huge) >= 2
+    for segments in (10**15, 10**16):
+        with pytest.raises(ValueError):
+            curve.flattening(0.1, segments)
     bad_curve = Bezier3P(Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0)]))
     with pytest.raises(RecursionError):
         bad_curve.flattening(0.1)
