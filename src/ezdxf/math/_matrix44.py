@@ -2,11 +2,10 @@
 # Home-page: http://code.google.com/p/gameobjects/
 # Author: Will McGugan
 # Download-URL: http://code.google.com/p/gameobjects/downloads/list
-# Copyright (c) 2011-2024 Manfred Moitzi
+# Copyright (c) 2011-2026 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Sequence, Iterable, Iterator, TYPE_CHECKING, Optional
-import math
+from typing import Any, Sequence, Iterable, Iterator, TYPE_CHECKING, Optional
 import numpy as np
 import numpy.typing as npt
 
@@ -26,34 +25,132 @@ __all__ = ["Matrix44"]
 # optimization is not needed
 
 
-def floats(items: Iterable) -> list[float]:
-    return [float(v) for v in items]
+def _as_float(value: Any) -> float:
+    """Converts `value` to a float like the Cython double conversion.
+
+    Rejects strings and buffer objects which Python's ``float()`` function
+    parses.
+    """
+    if type(value) is float:
+        return value
+    value_type = type(value)
+    if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
+        raise TypeError(f"must be real number, not {value_type.__name__}")
+    return float(value)
 
 
-def matrix_values(values: Iterable) -> npt.NDArray[np.float64]:
+def _as_int(value: Any) -> int:
+    """Converts `value` to an int like the Cython int conversion."""
+    if isinstance(value, (str, bytes, bytearray, memoryview)):
+        raise TypeError("an integer is required")
+    if type(value) is int:
+        return value
+    if not hasattr(type(value), "__int__"):
+        raise TypeError("an integer is required")
+    return int(value)
+
+
+def _unpack_index(index: object) -> tuple[int, int]:
+    if not isinstance(index, tuple):
+        raise TypeError(
+            "Argument 'index' has incorrect type "
+            f"(expected tuple, got {type(index).__name__})"
+        )
+    return _as_int(index[0]), _as_int(index[1])
+
+
+def _matrix_values(values: Iterable) -> npt.NDArray[np.float64]:
     """Returns the 16 matrix values as an array of doubles.
 
-    Replicates the conversion of the C implementation: values are converted by
-    the ``__float__`` protocol and the count of values must be exactly 16.
-    ``str`` and ``bytes`` values are rejected because Python's ``float()``
-    parses these but the C implementation does not.
+    Values are converted by the Cython double conversion rules. Strings,
+    bytes, bytearray, and buffer objects are rejected.
 
     Raises:
         TypeError: a value is not a real number or `values` is not iterable.
         ValueError: the count of values is not 16.
 
     """
-    matrix = np.empty(16, dtype=np.float64)
+    result: list[float] = []
     count = 0
     for value in values:
         if count < 16:
-            if isinstance(value, (str, bytes)):
-                raise TypeError(f"must be real number, not {type(value).__name__}")
-            matrix[count] = float(value)
+            result.append(_as_float(value))
         count += 1
     if count != 16:
         raise ValueError("invalid argument count")
-    return matrix
+    return np.array(result, dtype=np.float64)
+
+
+def _det4(m: Sequence[float]) -> float:
+    return (
+        m[0] * m[5] * m[10] * m[15]
+        - m[0] * m[5] * m[11] * m[14]
+        + m[0] * m[6] * m[11] * m[13]
+        - m[0] * m[6] * m[9] * m[15]
+        + m[0] * m[7] * m[9] * m[14]
+        - m[0] * m[7] * m[10] * m[13]
+        - m[1] * m[6] * m[11] * m[12]
+        + m[1] * m[6] * m[8] * m[15]
+        - m[1] * m[7] * m[8] * m[14]
+        + m[1] * m[7] * m[10] * m[12]
+        - m[1] * m[4] * m[10] * m[15]
+        + m[1] * m[4] * m[11] * m[14]
+        + m[2] * m[7] * m[8] * m[13]
+        - m[2] * m[7] * m[9] * m[12]
+        + m[2] * m[4] * m[9] * m[15]
+        - m[2] * m[4] * m[11] * m[13]
+        + m[2] * m[5] * m[11] * m[12]
+        - m[2] * m[5] * m[8] * m[15]
+        - m[3] * m[4] * m[9] * m[14]
+        + m[3] * m[4] * m[10] * m[13]
+        - m[3] * m[5] * m[10] * m[12]
+        + m[3] * m[5] * m[8] * m[14]
+        - m[3] * m[6] * m[8] * m[13]
+        + m[3] * m[6] * m[9] * m[12]
+    )
+
+
+def _inv4(m: Sequence[float]) -> list[float]:
+    det = _det4(m)
+    if det == 0.0:
+        raise ZeroDivisionError("float division")
+    f = 1.0 / det
+    # fmt: off
+    return [
+        (m[6] * m[11] * m[13] - m[7] * m[10] * m[13] + m[7] * m[9] * m[14]
+         - m[5] * m[11] * m[14] - m[6] * m[9] * m[15] + m[5] * m[10] * m[15]) * f,
+        (m[3] * m[10] * m[13] - m[2] * m[11] * m[13] - m[3] * m[9] * m[14]
+         + m[1] * m[11] * m[14] + m[2] * m[9] * m[15] - m[1] * m[10] * m[15]) * f,
+        (m[2] * m[7] * m[13] - m[3] * m[6] * m[13] + m[3] * m[5] * m[14]
+         - m[1] * m[7] * m[14] - m[2] * m[5] * m[15] + m[1] * m[6] * m[15]) * f,
+        (m[3] * m[6] * m[9] - m[2] * m[7] * m[9] - m[3] * m[5] * m[10]
+         + m[1] * m[7] * m[10] + m[2] * m[5] * m[11] - m[1] * m[6] * m[11]) * f,
+        (m[7] * m[10] * m[12] - m[6] * m[11] * m[12] - m[7] * m[8] * m[14]
+         + m[4] * m[11] * m[14] + m[6] * m[8] * m[15] - m[4] * m[10] * m[15]) * f,
+        (m[2] * m[11] * m[12] - m[3] * m[10] * m[12] + m[3] * m[8] * m[14]
+         - m[0] * m[11] * m[14] - m[2] * m[8] * m[15] + m[0] * m[10] * m[15]) * f,
+        (m[3] * m[6] * m[12] - m[2] * m[7] * m[12] - m[3] * m[4] * m[14]
+         + m[0] * m[7] * m[14] + m[2] * m[4] * m[15] - m[0] * m[6] * m[15]) * f,
+        (m[2] * m[7] * m[8] - m[3] * m[6] * m[8] + m[3] * m[4] * m[10]
+         - m[0] * m[7] * m[10] - m[2] * m[4] * m[11] + m[0] * m[6] * m[11]) * f,
+        (m[5] * m[11] * m[12] - m[7] * m[9] * m[12] + m[7] * m[8] * m[13]
+         - m[4] * m[11] * m[13] - m[5] * m[8] * m[15] + m[4] * m[9] * m[15]) * f,
+        (m[3] * m[9] * m[12] - m[1] * m[11] * m[12] - m[3] * m[8] * m[13]
+         + m[0] * m[11] * m[13] + m[1] * m[8] * m[15] - m[0] * m[9] * m[15]) * f,
+        (m[1] * m[7] * m[12] - m[3] * m[5] * m[12] + m[3] * m[4] * m[13]
+         - m[0] * m[7] * m[13] - m[1] * m[4] * m[15] + m[0] * m[5] * m[15]) * f,
+        (m[3] * m[5] * m[8] - m[1] * m[7] * m[8] - m[3] * m[4] * m[9]
+         + m[0] * m[7] * m[9] + m[1] * m[4] * m[11] - m[0] * m[5] * m[11]) * f,
+        (m[6] * m[9] * m[12] - m[5] * m[10] * m[12] - m[6] * m[8] * m[13]
+         + m[4] * m[10] * m[13] + m[5] * m[8] * m[14] - m[4] * m[9] * m[14]) * f,
+        (m[1] * m[10] * m[12] - m[2] * m[9] * m[12] + m[2] * m[8] * m[13]
+         - m[0] * m[10] * m[13] - m[1] * m[8] * m[14] + m[0] * m[9] * m[14]) * f,
+        (m[2] * m[5] * m[12] - m[1] * m[6] * m[12] - m[2] * m[4] * m[13]
+         + m[0] * m[6] * m[13] + m[1] * m[4] * m[14] - m[0] * m[5] * m[14]) * f,
+        (m[1] * m[6] * m[8] - m[2] * m[5] * m[8] + m[2] * m[4] * m[9]
+         - m[0] * m[6] * m[9] - m[1] * m[4] * m[10] + m[0] * m[5] * m[10]) * f,
+    ]
+    # fmt: on
 
 
 class Matrix44:
@@ -105,17 +202,20 @@ class Matrix44:
         if nargs == 0:
             self._matrix = Matrix44._identity.copy()
         elif nargs == 1:
-            self._matrix = matrix_values(args[0])
+            self._matrix = _matrix_values(args[0])
         elif nargs == 4:
-            self._matrix = matrix_values(chain(*args))
+            self._matrix = _matrix_values(chain(*args))
         else:
             raise ValueError(
                 "invalid argument count: 4 row vectors or iterable of 16 numbers"
             )
 
+    def __reduce__(self):
+        return Matrix44, (tuple(self),)
+
     def __repr__(self) -> str:
         """Returns the representation string of the matrix in row-major order:
-        ``Matrix44((col0, col1, col2, col3), (...), (...), (...))``
+        ``Matrix44((row0), (row1), (row2), (row3))``.
         """
 
         def format_row(row):
@@ -131,12 +231,32 @@ class Matrix44:
         https://stackoverflow.com/questions/10629737/convert-3d-4x4-rotation-matrix-into-2d
         """
         m = self._matrix
-        return m[0], m[1], 0.0, m[4], m[5], 0.0, m[12], m[13], 1.0
+        return (
+            float(m[0]),
+            float(m[1]),
+            0.0,
+            float(m[4]),
+            float(m[5]),
+            0.0,
+            float(m[12]),
+            float(m[13]),
+            1.0,
+        )
 
     @staticmethod
     def from_2d_transformation(components: Sequence[float]) -> Matrix44:
-        """Returns the :class:`Matrix44` class for an affine 2D (3x3) transformation
-        matrix defined by 6 float values: m11, m12, m21, m22, m31, m32.
+        """Returns a :class:`Matrix44` object for an affine 2D (3x3)
+        transformation matrix.
+
+        Six real numbers define the matrix: m11, m12, m21, m22, m31, m32.
+
+        Args:
+            components: sequence of 6 real numbers.
+
+        Raises:
+            ValueError: the count of `components` is not 6.
+            TypeError: a component is not a real number.
+
         """
         if len(components) != 6:
             raise ValueError(
@@ -145,38 +265,54 @@ class Matrix44:
 
         m44 = Matrix44()
         m = m44._matrix
-        m[0] = components[0]
-        m[1] = components[1]
-        m[4] = components[2]
-        m[5] = components[3]
-        m[12] = components[4]
-        m[13] = components[5]
+        m[0] = _as_float(components[0])
+        m[1] = _as_float(components[1])
+        m[4] = _as_float(components[2])
+        m[5] = _as_float(components[3])
+        m[12] = _as_float(components[4])
+        m[13] = _as_float(components[5])
         return m44
 
     def get_row(self, row: int) -> tuple[float, ...]:
-        """Get row as list of four float values.
+        """Returns a row as a tuple of four float values.
 
         Args:
-            row: row index [0 .. 3]
+            row: row index in the range [0 .. 3].
+
+        Raises:
+            IndexError: `row` is out of range.
 
         """
+        row = _as_int(row)
         if 0 <= row < 4:
             index = row * 4
-            return tuple(self._matrix[index : index + 4])
+            return tuple(self._matrix[index : index + 4].tolist())
         else:
             raise IndexError(f"invalid row index: {row}")
 
     def set_row(self, row: int, values: Sequence[float]) -> None:
         """Sets the values in a row.
 
+        A sequence with less than four values changes only the leading
+        entries. Values after the fourth entry are ignored.
+
         Args:
-            row: row index [0 .. 3]
-            values: iterable of four row values
+            row: row index in the range [0 .. 3].
+            values: sequence of up to four real numbers.
+
+        Raises:
+            IndexError: `row` is out of range.
+            TypeError: a value is not a real number or `values` has no length.
 
         """
+        row = _as_int(row)
+        count = len(values)
         if 0 <= row < 4:
-            index = row * 4
-            self._matrix[index : index + len(values)] = floats(values)
+            count = min(count, 4)
+            start = row * 4
+            m = self._matrix
+            for i in range(count):
+                m[start + i] = _as_float(values[i])
         else:
             raise IndexError(f"invalid row index: {row}")
 
@@ -184,35 +320,54 @@ class Matrix44:
         """Returns a column as a tuple of four floats.
 
         Args:
-            col: column index [0 .. 3]
+            col: column index in the range [0 .. 3].
+
+        Raises:
+            IndexError: `col` is out of range.
+
         """
+        col = _as_int(col)
         if 0 <= col < 4:
             m = self._matrix
-            return m[col], m[col + 4], m[col + 8], m[col + 12]
+            return (
+                float(m[col]),
+                float(m[col + 4]),
+                float(m[col + 8]),
+                float(m[col + 12]),
+            )
         else:
-            raise IndexError(f"invalid row index: {col}")
+            raise IndexError(f"invalid col index: {col}")
 
     def set_col(self, col: int, values: Sequence[float]):
         """Sets the values in a column.
 
+        A sequence with less than four values changes only the leading
+        entries. Values after the fourth entry are ignored.
+
         Args:
-            col: column index [0 .. 3]
-            values: iterable of four column values
+            col: column index in the range [0 .. 3].
+            values: sequence of up to four real numbers.
+
+        Raises:
+            IndexError: `col` is out of range.
+            TypeError: a value is not a real number or `values` has no length.
 
         """
+        col = _as_int(col)
+        count = len(values)
         if 0 <= col < 4:
+            count = min(count, 4)
             m = self._matrix
-            a, b, c, d = values
-            m[col] = float(a)
-            m[col + 4] = float(b)
-            m[col + 8] = float(c)
-            m[col + 12] = float(d)
+            for i in range(count):
+                m[col + i * 4] = _as_float(values[i])
         else:
-            raise IndexError(f"invalid row index: {col}")
+            raise IndexError(f"invalid col index: {col}")
 
     def copy(self) -> Matrix44:
-        """Returns a copy of same type."""
-        return self.__class__(self._matrix)
+        """Returns a copy of the matrix as a :class:`Matrix44` object."""
+        clone = Matrix44()
+        clone._matrix = self._matrix.copy()
+        return clone
 
     __copy__ = copy
 
@@ -240,9 +395,13 @@ class Matrix44:
 
     @property
     def is_cartesian(self) -> bool:
-        """Returns ``True`` if target coordinate system is a right handed
+        """Returns ``True`` if the target coordinate system is a right-handed
         orthogonal coordinate system.
+
+        All three axes must be pairwise orthogonal.
         """
+        if not self.is_orthogonal:
+            return False
         return self.uy.cross(self.uz).normalize().isclose(self.ux.normalize())
 
     @property
@@ -257,57 +416,58 @@ class Matrix44:
         uy = self.uy.normalize()
         uz = self.uz.normalize()
         return (
-            abs(ux.dot(uy)) <= 1e-9
-            and abs(ux.dot(uz)) <= 1e-9
-            and abs(uy.dot(uz)) <= 1e-9
+            abs(ux.dot(uy)) < 1e-9 and abs(ux.dot(uz)) < 1e-9 and abs(uy.dot(uz)) < 1e-9
         )
 
-    @classmethod
+    @staticmethod
     def scale(
-        cls, sx: float, sy: Optional[float] = None, sz: Optional[float] = None
+        sx: float, sy: Optional[float] = None, sz: Optional[float] = None
     ) -> Matrix44:
         """Returns a scaling transformation matrix. If `sy` is ``None``,
         `sy` = `sx`, and if `sz` is ``None`` `sz` = `sx`.
 
         """
-        if sy is None:
-            sy = sx
-        if sz is None:
-            sz = sx
+        sx = _as_float(sx)
+        sy = sx if sy is None else _as_float(sy)
+        sz = sx if sz is None else _as_float(sz)
         # fmt: off
-        m = cls([
-            float(sx), 0., 0., 0.,
-            0., float(sy), 0., 0.,
-            0., 0., float(sz), 0.,
+        m = Matrix44([
+            sx, 0., 0., 0.,
+            0., sy, 0., 0.,
+            0., 0., sz, 0.,
             0., 0., 0., 1.
         ])
         # fmt: on
         return m
 
-    @classmethod
-    def translate(cls, dx: float, dy: float, dz: float) -> Matrix44:
+    @staticmethod
+    def translate(dx: float, dy: float, dz: float) -> Matrix44:
         """Returns a translation matrix for translation vector (dx, dy, dz)."""
+        dx = _as_float(dx)
+        dy = _as_float(dy)
+        dz = _as_float(dz)
         # fmt: off
-        return cls([
+        return Matrix44([
             1., 0., 0., 0.,
             0., 1., 0., 0.,
             0., 0., 1., 0.,
-            float(dx), float(dy), float(dz), 1.
+            dx, dy, dz, 1.
         ])
         # fmt: on
 
-    @classmethod
-    def x_rotate(cls, angle: float) -> Matrix44:
+    @staticmethod
+    def x_rotate(angle: float) -> Matrix44:
         """Returns a rotation matrix about the x-axis.
 
         Args:
             angle: rotation angle in radians
 
         """
+        angle = _as_float(angle)
         cos_a = cos(angle)
         sin_a = sin(angle)
         # fmt: off
-        return cls([
+        return Matrix44([
             1., 0., 0., 0.,
             0., cos_a, sin_a, 0.,
             0., -sin_a, cos_a, 0.,
@@ -315,18 +475,19 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
-    def y_rotate(cls, angle: float) -> Matrix44:
+    @staticmethod
+    def y_rotate(angle: float) -> Matrix44:
         """Returns a rotation matrix about the y-axis.
 
         Args:
             angle: rotation angle in radians
 
         """
+        angle = _as_float(angle)
         cos_a = cos(angle)
         sin_a = sin(angle)
         # fmt: off
-        return cls([
+        return Matrix44([
             cos_a, 0., -sin_a, 0.,
             0., 1., 0., 0.,
             sin_a, 0., cos_a, 0.,
@@ -334,18 +495,19 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
-    def z_rotate(cls, angle: float) -> Matrix44:
+    @staticmethod
+    def z_rotate(angle: float) -> Matrix44:
         """Returns a rotation matrix about the z-axis.
 
         Args:
             angle: rotation angle in radians
 
         """
+        angle = _as_float(angle)
         cos_a = cos(angle)
         sin_a = sin(angle)
         # fmt: off
-        return cls([
+        return Matrix44([
             cos_a, sin_a, 0., 0.,
             -sin_a, cos_a, 0., 0.,
             0., 0., 1., 0.,
@@ -353,8 +515,8 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
-    def axis_rotate(cls, axis: UVec, angle: float) -> Matrix44:
+    @staticmethod
+    def axis_rotate(axis: UVec, angle: float) -> Matrix44:
         """Returns a rotation matrix about an arbitrary `axis`.
 
         Args:
@@ -362,12 +524,13 @@ class Matrix44:
             angle: rotation angle in radians
 
         """
+        angle = _as_float(angle)
         c = cos(angle)
         s = sin(angle)
         omc = 1.0 - c
         x, y, z = Vec3(axis).normalize()
         # fmt: off
-        return cls([
+        return Matrix44([
             x * x * omc + c, y * x * omc + z * s, x * z * omc - y * s, 0.,
             x * y * omc - z * s, y * y * omc + c, y * z * omc + x * s, 0.,
             x * z * omc + y * s, y * z * omc - x * s, z * z * omc + c, 0.,
@@ -375,8 +538,8 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
-    def xyz_rotate(cls, angle_x: float, angle_y: float, angle_z: float) -> Matrix44:
+    @staticmethod
+    def xyz_rotate(angle_x: float, angle_y: float, angle_z: float) -> Matrix44:
         """Returns a rotation matrix for rotation about each axis.
 
         Args:
@@ -385,6 +548,9 @@ class Matrix44:
             angle_z: rotation angle about z-axis in radians
 
         """
+        angle_x = _as_float(angle_x)
+        angle_y = _as_float(angle_y)
+        angle_z = _as_float(angle_z)
         cx = cos(angle_x)
         sx = sin(angle_x)
         cy = cos(angle_y)
@@ -395,7 +561,7 @@ class Matrix44:
         sxsy = sx * sy
         cxsy = cx * sy
         # fmt: off
-        return cls([
+        return Matrix44([
             cy * cz, sxsy * cz + cx * sz, -cxsy * cz + sx * sz, 0.,
             -cy * sz, -sxsy * sz + cx * cz, cxsy * sz + sx * cz, 0.,
             sy, -sx * cy, cx * cy, 0.,
@@ -403,8 +569,8 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
-    def shear_xy(cls, angle_x: float = 0, angle_y: float = 0) -> Matrix44:
+    @staticmethod
+    def shear_xy(angle_x: float = 0, angle_y: float = 0) -> Matrix44:
         """Returns a translation matrix for shear mapping (visually similar
         to slanting) in the xy-plane.
 
@@ -413,10 +579,12 @@ class Matrix44:
             angle_y: slanting angle in y direction in radians
 
         """
-        tx = math.tan(angle_x)
-        ty = math.tan(angle_y)
+        angle_x = _as_float(angle_x)
+        angle_y = _as_float(angle_y)
+        tx = tan(angle_x)
+        ty = tan(angle_y)
         # fmt: off
-        return cls([
+        return Matrix44([
             1., ty, 0., 0.,
             tx, 1., 0., 0.,
             0., 0., 1., 0.,
@@ -424,9 +592,8 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
+    @staticmethod
     def perspective_projection(
-        cls,
         left: float,
         right: float,
         top: float,
@@ -445,8 +612,14 @@ class Matrix44:
             far: Coordinate of the far clipping plane
 
         """
+        left = _as_float(left)
+        right = _as_float(right)
+        top = _as_float(top)
+        bottom = _as_float(bottom)
+        near = _as_float(near)
+        far = _as_float(far)
         # fmt: off
-        return cls([
+        return Matrix44([
             (2. * near) / (right - left), 0., 0., 0.,
             0., (2. * near) / (top - bottom), 0., 0.,
             (right + left) / (right - left), (top + bottom) / (top - bottom),
@@ -455,9 +628,9 @@ class Matrix44:
         ])
         # fmt: on
 
-    @classmethod
+    @staticmethod
     def perspective_projection_fov(
-        cls, fov: float, aspect: float, near: float, far: float
+        fov: float, aspect: float, near: float, far: float
     ) -> Matrix44:
         """Returns a matrix for a 2D projection.
 
@@ -468,12 +641,16 @@ class Matrix44:
             far: Coordinate of the far clipping plane
 
         """
+        fov = _as_float(fov)
+        aspect = _as_float(aspect)
+        near = _as_float(near)
+        far = _as_float(far)
         vrange = near * tan(fov / 2.0)
         left = -vrange * aspect
         right = vrange * aspect
         bottom = -vrange
         top = vrange
-        return cls.perspective_projection(left, right, bottom, top, near, far)
+        return Matrix44.perspective_projection(left, right, top, bottom, near, far)
 
     @staticmethod
     def chain(*matrices: Matrix44) -> Matrix44:
@@ -514,33 +691,51 @@ class Matrix44:
         # fmt: on
 
     def __setitem__(self, index: tuple[int, int], value: float):
-        """Set (row, column) element."""
-        row, col = index
+        """Sets the (row, column) element.
+
+        Args:
+            index: tuple of row and column index values.
+            value: real number value to set.
+
+        Raises:
+            TypeError: `index` is not a tuple or `value` is not a real number.
+            IndexError: the index is out of range.
+
+        """
+        row, col = _unpack_index(index)
+        value = _as_float(value)
         if 0 <= row < 4 and 0 <= col < 4:
-            self._matrix[row * 4 + col] = float(value)
+            self._matrix[row * 4 + col] = value
         else:
             raise IndexError(f"index out of range: {index}")
 
-    def __getitem__(self, index: tuple[int, int]):
-        """Get (row, column) element."""
-        row, col = index
+    def __getitem__(self, index: tuple[int, int]) -> float:
+        """Returns the (row, column) element.
+
+        Args:
+            index: tuple of row and column index values.
+
+        Raises:
+            TypeError: `index` is not a tuple.
+            IndexError: the index is out of range.
+
+        """
+        row, col = _unpack_index(index)
         if 0 <= row < 4 and 0 <= col < 4:
-            return self._matrix[row * 4 + col]
+            return float(self._matrix[row * 4 + col])
         else:
             raise IndexError(f"index out of range: {index}")
 
     def __iter__(self) -> Iterator[float]:
         """Iterates over all matrix values."""
-        return iter(self._matrix)
+        return iter(self._matrix.tolist())
 
     def __mul__(self, other: Matrix44) -> Matrix44:
         """Returns a new matrix as result of the matrix multiplication with
         another matrix.
         """
-        m1 = self._matrix.reshape(4, 4)
-        m2 = other._matrix.reshape(4, 4)
-        result = np.matmul(m1, m2)
-        return self.__class__(np.ravel(result))
+        result = self.copy()
+        return result.__imul__(other)
 
     # __matmul__ = __mul__ does not work!
 
@@ -548,13 +743,16 @@ class Matrix44:
         """Returns a new matrix as result of the matrix multiplication with
         another matrix.
         """
-        m1 = self._matrix.reshape(4, 4)
-        m2 = other._matrix.reshape(4, 4)
-        result = np.matmul(m1, m2)
-        return self.__class__(np.ravel(result))
+        result = self.copy()
+        return result.__imul__(other)
 
     def __imul__(self, other: Matrix44) -> Matrix44:
         """Inplace multiplication with another matrix."""
+        if not isinstance(other, Matrix44):
+            raise TypeError(
+                "Argument 'other' has incorrect type "
+                f"(expected Matrix44, got {type(other).__name__})"
+            )
         m1 = self._matrix.reshape(4, 4)
         m2 = other._matrix.reshape(4, 4)
         result = np.matmul(m1, m2)
@@ -597,22 +795,18 @@ class Matrix44:
     ocs_to_wcs = transform_direction
 
     def transform_vertices(self, vectors: Iterable[UVec]) -> Iterator[Vec3]:
-        """Returns an iterable of transformed vertices."""
-        # fmt: off
-        (
-            m0, m1, m2, m3,
-            m4, m5, m6, m7,
-            m8, m9, m10, m11,
-            m12, m13, m14, m15,
-        ) = self._matrix
-        # fmt: on
+        """Returns an iterable of transformed vertices.
+
+        The generator reads the current matrix values for each vector.
+        """
         for vector in vectors:
+            m = self._matrix
             x, y, z = Vec3(vector)
             # fmt: off
             yield Vec3(
-                x * m0 + y * m4 + z * m8 + m12,
-                x * m1 + y * m5 + z * m9 + m13,
-                x * m2 + y * m6 + z * m10 + m14
+                x * m[0] + y * m[4] + z * m[8] + m[12],
+                x * m[1] + y * m[5] + z * m[9] + m[13],
+                x * m[2] + y * m[6] + z * m[10] + m[14]
             )
             # fmt: on
 
@@ -647,10 +841,25 @@ class Matrix44:
             yield Vec2(x * m0 + y * m4 + m12, x * m1 + y * m5 + m13)
 
     def transform_array_inplace(self, array: np.ndarray, ndim: int) -> None:
-        """Transforms a numpy array inplace, the argument `ndim` defines the dimensions
-        to transform, this allows 2D/3D transformation on arrays with more columns
-        e.g. a polyline array which stores points as (x, y, start_width, end_width,
-        bulge) values.
+        """Transforms a NumPy array in place.
+
+        The `ndim` argument defines the count of dimensions to transform. This
+        allows 2D and 3D transformations of arrays with additional columns.
+        For example, a polyline array can store points as (x, y, start_width,
+        end_width, bulge) values.
+
+        The `array` argument must be a writable, C-contiguous NumPy array of
+        dtype ``float64`` with two dimensions and at least `ndim` columns.
+
+        Args:
+            array: NumPy array to transform.
+            ndim: count of dimensions to transform, 2 or 3.
+
+        Raises:
+            ValueError: `array` has an invalid dtype, layout, or dimensions,
+                or `ndim` is not 2 or 3.
+            AssertionError: `array` has too few columns.
+            TypeError: `ndim` cannot be converted to an integer.
 
         .. versionadded:: 1.1
 
@@ -658,17 +867,36 @@ class Matrix44:
         # This implementation exist only for compatibility to the Cython implementation!
         # This version is 3.4x faster than the Cython version of Matrix44.fast_2d_transform()
         # for larger point arrays but 10.5x slower than the Cython version of this method.
-        if ndim == 2:
+        _ndim = _as_int(ndim)
+        if _ndim == 2:
+            assert array.shape[1] > 1
             m = np.array(self.get_2d_transformation(), dtype=np.float64).reshape(3, 3)
-        elif ndim == 3:
-            m = np.array(self._matrix, dtype=np.float64).reshape(4, 4)
+        elif _ndim == 3:
+            assert array.shape[1] > 2
+            m = self._matrix.reshape(4, 4)
         else:
             raise ValueError("ndim has to be 2 or 3")
 
+        if array.ndim != 2:
+            raise ValueError(
+                "Buffer has wrong number of dimensions "
+                f"(expected 2, got {array.ndim})"
+            )
+        if not array.flags.c_contiguous:
+            raise ValueError("ndarray is not C-contiguous")
+        if not array.flags.writeable:
+            raise ValueError("buffer source array is read-only")
+        if array.dtype != np.float64:
+            raise ValueError(
+                "Buffer dtype mismatch, "
+                f"expected 'double' but got '{array.dtype.name}'"
+            )
+
         v = np.matmul(
-            np.concatenate((array[:, :ndim], np.ones((array.shape[0], 1))), axis=1), m
+            np.concatenate((array[:, :_ndim], np.ones((array.shape[0], 1))), axis=1),
+            m,
         )
-        array[:, :ndim] = v[:, :ndim].copy()
+        array[:, :_ndim] = v[:, :_ndim]
 
     def transform_directions(
         self, vectors: Iterable[UVec], normalize=False
@@ -676,15 +904,16 @@ class Matrix44:
         """Returns an iterable of transformed direction vectors without
         translation.
 
+        The generator reads the current matrix values for each vector.
         """
-        m0, m1, m2, m3, m4, m5, m6, m7, m8, m9, m10, *_ = self._matrix
         for vector in vectors:
+            m = self._matrix
             x, y, z = Vec3(vector)
             # fmt: off
             v = Vec3(
-                x * m0 + y * m4 + z * m8,
-                x * m1 + y * m5 + z * m9,
-                x * m2 + y * m6 + z * m10
+                x * m[0] + y * m[4] + z * m[8],
+                x * m[1] + y * m[5] + z * m[9],
+                x * m[2] + y * m[6] + z * m[10]
             )
             # fmt: on
             yield v.normalize() if normalize else v
@@ -725,18 +954,14 @@ class Matrix44:
         self._matrix = np.ravel(m.T)
 
     def determinant(self) -> float:
-        """Returns determinant."""
-        return np.linalg.det(self._matrix.reshape(4, 4))
+        """Returns the determinant of the matrix."""
+        return _det4(self._matrix.tolist())
 
     def inverse(self) -> None:
-        """Calculates the inverse of the matrix.
+        """Calculates the inverse of the matrix in place.
 
         Raises:
-             ZeroDivisionError: if matrix has no inverse.
+            ZeroDivisionError: the matrix has no inverse.
 
         """
-        try:
-            inverse = np.linalg.inv(self._matrix.reshape(4, 4))
-        except np.linalg.LinAlgError:
-            raise ZeroDivisionError
-        self._matrix = np.ravel(inverse)
+        self._matrix = np.array(_inv4(self._matrix.tolist()), dtype=np.float64)

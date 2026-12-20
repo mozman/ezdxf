@@ -1,4 +1,4 @@
-#  Copyright (c) 2020-2023, Manfred Moitzi
+#  Copyright (c) 2020-2026, Manfred Moitzi
 #  License: MIT License
 # Test only basic features of Cython implementation,
 # Full testing and compatibility check with Python implementation
@@ -72,6 +72,21 @@ def test_get_origin():
     m = Matrix44()
     m.set_row(3, (7, 8, 9))
     assert m.origin == (7, 8, 9)
+
+
+def test_multiply_inplace_with_self():
+    m = Matrix44(range(16))
+    expected = m * m
+    m *= m
+    assert tuple(m) == tuple(expected)
+    assert m.get_row(1) == (152, 174, 196, 218)
+
+
+def test_perspective_projection_fov_keeps_y_orientation():
+    from math import pi
+
+    m = Matrix44.perspective_projection_fov(pi / 2, 1.0, 1.0, 3.0)
+    assert m[1, 1] > 0
 
 
 def test_array_inplace_transformation():

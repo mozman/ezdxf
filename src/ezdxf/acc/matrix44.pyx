@@ -1,5 +1,5 @@
 # cython: language_level=3
-# Copyright (c) 2020-2024, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from typing import Sequence, Iterable, Tuple, TYPE_CHECKING, Iterator
 from itertools import chain
@@ -206,10 +206,16 @@ cdef class Matrix44:
 
     @property
     def is_cartesian(self) -> bool:
-        cdef Vec3 x_axis = v3_normalize(
-            v3_cross(self.get_uy(), self.get_uz()), 1.0
-        )
         cdef Vec3 ux = v3_normalize(self.get_ux(), 1.0)
+        cdef Vec3 uy = v3_normalize(self.get_uy(), 1.0)
+        cdef Vec3 uz = v3_normalize(self.get_uz(), 1.0)
+        if not (
+            fabs(v3_dot(ux, uy)) < 1e-9
+            and fabs(v3_dot(ux, uz)) < 1e-9
+            and fabs(v3_dot(uy, uz)) < 1e-9
+        ):
+            return False
+        cdef Vec3 x_axis = v3_normalize(v3_cross(uy, uz), 1.0)
         return v3_isclose(x_axis, ux, REL_TOL, ABS_TOL)
 
     @property
@@ -351,7 +357,7 @@ cdef class Matrix44:
         right = vrange * aspect
         bottom = -vrange
         top = vrange
-        return Matrix44.perspective_projection(left, right, bottom, top, near,
+        return Matrix44.perspective_projection(left, right, top, bottom, near,
                                                far)
 
     @staticmethod
@@ -363,7 +369,7 @@ cdef class Matrix44:
 
     def __imul__(self, Matrix44 other) -> Matrix44:
         cdef double[16] m1 = self.m
-        cdef double *m2 = other.m
+        cdef double[16] m2 = other.m
 
         self.m[0] = m1[0] * m2[0] + m1[1] * m2[4] + m1[2] * m2[8] + \
                     m1[3] * m2[12]
@@ -592,10 +598,25 @@ cdef class Matrix44:
             yield res
 
     def transform_array_inplace(self, array: np.ndarray, ndim: int) -> None:
-        """Transforms a numpy array inplace, the argument `ndim` defines the dimensions
-        to transform, this allows 2D/3D transformation on arrays with more columns
-        e.g. a polyline array which stores points as (x, y, start_width, end_width,
-        bulge) values.
+        """Transforms a NumPy array in place.
+
+        The `ndim` argument defines the count of dimensions to transform. This
+        allows 2D and 3D transformations of arrays with additional columns.
+        For example, a polyline array can store points as (x, y, start_width,
+        end_width, bulge) values.
+
+        The `array` argument must be a writable, C-contiguous NumPy array of
+        dtype ``float64`` with two dimensions and at least `ndim` columns.
+
+        Args:
+            array: NumPy array to transform.
+            ndim: count of dimensions to transform, 2 or 3.
+
+        Raises:
+            ValueError: `array` has an invalid dtype, layout, or dimensions,
+                or `ndim` is not 2 or 3.
+            AssertionError: `array` has too few columns.
+            TypeError: `ndim` cannot be converted to an integer.
 
         """
         cdef int _ndim = ndim

@@ -1,4 +1,4 @@
-# Copyright (c) 2010-2023, Manfred Moitzi
+# Copyright (c) 2010-2026, Manfred Moitzi
 # License: MIT License
 import pytest
 import pickle
@@ -173,9 +173,9 @@ class TestMatrix44:
         assert matrix.get_col(3) == (0.0, 0.0, 0.0, 1.0)
 
     def test_get_col_index_error(self, m44):
-        with pytest.raises(IndexError):
+        with pytest.raises(IndexError, match="invalid col index"):
             m44().get_col(-1)
-        with pytest.raises(IndexError):
+        with pytest.raises(IndexError, match="invalid col index"):
             m44().get_col(4)
 
     def test_set_col(self, m44):
@@ -190,16 +190,53 @@ class TestMatrix44:
         assert matrix.get_col(3) == (14.0, 15.0, 16.0, 17.0)
 
     def test_set_col_index_error(self, m44):
-        with pytest.raises(IndexError):
+        with pytest.raises(IndexError, match="invalid col index"):
             m44().set_col(-1, (0,))
-        with pytest.raises(IndexError):
+        with pytest.raises(IndexError, match="invalid col index"):
             m44().set_col(4, (0,))
+
+    def test_set_row_accepts_partial_and_extra_values(self, m44):
+        matrix = m44()
+        matrix.set_row(0, ())
+        assert matrix.get_row(0) == (1.0, 0.0, 0.0, 0.0)
+        matrix.set_row(0, (2,))
+        assert matrix.get_row(0) == (2.0, 0.0, 0.0, 0.0)
+        matrix.set_row(0, (2, 3, 4, 5))
+        assert matrix.get_row(0) == (2.0, 3.0, 4.0, 5.0)
+        matrix.set_row(0, (6, 7, 8, 9, 10))
+        assert matrix.get_row(0) == (6.0, 7.0, 8.0, 9.0)
+        assert matrix.get_row(1) == (0.0, 1.0, 0.0, 0.0)
+        matrix.set_row(0, (1, 2, 3, 4, "ignored"))
+        assert matrix.get_row(0) == (1.0, 2.0, 3.0, 4.0)
+        matrix.set_row(3, (10, 11, 12, 13, 14))
+        assert matrix.get_row(3) == (10.0, 11.0, 12.0, 13.0)
+
+    def test_set_col_accepts_partial_and_extra_values(self, m44):
+        matrix = m44()
+        matrix.set_col(1, ())
+        assert matrix.get_col(1) == (0.0, 1.0, 0.0, 0.0)
+        matrix.set_col(1, (2,))
+        assert matrix.get_col(1) == (2.0, 1.0, 0.0, 0.0)
+        matrix.set_col(1, (2, 3, 4, 5))
+        assert matrix.get_col(1) == (2.0, 3.0, 4.0, 5.0)
+        matrix.set_col(1, (6, 7, 8, 9, 10))
+        assert matrix.get_col(1) == (6.0, 7.0, 8.0, 9.0)
+        assert matrix.get_col(2) == (0.0, 0.0, 1.0, 0.0)
+        matrix.set_col(1, (1, 2, 3, 4, "ignored"))
+        assert matrix.get_col(1) == (1.0, 2.0, 3.0, 4.0)
+        matrix.set_col(3, (10, 11, 12, 13, 14))
+        assert matrix.get_col(3) == (10.0, 11.0, 12.0, 13.0)
 
     def test_is_orthogonal(self, m44):
         assert m44().is_orthogonal is True
 
     def test_is_cartesian(self, m44):
         assert m44().is_cartesian is True
+
+    def test_skewed_basis_is_not_cartesian(self, m44):
+        matrix = m44.ucs(ux=(0, 0, 1), uy=(1, 1, 0), uz=(0, 1, 0))
+        assert matrix.is_orthogonal is False
+        assert matrix.is_cartesian is False
 
     @pytest.mark.parametrize("scale", [(2, 2, 2), (2, 3, 4)])
     def test_scaled_matrix_is_cartesian(self, scale, m44):
@@ -230,6 +267,10 @@ class TestMatrix44:
 
     def test_perspective_projection_fov(self, m44):
         m = m44.perspective_projection_fov(pi / 2, 1.0, 1.0, 3.0)
+        assert m.get_row(1)[0] == 0.0
+        assert m[1, 1] > 0.0
+        assert m[1, 1] == pytest.approx(1.0)
+        assert m.get_row(1)[2:] == (0.0, 0.0)
         assert m.get_row(2)[2:] == (-2.0, -1.0)
         assert m.get_row(3) == (0.0, 0.0, -3.0, 0.0)
 
@@ -308,6 +349,79 @@ class TestMatrix44:
         res = m1 @ m2
         assert equal_matrix(res, expected)
 
+    def test_multiply_inplace_with_self(self, m44):
+        matrix = m44(range(16))
+        expected = matrix * matrix
+        matrix *= matrix
+        assert tuple(matrix) == tuple(expected)
+        assert matrix.get_row(1) == (152.0, 174.0, 196.0, 218.0)
+
+    def test_multiplication_rejects_non_matrix_operand(self, m44):
+        matrix = m44()
+        with pytest.raises(TypeError):
+            _ = matrix * object()
+        with pytest.raises(TypeError):
+            _ = matrix @ object()
+        with pytest.raises(TypeError):
+            matrix *= object()
+
+    def test_index_requires_tuple_and_ignores_extra_items(self, m44):
+        matrix = m44(range(16))
+        assert matrix[0, 1, 2] == matrix[0, 1]
+        with pytest.raises(TypeError):
+            _ = matrix[[0, 1]]
+        assert matrix[0.5, 0] == matrix[0, 0]
+        with pytest.raises(TypeError):
+            matrix[[0, 1]] = 1.0
+        changed = m44()
+        changed[0.5, 0] = 99
+        assert changed[0, 0] == 99.0
+
+    def test_scalar_return_types(self, m44):
+        matrix = m44(range(16))
+        assert type(matrix[0, 0]) is float
+        assert all(type(value) is float for value in matrix.get_row(0))
+        assert all(type(value) is float for value in matrix.get_col(0))
+        assert all(type(value) is float for value in matrix)
+        assert type(matrix.determinant()) is float
+        assert all(type(value) is float for value in matrix.get_2d_transformation())
+
+    def test_subclass_operations_return_base_matrix(self, m44):
+        class SubMatrix(m44):
+            pass
+
+        matrix = SubMatrix(range(16))
+        assert type(matrix.copy()) is m44
+        assert type(matrix * m44()) is m44
+        assert type(matrix @ m44()) is m44
+        assert type(SubMatrix.scale(2)) is m44
+        assert type(SubMatrix.translate(1, 2, 3)) is m44
+        assert type(SubMatrix.x_rotate(0.5)) is m44
+        assert type(SubMatrix.y_rotate(0.5)) is m44
+        assert type(SubMatrix.z_rotate(0.5)) is m44
+        assert type(SubMatrix.axis_rotate((0, 0, 1), 0.5)) is m44
+        assert type(SubMatrix.xyz_rotate(0.5, 0.5, 0.5)) is m44
+        assert type(SubMatrix.shear_xy(0.5, 0.5)) is m44
+        assert type(SubMatrix.perspective_projection(0, 2, 1, 0, 1, 2)) is m44
+        assert type(SubMatrix.perspective_projection_fov(1, 1, 1, 3)) is m44
+        assert type(SubMatrix.from_2d_transformation((1, 0, 0, 1, 0, 0))) is m44
+
+    def test_transform_vertices_reads_current_matrix(self, m44):
+        matrix = m44.translate(1, 0, 0)
+        vertices = matrix.transform_vertices([(0, 0, 0), (0, 0, 0)])
+        assert next(vertices) == (1, 0, 0)
+        matrix.set_row(3, (2, 0, 0, 1))
+        assert next(vertices) == (2, 0, 0)
+
+    def test_transform_directions_reads_current_matrix(self, m44):
+        matrix = m44()
+        directions = matrix.transform_directions([(1, 1, 1), (1, 1, 1)])
+        assert next(directions) == (1, 1, 1)
+        matrix.set_row(0, (2, 0, 0, 0))
+        matrix.set_row(1, (0, 2, 0, 0))
+        matrix.set_row(2, (0, 0, 2, 0))
+        assert next(directions) == (2, 2, 2)
+
     def test_transpose(self, m44):
         matrix = m44((0, 1, 2, 3), (4, 5, 6, 7), (8, 9, 10, 11), (12, 13, 14, 15))
         matrix.transpose()
@@ -322,7 +436,7 @@ class TestMatrix44:
 
     def test_determinant(self, m44):
         matrix = m44((3, 1, 3, 3), (5, 5, 6, 7), (8, 9, 0, 11), (12, 14, 14, 15))
-        assert isclose(matrix.determinant(), 289.)
+        assert isclose(matrix.determinant(), 289.0)
 
     def test_axis_rotate_for_axis_normalization(self, m44):
         m1 = m44.axis_rotate((0, 0, 1), 1.23)
@@ -342,9 +456,10 @@ class TestMatrix44:
         assert values[0] == 0
         assert matrix[0, 0] == 12
 
-    def test_picklable(self, m44):
+    @pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
+    def test_picklable(self, m44, protocol):
         matrix = m44((0.1, 1, 2, 3), (4, 5, 6, 7), (8, 9, 10, 11), (12, 13, 14, 15))
-        pickled_matrix = pickle.loads(pickle.dumps(matrix))
+        pickled_matrix = pickle.loads(pickle.dumps(matrix, protocol=protocol))
         assert equal_matrix(matrix, pickled_matrix)
         assert type(matrix) is type(pickled_matrix)
         matrix[0, 0] = 12
@@ -372,6 +487,62 @@ class TestMatrix44:
     def test_from_2d_transformation_checks_component_count(self, m44, components):
         with pytest.raises(ValueError):
             m44.from_2d_transformation(components)
+
+    @pytest.mark.parametrize(
+        "value",
+        ["2", b"2", bytearray(b"2"), memoryview(b"2")],
+    )
+    def test_rejects_invalid_numeric_values(self, m44, value):
+        with pytest.raises(TypeError):
+            m44([value] * 16)
+        matrix = m44()
+        with pytest.raises(TypeError):
+            matrix.set_row(0, (value,))
+        with pytest.raises(TypeError):
+            matrix.set_col(0, (value,))
+        with pytest.raises(TypeError):
+            matrix[0, 0] = value
+        with pytest.raises(TypeError):
+            m44.from_2d_transformation((value,) * 6)
+        with pytest.raises(TypeError):
+            m44.scale(value)
+        with pytest.raises(TypeError):
+            m44.scale(2, value)
+        with pytest.raises(TypeError):
+            m44.scale(2, 3, value)
+        with pytest.raises(TypeError):
+            m44.translate(value, 1, 2)
+        with pytest.raises(TypeError):
+            m44.translate(1, value, 2)
+        with pytest.raises(TypeError):
+            m44.translate(1, 2, value)
+        with pytest.raises(TypeError):
+            m44.x_rotate(value)
+        with pytest.raises(TypeError):
+            m44.y_rotate(value)
+        with pytest.raises(TypeError):
+            m44.z_rotate(value)
+        with pytest.raises(TypeError):
+            m44.axis_rotate((0, 0, 1), value)
+        with pytest.raises(TypeError):
+            m44.xyz_rotate(value, 0, 0)
+        with pytest.raises(TypeError):
+            m44.shear_xy(value, 0)
+        with pytest.raises(TypeError):
+            m44.perspective_projection(value, 2, 1, 0, 1, 2)
+        with pytest.raises(TypeError):
+            m44.perspective_projection_fov(value, 1, 1, 3)
+
+    def test_inverse_near_singular(self, m44):
+        matrix = m44(
+            (1, 0, 0, 0),
+            (0, 1, 0, 0),
+            (0, 0, 1, 0),
+            (0, 0, 0, 1e-12),
+        )
+        assert matrix.determinant() == pytest.approx(1e-12)
+        matrix.inverse()
+        assert matrix[3, 3] == pytest.approx(1e12)
 
 
 def test_has_matrix_2d_stretching():
@@ -445,3 +616,64 @@ class TestTransformArrayInplace:
         control = list(m.transform_vertices(points))
         m.transform_array_inplace(array, ndim=3)
         assert close_vectors(control, array) is True
+
+    @pytest.mark.parametrize("dtype", [np.float32, np.int32])
+    def test_rejects_wrong_dtype(self, m44, dtype):
+        array = np.zeros((2, 2), dtype=dtype)
+        with pytest.raises(ValueError):
+            m44().transform_array_inplace(array, ndim=2)
+
+    def test_rejects_non_contiguous_and_fortran_arrays(self, m44):
+        matrix = m44()
+        with pytest.raises(ValueError):
+            matrix.transform_array_inplace(
+                np.zeros((4, 4), dtype=np.float64)[::2, :2], ndim=2
+            )
+        with pytest.raises(ValueError):
+            matrix.transform_array_inplace(
+                np.asfortranarray(np.zeros((2, 2), dtype=np.float64)), ndim=2
+            )
+
+    def test_rejects_read_only_array(self, m44):
+        array = np.zeros((2, 2), dtype=np.float64)
+        array.flags.writeable = False
+        with pytest.raises(ValueError):
+            m44().transform_array_inplace(array, ndim=2)
+
+    def test_rejects_too_few_columns(self, m44):
+        matrix = m44()
+        with pytest.raises(AssertionError):
+            matrix.transform_array_inplace(np.zeros((2, 1), dtype=np.float64), ndim=2)
+        with pytest.raises(AssertionError):
+            matrix.transform_array_inplace(np.zeros((2, 2), dtype=np.float64), ndim=3)
+        with pytest.raises(IndexError):
+            matrix.transform_array_inplace(np.zeros(4, dtype=np.float64), ndim=2)
+
+    def test_rejects_wrong_array_dimensions(self, m44):
+        with pytest.raises(ValueError):
+            m44().transform_array_inplace(np.zeros((2, 2, 2), dtype=np.float64), ndim=2)
+
+    def test_accepts_float_ndim(self, m44):
+        points = (23.0, 97.0), (2.0, 7.0)
+        matrix = m44.translate(10, 20, 0)
+        array = np.array(points, dtype=np.float64)
+        control = list(matrix.fast_2d_transform(points))
+        matrix.transform_array_inplace(array, ndim=2.0)
+        assert close_vectors(control, array) is True
+
+    def test_rejects_invalid_ndim(self, m44):
+        array = np.zeros((2, 2), dtype=np.float64)
+        with pytest.raises(ValueError):
+            m44().transform_array_inplace(array, ndim=4)
+        with pytest.raises(TypeError):
+            m44().transform_array_inplace(array, ndim="2")
+
+    def test_extra_columns_are_unchanged(self, m44):
+        matrix = m44.translate(1, 2, 3)
+        array = np.array(
+            [[0.0, 0.0, 0.0, 9.0, 8.0], [1.0, 1.0, 1.0, 7.0, 6.0]],
+            dtype=np.float64,
+        )
+        matrix.transform_array_inplace(array, ndim=3)
+        assert tuple(array[0]) == (1.0, 2.0, 3.0, 9.0, 8.0)
+        assert tuple(array[1]) == (2.0, 3.0, 4.0, 7.0, 6.0)
