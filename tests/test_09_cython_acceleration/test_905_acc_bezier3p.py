@@ -5,7 +5,6 @@
 # is located in test suite 632.
 
 import math
-import warnings
 
 import pytest
 
@@ -24,29 +23,19 @@ def test_default_constructor():
     assert c.control_points == Vec3.tuple(POINTS)
 
 
-def test_tuple_points_emit_deprecation_warning():
-    with pytest.warns(DeprecationWarning):
-        c = Bezier3P([(0.0, 0.0), (5.0, 5.0), (10.0, 0.0)])
-    assert c.control_points == Vec3.tuple(POINTS)
+def test_rejects_tuple_points():
+    with pytest.raises(TypeError):
+        Bezier3P([(0.0, 0.0), (5.0, 5.0), (10.0, 0.0)])
 
 
-def test_tuple_points_warn_for_all_non_vector_points():
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        c = Bezier3P([Vec3(0.0, 0.0), (5.0, 5.0), Vec3(10.0, 0.0)])
-    deprecations = [
-        record for record in records if record.category is DeprecationWarning
-    ]
-    assert len(deprecations) == 1
-    assert c.control_points == Vec3.tuple(POINTS)
+def test_rejects_mixed_vector_and_tuple_points():
+    with pytest.raises(TypeError):
+        Bezier3P([Vec3(0.0, 0.0), (5.0, 5.0), Vec3(10.0, 0.0)])
 
 
-def test_empty_constructor_raises_value_error_without_warning():
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        with pytest.raises(ValueError):
-            Bezier3P([])
-    assert len(records) == 0
+def test_empty_constructor_raises_value_error():
+    with pytest.raises(ValueError):
+        Bezier3P([])
 
 
 def test_flattening_validation_and_recursion_limit():
@@ -62,9 +51,7 @@ def test_flattening_validation_and_recursion_limit():
             curve.flattening(0.1, segments)
     huge = curve.flattening(0.1, segments=10**16)
     assert len(huge) >= 2
-    bad_curve = Bezier3P(
-        Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0)])
-    )
+    bad_curve = Bezier3P(Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0)]))
     with pytest.raises(RecursionError):
         bad_curve.flattening(0.1)
 

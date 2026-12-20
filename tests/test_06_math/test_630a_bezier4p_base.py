@@ -175,12 +175,14 @@ def test_flattening_for_equal_start_and_end_points_large_elevation(bezier):
 )
 def test_flattening_big_z_coordinates(bezier, z):
     """Test based on issue #574"""
-    cp = Vec3.list([
-        (888, 770, z),
-        (887, 623, z),
-        (901, 478, z),
-        (930, 335, z),
-    ])
+    cp = Vec3.list(
+        [
+            (888, 770, z),
+            (887, 623, z),
+            (901, 478, z),
+            (930, 335, z),
+        ]
+    )
     curve = bezier(cp)
     points = list(curve.flattening(0.01))
     # Don't care about the result, it should just not break!
@@ -368,23 +370,27 @@ def test_mixed_2d_and_3d_points_are_normalized(bezier):
     assert point.isclose((5.0, 5.0, 0.5))
 
 
-@pytest.mark.filterwarnings("ignore::DeprecationWarning")
 def test_rejects_non_vector_points(bezier):
-    with pytest.raises(TypeError):
-        bezier([object(), object(), object(), object()])
+    for defpoints in (
+        [object(), object(), object(), object()],
+        ["a", "b", "c", "d"],
+        [1, 2, 3, 4],
+        [(0, 0), (3, 0), (7, 10), (10, 10)],
+        [Vec3(0, 0), (3, 0), Vec3(7, 10), Vec3(10, 10)],
+    ):
+        with pytest.raises(TypeError):
+            bezier(defpoints)
 
 
-def test_python_rejects_tuple_points():
+def test_rejects_tuple_points(bezier):
     with pytest.raises(TypeError):
-        Bezier4P([(0, 0), (3, 0), (7, 10), (10, 10)])
+        bezier([(0, 0), (3, 0), (7, 10), (10, 10)])
 
 
 def test_python_implementation_accepts_pure_python_vectors():
     from ezdxf.math._vector import Vec2 as PyVec2, Vec3 as PyVec3
 
-    curve = Bezier4P(
-        PyVec2.list([(0, 0), (3, 0), (7, 10), (10, 10)])
-    )
+    curve = Bezier4P(PyVec2.list([(0, 0), (3, 0), (7, 10), (10, 10)]))
     assert type(curve.point(0.5)) is PyVec3
     assert type(curve.control_points[0]) is PyVec3
     assert type(curve.flattening(0.1)[0]) is PyVec3
@@ -431,9 +437,7 @@ def test_flattening_with_huge_segment_count_terminates(bezier):
 
 
 def test_flattening_recursion_limit_raises_quickly(bezier):
-    curve = bezier(
-        Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0), (2, 0, 0)])
-    )
+    curve = bezier(Vec3.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0), (2, 0, 0)]))
     with pytest.raises(RecursionError, match="Bezier4P flattening error"):
         curve.flattening(0.1)
 

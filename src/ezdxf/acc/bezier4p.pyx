@@ -4,7 +4,6 @@
 from typing import TYPE_CHECKING, Sequence, Iterable, Iterator
 import cython
 import operator
-import warnings
 from .vector cimport (
     Vec3,
     Vec2,
@@ -43,6 +42,11 @@ cdef Py_ssize_t _as_segment_count(object segments) except -1:
     if count < 1:
         raise ValueError(segments)
     return count
+
+
+cdef inline void _validate_point(object point) except *:
+    if not isinstance(point, (Vec2, Vec3)):
+        raise TypeError(f"invalid point type: {type(point).__name__}")
 
 
 cdef inline Vec3 _to_vec3(object point):
@@ -95,25 +99,14 @@ cdef class Bezier4P:
             raise ValueError("Four control points required.")
         p0, p1, p2, p3 = defpoints
         cdef Vec3 v0, v1, v2, v3
-        if (
-            isinstance(p0, (Vec2, Vec3))
-            and isinstance(p1, (Vec2, Vec3))
-            and isinstance(p2, (Vec2, Vec3))
-            and isinstance(p3, (Vec2, Vec3))
-        ):
-            v0 = _to_vec3(p0)
-            v1 = _to_vec3(p1)
-            v2 = _to_vec3(p2)
-            v3 = _to_vec3(p3)
-        else:
-            warnings.warn(
-                "Bezier4P requires defpoints of type Vec2 or Vec3 in the future",
-                DeprecationWarning,
-            )
-            v0 = Vec3(p0)
-            v1 = Vec3(p1)
-            v2 = Vec3(p2)
-            v3 = Vec3(p3)
+        _validate_point(p0)
+        _validate_point(p1)
+        _validate_point(p2)
+        _validate_point(p3)
+        v0 = _to_vec3(p0)
+        v1 = _to_vec3(p1)
+        v2 = _to_vec3(p2)
+        v3 = _to_vec3(p3)
         self.start_point = v0
         self.cp1 = v1
         self.cp2 = v2

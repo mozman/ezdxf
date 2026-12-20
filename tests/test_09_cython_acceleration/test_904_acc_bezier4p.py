@@ -21,10 +21,14 @@ def test_default_constructor():
     assert c.control_points == Vec3.tuple(POINTS)
 
 
-def test_tuple_points_emit_deprecation_warning():
-    with pytest.warns(DeprecationWarning):
-        c = Bezier4P([(0, 0), (1, 0), (1, 1), (0, 1)])
-    assert c.control_points == Vec3.tuple(POINTS)
+def test_rejects_tuple_points():
+    with pytest.raises(TypeError):
+        Bezier4P([(0, 0), (1, 0), (1, 1), (0, 1)])
+
+
+def test_rejects_mixed_vector_and_tuple_points():
+    with pytest.raises(TypeError):
+        Bezier4P([Vec2(0, 0), (1, 0), Vec2(1, 1), Vec2(0, 1)])
 
 
 @pytest.fixture
@@ -99,11 +103,11 @@ def test_correctness_bezier_from_arc(s, e):
         )
     )
     center = Vec3(1, 2)
-    assert result[0].control_points[0].isclose(
-        center + Vec3.from_angle(math.radians(s))
+    assert (
+        result[0].control_points[0].isclose(center + Vec3.from_angle(math.radians(s)))
     )
-    assert result[-1].control_points[-1].isclose(
-        center + Vec3.from_angle(math.radians(e))
+    assert (
+        result[-1].control_points[-1].isclose(center + Vec3.from_angle(math.radians(e)))
     )
 
 

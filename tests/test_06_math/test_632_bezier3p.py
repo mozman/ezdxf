@@ -2,7 +2,6 @@
 #  License: MIT License
 import math
 import pickle
-import warnings
 
 import pytest
 
@@ -85,23 +84,19 @@ def test_objects_are_immutable(bezier):
 def test_constructor_requires_three_points(bezier):
     curve_cls, _, vec3_cls, _, _ = bezier
     points = defpoints3d(vec3_cls)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        for defpoints in (
-            [],
-            points[:1],
-            points[:2],
-            points + [vec3_cls(1, 2, 3)],
-        ):
-            with pytest.raises(ValueError, match="Three control points required."):
-                curve_cls(defpoints)
+    for defpoints in (
+        [],
+        points[:1],
+        points[:2],
+        points + [vec3_cls(1, 2, 3)],
+    ):
+        with pytest.raises(ValueError, match="Three control points required."):
+            curve_cls(defpoints)
 
 
 def test_mixed_2d_and_3d_points_are_normalized(bezier):
     curve_cls, vec2_cls, vec3_cls, result_cls, _ = bezier
-    curve = curve_cls(
-        [vec3_cls(0, 0, 1), vec2_cls(5, 5), vec3_cls(10, 0, 3)]
-    )
+    curve = curve_cls([vec3_cls(0, 0, 1), vec2_cls(5, 5), vec3_cls(10, 0, 3)])
     assert all(type(point) is result_cls for point in curve.control_points)
     point = curve.point(0.5)
     assert type(point) is result_cls
@@ -109,16 +104,16 @@ def test_mixed_2d_and_3d_points_are_normalized(bezier):
 
 
 def test_rejects_non_vector_points(bezier):
-    curve_cls, _, _, _, _ = bezier
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", DeprecationWarning)
-        for defpoints in (
-            [object(), object(), object()],
-            ["a", "b", "c"],
-            [1, 2, 3],
-        ):
-            with pytest.raises(TypeError):
-                curve_cls(defpoints)
+    curve_cls, _, vec3_cls, _, _ = bezier
+    for defpoints in (
+        [object(), object(), object()],
+        ["a", "b", "c"],
+        [1, 2, 3],
+        [(0, 0), (5, 5), (10, 0)],
+        [vec3_cls(0, 0), (5, 5), vec3_cls(10, 0)],
+    ):
+        with pytest.raises(TypeError):
+            curve_cls(defpoints)
 
 
 def test_rejects_spoofed_vector_type(py_bezier):
@@ -142,24 +137,10 @@ def test_python_accepts_vector_subclasses(py_bezier):
     assert curve.point(0.5).isclose((5, 2.5, 0))
 
 
-def test_python_rejects_tuple_points(py_bezier):
-    Bezier3P_, _, _ = py_bezier
+def test_rejects_tuple_points(bezier):
+    curve_cls, _, _, _, _ = bezier
     with pytest.raises(TypeError):
-        Bezier3P_([(0, 0), (5, 5), (10, 0)])
-
-
-def test_cython_tuple_points_warn_for_every_non_vector_point(bezier):
-    curve_cls, _, vec3_cls, result_cls, is_cython = bezier
-    if not is_cython:
-        pytest.skip("Cython implementation required")
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        curve = curve_cls([vec3_cls(0, 0), (5, 5), vec3_cls(10, 0)])
-    deprecations = [
-        record for record in records if record.category is DeprecationWarning
-    ]
-    assert len(deprecations) == 1
-    assert type(curve.point(0.5)) is result_cls
+        curve_cls([(0, 0), (5, 5), (10, 0)])
 
 
 def test_approximate(bezier):
@@ -230,9 +211,9 @@ def test_transformation_interface(bezier):
     assert type(new) is curve_cls
     assert type(new.control_points[0]) is result_cls
     assert new.control_points[0].isclose((1, 2, 3))
-    assert not new.control_points[0].isclose(curve.control_points[0]), (
-        "expected a new object"
-    )
+    assert not new.control_points[0].isclose(
+        curve.control_points[0]
+    ), "expected a new object"
 
 
 def test_transformation_returns_always_3d_curves(bezier):
@@ -292,9 +273,7 @@ def test_flattening_with_huge_segment_count_terminates(bezier):
 
 def test_flattening_recursion_limit_raises_quickly(bezier):
     curve_cls, _, vec3_cls, _, _ = bezier
-    curve = curve_cls(
-        vec3_cls.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0)])
-    )
+    curve = curve_cls(vec3_cls.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0)]))
     with pytest.raises(RecursionError, match="Bezier3P flattening error"):
         curve.flattening(0.1)
 
@@ -324,11 +303,13 @@ def test_flattening_recursion_limit_raises_quickly(bezier):
 def test_flattening_big_z_coordinates(bezier, z):
     """Test based on issue #574"""
     curve_cls, _, vec3_cls, _, _ = bezier
-    cp = vec3_cls.list([
-        (888, 770, z),
-        (887, 623, z),
-        (901, 478, z),
-    ])
+    cp = vec3_cls.list(
+        [
+            (888, 770, z),
+            (887, 623, z),
+            (901, 478, z),
+        ]
+    )
     curve = curve_cls(cp)
     points = curve.flattening(0.01)
     # Don't care about the result, it should just not break!

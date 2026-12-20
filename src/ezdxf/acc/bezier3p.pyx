@@ -6,7 +6,6 @@ from .vector cimport Vec3, isclose, v3_dist, v3_lerp, Vec2
 from .matrix44 cimport Matrix44
 from libc.math cimport isfinite
 import operator
-import warnings
 
 if TYPE_CHECKING:
     from ezdxf.math import UVec
@@ -25,6 +24,11 @@ cdef Py_ssize_t _as_segment_count(object segments) except -1:
     if count < 1:
         raise ValueError(segments)
     return count
+
+
+cdef inline void _validate_point(object point) except *:
+    if not isinstance(point, (Vec2, Vec3)):
+        raise TypeError(f"invalid point type: {type(point).__name__}")
 
 
 cdef inline Vec3 _to_vec3(object point):
@@ -76,22 +80,12 @@ cdef class Bezier3P:
             raise ValueError("Three control points required.")
         p0, p1, p2 = defpoints
         cdef Vec3 v0, v1, v2
-        if (
-            isinstance(p0, (Vec2, Vec3))
-            and isinstance(p1, (Vec2, Vec3))
-            and isinstance(p2, (Vec2, Vec3))
-        ):
-            v0 = _to_vec3(p0)
-            v1 = _to_vec3(p1)
-            v2 = _to_vec3(p2)
-        else:
-            warnings.warn(
-                "Bezier3P requires defpoints of type Vec2 or Vec3 in the future",
-                DeprecationWarning,
-            )
-            v0 = Vec3(p0)
-            v1 = Vec3(p1)
-            v2 = Vec3(p2)
+        _validate_point(p0)
+        _validate_point(p1)
+        _validate_point(p2)
+        v0 = _to_vec3(p0)
+        v1 = _to_vec3(p1)
+        v2 = _to_vec3(p2)
         self.start_point = v0
         self.cp1 = v1
         self.end_point = v2
@@ -290,6 +284,7 @@ cdef class _Flattening:
         double start_t,
         double end_t
     ) except *:
+        # Keep in sync with CPython implementation: ezdxf/math/_bezier_utils.py
         if self._recursion_error:
             return
         if self._recursion_level >= RECURSION_LIMIT:
