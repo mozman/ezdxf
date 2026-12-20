@@ -34,6 +34,14 @@ def diag(values, m44_cls):
     return m
 
 
+class OnlyIndex:
+    def __init__(self, value: int):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
 def equal_matrix(m1, m2, abs_tol=1e-9):
     for row in range(4):
         for col in range(4):
@@ -111,6 +119,13 @@ class TestMatrix44:
         for v1, m1 in zip(values, matrix):
             assert v1 == m1
 
+    def test_iter_reads_current_matrix_values(self, m44):
+        matrix = m44(range(16))
+        values = iter(matrix)
+        assert next(values) == 0.0
+        matrix[0, 1] = 99.0
+        assert next(values) == 99.0
+
     def test_copy(self, m44):
         values = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
         m1 = m44(values)
@@ -147,6 +162,10 @@ class TestMatrix44:
             m44().get_row(-1)
         with pytest.raises(IndexError):
             m44().get_row(4)
+
+    def test_get_row_rejects_index_only_object(self, m44):
+        with pytest.raises(TypeError):
+            m44().get_row(OnlyIndex(1))
 
     def test_set_row(self, m44):
         matrix = m44()
@@ -232,6 +251,21 @@ class TestMatrix44:
 
     def test_is_cartesian(self, m44):
         assert m44().is_cartesian is True
+
+    @pytest.mark.parametrize("axis", ["ux", "uy", "uz"])
+    @pytest.mark.parametrize("attribute", ["is_orthogonal", "is_cartesian"])
+    def test_degenerate_axis_raises_zero_division(self, m44, attribute, axis):
+        matrix = m44.ucs(**{axis: (0, 0, 0)})
+        with pytest.raises(ZeroDivisionError, match="^float division$"):
+            getattr(matrix, attribute)
+
+    def test_ucs_rejects_bytearray_axis(self, m44):
+        with pytest.raises(TypeError):
+            m44.ucs(ux=bytearray(b"123"))
+
+    def test_ucs_accepts_2d_axis(self, m44):
+        matrix = m44.ucs(ux=(1, 2))
+        assert matrix.get_row(0) == (1.0, 2.0, 0.0, 0.0)
 
     def test_skewed_basis_is_not_cartesian(self, m44):
         matrix = m44.ucs(ux=(0, 0, 1), uy=(1, 1, 0), uz=(0, 1, 0))
@@ -620,6 +654,8 @@ class TestTransformArrayInplace:
     @pytest.mark.parametrize("dtype", [np.float32, np.int32])
     def test_rejects_wrong_dtype(self, m44, dtype):
         array = np.zeros((2, 2), dtype=dtype)
+        # Only the exception type is part of the parity contract; error
+        # messages contain platform-dependent dtype names.
         with pytest.raises(ValueError):
             m44().transform_array_inplace(array, ndim=2)
 
@@ -660,6 +696,19 @@ class TestTransformArrayInplace:
         control = list(matrix.fast_2d_transform(points))
         matrix.transform_array_inplace(array, ndim=2.0)
         assert close_vectors(control, array) is True
+
+    def test_accepts_index_only_ndim(self, m44):
+        points = (23.0, 97.0), (2.0, 7.0)
+        matrix = m44.translate(10, 20, 0)
+        array = np.array(points, dtype=np.float64)
+        control = list(matrix.fast_2d_transform(points))
+        matrix.transform_array_inplace(array, ndim=OnlyIndex(2))
+        assert close_vectors(control, array) is True
+
+    def test_rejects_index_only_invalid_ndim(self, m44):
+        array = np.zeros((2, 2), dtype=np.float64)
+        with pytest.raises(ValueError):
+            m44().transform_array_inplace(array, ndim=OnlyIndex(1))
 
     def test_rejects_invalid_ndim(self, m44):
         array = np.zeros((2, 2), dtype=np.float64)

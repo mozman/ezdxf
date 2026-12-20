@@ -50,6 +50,16 @@ def _as_int(value: Any) -> int:
     return int(value)
 
 
+def _as_int_variable(value: Any) -> int:
+    """Converts `value` to an int like the Cython int variable conversion."""
+    if isinstance(value, (str, bytes, bytearray, memoryview)):
+        raise TypeError("an integer is required")
+    value_type = type(value)
+    if not (hasattr(value_type, "__int__") or hasattr(value_type, "__index__")):
+        raise TypeError("an integer is required")
+    return int(value)
+
+
 def _unpack_index(index: object) -> tuple[int, int]:
     if not isinstance(index, tuple):
         raise TypeError(
@@ -412,9 +422,13 @@ class Matrix44:
         of the axis valid.
 
         """
-        ux = self.ux.normalize()
-        uy = self.uy.normalize()
-        uz = self.uz.normalize()
+        try:
+            ux = self.ux.normalize()
+            uy = self.uy.normalize()
+            uz = self.uz.normalize()
+        except ZeroDivisionError:
+            # Match the Cython error message for zero-length axes.
+            raise ZeroDivisionError("float division") from None
         return (
             abs(ux.dot(uy)) < 1e-9 and abs(ux.dot(uz)) < 1e-9 and abs(uy.dot(uz)) < 1e-9
         )
@@ -677,16 +691,16 @@ class Matrix44:
             origin: UCS origin as location vector
 
         """
-        ux_x, ux_y, ux_z = ux
-        uy_x, uy_y, uy_z = uy
-        uz_x, uz_y, uz_z = uz
-        or_x, or_y, or_z = origin
+        ux = Vec3(ux)
+        uy = Vec3(uy)
+        uz = Vec3(uz)
+        origin = Vec3(origin)
         # fmt: off
         return Matrix44((
-            ux_x, ux_y, ux_z, 0,
-            uy_x, uy_y, uy_z, 0,
-            uz_x, uz_y, uz_z, 0,
-            or_x, or_y, or_z, 1,
+            ux.x, ux.y, ux.z, 0,
+            uy.x, uy.y, uy.z, 0,
+            uz.x, uz.y, uz.z, 0,
+            origin.x, origin.y, origin.z, 1,
         ))
         # fmt: on
 
@@ -728,7 +742,8 @@ class Matrix44:
 
     def __iter__(self) -> Iterator[float]:
         """Iterates over all matrix values."""
-        return iter(self._matrix.tolist())
+        for i in range(16):
+            yield float(self._matrix[i])
 
     def __mul__(self, other: Matrix44) -> Matrix44:
         """Returns a new matrix as result of the matrix multiplication with
@@ -867,7 +882,7 @@ class Matrix44:
         # This implementation exist only for compatibility to the Cython implementation!
         # This version is 3.4x faster than the Cython version of Matrix44.fast_2d_transform()
         # for larger point arrays but 10.5x slower than the Cython version of this method.
-        _ndim = _as_int(ndim)
+        _ndim = _as_int_variable(ndim)
         if _ndim == 2:
             assert array.shape[1] > 1
             m = np.array(self.get_2d_transformation(), dtype=np.float64).reshape(3, 3)
