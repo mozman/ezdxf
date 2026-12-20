@@ -680,6 +680,8 @@ def _revert_bulge_points(pts: BulgePoints) -> BulgePoints:
     pts.reverse()
     bulges = [pnt[1] for pnt in pts]
     if any(bulges):
+        # the reversed direction inverts the orientation of the arcs
+        bulges = [-b if b else 0.0 for b in bulges]
         # shift bulge values to previous vertex
         first = bulges.pop(0)
         bulges.append(first)

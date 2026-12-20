@@ -23,6 +23,11 @@ class TestStlLoader:
         assert mesh.vertices[2] == (1, 1, 0)
         assert mesh.faces[0] == (0, 1, 2)
 
+    def test_load_tab_indented_triangle(self):
+        mesh = meshex.stl_loads(STL_SINGLE_TRIANGLE.replace("  ", "\t"))
+        assert mesh.vertices == [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+        assert mesh.faces == [(0, 1, 2)]
+
     def test_parsing_error_too_few_axis(self):
         with pytest.raises(meshex.ParsingError):
             meshex.stl_loads("vertex 0 0")
