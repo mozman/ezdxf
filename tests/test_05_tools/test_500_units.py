@@ -3,7 +3,14 @@
 import math
 
 import pytest
-from ezdxf.units import DrawingUnits, PaperSpaceUnits, conversion_factor, unit_name
+from ezdxf.enums import InsertUnits
+from ezdxf.units import (
+    DrawingUnits,
+    PaperSpaceUnits,
+    conversion_factor,
+    decode,
+    unit_name,
+)
 from math import isclose
 
 
@@ -190,3 +197,24 @@ def test_unit_name_invalid_input():
 )
 def test_conversion_factor_of_all_defined_units(source, target, factor):
     assert conversion_factor(source, target) == pytest.approx(factor, rel=1e-12)
+
+
+@pytest.mark.parametrize(
+    "enum, abbreviation",
+    [
+        [17, "Gm"],  # gigameters, not grams
+        [21, "us-ft"],
+        [22, "us-in"],
+        [23, "us-yd"],
+        [24, "us-mi"],
+    ],
+)
+def test_decode_unit_abbreviation(enum, abbreviation):
+    assert decode(enum) == abbreviation
+
+
+def test_decode_every_unit_except_unitless():
+    assert decode(InsertUnits.Unitless) is None
+    for enum in InsertUnits:
+        if enum != InsertUnits.Unitless:
+            assert decode(enum) is not None, enum.name

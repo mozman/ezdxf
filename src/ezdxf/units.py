@@ -163,14 +163,14 @@ _unit_spec = [
     "dm",
     "dam",
     "hm",
-    "gm",
+    "Gm",
     "au",
     "ly",
     "pc",
-    None,
-    None,
-    None,
-    None,
+    "us-ft",  # US survey units use the PROJ unit names
+    "us-in",
+    "us-yd",
+    "us-mi",
 ]
 
 
