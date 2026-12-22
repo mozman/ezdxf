@@ -15,9 +15,7 @@ def dxf_backslash_replace(exc: Exception):
         # mypy does not recognize properties: exc.start, exc.end, exc.object
         for c in exc.object[exc.start : exc.end]:
             x = ord(c)
-            if x <= 0xFF:
-                s += "\\x%02x" % x
-            elif 0xDC80 <= x <= 0xDCFF:
+            if 0xDC80 <= x <= 0xDCFF:
                 # Delegate surrogate handling:
                 return surrogate_escape(exc)
             elif x <= 0xFFFF:

@@ -2,7 +2,11 @@
 # License: MIT License
 import pytest
 import codecs
-from ezdxf.lldxf.encoding import dxf_backslash_replace, encode
+from ezdxf.lldxf.encoding import (
+    decode_dxf_unicode,
+    dxf_backslash_replace,
+    encode,
+)
 from pathlib import Path
 
 # setup DXF unicode encoder -> '\U+nnnn'
@@ -22,6 +26,14 @@ def test_ascii_encoding():
 )
 def test_surrogate_escape_support_in_dxf_replace_encoder(s, e):
     assert e == encode(s, "ascii")
+
+
+@pytest.mark.parametrize("encoding", ["cp932", "gbk", "cp1251"])
+def test_latin1_chars_missing_in_the_code_page(encoding):
+    # The character "²" does not exist in these code pages.
+    data = encode("m²", encoding)
+    assert data == b"m\\U+00b2"
+    assert decode_dxf_unicode(data.decode(encoding)) == "m²"
 
 
 @pytest.mark.parametrize("n", [0, 1, 2])
