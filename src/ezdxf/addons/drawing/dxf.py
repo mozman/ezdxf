@@ -142,7 +142,9 @@ class DXFBackend(BackendInterface):
     def draw_path(self, path: BkPath2d, properties: BackendProperties) -> None:
         attribs = self.resolve_properties(properties)
         if path.has_curves:
-            for entity in to_splines_and_polylines(path, dxfattribs=attribs):  # type: ignore
+            for entity in to_splines_and_polylines(
+                [path.to_path()], dxfattribs=attribs
+            ):
                 self.layout.add_entity(entity)
         else:
             self.layout.add_lwpolyline(path.control_vertices(), dxfattribs=attribs)
