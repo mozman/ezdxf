@@ -5,7 +5,7 @@ import pytest
 
 import ezdxf
 from ezdxf.layouts import Modelspace
-from ezdxf import select
+from ezdxf import bbox, select
 
 
 @pytest.fixture(scope="module")
@@ -278,11 +278,8 @@ class TestBoundingBoxIntersectsFence:
         selection = select.bbox_crosses_fence([(-5, 0), (5, 0)], msp)
         assert len(selection) == 3
 
-    def test_can_not_select_point(self, msp: Modelspace):
-        """Fence cannot select POINT entities by definition.
-
-        point: (0, 1)
-        """
+    def test_segment_interior_does_not_select_point(self, msp: Modelspace):
+        """The POINT at (0, 1) lies between two fence vertices."""
         selection = select.bbox_crosses_fence([(-5, 1), (5, 1)], msp.query("POINT"))
         assert len(selection) == 0
 
@@ -301,6 +298,43 @@ class TestBoundingBoxIntersectsFence:
         """
         selection = select.bbox_crosses_fence([(0, 10), (10, 0)], msp)
         assert len(selection) == 1
+
+    def test_crosses_every_segment_of_a_long_fence(self):
+        msp = ezdxf.new().modelspace()
+        # Each vertical line crosses exactly one segment, including the last
+        # segment and the segments at the boundaries between sections.
+        lines = [msp.add_line((x + 0.5, -1), (x + 0.5, 1)) for x in range(257)]
+        cache = bbox.Cache()
+        bbox.extents(lines, fast=True, cache=cache)
+        entities = [*reversed(lines), lines[-1]]
+        vertices = ((x, 0, 100) for x in range(len(lines) + 1))
+        selection = select.bbox_crosses_fence(vertices, iter(entities), cache=cache)
+        assert list(selection) == entities
+        assert cache.hits == len(entities)
+
+    @pytest.mark.parametrize("repeat", [1, 100])
+    def test_point_like_boxes_require_a_fence_vertex(self, repeat):
+        msp = ezdxf.new().modelspace()
+        at_vertex = msp.add_point((0, 0))
+        on_edge = msp.add_point((1, 0))
+        tiny = msp.add_line((1, -1e-14), (1, 1e-14))
+        vertices = [(-2, 0)] * repeat + [(0, 0)] + [(2, 0)] * repeat
+        selection = select.bbox_crosses_fence(vertices, [on_edge, tiny, at_vertex])
+        assert list(selection) == [at_vertex]
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(0, 10), (10, 0)],  # corner contact
+            [(0, 11), (11, 0)],  # overlapping boxes without contact
+            [(-8, -8), (-8, 8), (8, 8), (8, -8), (-8, -8)],  # closed
+            [(-6, -6), (6, 6), (6, -6), (-6, 6)],  # self-intersection
+        ],
+    )
+    def test_duplicate_vertices_do_not_change_selection(self, msp, vertices):
+        expected = select.bbox_crosses_fence(vertices, msp)
+        repeated = (v for v in vertices for _ in range(100))
+        assert list(select.bbox_crosses_fence(repeated, msp)) == list(expected)
 
 
 def test_point_selects_all(msp: Modelspace):
