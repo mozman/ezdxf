@@ -18,7 +18,6 @@ from ezdxf.math import (
 )
 from ezdxf.tools import take2, pairwise
 
-
 __all__ = [
     "greiner_hormann_union",
     "greiner_hormann_difference",
@@ -850,6 +849,25 @@ BOTTOM = 0x4
 TOP = 0x8
 
 
+def _interpolate(x: float, x0: float, x1: float, y0: float, y1: float) -> float:
+    """Interpolate y at x between the two endpoints."""
+    y = y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+    if y0 <= y <= y1 or y1 <= y <= y0:
+        return y
+    # Only finite inputs define a bounded interpolation.
+    if not all(map(math.isfinite, (x, x0, x1, y0, y1))):
+        return y
+
+    # Retry from the other endpoint to reduce cancellation near x1.
+    # Compute the weights first to avoid overflow in the product above.
+    t = (x - x1) / (x0 - x1)
+    y = (1.0 - t) * y1 + t * y0
+    # Roundoff must not move the intersection past either endpoint.
+    if y0 > y1:
+        y0, y1 = y1, y0
+    return min(max(y, y0), y1)
+
+
 class CohenSutherlandLineClipping2d:
     """Cohen-Sutherland 2D line clipping algorithm, source:
     https://en.wikipedia.org/wiki/Cohen%E2%80%93Sutherland_algorithm
@@ -890,8 +908,6 @@ class CohenSutherlandLineClipping2d:
         x1, y1 = p1
         code0 = self.encode(x0, y0)
         code1 = self.encode(x1, y1)
-        x = x0
-        y = y0
         while True:
             if not code0 | code1:  # ACCEPT
                 # bitwise OR is 0: both points inside window; trivially accept and
@@ -903,30 +919,17 @@ class CohenSutherlandLineClipping2d:
                 # exit loop
                 return tuple()
 
-            # failed both tests, so calculate the line segment to clip
-            # from an outside point to an intersection with clip edge
-            # At least one endpoint is outside the clip rectangle; pick it
+            # Pick an endpoint outside the clipping rectangle.
             code = code1 if code1 > code0 else code0
 
-            # Now find the intersection point;
-            # use formulas:
-            # slope = (y1 - y0) / (x1 - x0)
-            # x = x0 + (1 / slope) * (ym - y0), where ym is y_min or y_max
-            # y = y0 + slope * (xm - x0), where xm is x_min or x_max
-            # No need to worry about divide-by-zero because, in each case, the
-            # code bit being tested guarantees the denominator is non-zero
-            if code & TOP:  # point is above the clip window
-                x = x0 + (x1 - x0) * (self.y_max - y0) / (y1 - y0)
-                y = self.y_max
-            elif code & BOTTOM:  # point is below the clip window
-                x = x0 + (x1 - x0) * (self.y_min - y0) / (y1 - y0)
-                y = self.y_min
-            elif code & RIGHT:  # point is to the right of clip window
-                y = y0 + (y1 - y0) * (self.x_max - x0) / (x1 - x0)
-                x = self.x_max
-            elif code & LEFT:  # point is to the left of clip window
-                y = y0 + (y1 - y0) * (self.x_min - x0) / (x1 - x0)
-                x = self.x_min
+            # Keep the intersection within the current segment bounds so
+            # clipping cannot cross the same edge again and loop at a corner.
+            if code & (TOP | BOTTOM):
+                y = self.y_max if code & TOP else self.y_min
+                x = _interpolate(y, y0, y1, x0, x1)
+            else:
+                x = self.x_max if code & RIGHT else self.x_min
+                y = _interpolate(x, x0, x1, y0, y1)
 
             if code == code0:
                 x0 = x
