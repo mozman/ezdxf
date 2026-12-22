@@ -235,6 +235,35 @@ def test_upright_hatch_with_edge_path(all_edge_types_hatch):
     assert path.have_close_control_vertices(p0, p1)
 
 
+@pytest.mark.parametrize("ccw", [True, False])
+@pytest.mark.parametrize(
+    "start, end", [(30, 200), (300, 45), (0, 360), (-90, 90)]
+)
+def test_upright_hatch_with_partial_ellipse_edge(ccw, start, end):
+    hatch = Hatch.new(dxfattribs={"extrusion": (0, 0, -1)})
+    edge_path = hatch.paths.add_edge_path()
+    edge = edge_path.add_ellipse((8, 1), (3, 1), 0.5, start, end, ccw=ccw)
+    ocs = hatch.ocs()
+    start_point = ocs.to_wcs(Vec3(edge.real_start_point))
+    end_point = ocs.to_wcs(Vec3(edge.real_end_point))
+    param_span = edge.construction_tool().param_span
+
+    upright(hatch)
+    assert Vec3(edge.real_start_point).isclose(start_point, abs_tol=1e-9)
+    assert Vec3(edge.real_end_point).isclose(end_point, abs_tol=1e-9)
+    assert math.isclose(edge.construction_tool().param_span, param_span)
+
+
+@pytest.mark.parametrize("start, end", [(180, 540), (90, 450), (10, 370)])
+def test_upright_hatch_with_full_ellipse_edge(start, end):
+    hatch = Hatch.new(dxfattribs={"extrusion": (0, 0, -1)})
+    edge_path = hatch.paths.add_edge_path()
+    edge = edge_path.add_ellipse((8, 1), (3, 1), 0.5, start, end)
+
+    upright(hatch)
+    assert math.isclose(edge.construction_tool().param_span, math.tau)
+
+
 def test_upright_insert():
     doc = ezdxf.new()
     blk = doc.blocks.new("example")
