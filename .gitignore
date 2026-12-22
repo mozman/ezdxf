@@ -5,6 +5,7 @@
 .tox
 .vscode
 .venv
+.pi
 __pycache__
 makefile
 tox.ini
