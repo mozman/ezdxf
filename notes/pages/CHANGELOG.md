@@ -85,6 +85,10 @@
 		- {{pr 1527}}
 	- BUGFIX: Invert bulges of reversed polylines in `edgesmith`
 		- {{pr 1529}}
+	- BUGFIX: Fix `to_splines_and_polylines()` to create 3D POLYLINE entities
+		- {{pr 1539}}
+	- BUGFIX: Fix DXFBackend for paths with curves
+		- {{pr 1540}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
