@@ -1,4 +1,4 @@
-# Copyright (c) 2020-2022, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from typing import Iterable, Iterator
 import ezdxf
@@ -13,7 +13,27 @@ if ezdxf.options.use_c_ext:
 
 
 class LineTypeRenderer(_LineTypeRenderer):
+    """Renders connected line segments according to a line pattern."""
+
     def line_segments(self, vertices: Iterable[UVec]) -> Iterator[LineSegment]:
+        """Yields the dashes and points along a polyline.
+
+        The method renders each segment between two consecutive vertices and
+        keeps the dash phase across segment boundaries.
+
+        Args:
+            vertices: iterable of polyline vertices.
+
+        Returns:
+            Iterator of line segments as ``(start, end)`` tuples of
+            :class:`~ezdxf.math.Vec3`.
+
+        Raises:
+            TypeError: a vertex is not a valid point.
+            ValueError: a vertex has non-finite coordinates, or a segment
+                length is not finite.
+
+        """
         last = None
         for vertex in vertices:
             if last is not None:
