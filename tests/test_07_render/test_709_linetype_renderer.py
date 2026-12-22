@@ -4,8 +4,13 @@
 import math
 
 import pytest
+from ezdxf.render import _linetypes
 from ezdxf.render.linetypes import LineTypeRenderer
-from ezdxf.render._linetypes import _LineTypeRenderer
+from ezdxf.render._linetypes import (
+    _LineTypeRenderer,
+    _normalize_dashes,
+    _normalize_pattern,
+)
 from ezdxf.acc import USE_C_EXT
 
 renderer_classes = [_LineTypeRenderer]
@@ -14,6 +19,17 @@ if USE_C_EXT:
     from ezdxf.acc.linetypes import _LineTypeRenderer as CLineTypeRenderer
 
     renderer_classes.append(CLineTypeRenderer)
+
+
+class _InvalidDash:
+    def __hash__(self):
+        return hash(1.0)
+
+    def __eq__(self, other):
+        return other == 1.0
+
+    def __float__(self):
+        raise TypeError("cannot convert to float")
 
 
 @pytest.fixture(params=renderer_classes)
@@ -169,6 +185,46 @@ def test_rejects_non_numeric_patterns(ltr_class, pattern):
         ltr_class(pattern)
 
 
+def test_cold_cache_rejects_complex_dash(ltr_class):
+    _normalize_pattern.cache_clear()
+    with pytest.raises(TypeError):
+        ltr_class((complex(2.0, 0.0), 1.0))
+
+
+def test_warm_cache_rejects_complex_dash(ltr_class):
+    _normalize_pattern.cache_clear()
+    ltr_class((1.0, 1.0))
+    with pytest.raises(TypeError):
+        ltr_class((1 + 0j, 1.0))
+
+
+@pytest.mark.parametrize("warm_cache", [False, True])
+def test_cache_does_not_skip_custom_dash_validation(ltr_class, warm_cache):
+    _normalize_pattern.cache_clear()
+    if warm_cache:
+        ltr_class((1.0, 1.0))
+    with pytest.raises(TypeError):
+        ltr_class((_InvalidDash(), 1.0))
+
+
+def test_exact_float_sequences_use_cached_normalization():
+    _normalize_pattern.cache_clear()
+    assert _normalize_dashes((1.0, 1.0)) == (1.0, 1.0)
+    assert _normalize_pattern.cache_info().misses == 1
+    assert _normalize_dashes([1.0, 1.0]) == (1.0, 1.0)
+    info = _normalize_pattern.cache_info()
+    assert (info.hits, info.misses) == (1, 1)
+
+
+def test_exact_int_sequences_use_cached_normalization():
+    _normalize_pattern.cache_clear()
+    assert _normalize_dashes((1, 1)) == (1.0, 1.0)
+    assert _normalize_pattern.cache_info().misses == 1
+    assert _normalize_dashes((1.0, 1.0)) == (1.0, 1.0)
+    info = _normalize_pattern.cache_info()
+    assert (info.hits, info.misses) == (1, 1)
+
+
 def test_accepts_arbitrary_iterable(ltr_class):
     pattern = (value for value in (1.0, 1.0))
     ltr = ltr_class(pattern)
@@ -223,13 +279,77 @@ def test_reinitialization_replaces_pattern(ltr_class):
     assert result == [((0, 0), (2, 0))]
 
 
-def test_line_segments():
-    ltr = LineTypeRenderer(dashes=(1.0, 1.0))
+@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension is not available")
+@pytest.mark.parametrize(
+    ("pattern", "start", "end"),
+    [
+        ((1.0, 1.0), (0, 0), (1e-9, 0)),
+        ((0.1, 0.05), (0, 0), (1, 1)),
+        ((1.0, 1.0), (0.25, -0.5), (3.0, 4.0)),
+    ],
+)
+def test_python_and_cython_geometry_parity(pattern, start, end):
+    py_renderer = _LineTypeRenderer(pattern)
+    cy_renderer = CLineTypeRenderer(pattern)
+    assert list(py_renderer.line_segment(start, end)) == list(
+        cy_renderer.line_segment(start, end)
+    )
+
+
+@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension is not available")
+def test_python_and_cython_lazy_state_parity():
+    py_renderer = _LineTypeRenderer((1.0, 1.0))
+    cy_renderer = CLineTypeRenderer((1.0, 1.0))
+    py_generator = py_renderer.line_segment((0, 0), (5, 0))
+    cy_generator = cy_renderer.line_segment((0, 0), (5, 0))
+    assert next(py_generator) == next(cy_generator)
+    assert list(py_renderer.line_segment((10, 0), (12, 0))) == list(
+        cy_renderer.line_segment((10, 0), (12, 0))
+    )
+    py_generator.close()
+    cy_generator.close()
+
+
+def test_oversized_segment_raises(ltr_class):
+    ltr = ltr_class(dashes=(1.0, 1.0))
+    with pytest.raises(ValueError):
+        list(ltr.line_segment((0, 0), (1e12, 0)))
+
+
+def test_piece_limit_does_not_affect_solid_renderer(ltr_class):
+    ltr = ltr_class(dashes=tuple())
+    result = list(ltr.line_segment((0, 0), (1e12, 0)))
+    assert result == [((0, 0), (1e12, 0))]
+
+
+def test_huge_dash_lengths_do_not_overflow_limit_estimate(ltr_class):
+    ltr = ltr_class(dashes=(1e308, 1e308))
+    result = list(ltr.line_segment((0, 0), (1, 0)))
+    assert result == [((0, 0), (1, 0))]
+
+
+def test_piece_limit_is_configurable_in_python(monkeypatch):
+    monkeypatch.setattr(_linetypes, "MAX_DASH_PIECES", 10)
+    ltr = _LineTypeRenderer(dashes=(1.0, 1.0))
+    assert list(ltr.line_segment((0, 0), (2, 0))) == [((0, 0), (1, 0))]
+    ltr = _LineTypeRenderer(dashes=(1.0, 1.0))
+    with pytest.raises(ValueError):
+        list(ltr.line_segment((0, 0), (10, 0)))
+
+
+def test_render_dashes_guards_empty_pattern():
+    ltr = _LineTypeRenderer(dashes=tuple())
+    with pytest.raises(RuntimeError):
+        next(ltr._render_dashes(1.0))
+
+
+def test_line_segments(ltr_class):
+    ltr = ltr_class(dashes=(1.0, 1.0))
     vertices = [(0, 0), (2, 0), (2, 2)]
-    result = list(ltr.line_segments(vertices))
+    result = list(LineTypeRenderer.line_segments(ltr, vertices))
     assert result == [((0, 0), (1, 0)), ((2, 0), (2, 1))]
-    assert list(ltr.line_segments([])) == []
-    assert list(ltr.line_segments([(0, 0)])) == []
+    assert list(LineTypeRenderer.line_segments(ltr, [])) == []
+    assert list(LineTypeRenderer.line_segments(ltr, [(0, 0)])) == []
 
 
 if __name__ == "__main__":

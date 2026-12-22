@@ -2,7 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 from functools import lru_cache
-from typing import Any, Iterable, Sequence, Tuple
+from typing import Any, Iterable, Tuple
 from typing_extensions import TypeAlias
 import math
 from ezdxf.math import Vec3, UVec, ABS_TOL
@@ -10,6 +10,8 @@ from ezdxf.math import Vec3, UVec, ABS_TOL
 LineSegment: TypeAlias = Tuple[Vec3, Vec3]
 
 __all__ = ["_LineTypeRenderer", "LineSegment"]
+
+MAX_DASH_PIECES = 100_000
 
 
 def _as_float(value: Any) -> float:
@@ -71,12 +73,9 @@ def _normalize_dashes(dashes: Iterable[float]) -> tuple[float, ...]:
     if isinstance(dashes, (str, bytes, bytearray, memoryview)):
         raise TypeError("invalid float sequence")
     pattern = dashes if isinstance(dashes, tuple) else tuple(dashes)
-    try:
+    if all(type(value) in (int, float) for value in pattern):
         return _normalize_pattern(pattern)
-    except TypeError:
-        # Non-hashable pattern items cannot use the cache. Invalid items raise
-        # the same TypeError again in the uncached path.
-        return _normalize_values(pattern)
+    return _normalize_values(pattern)
 
 
 def _validate_finite(vector: Vec3) -> None:
@@ -84,6 +83,19 @@ def _validate_finite(vector: Vec3) -> None:
         math.isfinite(vector.x) and math.isfinite(vector.y) and math.isfinite(vector.z)
     ):
         raise ValueError("coordinates must be finite")
+
+
+def _validate_piece_count(
+    segment_length: float, cycle_length: float, dash_count: int
+) -> None:
+    if not math.isfinite(cycle_length):
+        estimated_pieces = 2.0 * dash_count
+    elif cycle_length <= 0.0:
+        raise ValueError("line pattern must contain a non-zero dash length")
+    else:
+        estimated_pieces = (segment_length / cycle_length + 2.0) * dash_count
+    if estimated_pieces > MAX_DASH_PIECES:
+        raise ValueError("line segment exceeds the pattern piece limit")
 
 
 class _LineTypeRenderer:
@@ -101,6 +113,10 @@ class _LineTypeRenderer:
     - A pattern with more than one element must contain a non-zero length.
     - An empty or single-element pattern renders a solid line.
 
+    The renderer rejects a line segment when the estimated number of pattern
+    pieces exceeds 100,000. This limit prevents excessive work and memory use
+    for extreme finite segment lengths.
+
     Args:
         dashes: iterable of real numbers, dash-gap-dash-gap-...
 
@@ -116,10 +132,13 @@ class _LineTypeRenderer:
 
     """
 
-    def __init__(self, dashes: Sequence[float]):
+    def __init__(self, dashes: Iterable[float]):
         pattern = _normalize_dashes(dashes)
         self._dashes = pattern
         self._dash_count: int = len(pattern)
+        self._cycle_length: float = 0.0
+        for dash in pattern:
+            self._cycle_length += dash
         self._is_solid: bool = True
         self._current_dash: int = 0
         self._current_dash_length: float = 0.0
@@ -145,14 +164,15 @@ class _LineTypeRenderer:
             start: start point of the line.
             end: end point of the line.
 
-        Returns:
-            Iterable of line segments as ``(start, end)`` tuples of
+        Yields:
+            Line segments as ``(start, end)`` tuples of
             :class:`~ezdxf.math.Vec3`.
 
         Raises:
             TypeError: `start` or `end` is not a valid point.
-            ValueError: `start` or `end` has non-finite coordinates, or the
-                segment length is not finite.
+            ValueError: `start` or `end` has non-finite coordinates, the
+                segment length is not finite, or the segment exceeds the
+                pattern piece limit.
 
         """
         _start = Vec3(start)
@@ -170,7 +190,8 @@ class _LineTypeRenderer:
         if segment_length == 0.0:
             yield _start, _end
             return
-        segment_dir = segment_vec / segment_length  # normalize
+        _validate_piece_count(segment_length, self._cycle_length, self._dash_count)
+        segment_dir = segment_vec * (1.0 / segment_length)  # normalize
 
         for is_dash, dash_length in self._render_dashes(segment_length):
             _end = _start + segment_dir * dash_length
@@ -201,6 +222,8 @@ class _LineTypeRenderer:
                 yield is_dash, piece
 
     def _cycle_dashes(self):
+        if self._dash_count == 0:
+            raise RuntimeError("cannot cycle an empty line pattern")
         self._current_dash += 1
         if self._current_dash >= self._dash_count:
             self._current_dash = 0
