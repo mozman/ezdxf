@@ -219,6 +219,13 @@ class TestDivide:
         assert vertices[1].isclose((1, 0.5))
         assert vertices[2].isclose(poly1[-1])
 
+    @pytest.mark.parametrize("force_last", [False, True])
+    def test_divide_by_decimal_length_includes_exact_end_once(self, force_last):
+        polyline = ConstructionPolyline([(0, 0), (0.3, 0)])
+        vertices = list(polyline.divide_by_length(0.1, force_last=force_last))
+        assert [v.x for v in vertices] == pytest.approx([0, 0.1, 0.2, 0.3])
+        assert vertices[-1] == polyline[-1]
+
     def test_divide_by_length(self, poly1):
         vertices: List[Vec3] = list(poly1.divide_by_length(0.7))
         assert len(vertices) == 5

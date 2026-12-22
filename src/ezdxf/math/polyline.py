@@ -9,6 +9,7 @@ from typing import (
     Dict,
 )
 import abc
+import math
 from typing_extensions import Protocol, TypeAlias
 import numpy as np
 
@@ -206,11 +207,16 @@ class ConstructionPolyline(Sequence):
         vertex_at = self._vertex_at
         distance: float = 0.0
 
+        index = 0
         vertex: Vec3 = NULLVEC
         while distance <= total_length:
             vertex = vertex_at(distance)
             yield vertex
-            distance += length
+            index += 1
+            distance = index * length
+            if math.isclose(distance, total_length, rel_tol=1e-12):
+                yield self._vertices[-1]
+                return
 
         if force_last and not vertex.isclose(self._vertices[-1]):
             yield self._vertices[-1]
