@@ -3,7 +3,8 @@
 import pytest
 import ezdxf
 from ezdxf.render.trace import TraceBuilder, LinearTrace, CurvedTrace
-from ezdxf.math import BSpline, Vec2, BoundingBox
+from ezdxf.entities import LWPolyline
+from ezdxf.math import BSpline, Vec2, BoundingBox, close_vectors
 
 
 def test_trace_builder_init():
@@ -188,6 +189,127 @@ def test_nearly_vertical_parallel_lines_in_linear_trace_builder():
     for face in trace.faces():
         bbox.extend(face)
     assert bbox.extmin.y > -100
+
+
+def linear_trace(stations) -> LinearTrace:
+    trace = LinearTrace()
+    for point, start_width, end_width in stations:
+        trace.add_station(point, start_width, end_width)
+    return trace
+
+
+class TestWidthStepAtJoint:
+    """The width changes in steps where the head of an arrow starts, #1352."""
+
+    @pytest.mark.parametrize("width", [0, 0.2])
+    def test_straight_arrow(self, width):
+        trace = linear_trace([((0, 0), width, width), ((10, 0), 1, 0), ((13, 0), 0, 0)])
+        shaft, head = trace.faces()
+        w = width / 2
+        assert close_vectors(shaft, [(0, w), (0, -w), (10, -w), (10, w)])
+        assert close_vectors(head, [(10, 0.5), (10, -0.5), (13, 0), (13, 0)])
+
+    def test_arrow_head_at_the_start(self):
+        trace = linear_trace([((0, 0), 0, 1), ((3, 0), 0.2, 0.2), ((13, 0), 0, 0)])
+        head, shaft = trace.faces()
+        assert close_vectors(head, [(0, 0), (0, 0), (3, -0.5), (3, 0.5)])
+        assert close_vectors(shaft, [(3, 0.1), (3, -0.1), (13, -0.1), (13, 0.1)])
+
+    def test_slightly_bent_arrow(self):
+        tip = Vec2(10, 0) + Vec2.from_deg_angle(8, 3)
+        trace = linear_trace([((0, 0), 0.2, 0.2), ((10, 0), 1, 0), (tip, 0, 0)])
+        shaft, head = trace.faces()
+        assert close_vectors(shaft, [(0, 0.1), (0, -0.1), (10, -0.1), (10, 0.1)])
+        up = Vec2.from_deg_angle(98, 0.5)
+        assert close_vectors(head, [(10 + up.x, up.y), (10 - up.x, -up.y), tip, tip])
+
+    def test_segment_without_width_has_no_miter(self):
+        # 60 degree bend
+        tip = Vec2(10, 0) + Vec2.from_deg_angle(60, 3)
+        trace = linear_trace([((0, 0), 0, 0), ((10, 0), 1, 0), (tip, 0, 0)])
+        head = list(trace.faces())[1]
+        up = Vec2.from_deg_angle(150, 0.5)
+        assert close_vectors(head, [(10 + up.x, up.y), (10 - up.x, -up.y), tip, tip])
+
+    def test_segment_with_width_has_no_miter_before_segment_without_width(self):
+        # 60 degree bend
+        end = Vec2(10, 0) + Vec2.from_deg_angle(60, 3)
+        trace = linear_trace([((0, 0), 1, 1), ((10, 0), 0, 0), (end, 0, 0)])
+        face = list(trace.faces())[0]
+        assert close_vectors(face, [(0, 0.5), (0, -0.5), (10, -0.5), (10, 0.5)])
+
+    @pytest.mark.parametrize("angle", [43, -43])
+    def test_big_step_has_no_miter_up_to_45_degrees(self, angle):
+        end = Vec2(10, 0) + Vec2.from_deg_angle(angle, 5)
+        trace = linear_trace([((0, 0), 0.7, 0.7), ((10, 0), 1, 1), (end, 0, 0)])
+        shaft, _ = trace.faces()
+        assert close_vectors(shaft[2:], [(10, -0.35), (10, 0.35)])
+
+    @pytest.mark.parametrize("angle", [10, 43, -43])
+    def test_small_step_has_a_miter_at_any_angle(self, angle):
+        end = Vec2(10, 0) + Vec2.from_deg_angle(angle, 5)
+        trace = linear_trace([((0, 0), 0.72, 0.72), ((10, 0), 1, 1), (end, 0, 0)])
+        shaft, head = trace.faces()
+        assert shaft[2].isclose(head[1])
+        assert shaft[3].isclose(head[0])
+
+    @pytest.mark.parametrize("angle", [47, -47])
+    def test_corner_has_a_miter(self, angle):
+        end = Vec2(10, 0) + Vec2.from_deg_angle(angle, 5)
+        trace = linear_trace([((0, 0), 0.2, 0.2), ((10, 0), 1, 1), (end, 0, 0)])
+        shaft, head = trace.faces()
+        assert shaft[2].isclose(head[1])
+        assert shaft[3].isclose(head[0])
+        assert shaft[2].y == pytest.approx(-0.1)
+        assert shaft[3].y == pytest.approx(0.1)
+
+    def test_closing_joint(self):
+        # The path starts and ends in the middle of the bottom edge:
+        trace = linear_trace(
+            [
+                ((5, 0), 1, 1),
+                ((10, 0), 1, 1),
+                ((10, 5), 1, 1),
+                ((0, 5), 1, 1),
+                ((0, 0), 0.2, 0.2),
+                ((5, 0), 0, 0),
+            ]
+        )
+        faces = list(trace.faces())
+        assert close_vectors(faces[0][:2], [(5, 0.5), (5, -0.5)])
+        assert close_vectors(faces[-1][2:], [(5, -0.1), (5, 0.1)])
+
+
+class TestHairlines:
+    def test_straight_arrow(self):
+        trace = linear_trace(
+            [((0, 0), 0, 0), ((5, 0), 0, 0), ((10, 0), 1, 0), ((13, 0), 0, 0)]
+        )
+        lines = list(trace.hairlines())
+        assert len(lines) == 1
+        assert close_vectors(lines[0], [(0, 0), (5, 0), (10, 0)])
+
+    def test_double_arrow_and_tail(self):
+        trace = linear_trace(
+            [((0, 0), 0, 0), ((4, 0), 0, 1), ((6, 0), 0, 0), ((9, 0), 0, 0)]
+        )
+        lines = list(trace.hairlines())
+        assert len(lines) == 2
+        assert close_vectors(lines[0], [(0, 0), (4, 0)])
+        assert close_vectors(lines[1], [(6, 0), (9, 0)])
+
+    def test_arc(self):
+        polyline = LWPolyline()
+        polyline.set_points([(0, 0, 0, 0, 1), (10, 0, 1, 0), (13, 0)])
+        lines = list(TraceBuilder.from_polyline(polyline).hairlines())
+        assert len(lines) == 1
+        assert lines[0][0].isclose((0, 0))
+        assert lines[0][-1].isclose((10, 0))
+        assert all(v.distance((5, 0)) == pytest.approx(5) for v in lines[0])
+
+    def test_trace_with_width(self):
+        trace = linear_trace([((0, 0), 1, 0), ((5, 0), 0, 1), ((9, 0), 0, 0)])
+        assert list(trace.hairlines()) == []
 
 
 if __name__ == "__main__":

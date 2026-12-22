@@ -41,6 +41,13 @@ LinearStation = namedtuple("LinearStation", ("vertex", "start_width", "end_width
 
 CurveStation = namedtuple("CurveStation", ("vertex0", "vertex1"))
 
+# Two segments with different widths at the joint require at least this change of
+# direction to get a miter.
+MIN_MITER_ANGLE = math.pi / 4
+# The smaller width has to be larger than this part of the larger width to get a miter
+# at any angle. Square ends would leave a hole at the inner side of the bend.
+MIN_MITER_RATIO = math.cos(MIN_MITER_ANGLE)
+
 Face: TypeAlias = Tuple[Vec2, Vec2, Vec2, Vec2]
 Polygon: TypeAlias = Sequence[Vec2]
 Quadrilateral: TypeAlias = Union["Solid", "Trace", "Face3d"]
@@ -77,6 +84,22 @@ class AbstractTrace:
         contour = list(merge(forward_contour))
         contour.extend(reversed(list(merge(backward_contour))))
         return contour
+
+    def hairlines(self) -> Iterable[Sequence[Vec2]]:
+        """Yields the parts of the trace without a width as polylines. The faces of
+        these parts do not have an area. (internal API)
+        """
+        line: list[Vec2] = []
+        for up1, down1, down2, up2 in self.faces():
+            if up1.isclose(down1) and up2.isclose(down2):
+                if not line:
+                    line.append(up1)
+                line.append(up2)
+            elif line:
+                yield line
+                line = []
+        if line:
+            yield line
 
     def virtual_entities(
         self, dxftype="TRACE", dxfattribs=None, doc: Optional[Drawing] = None
@@ -207,6 +230,27 @@ class LinearTrace(AbstractTrace):
             except ParallelRaysError:
                 return default
 
+        def has_miter(segment: int, next_segment: int) -> bool:
+            """Returns ``False`` if the width changes in steps at the joint and the
+            offset rays do not define a useful corner, e.g. the head of an arrow.
+            """
+            end_width = stations[segment].end_width
+            start_width = stations[next_segment].start_width
+            if math.isclose(end_width, start_width, abs_tol=self.abs_tol):
+                return True
+            if end_width == 0.0 or start_width == 0.0:
+                return False
+            # The offset rays of similar widths define a useful corner at any angle:
+            if min(end_width, start_width) > MIN_MITER_RATIO * max(
+                end_width, start_width
+            ):
+                return True
+            direction = stations[segment + 1].vertex - stations[segment].vertex
+            next_direction = (
+                stations[next_segment + 1].vertex - stations[next_segment].vertex
+            )
+            return direction.angle_between(next_direction) > MIN_MITER_ANGLE
+
         # Path has to be explicit closed by vertices:
         is_closed = stations[0].vertex.isclose(stations[-1].vertex)
 
@@ -240,7 +284,7 @@ class LinearTrace(AbstractTrace):
             up1, up2, down1, down2 = segments[i]
             if i == 0:
                 # Set first vertices of the first face.
-                if is_closed:
+                if is_closed and has_miter(len(segments) - 1, 0):
                     # Compute first two vertices as intersection of first and
                     # last segment
                     last_offset_ray1, last_offset_ray2 = offset_rays(len(segments) - 1)
@@ -251,21 +295,29 @@ class LinearTrace(AbstractTrace):
                     last_up2 = vtx0
                     last_down2 = vtx1
                 else:
-                    # Set first two vertices of the first face for an open path.
+                    # Set first two vertices of the first face for an open path or
+                    # a joint without a miter.
                     vtx0 = up1
                     vtx1 = down1
                 prev_offset_ray1 = offset_ray1
                 prev_offset_ray2 = offset_ray2
-            else:
+            elif has_miter(i - 1, i):
                 # Compute first two vertices for the actual face.
                 vtx0 = intersect(prev_offset_ray1, offset_ray1, up1)  # type: ignore
                 vtx1 = intersect(prev_offset_ray2, offset_ray2, down1)  # type: ignore
+            else:
+                vtx0 = up1
+                vtx1 = down1
 
             if i < len(segments) - 1:
                 # Compute last two vertices for the actual face.
                 next_offset_ray1, next_offset_ray2 = offset_rays(i + 1)
-                vtx2 = intersect(next_offset_ray2, offset_ray2, down2)
-                vtx3 = intersect(next_offset_ray1, offset_ray1, up2)
+                if has_miter(i, i + 1):
+                    vtx2 = intersect(next_offset_ray2, offset_ray2, down2)
+                    vtx3 = intersect(next_offset_ray1, offset_ray1, up2)
+                else:
+                    vtx2 = down2
+                    vtx3 = up2
                 prev_offset_ray1 = offset_ray1
                 prev_offset_ray2 = offset_ray2
                 offset_ray1 = next_offset_ray1
@@ -488,6 +540,13 @@ class TraceBuilder(Sequence):
         """
         for trace in self._traces:
             yield trace.polygon()
+
+    def hairlines(self) -> Iterable[Sequence[Vec2]]:
+        """Yields the parts of all sub-traces without a width as polylines of
+        :class:`~ezdxf.math.Vec2` objects in :ref:`OCS`. (internal API)
+        """
+        for trace in self._traces:
+            yield from trace.hairlines()
 
     def polygons_wcs(self, ocs: OCS, elevation: float) -> Iterable[Sequence[Vec3]]:
         """Yields for each sub-trace a single polygon as sequence of
