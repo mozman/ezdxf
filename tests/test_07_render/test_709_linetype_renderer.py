@@ -32,6 +32,21 @@ class _InvalidDash:
         raise TypeError("cannot convert to float")
 
 
+class _TupleSubclass(tuple):
+    def __new__(cls, values, iter_values):
+        instance = super().__new__(cls, values)
+        instance._iter_values = tuple(iter_values)
+        return instance
+
+    def __iter__(self):
+        return iter(self._iter_values)
+
+
+class _HashGuardTuple(_TupleSubclass):
+    def __hash__(self):
+        raise AssertionError("tuple subclass must not be used as cache key")
+
+
 @pytest.fixture(params=renderer_classes)
 def ltr_class(request):
     return request.param
@@ -205,6 +220,54 @@ def test_cache_does_not_skip_custom_dash_validation(ltr_class, warm_cache):
         ltr_class((1.0, 1.0))
     with pytest.raises(TypeError):
         ltr_class((_InvalidDash(), 1.0))
+
+
+def test_cold_cache_rejects_tuple_subclass_with_non_finite_values():
+    _normalize_pattern.cache_clear()
+    sneaky = _TupleSubclass((1.0, 1.0), (math.nan, 1.0))
+    with pytest.raises(ValueError):
+        _normalize_dashes(sneaky)
+
+
+def test_warm_cache_rejects_tuple_subclass_with_non_finite_values():
+    _normalize_pattern.cache_clear()
+    assert _normalize_dashes((1.0, 1.0)) == (1.0, 1.0)
+    sneaky = _TupleSubclass((1.0, 1.0), (math.nan, 1.0))
+    with pytest.raises(ValueError):
+        _normalize_dashes(sneaky)
+
+
+def test_warm_cache_rejects_tuple_subclass_with_negative_values():
+    _normalize_pattern.cache_clear()
+    assert _normalize_dashes((1.0, 1.0)) == (1.0, 1.0)
+    sneaky = _TupleSubclass((1.0, 1.0), (-1.0, 1.0))
+    with pytest.raises(ValueError):
+        _normalize_dashes(sneaky)
+
+
+def test_warm_cache_accepts_tuple_subclass_with_exact_float_values():
+    _normalize_pattern.cache_clear()
+    assert _normalize_dashes((1.0, 1.0)) == (1.0, 1.0)
+    sneaky = _HashGuardTuple((1.0, 1.0), (1.0, 1.0))
+    assert _normalize_dashes(sneaky) == (1.0, 1.0)
+    info = _normalize_pattern.cache_info()
+    assert (info.hits, info.misses, info.currsize) == (1, 1, 1)
+
+
+def test_invalid_inputs_do_not_populate_pattern_cache():
+    _normalize_pattern.cache_clear()
+    patterns = [
+        (-1.0, 1.0),
+        (1.0, math.nan),
+        (0.0, 0.0),
+        (1 + 0j, 1.0),
+        ("1", 1.0),
+    ]
+    for pattern in patterns:
+        with pytest.raises((TypeError, ValueError)):
+            _normalize_dashes(pattern)
+    info = _normalize_pattern.cache_info()
+    assert (info.hits, info.currsize) == (0, 0)
 
 
 def test_exact_float_sequences_use_cached_normalization():

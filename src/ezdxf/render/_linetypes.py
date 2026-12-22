@@ -72,7 +72,7 @@ def _normalize_dashes(dashes: Iterable[float]) -> tuple[float, ...]:
     """
     if isinstance(dashes, (str, bytes, bytearray, memoryview)):
         raise TypeError("invalid float sequence")
-    pattern = dashes if isinstance(dashes, tuple) else tuple(dashes)
+    pattern = dashes if type(dashes) is tuple else tuple(dashes)
     if all(type(value) in (int, float) for value in pattern):
         return _normalize_pattern(pattern)
     return _normalize_values(pattern)

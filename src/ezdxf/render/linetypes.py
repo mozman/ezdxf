@@ -24,14 +24,14 @@ class LineTypeRenderer(_LineTypeRenderer):
         Args:
             vertices: iterable of polyline vertices.
 
-        Returns:
-            Iterator of line segments as ``(start, end)`` tuples of
+        Yields:
+            Line segments as ``(start, end)`` tuples of
             :class:`~ezdxf.math.Vec3`.
 
         Raises:
             TypeError: a vertex is not a valid point.
-            ValueError: a vertex has non-finite coordinates, or a segment
-                length is not finite.
+            ValueError: a vertex has non-finite coordinates, a segment length
+                is not finite, or a segment exceeds the pattern piece limit.
 
         """
         last = None
