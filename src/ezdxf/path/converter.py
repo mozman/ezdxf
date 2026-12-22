@@ -954,7 +954,7 @@ def to_splines_and_polylines(
             else:
                 attribs = dict(dxfattribs)
                 attribs["flags"] = const.POLYLINE_3D_POLYLINE
-                polyline = Polyline.new(dxfattribs=dxfattribs)
+                polyline = Polyline.new(dxfattribs=attribs)
                 polyline.append_vertices(data)
                 polyline.new_seqend()
                 yield polyline

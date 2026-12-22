@@ -543,6 +543,19 @@ class TestToEntityConverter:
             [(4, 0, 0), (3, 1, 1), (1, 1, 1), (0, 0, 0)],
         )
 
+    def test_to_splines_and_polylines_creates_3d_polylines(self):
+        p = Path((0, 0, 5))
+        p.line_to((10, 0, 8))
+        p.line_to((10, 10, 2))
+        polyline = next(to_splines_and_polylines([p], dxfattribs={"layer": "A"}))
+        assert polyline.is_3d_polyline is True
+        assert polyline.dxf.layer == "A"
+        # the segments of a 2D POLYLINE have no z-coordinate of their own
+        assert [line.dxf.end for line in polyline.virtual_entities()] == [
+            (10, 0, 8),
+            (10, 10, 2),
+        ]
+
     def test_to_mpolygons_returns_expected_dxf_type(self, path):
         # Works internally like to_hatches() but with polyline paths
         # as boundaries only.
