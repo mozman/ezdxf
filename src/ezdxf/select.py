@@ -6,6 +6,8 @@ from typing_extensions import override
 import abc
 from bisect import bisect_right
 from heapq import heappop, heappush
+from itertools import pairwise
+from math import isfinite, isqrt
 
 from ezdxf import bbox
 from ezdxf.entities import DXFEntity
@@ -13,7 +15,6 @@ from ezdxf.math import UVec, Vec2, Vec3, BoundingBox2d, is_point_in_polygon_2d
 from ezdxf.math.clipping import CohenSutherlandLineClipping2d
 from ezdxf.math import rtree, BoundingBox
 from ezdxf.query import EntityQuery
-
 
 __all__ = [
     "bbox_chained",
@@ -257,7 +258,7 @@ def bbox_crosses_fence(
 
     All entities are projected on the xy-plane.
 
-    A single point can not be selected by a fence polyline by definition.
+    A fence selects a point only if a fence vertex coincides with the point.
 
     Args:
         vertices: vertices of the selection polyline
@@ -267,25 +268,66 @@ def bbox_crosses_fence(
     """
 
     def is_crossing(entity_bbox: BoundingBox2d) -> bool:
-        if not _bbox.has_overlap(entity_bbox):
+        if fence is not None and not fence.has_overlap(entity_bbox):
             return False
-        if any(entity_bbox.inside(v) for v in _vertices):
-            return True
-        # All fence vertices are outside the entity bbox, but fence edges may
-        # intersect the entity bbox.
-        extmin = entity_bbox.extmin
-        extmax = entity_bbox.extmax
-        if extmin.isclose(extmax):  # is point
-            return False  # by definition
-        cs = CohenSutherlandLineClipping2d(extmin, extmax)
-        return any(
-            cs.clip_line(start, end) for start, end in zip(_vertices, _vertices[1:])
-        )
+        extmin, extmax = entity_bbox.extmin, entity_bbox.extmax
+        xmin, ymin = extmin
+        xmax, ymax = extmax
+        candidates = []
+        for left, bottom, right, top, part in sections:
+            if left > xmax or right < xmin or bottom > ymax or top < ymin:
+                continue
+            for v in part:
+                if xmin <= v.x <= xmax and ymin <= v.y <= ymax:
+                    return True
+            candidates.append(part)
 
-    _vertices = Vec2.list(vertices)
-    if len(_vertices) < 2:
+        # Point-like boxes can contain a fence vertex, but do not cross an edge.
+        if not candidates or extmin.isclose(extmax):
+            return False
+        cs = CohenSutherlandLineClipping2d(extmin, extmax)
+        for part in candidates:
+            for start, end in pairwise(part):
+                # Skip segments with both endpoints on the same side of the box.
+                if (
+                    (start.x < xmin and end.x < xmin)
+                    or (start.x > xmax and end.x > xmax)
+                    or (start.y < ymin and end.y < ymin)
+                    or (start.y > ymax and end.y > ymax)
+                ):
+                    continue
+                if cs.clip_line(start, end):
+                    return True
+        return False
+
+    points = Vec2.list(vertices)
+    segment_count = len(points) - 1
+    if segment_count < 1:
         raise ValueError("2 or more vertices required")
-    _bbox = BoundingBox2d(_vertices)
+
+    # Keep the original bounds for non-finite coordinates because min() and
+    # max() can ignore NaN values.
+    fence: BoundingBox2d | None = None
+    if not all(isfinite(v.x) and isfinite(v.y) for v in points):
+        fence = BoundingBox2d(points)
+        sections = [(*fence.extmin, *fence.extmax, points)]
+    else:
+        # Balance the section count and the number of segments per section.
+        # Keep short fences in one section.
+        size = max(8, isqrt(segment_count))
+        sections = []
+        corners: list[tuple[float, float]] = []
+        for index in range(0, segment_count, size):
+            # Adjacent sections share a vertex. Each segment occurs once.
+            part = points[index : index + size + 1]
+            xs = [v.x for v in part]
+            ys = [v.y for v in part]
+            left, bottom, right, top = min(xs), min(ys), max(xs), max(ys)
+            corners.extend(((left, bottom), (right, top)))
+            sections.append((left, bottom, right, top, part))
+        # For a few sections, test their bounds directly.
+        if len(sections) > 8:
+            fence = BoundingBox2d(corners)
 
     return select_by_bbox(entities, is_crossing, cache)
 
