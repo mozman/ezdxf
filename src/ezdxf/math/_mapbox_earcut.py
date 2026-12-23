@@ -145,7 +145,8 @@ def earcut(exterior: list[T], holes: list[list[T]]) -> list[tuple[T, T, T]]:
     Raises:
         TypeError: `exterior`, `holes` or a hole is not a list, or a coordinate
             is not a real number.
-        ValueError: a coordinate is NaN or infinite, or a hole has two points.
+        ValueError: a coordinate is NaN, infinite, or cannot be represented
+            as a finite float, or a hole has two points.
 
     .. _Steiner point: https://en.wikipedia.org/wiki/Steiner_point_(computational_geometry)
 

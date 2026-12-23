@@ -7,16 +7,21 @@ import random
 import pytest
 import math
 from functools import partial
-from ezdxf.math import Vec2, BoundingBox2d, area, UVec
+from ezdxf.math import Vec2, Vec3, BoundingBox2d, area, UVec
 from ezdxf.render import forms
 from ezdxf.math._mapbox_earcut import earcut as _py_earcut, linked_list
+from ezdxf.math.triangulation import mapbox_earcut_2d, mapbox_earcut_3d
 
 CYTHON = "Cython"
 try:
     from ezdxf.acc.mapbox_earcut import earcut as _cy_earcut
 except ImportError:
     CYTHON = "CPython"
-    _cy_earcut = _py_earcut
+    _cy_earcut = None
+
+needs_cython = pytest.mark.skipif(
+    CYTHON == "CPython", reason="Cython extension is not available"
+)
 
 
 def earcut_driver(
@@ -34,13 +39,15 @@ def earcut_driver(
 
 
 py_earcut = partial(earcut_driver, func=_py_earcut)
-cy_earcut = partial(earcut_driver, func=_cy_earcut)
-functions = [py_earcut, cy_earcut]
-names = ("CPython", CYTHON)
+functions = [py_earcut]
+names = ["CPython"]
 
 RAW_FUNCTIONS = [pytest.param(_py_earcut, id="CPython")]
 if CYTHON != "CPython":
-    RAW_FUNCTIONS.append(pytest.param(_cy_earcut, id="Cython"))
+    cy_earcut = partial(earcut_driver, func=_cy_earcut)
+    functions.append(cy_earcut)
+    names.append(CYTHON)
+    RAW_FUNCTIONS.append(pytest.param(_cy_earcut, id=CYTHON))
 
 
 class _Point:
@@ -160,6 +167,13 @@ def test_empty_exterior(earcut):
 def test_empty_holes(earcut):
     square = forms.square(2)
     assert len(earcut(square, [[]])) == 2
+
+
+def test_empty_hole_matches_no_hole():
+    square = _square(2, center=False)
+    assert _triangle_signature(_py_earcut(square, [[]])) == _triangle_signature(
+        _py_earcut(square, [])
+    )
 
 
 @pytest.mark.parametrize("earcut", functions, ids=names)
@@ -303,6 +317,7 @@ def test_reject_non_numeric_coordinates(earcut, bad_value):
         earcut(_square(), [hole])
 
 
+@needs_cython
 def test_coordinate_validation_errors_match():
     for bad_value in ("1.0", math.nan, math.inf, 10**400, None, 1 + 2j):
         exterior = _square()
@@ -441,6 +456,12 @@ PARITY_CORPUS = [
         id="hashed-hole-outside-bbox",
     ),
     pytest.param(
+        "empty-hole",
+        _square(),
+        [[]],
+        id="empty-hole",
+    ),
+    pytest.param(
         "empty-exterior",
         [],
         [],
@@ -449,11 +470,13 @@ PARITY_CORPUS = [
 ]
 
 
+@needs_cython
 @pytest.mark.parametrize("name, exterior, holes", PARITY_CORPUS)
 def test_exact_python_cython_parity(name, exterior, holes):
     _assert_exact_parity(exterior, holes)
 
 
+@needs_cython
 @pytest.mark.parametrize("seed", range(10))
 def test_exact_python_cython_parity_seeded_random(seed):
     rng = random.Random(seed)
@@ -489,6 +512,7 @@ def test_exact_python_cython_parity_seeded_random(seed):
         _assert_exact_parity(self_intersecting, [])
 
 
+@needs_cython
 def test_stress_iterative_split_has_no_recursion_error():
     rng = random.Random(1234)
     exterior = [
@@ -496,6 +520,65 @@ def test_stress_iterative_split_has_no_recursion_error():
     ]
     triangles = _assert_exact_parity(exterior, [])
     assert len(triangles) > 0
+
+
+def test_mapbox_earcut_2d_validates_holes_with_empty_exterior():
+    with pytest.raises(ValueError, match="Steiner point"):
+        mapbox_earcut_2d([], [[Vec2(1, 1), Vec2(2, 2)]])
+
+
+def test_mapbox_earcut_2d_ignores_valid_hole_with_empty_exterior():
+    hole = [Vec2(1, 1), Vec2(2, 1), Vec2(1, 2)]
+    assert mapbox_earcut_2d([], [hole]) == []
+
+
+def test_mapbox_earcut_3d_triangle_with_hole():
+    exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)]
+    hole = [Vec3(0.1, 0.1, 0), Vec3(0.2, 0.1, 0), Vec3(0.15, 0.2, 0)]
+    triangles = list(mapbox_earcut_3d(exterior, [hole]))
+    assert len(triangles) == 6
+    assert total_area(triangles) == pytest.approx(0.5 - 0.005)
+
+
+def test_mapbox_earcut_3d_triangle_with_empty_hole():
+    exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)]
+    triangles = list(mapbox_earcut_3d(exterior, [[]]))
+    assert len(triangles) == 1
+    assert total_area(triangles) == pytest.approx(0.5)
+
+
+def test_mapbox_earcut_3d_rejects_two_point_hole():
+    exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)]
+    hole = [Vec3(0.1, 0.1, 0), Vec3(0.2, 0.1, 0)]
+    with pytest.raises(ValueError, match="Steiner point"):
+        list(mapbox_earcut_3d(exterior, [hole]))
+
+
+@pytest.mark.parametrize(
+    "exterior",
+    [
+        [],
+        [Vec3(0, 0, 0), Vec3(1, 0, 0)],
+    ],
+)
+def test_mapbox_earcut_3d_validates_holes_for_short_exterior(exterior):
+    hole = [Vec3(0.1, 0.1, 0), Vec3(0.2, 0.1, 0)]
+    with pytest.raises(ValueError, match="Steiner point"):
+        list(mapbox_earcut_3d(exterior, [hole]))
+
+
+def test_mapbox_earcut_wrappers_reject_overflowing_coordinates():
+    with pytest.raises(ValueError, match="must be real number"):
+        mapbox_earcut_2d([(0, 0), (10**400, 0), (0, 1)])
+    with pytest.raises(ValueError, match="must be real number"):
+        list(mapbox_earcut_3d([(0, 0, 0), (10**400, 0, 0), (0, 1, 0)]))
+    with pytest.raises(ValueError, match="must be real number"):
+        list(
+            mapbox_earcut_3d(
+                [(0, 0, 0), (1, 0, 0)],
+                [[(0, 0, 0), (10**400, 0, 0), (0, 1, 0)]],
+            )
+        )
 
 
 def test_module_all_exports_only_earcut():

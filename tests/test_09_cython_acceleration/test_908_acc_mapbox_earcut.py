@@ -92,6 +92,12 @@ def test_hashed_path_hole_outside_bbox_parity():
     assert len(triangles) > 0
 
 
+def test_empty_hole_parity():
+    no_hole = cy_earcut(square(), [])
+    triangles = assert_exact_parity(square(), [[]])
+    assert triangle_signature(triangles) == triangle_signature(no_hole)
+
+
 def test_reversed_winding_and_holes_parity():
     exterior = list(
         reversed(

@@ -6,6 +6,7 @@ import ezdxf
 from ezdxf.math import Vec2, UVec, Vec3, safe_normal_vector, OCS
 
 from ._mapbox_earcut import earcut
+from .typesafe import as_float
 
 if ezdxf.options.use_c_ext:
     try:
@@ -17,6 +18,29 @@ __all__ = [
     "mapbox_earcut_2d",
     "mapbox_earcut_3d",
 ]
+
+
+def _as_vec2_list(items: Iterable[UVec]) -> list[Vec2]:
+    try:
+        points = Vec2.list(items)
+    except OverflowError:
+        raise ValueError("must be real number, not infinite value") from None
+    for point in points:
+        as_float(point.x)
+        as_float(point.y)
+    return points
+
+
+def _as_vec3_list(items: Iterable[UVec]) -> list[Vec3]:
+    try:
+        points = Vec3.list(items)
+    except OverflowError:
+        raise ValueError("must be real number, not infinite value") from None
+    for point in points:
+        as_float(point.x)
+        as_float(point.y)
+        as_float(point.z)
+    return points
 
 
 def mapbox_earcut_2d(
@@ -44,17 +68,16 @@ def mapbox_earcut_2d(
 
     Raises:
         TypeError: `exterior` or `holes` is not an iterable of valid points.
-        ValueError: a coordinate is NaN or infinite, or a hole has two points.
+        ValueError: a coordinate is NaN, infinite, or cannot be represented
+            as a finite float, or a hole has two points.
 
     .. _Steiner point: https://en.wikipedia.org/wiki/Steiner_point_(computational_geometry)
 
     """
-    points = Vec2.list(exterior)
-    if len(points) == 0:
-        return []
+    points = _as_vec2_list(exterior)
     holes_: list[list[Vec2]] = []
     if holes:
-        holes_ = [Vec2.list(hole) for hole in holes]
+        holes_ = [_as_vec2_list(hole) for hole in holes]
     return earcut(points, holes_)
 
 
@@ -84,31 +107,33 @@ def mapbox_earcut_3d(
 
     Raises:
         TypeError: `exterior` or `holes` is not an iterable of valid points.
-        ValueError: a coordinate is NaN or infinite, or a hole has two points.
+        ValueError: a coordinate is NaN, infinite, or cannot be represented
+            as a finite float, or a hole has two points.
         ZeroDivisionError: normal vector calculation failed.
 
     .. _Steiner point: https://en.wikipedia.org/wiki/Steiner_point_(computational_geometry)
 
     """
-    polygon = Vec3.list(exterior)
-    if len(polygon) == 0:
-        return
-
-    if polygon[0].isclose(polygon[-1]):
+    polygon = _as_vec3_list(exterior)
+    if polygon and polygon[0].isclose(polygon[-1]):
         polygon.pop()
+    holes_3d: list[list[Vec3]] = []
+    if holes:
+        holes_3d = [_as_vec3_list(hole) for hole in holes]
     count = len(polygon)
     if count < 3:
+        if holes_3d:
+            # Delegate hole validation to earcut() before returning.
+            earcut([], holes_3d)
         return
-    if count == 3:
+    if count == 3 and not holes_3d:
         yield polygon[0], polygon[1], polygon[2]
         return
 
     ocs = OCS(safe_normal_vector(polygon))
     elevation = ocs.from_wcs(polygon[0]).z
     exterior_ocs = list(ocs.points_from_wcs(polygon))
-    holes_ocs: list[list[Vec3]] = []
-    if holes:
-        holes_ocs = [list(ocs.points_from_wcs(hole)) for hole in holes]
+    holes_ocs = [list(ocs.points_from_wcs(hole)) for hole in holes_3d]
 
     # Vec3 supports the _Point protocol in _mapbox_earcut.py
     # required attributes: x, y
