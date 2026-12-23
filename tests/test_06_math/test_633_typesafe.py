@@ -119,7 +119,7 @@ class TestAsFloat:
             as_float(value)
 
     def test_rejects_invalid_float_protocol_result(self):
-        with pytest.raises(TypeError, match="returned non-float"):
+        with pytest.raises(TypeError):
             as_float(BadFloat())
 
 

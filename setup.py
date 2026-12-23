@@ -14,6 +14,12 @@ from setuptools import Extension
 #
 #   python setup.py bdist_wheel
 #
+# Disable floating-point contraction in the Cython earcut build so that it
+# produces the same results as the pure Python implementation on compilers
+# that fuse multiply-add operations by default. MSVC does not contract
+# floating-point operations with its default /fp:precise setting.
+fp_contract_args = [] if sys.platform == "win32" else ["-ffp-contract=off"]
+
 # All Cython modules are optional:
 ext_modules = [
     Extension("ezdxf.acc.vector", ["src/ezdxf/acc/vector.pyx"], optional=True),
@@ -23,7 +29,10 @@ ext_modules = [
     Extension("ezdxf.acc.bspline", ["src/ezdxf/acc/bspline.pyx"], optional=True),
     Extension("ezdxf.acc.construct", ["src/ezdxf/acc/construct.pyx"], optional=True),
     Extension(
-        "ezdxf.acc.mapbox_earcut", ["src/ezdxf/acc/mapbox_earcut.pyx"], optional=True
+        "ezdxf.acc.mapbox_earcut",
+        ["src/ezdxf/acc/mapbox_earcut.pyx"],
+        optional=True,
+        extra_compile_args=fp_contract_args,
     ),
     Extension("ezdxf.acc.linetypes", ["src/ezdxf/acc/linetypes.pyx"], optional=True),
     Extension("ezdxf.acc.np_support", ["src/ezdxf/acc/np_support.pyx"], optional=True),
