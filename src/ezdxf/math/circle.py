@@ -202,7 +202,7 @@ class ConstructionCircle:
 
         Args:
             line: intersection line
-            abs_tol: absolute tolerance for the tangent test
+            abs_tol: absolute tolerance for the tangent and endpoint tests
 
         Returns:
             Tuple of intersection points as :class:`Vec2` objects:
@@ -220,7 +220,7 @@ class ConstructionCircle:
         return tuple(
             point
             for point in self.intersect_ray(line.ray, abs_tol=abs_tol)
-            if is_point_in_line_range(line.start, line.end, point)
+            if is_point_in_line_range(line.start, line.end, point, abs_tol)
         )
 
     def intersect_circle(
@@ -281,15 +281,19 @@ class ConstructionCircle:
         )
 
 
-def is_point_in_line_range(start: Vec2, end: Vec2, point: Vec2) -> bool:
+def is_point_in_line_range(
+    start: Vec2, end: Vec2, point: Vec2, abs_tol: float = 0.0
+) -> bool:
     """Returns ``True`` if `point` is in the range of the line from `start` to
-    `end`.
+    `end` or within `abs_tol` of an endpoint.
     """
     line_vector = end - start
     length_squared = line_vector.dot(line_vector)
     start_offset = point - start
     end_offset = point - end
-    return (
-        start_offset.dot(start_offset) <= length_squared
-        and end_offset.dot(end_offset) <= length_squared
-    )
+    start_dist_sq = start_offset.dot(start_offset)
+    end_dist_sq = end_offset.dot(end_offset)
+    if start_dist_sq <= length_squared and end_dist_sq <= length_squared:
+        return True
+    # Rounding can move an intersection just past an endpoint.
+    return min(start_dist_sq, end_dist_sq) <= abs_tol * abs_tol
