@@ -1,14 +1,70 @@
 #  Copyright (c) 2021-2024, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
+import math
 import pytest
 from ezdxf.math import Vec2, BoundingBox2d
 from ezdxf.math.clipping import (
+    CohenSutherlandLineClipping2d,
     ConvexClippingPolygon2d,
     ClippingRect2d,
     Clipping,
 )
 from ezdxf.render.forms import circle
+
+
+class CheckedClipper(CohenSutherlandLineClipping2d):
+    """Fail the test if clipping loops at a corner."""
+
+    def __init__(self, w_min: Vec2, w_max: Vec2) -> None:
+        super().__init__(w_min, w_max)
+        self.calls = 0
+
+    def encode(self, x: float, y: float) -> int:
+        self.calls += 1
+        # Two endpoints and at most one intersection per rectangle edge.
+        assert self.calls <= 6, "clipping did not converge"
+        return super().encode(x, y)
+
+
+@pytest.mark.parametrize("start, end", [(1, 0), (0, 1)])
+def test_clip_diagonal_through_opposite_corners(start, end):
+    lower = Vec2(0.1, 0.1)
+    upper = Vec2(0.5, 0.5)
+    clipper = CheckedClipper(lower, upper)
+    a, b = clipper.clip_line(Vec2(start, start), Vec2(end, end))
+    first, last = (lower, upper) if start < end else (upper, lower)
+    assert a.isclose(first)
+    assert b.isclose(last)
+    assert all(0.1 <= v.x <= 0.5 and 0.1 <= v.y <= 0.5 for v in (a, b))
+
+
+@pytest.mark.parametrize("lower", [Vec2(1e-18, 0), Vec2(0, 1e-18)])
+def test_clip_line_near_origin(lower):
+    clipper = CheckedClipper(lower, Vec2(1, 1))
+    start = Vec2(0.1, 0.1)
+    a, b = clipper.clip_line(start, Vec2(0, 0))
+    assert a == start
+    assert b.x >= lower.x and b.y >= lower.y
+    assert b.isclose((1e-18, 1e-18), abs_tol=0.0)
+
+
+def test_clip_line_touching_corner():
+    corner = Vec2(0.125, 0.125)
+    clipper = CheckedClipper(corner, Vec2(1, 1))
+    assert clipper.clip_line(Vec2(0.25, 0), Vec2(0, 0.25)) == (corner, corner)
+
+
+def test_clip_line_missing_corner():
+    clipper = CheckedClipper(Vec2(0.125, 0.125), Vec2(1, 1))
+    offset = math.nextafter(0.25, 0)
+    assert not clipper.clip_line(Vec2(offset, 0), Vec2(0, offset))
+
+
+def test_clip_line_with_overflowing_product():
+    end = Vec2(1e200, 1e200)
+    clipper = CheckedClipper(Vec2(0, 0), end)
+    assert clipper.clip_line(Vec2(-1e200, 0), end) == (Vec2(0, 5e199), end)
 
 
 class TestClipSingleLineAtConvexBoundary:
