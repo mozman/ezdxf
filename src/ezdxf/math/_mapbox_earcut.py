@@ -36,7 +36,7 @@
 #   - invalid result for holes partially extending beyond the exterior path
 #   - invalid result for overlapping holes
 #   - invalid result for holes in holes
-# Very stable in all circumstances - DOES NOT CRASH!
+# Input coordinates are validated before building the linked lists.
 #
 # Steiner Point
 # -------------
@@ -48,9 +48,13 @@
 # A Steiner point is defined as a hole with a single point!
 #
 from __future__ import annotations
-from typing import Sequence, Optional, Protocol, TypeVar
+from typing import Sequence, Optional, Protocol, TypeVar, cast
 
 import math
+
+from .typesafe import as_float
+
+__all__ = ["earcut"]
 
 
 class Point(Protocol):
@@ -59,66 +63,112 @@ class Point(Protocol):
 
 
 class Node:
-    def __init__(self, i: int, point: Point) -> None:
+    def __init__(self, i: int, point: Point, x: float, y: float) -> None:
         self.i: int = i
 
         # store source point for output
         self.point = point
 
-        # vertex coordinates
-        self.x: float = point.x
-        self.y: float = point.y
+        # validated vertex coordinates
+        self.x: float = x
+        self.y: float = y
 
         # previous and next vertex nodes in a polygon ring
-        self.prev: Node = None  # type: ignore
-        self.next: Node = None  # type: ignore
+        # a new node starts as a single-node ring
+        self.prev: Node = self
+        self.next: Node = self
 
         # z-order curve value
         self.z: int = 0
 
         # previous and next nodes in z-order
-        self.prev_z: Node = None  # type: ignore
-        self.next_z: Node = None  # type: ignore
+        self.prev_z: Optional[Node] = None
+        self.next_z: Optional[Node] = None
 
         # indicates whether this is a steiner point
         self.steiner: bool = False
 
-    def __eq__(self, other):
+    def equals(self, other: Node) -> bool:
         return self.x == other.x and self.y == other.y
 
 
 T = TypeVar("T", bound=Point)
 
 
-def earcut(exterior: list[T], holes: list[list[T]]) -> list[Sequence[T]]:
-    """Implements a modified ear slicing algorithm, optimized by z-order
-    curve hashing and extended to handle holes, twisted polygons, degeneracies
-    and self-intersections in a way that doesn't guarantee correctness of
-    triangulation, but attempts to always produce acceptable results for
-    practical data.
+def _validate_input(exterior: object, holes: object) -> None:
+    if not isinstance(exterior, list):
+        raise TypeError("exterior must be a list")
+    if not isinstance(holes, list):
+        raise TypeError("holes must be a list")
+    for hole in holes:
+        if not isinstance(hole, list):
+            raise TypeError("each hole must be a list")
+        if len(hole) == 2:
+            raise ValueError(
+                "a hole must have at least 3 points, or 1 point for a Steiner point"
+            )
+
+
+def _create_nodes(points: Sequence[Point], start: int) -> list[Node]:
+    nodes: list[Node] = []
+    index = start
+    for point in points:
+        x = as_float(point.x)
+        y = as_float(point.y)
+        nodes.append(Node(index, point, x, y))
+        index += 1
+    return nodes
+
+
+def earcut(exterior: list[T], holes: list[list[T]]) -> list[tuple[T, T, T]]:
+    """Triangulates a 2D polygon with holes using the Mapbox Earcut algorithm.
+
+    The algorithm implements a modified ear slicing algorithm with z-order
+    curve hashing. It handles holes, twisted polygons, degeneracies and
+    self-intersections. The result is not guaranteed to be a correct
+    triangulation, but the algorithm attempts to produce acceptable results
+    for practical data.
 
     Source: https://github.com/mapbox/earcut
 
     Args:
-        exterior: outer path as list of points as objects which provide a
-            `x`- and a `y`-attribute
-        holes: list of holes, each hole is list of points, a hole with
-            a single points is a Steiner point
+        exterior: exterior ring as a list of points. Each point must provide
+            real finite `x` and `y` attributes.
+        holes: list of holes. Each hole is a list of points. An empty hole is
+            ignored. A hole with a single point is a `Steiner point`_. A hole
+            with two points is invalid.
 
     Returns:
-        Returns a list of triangles, each triangle is a tuple of three points,
-        the output points are the same objects as the input points.
+        List of triangles. Each triangle is a tuple of three points. The
+        returned points are the original input point objects.
+
+    Raises:
+        TypeError: `exterior`, `holes` or a hole is not a list, or a coordinate
+            is not a real number.
+        ValueError: a coordinate is NaN or infinite, or a hole has two points.
+
+    .. _Steiner point: https://en.wikipedia.org/wiki/Steiner_point_(computational_geometry)
 
     """
+    _validate_input(exterior, holes)
+    exterior_nodes = _create_nodes(exterior, 0)
+    hole_rings: list[list[Node]] = []
+    start = len(exterior)
+    for hole in holes:
+        if len(hole) < 1:
+            continue
+        hole_rings.append(_create_nodes(hole, start))
+        start += len(hole)
+
     # exterior points in counter-clockwise order
-    outer_node: Node = linked_list(exterior, 0, ccw=True)
-    triangles: list[Sequence[T]] = []
+    outer_node = _link_nodes(exterior_nodes, ccw=True)
+    triangles: list[tuple[Point, Point, Point]] = []
 
     if outer_node is None or outer_node.next is outer_node.prev:
-        return triangles
+        return cast(list[tuple[T, T, T]], triangles)
 
-    if len(holes) > 0:
-        outer_node = eliminate_holes(holes, len(exterior), outer_node)
+    if hole_rings:
+        outer_node = eliminate_holes(hole_rings, outer_node)
 
     min_x: float = 0.0
     min_y: float = 0.0
@@ -127,11 +177,12 @@ def earcut(exterior: list[T], holes: list[list[T]]) -> list[Sequence[T]]:
     # if the shape is not too simple, we'll use z-order curve hash later
     # calculate polygon bbox
     if len(exterior) > 80:
-        min_x = max_x = exterior[0].x
-        min_y = max_y = exterior[0].y
-        for point in exterior:
-            x = point.x
-            y = point.y
+        first = exterior_nodes[0]
+        min_x = max_x = first.x
+        min_y = max_y = first.y
+        for node in exterior_nodes:
+            x = node.x
+            y = node.y
             min_x = min(min_x, x)
             min_y = min(min_y, y)
             max_x = max(max_x, x)
@@ -142,30 +193,48 @@ def earcut(exterior: list[T], holes: list[list[T]]) -> list[Sequence[T]]:
         inv_size = max(max_x - min_x, max_y - min_y)
         inv_size = 32767 / inv_size if inv_size != 0 else 0
 
-    earcut_linked(outer_node, triangles, min_x, min_y, inv_size, 0)  # type: ignore
-    return triangles
+    earcut_linked(outer_node, triangles, min_x, min_y, inv_size, 0)
+    return cast(list[tuple[T, T, T]], triangles)
 
 
-def linked_list(points: Sequence[Point], start: int, ccw: bool) -> Node:
-    """Create a circular doubly linked list from polygon points in the specified
-    winding order
-    """
-    last: Node = None  # type: ignore
-    if ccw is (signed_area(points) < 0):
-        for point in points:
-            last = insert_node(start, point, last)
-            start += 1
+def _link_node(node: Node, last: Optional[Node]) -> Node:
+    if last is None:
+        node.prev = node
+        node.next = node
     else:
-        end = start + len(points)
-        for point in reversed(points):
-            last = insert_node(end, point, last)
-            end -= 1
+        node.next = last.next
+        node.prev = last
+        last.next.prev = node
+        last.next = node
+    return node
 
+
+def _link_nodes(nodes: list[Node], ccw: bool) -> Optional[Node]:
+    """Create a circular doubly linked list from polygon nodes in the
+    specified winding order.
+    """
+    if not nodes:
+        return None
+    last: Optional[Node] = None
+    if ccw is (signed_area(nodes) < 0):
+        for node in nodes:
+            last = _link_node(node, last)
+    else:
+        for node in reversed(nodes):
+            last = _link_node(node, last)
+    assert last is not None
     # open polygon: where the 1st vertex is not coincident with the last vertex
-    if last and last == last.next:  # true equals
+    if last.equals(last.next):
         remove_node(last)
         last = last.next
     return last
+
+
+def linked_list(points: Sequence[Point], start: int, ccw: bool) -> Optional[Node]:
+    """Create a circular doubly linked list from polygon points in the
+    specified winding order.
+    """
+    return _link_nodes(_create_nodes(points, start), ccw)
 
 
 def signed_area(points: Sequence[Point]) -> float:
@@ -186,11 +255,11 @@ def area(p: Node, q: Node, r: Node) -> float:
     return (q.y - p.y) * (r.x - q.x) - (q.x - p.x) * (r.y - q.y)
 
 
-def is_valid_diagonal(a: Node, b: Node):
+def is_valid_diagonal(a: Node, b: Node) -> bool:
     """Check if a diagonal between two polygon nodes is valid (lies in polygon
     interior)
     """
-    return (
+    return bool(
         a.next.i != b.i
         and a.prev.i != b.i
         and not intersects_polygon(a, b)  # doesn't intersect other edges
@@ -201,7 +270,7 @@ def is_valid_diagonal(a: Node, b: Node):
             and (
                 area(a.prev, a, b.prev) or area(a, b.prev, b)
             )  # does not create opposite-facing sectors
-            or a == b  # true equals
+            or a.equals(b)
             and area(a.prev, a, a.next) > 0
             and area(b.prev, b, b.next) > 0
         )  # special zero-length case
@@ -261,23 +330,6 @@ def intersects(p1: Node, q1: Node, p2: Node, q2: Node) -> bool:
     return False
 
 
-def insert_node(i: int, point: Point, last: Node) -> Node:
-    """create a node and optionally link it with previous one (in a circular
-    doubly linked list)
-    """
-    p = Node(i, point)
-
-    if last is None:
-        p.prev = p
-        p.next = p
-    else:
-        p.next = last.next
-        p.prev = last
-        last.next.prev = p
-        last.next = p
-    return p
-
-
 def remove_node(p: Node) -> None:
     p.next.prev = p.prev
     p.prev.next = p.next
@@ -288,21 +340,18 @@ def remove_node(p: Node) -> None:
         p.next_z.prev_z = p.prev_z
 
 
-def eliminate_holes(
-    holes: Sequence[Sequence[Point]], start: int, outer_node: Node
-) -> Node:
-    """link every hole into the outer loop, producing a single-ring polygon
-    without holes
+def eliminate_holes(hole_rings: list[list[Node]], outer_node: Node) -> Node:
+    """Links every hole into the outer loop and returns a single-ring polygon
+    without holes.
     """
     queue: list[Node] = []
-    for hole in holes:
-        if len(hole) < 1:  # skip empty holes
-            continue
+    for hole_nodes in hole_rings:
         # hole vertices in clockwise order
-        _list = linked_list(hole, start, ccw=False)
+        _list = _link_nodes(hole_nodes, ccw=False)
+        if _list is None:
+            continue
         if _list is _list.next:
             _list.steiner = True
-        start += len(hole)
         queue.append(get_leftmost(_list))
     queue.sort(key=lambda node: (node.x, node.y))
 
@@ -324,11 +373,13 @@ def eliminate_hole(hole: Node, outer_node: Node) -> Node:
 
     # filter collinear points around the cuts
     filter_points(bridge_reverse, bridge_reverse.next)
-    return filter_points(bridge, bridge.next)
+    result = filter_points(bridge, bridge.next)
+    assert result is not None
+    return result
 
 
-def filter_points(start: Node, end: Optional[Node] = None) -> Node:
-    """eliminate colinear or duplicate points"""
+def filter_points(start: Optional[Node], end: Optional[Node] = None) -> Optional[Node]:
+    """Eliminates collinear or duplicate points."""
     if start is None:
         return start
     if end is None:
@@ -338,9 +389,7 @@ def filter_points(start: Node, end: Optional[Node] = None) -> Node:
 
     while True:
         again = False
-        if not p.steiner and (
-            p == p.next or area(p.prev, p, p.next) == 0  # true equals
-        ):
+        if not p.steiner and (p.equals(p.next) or area(p.prev, p, p.next) == 0):
             remove_node(p)
             p = end = p.prev
             if p is p.next:
@@ -355,64 +404,69 @@ def filter_points(start: Node, end: Optional[Node] = None) -> Node:
 
 # main ear slicing loop which triangulates a polygon (given as a linked list)
 def earcut_linked(
-    ear: Node,
-    triangles: list[Sequence[Point]],
+    ear: Optional[Node],
+    triangles: list[tuple[Point, Point, Point]],
     min_x: float,
     min_y: float,
     inv_size: float,
     pass_: int,
 ) -> None:
-    if ear is None:
-        return
-
-    # interlink polygon nodes in z-order
-    if not pass_ and inv_size:
-        index_curve(ear, min_x, min_y, inv_size)
-
-    stop = ear
-
-    # iterate through ears, slicing them one by one
-    while ear.prev is not ear.next:
-        prev = ear.prev
-        next = ear.next
-
-        _is_ear = (
-            is_ear_hashed(ear, min_x, min_y, inv_size) if inv_size else is_ear(ear)
-        )
-        if _is_ear:
-            # cut off the triangle
-            triangles.append((prev.point, ear.point, next.point))
-            remove_node(ear)
-
-            # skipping the next vertex leads to less sliver triangles
-            ear = next.next
-            stop = next.next
+    """Triangulates a polygon given as a linked list with an explicit work
+    stack.
+    """
+    tasks: list[tuple[Optional[Node], int]] = [(ear, pass_)]
+    while tasks:
+        ear, pass_ = tasks.pop()
+        if ear is None:
             continue
 
-        ear = next
+        # interlink polygon nodes in z-order
+        if not pass_ and inv_size:
+            index_curve(ear, min_x, min_y, inv_size)
 
-        # if we looped through the whole remaining polygon and can't find any more ears
-        if ear is stop:
-            # try filtering points and slicing again
-            if not pass_:
-                earcut_linked(
-                    filter_points(ear),
-                    triangles,
-                    min_x,
-                    min_y,
-                    inv_size,
-                    1,
-                )
+        stop = ear
 
-            # if this didn't work, try curing all small self-intersections locally
-            elif pass_ == 1:
-                ear = cure_local_intersections(filter_points(ear), triangles)
-                earcut_linked(ear, triangles, min_x, min_y, inv_size, 2)
+        # iterate through ears, slicing them one by one
+        while ear.prev is not ear.next:
+            prev = ear.prev
+            next = ear.next
 
-            # as a last resort, try splitting the remaining polygon into two
-            elif pass_ == 2:
-                split_ear_cut(ear, triangles, min_x, min_y, inv_size)
-            break
+            _is_ear = (
+                is_ear_hashed(ear, min_x, min_y, inv_size) if inv_size else is_ear(ear)
+            )
+            if _is_ear:
+                # cut off the triangle
+                triangles.append((prev.point, ear.point, next.point))
+                remove_node(ear)
+
+                # skipping the next vertex leads to less sliver triangles
+                ear = next.next
+                stop = next.next
+                continue
+
+            ear = next
+
+            # if we looped through the whole remaining polygon and can't find any more ears
+            if ear is stop:
+                # try filtering points and slicing again
+                if not pass_:
+                    tasks.append((filter_points(ear), 1))
+
+                # if this didn't work, try curing all small self-intersections locally
+                elif pass_ == 1:
+                    filtered = filter_points(ear)
+                    assert filtered is not None
+                    ear = cure_local_intersections(filtered, triangles)
+                    tasks.append((ear, 2))
+
+                # as a last resort, try splitting the remaining polygon into two
+                else:
+                    split = split_ear_cut(ear, triangles, min_x, min_y, inv_size)
+                    if split is not None:
+                        a, c = split
+                        tasks.append((c, 0))
+                        tasks.append((a, 0))
+                break
 
 
 def is_ear(ear: Node) -> bool:
@@ -477,8 +531,8 @@ def is_ear_hashed(ear: Node, min_x: float, min_y: float, inv_size: float):
     min_z = z_order(x0, y0, min_x, min_y, inv_size)
     max_z = z_order(x1, y1, min_x, min_y, inv_size)
 
-    p: Node = ear.prev_z
-    n: Node = ear.next_z
+    p: Optional[Node] = ear.prev_z
+    n: Optional[Node] = ear.next_z
 
     # look for points inside the triangle in both directions
     while p and p.z >= min_z and n and n.z <= max_z:
@@ -582,19 +636,28 @@ def index_curve(start: Node, min_x: float, min_y: float, inv_size: float):
         if p is start:
             break
 
-    p.prev_z.next_z = None  # type: ignore
-    p.prev_z = None  # type: ignore
+    assert p.prev_z is not None
+    p.prev_z.next_z = None
+    p.prev_z = None
 
     sort_linked(p)
 
 
+def _clamp_z_coord(value: float) -> int:
+    if math.isnan(value) or value <= 0.0:
+        return 0
+    if value >= 32767.0:
+        return 32767
+    return int(value)
+
+
 def z_order(x0: float, y0: float, min_x: float, min_y: float, inv_size: float) -> int:
     """Z-order of a point given coords and inverse of the longer side of data
-    bbox.
+    bbox. Coordinates are clamped to the non-negative 15-bit integer range.
     """
     # coords are transformed into non-negative 15-bit integer range
-    x = int((x0 - min_x) * inv_size)
-    y = int((y0 - min_y) * inv_size)
+    x = _clamp_z_coord((x0 - min_x) * inv_size)
+    y = _clamp_z_coord((y0 - min_y) * inv_size)
 
     x = (x | (x << 8)) & 0x00FF00FF
     x = (x | (x << 4)) & 0x0F0F0F0F
@@ -613,40 +676,52 @@ def z_order(x0: float, y0: float, min_x: float, min_y: float, inv_size: float) -
 # http://www.chiark.greenend.org.uk/~sgtatham/algorithms/listsort.html
 def sort_linked(head: Node) -> Node:
     in_size = 1
-    tail: Node
+    tail: Optional[Node]
+    p: Optional[Node]
+    q: Optional[Node]
+    e: Node
+    merged: Optional[Node]
     while True:
         p = head
-        head = None  # type: ignore
-        tail = None  # type: ignore
+        merged = None
+        tail = None
         num_merges = 0
-        while p:
+        while p is not None:
             num_merges += 1
             q = p
             p_size = 0
             for i in range(in_size):
                 p_size += 1
+                assert q is not None
                 q = q.next_z
-                if not q:
+                if q is None:
                     break
             q_size = in_size
-            while p_size > 0 or (q_size > 0 and q):
-                if p_size != 0 and (q_size == 0 or not q or p.z <= q.z):
+            while p_size > 0 or (q_size > 0 and q is not None):
+                if p_size != 0 and (
+                    q_size == 0 or q is None or (p is not None and p.z <= q.z)
+                ):
+                    assert p is not None
                     e = p
                     p = p.next_z
                     p_size -= 1
                 else:
+                    assert q is not None
                     e = q
                     q = q.next_z
                     q_size -= 1
 
-                if tail:
+                if tail is not None:
                     tail.next_z = e
                 else:
-                    head = e
+                    merged = e
                 e.prev_z = tail
                 tail = e
             p = q
-        tail.next_z = None  # type: ignore
+        assert merged is not None
+        assert tail is not None
+        head = merged
+        tail.next_z = None
         in_size *= 2
         if num_merges <= 1:
             break
@@ -660,8 +735,8 @@ def split_polygon(a: Node, b: Node) -> Node:
     If one belongs to the outer ring and another to a hole, it merges it into a
     single ring.
     """
-    a2 = Node(a.i, a.point)
-    b2 = Node(b.i, b.point)
+    a2 = Node(a.i, a.point, a.x, a.y)
+    b2 = Node(b.i, b.point, b.x, b.y)
     an = a.next
     bp = b.prev
 
@@ -681,14 +756,16 @@ def split_polygon(a: Node, b: Node) -> Node:
 
 
 # go through all polygon nodes and cure small local self-intersections
-def cure_local_intersections(start: Node, triangles: list[Sequence[Point]]) -> Node:
+def cure_local_intersections(
+    start: Node, triangles: list[tuple[Point, Point, Point]]
+) -> Node:
     p = start
     while True:
         a = p.prev
         b = p.next.next
 
         if (
-            not a == b  # true equals
+            not a.equals(b)
             and intersects(a, p, p.next, b)
             and locally_inside(a, b)
             and locally_inside(b, a)
@@ -702,17 +779,19 @@ def cure_local_intersections(start: Node, triangles: list[Sequence[Point]]) -> N
         p = p.next
         if p is start:
             break
-    return filter_points(p)
+    result = filter_points(p)
+    assert result is not None
+    return result
 
 
 def split_ear_cut(
     start: Node,
-    triangles: list[Sequence[Point]],
+    triangles: list[tuple[Point, Point, Point]],
     min_x: float,
     min_y: float,
     inv_size: float,
-) -> None:
-    """Try splitting polygon into two and triangulate them independently"""
+) -> Optional[tuple[Node, Node]]:
+    """Tries to split the polygon into two and returns both parts."""
     # look for a valid diagonal that divides the polygon into two
     a = start
     while True:
@@ -723,26 +802,25 @@ def split_ear_cut(
                 c = split_polygon(a, b)
 
                 # filter colinear points around the cuts
-                a = filter_points(a, a.next)
-                c = filter_points(c, c.next)
-
-                # run earcut on each half
-                earcut_linked(a, triangles, min_x, min_y, inv_size, 0)
-                earcut_linked(c, triangles, min_x, min_y, inv_size, 0)
-                return
+                a_filtered = filter_points(a, a.next)
+                c_filtered = filter_points(c, c.next)
+                if a_filtered is not None and c_filtered is not None:
+                    return a_filtered, c_filtered
+                return None
             b = b.next
         a = a.next
         if a is start:
             break
+    return None
 
 
 # David Eberly's algorithm for finding a bridge between hole and outer polygon
-def find_hole_bridge(hole: Node, outer_node: Node) -> Node:
+def find_hole_bridge(hole: Node, outer_node: Node) -> Optional[Node]:
     p = outer_node
     hx = hole.x
     hy = hole.y
     qx = -math.inf
-    m: Node = None  # type: ignore
+    m: Optional[Node] = None
     # find a segment intersected by a ray from the hole's leftmost point to the left;
     # segment's endpoint with lesser x will be potential connection point
     while True:

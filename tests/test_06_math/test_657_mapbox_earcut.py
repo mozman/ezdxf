@@ -1,12 +1,15 @@
 #  Copyright (c) 2022, Manfred Moitzi
 #  License: MIT License
 from typing import Iterable, Sequence, List
+from decimal import Decimal
+from fractions import Fraction
+import random
 import pytest
 import math
 from functools import partial
 from ezdxf.math import Vec2, BoundingBox2d, area, UVec
 from ezdxf.render import forms
-from ezdxf.math._mapbox_earcut import earcut as _py_earcut
+from ezdxf.math._mapbox_earcut import earcut as _py_earcut, linked_list
 
 CYTHON = "Cython"
 try:
@@ -35,6 +38,48 @@ cy_earcut = partial(earcut_driver, func=_cy_earcut)
 functions = [py_earcut, cy_earcut]
 names = ("CPython", CYTHON)
 
+RAW_FUNCTIONS = [pytest.param(_py_earcut, id="CPython")]
+if CYTHON != "CPython":
+    RAW_FUNCTIONS.append(pytest.param(_cy_earcut, id="Cython"))
+
+
+class _Point:
+    __slots__ = ("x", "y")
+
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+def _points(coords):
+    return [_Point(x, y) for x, y in coords]
+
+
+def _square(size=4.0, center=True):
+    return [_Point(v.x, v.y) for v in forms.square(size, center=center)]
+
+
+def _gear(reverse=False):
+    points = [
+        _Point(v.x, v.y)
+        for v in forms.gear(
+            32, top_width=1, bottom_width=3, height=2, outside_radius=10
+        )
+    ]
+    return list(reversed(points)) if reverse else points
+
+
+def _triangle_signature(triangles):
+    return [[(point.x, point.y) for point in triangle] for triangle in triangles]
+
+
+def _assert_exact_parity(exterior, holes=None):
+    holes = [] if holes is None else holes
+    py_triangles = _py_earcut(exterior, holes)
+    cy_triangles = _cy_earcut(exterior, holes)
+    assert _triangle_signature(py_triangles) == _triangle_signature(cy_triangles)
+    return py_triangles
+
 
 def total_area(triangles: Iterable[Sequence[Vec2]]):
     area = 0.0
@@ -46,9 +91,7 @@ def total_area(triangles: Iterable[Sequence[Vec2]]):
             pt2 = triangle[(i + 1) % 3]
             sides.append(pt.distance(pt2))
         a, b, c = sides
-        area += 0.25 * math.sqrt(
-            (a + b + c) * (-a + b + c) * (a - b + c) * (a + b - c)
-        )
+        area += 0.25 * math.sqrt((a + b + c) * (-a + b + c) * (a - b + c) * (a + b - c))
     return area
 
 
@@ -141,6 +184,328 @@ def test_polygon_data0(polygon_data0, earcut):
         bbox1.extend(t)
     assert bbox0.extmin.isclose(bbox1.extmin)
     assert bbox0.extmax.isclose(bbox1.extmax)
+
+
+@pytest.mark.parametrize("earcut", functions, ids=names)
+def test_triangulate_cw_exterior_with_hole(earcut):
+    exterior = list(reversed(forms.square(4, center=True)))
+    hole = forms.square(2, center=True)
+    triangles = earcut(exterior, holes=[hole])
+    assert len(triangles) == 8
+    assert total_area(triangles) == pytest.approx(12.0)
+
+
+@pytest.mark.parametrize("earcut", functions, ids=names)
+def test_triangulate_cw_gear_with_hole(earcut):
+    gear = list(
+        reversed(
+            list(
+                forms.gear(32, top_width=1, bottom_width=3, height=2, outside_radius=10)
+            )
+        )
+    )
+    hole = forms.square(2, center=True)
+    triangles = earcut(gear, holes=[hole])
+    assert len(triangles) == 132
+    assert total_area(triangles) == pytest.approx(265.17899685816224 - 4.0)
+
+
+def test_linked_list_indices_in_reversed_ring():
+    points = _points([(0, 0), (1, 0), (1, 1), (0, 1)])
+    ring = linked_list(points, 10, ccw=False)
+    assert ring is not None
+    indices = {}
+    first = ring.next
+    node = first
+    while True:
+        indices[node.i] = node.point
+        node = node.next
+        if node is first:
+            break
+    assert indices == {10 + i: point for i, point in enumerate(points)}
+
+
+@pytest.mark.parametrize("earcut", functions, ids=names)
+def test_reject_two_point_hole(earcut):
+    with pytest.raises(ValueError, match="Steiner point"):
+        earcut([(0, 0), (4, 0), (4, 4), (0, 4)], [[(1, 1), (2, 2)]])
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+def test_reject_two_point_hole_raw(earcut):
+    with pytest.raises(ValueError, match="Steiner point"):
+        earcut(_square(), [[_Point(1, 1), _Point(2, 2)]])
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+def test_requires_list_rings(earcut):
+    exterior = _square()
+    with pytest.raises(TypeError, match="exterior must be a list"):
+        earcut(tuple(exterior), [])
+    with pytest.raises(TypeError, match="holes must be a list"):
+        earcut(exterior, None)
+    with pytest.raises(TypeError, match="holes must be a list"):
+        earcut(exterior, tuple())
+    with pytest.raises(TypeError, match="each hole must be a list"):
+        earcut(exterior, [tuple(_square(2))])
+    with pytest.raises(TypeError, match="each hole must be a list"):
+        earcut(exterior, [None])
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        math.nan,
+        math.inf,
+        -math.inf,
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+        10**400,
+    ],
+)
+def test_reject_non_finite_coordinates(earcut, bad_value):
+    exterior = _square()
+    exterior[1].x = bad_value
+    with pytest.raises(ValueError, match="must be real number"):
+        earcut(exterior, [])
+
+    hole = [_Point(1, 1), _Point(2, 1), _Point(2, 2), _Point(1, 2)]
+    hole[1].y = bad_value
+    with pytest.raises(ValueError, match="must be real number"):
+        earcut(_square(), [hole])
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        "1.0",
+        b"1.0",
+        bytearray(b"1.0"),
+        1 + 2j,
+        None,
+        [1.0],
+        {"x": 1.0},
+        object(),
+    ],
+)
+def test_reject_non_numeric_coordinates(earcut, bad_value):
+    exterior = _square()
+    exterior[1].x = bad_value
+    with pytest.raises(TypeError, match="must be real number"):
+        earcut(exterior, [])
+
+    hole = [_Point(1, 1), _Point(2, 1), _Point(2, 2), _Point(1, 2)]
+    hole[1].y = bad_value
+    with pytest.raises(TypeError, match="must be real number"):
+        earcut(_square(), [hole])
+
+
+def test_coordinate_validation_errors_match():
+    for bad_value in ("1.0", math.nan, math.inf, 10**400, None, 1 + 2j):
+        exterior = _square()
+        exterior[1].x = bad_value
+        errors = []
+        for func in (_py_earcut, _cy_earcut):
+            with pytest.raises((TypeError, ValueError)) as exc_info:
+                func(exterior, [])
+            errors.append((type(exc_info.value), str(exc_info.value)))
+        assert errors[0] == errors[1]
+
+
+class _IndexOnly:
+    def __index__(self):
+        return 2
+
+
+class _CustomFloat:
+    def __float__(self):
+        return 2.0
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+def test_accepts_real_numeric_coordinates_and_preserves_points(earcut):
+    exterior = [
+        _Point(Decimal("0"), Fraction(0, 1)),
+        _Point(_IndexOnly(), 0),
+        _Point(2.0, _CustomFloat()),
+        _Point(0, 2),
+    ]
+    triangles = earcut(exterior, [])
+    assert len(triangles) == 2
+    input_ids = {id(point) for point in exterior}
+    output_ids = {id(point) for triangle in triangles for point in triangle}
+    assert output_ids == input_ids
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+def test_reject_invalid_hole_coordinates_with_empty_exterior(earcut):
+    hole = [_Point(1, 1), _Point(math.nan, 1), _Point(2, 2), _Point(1, 2)]
+    with pytest.raises(ValueError, match="must be real number"):
+        earcut([], [hole])
+
+
+@pytest.mark.parametrize("earcut", RAW_FUNCTIONS)
+def test_hashed_path_handles_hole_outside_exterior_bbox(earcut):
+    exterior = [_Point(v.x, v.y) for v in forms.circle(100, radius=10)]
+    hole = [_Point(v.x + 10.0, v.y) for v in forms.square(6.0, center=True)]
+    triangles = earcut(exterior, [hole])
+    assert len(triangles) > 0
+
+
+PARITY_CORPUS = [
+    pytest.param("ccw-square", _square(2, center=False), [], id="ccw-square"),
+    pytest.param(
+        "cw-square",
+        list(reversed(_square(2, center=False))),
+        [],
+        id="cw-square",
+    ),
+    pytest.param(
+        "ccw-square-with-hole",
+        _square(),
+        [_square(2)],
+        id="ccw-square-with-hole",
+    ),
+    pytest.param(
+        "cw-exterior-with-hole",
+        list(reversed(_square())),
+        [list(reversed(_square(2)))],
+        id="cw-exterior-with-hole",
+    ),
+    pytest.param(
+        "two-holes",
+        _square(),
+        [
+            [
+                _Point(x - 1.0, y - 1.0)
+                for x, y in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+            ],
+            [
+                _Point(x + 1.0, y + 1.0)
+                for x, y in [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)]
+            ],
+        ],
+        id="two-holes",
+    ),
+    pytest.param(
+        "steiner-point",
+        _square(),
+        [[_Point(0, 0)]],
+        id="steiner-point",
+    ),
+    pytest.param(
+        "collinear-duplicate",
+        _points([(0, 0), (1, 0), (2, 0), (2, 2), (0, 2), (0, 0)]),
+        [],
+        id="collinear-duplicate",
+    ),
+    pytest.param(
+        "self-intersecting-bowtie",
+        _points([(0, 0), (2, 2), (2, 0), (0, 2)]),
+        [],
+        id="self-intersecting-bowtie",
+    ),
+    pytest.param(
+        "self-intersecting-star",
+        _points(
+            [
+                (
+                    math.cos(2 * math.pi * ((i * 2) % 11) / 11),
+                    math.sin(2 * math.pi * ((i * 2) % 11) / 11),
+                )
+                for i in range(11)
+            ]
+        ),
+        [],
+        id="self-intersecting-star",
+    ),
+    pytest.param(
+        "hashed-gear-with-hole",
+        _gear(),
+        [_square(2)],
+        id="hashed-gear-with-hole",
+    ),
+    pytest.param(
+        "hashed-cw-gear-with-hole",
+        _gear(reverse=True),
+        [_square(2)],
+        id="hashed-cw-gear-with-hole",
+    ),
+    pytest.param(
+        "hashed-hole-outside-bbox",
+        [_Point(v.x, v.y) for v in forms.circle(100, radius=10)],
+        [[_Point(v.x + 10.0, v.y) for v in forms.square(6.0, center=True)]],
+        id="hashed-hole-outside-bbox",
+    ),
+    pytest.param(
+        "empty-exterior",
+        [],
+        [],
+        id="empty-exterior",
+    ),
+]
+
+
+@pytest.mark.parametrize("name, exterior, holes", PARITY_CORPUS)
+def test_exact_python_cython_parity(name, exterior, holes):
+    _assert_exact_parity(exterior, holes)
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_exact_python_cython_parity_seeded_random(seed):
+    rng = random.Random(seed)
+    count = rng.randint(5, 40)
+    base_angle = rng.uniform(0.0, math.tau)
+    exterior = []
+    for i in range(count):
+        angle = base_angle + math.tau * i / count + rng.uniform(-0.02, 0.02)
+        radius = rng.uniform(5.0, 10.0)
+        exterior.append(_Point(math.cos(angle) * radius, math.sin(angle) * radius))
+    holes = []
+    for _ in range(rng.randint(0, 2)):
+        hole_count = rng.randint(3, 8)
+        cx = rng.uniform(-0.3, 0.3)
+        cy = rng.uniform(-0.3, 0.3)
+        radius = rng.uniform(0.1, 0.4)
+        holes.append(
+            [
+                _Point(
+                    cx + radius * math.cos(2 * math.pi * j / hole_count),
+                    cy + radius * math.sin(2 * math.pi * j / hole_count),
+                )
+                for j in range(hole_count)
+            ]
+        )
+    _assert_exact_parity(exterior, holes)
+
+    if seed % 2 == 0:
+        self_intersecting = [
+            _Point(rng.uniform(-10.0, 10.0), rng.uniform(-10.0, 10.0))
+            for _ in range(30)
+        ]
+        _assert_exact_parity(self_intersecting, [])
+
+
+def test_stress_iterative_split_has_no_recursion_error():
+    rng = random.Random(1234)
+    exterior = [
+        _Point(rng.uniform(-10.0, 10.0), rng.uniform(-10.0, 10.0)) for _ in range(1000)
+    ]
+    triangles = _assert_exact_parity(exterior, [])
+    assert len(triangles) > 0
+
+
+def test_module_all_exports_only_earcut():
+    import ezdxf.math._mapbox_earcut as py_module
+
+    assert py_module.__all__ == ["earcut"]
+    if CYTHON != "CPython":
+        import ezdxf.acc.mapbox_earcut as cy_module
+
+        assert cy_module.__all__ == ["earcut"]
 
 
 if __name__ == "__main__":
