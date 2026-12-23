@@ -16,12 +16,14 @@ from ezdxf.render.forms import circle
 class CheckedClipper(CohenSutherlandLineClipping2d):
     """Fail the test if clipping loops at a corner."""
 
-    calls = 0
+    def __init__(self, w_min: Vec2, w_max: Vec2) -> None:
+        super().__init__(w_min, w_max)
+        self.calls = 0
 
-    def encode(self, x, y):
+    def encode(self, x: float, y: float) -> int:
         self.calls += 1
         # Two endpoints and at most one intersection per rectangle edge.
-        assert self.calls <= 6
+        assert self.calls <= 6, "clipping did not converge"
         return super().encode(x, y)
 
 
@@ -47,10 +49,14 @@ def test_clip_line_near_origin(lower):
     assert b.isclose((1e-18, 1e-18), abs_tol=0.0)
 
 
-def test_clip_line_touching_or_missing_corner():
+def test_clip_line_touching_corner():
     corner = Vec2(0.125, 0.125)
-    clipper = ClippingRect2d(corner, Vec2(1, 1))
-    assert clipper.clip_line(Vec2(0.25, 0), Vec2(0, 0.25)) == ((corner, corner),)
+    clipper = CheckedClipper(corner, Vec2(1, 1))
+    assert clipper.clip_line(Vec2(0.25, 0), Vec2(0, 0.25)) == (corner, corner)
+
+
+def test_clip_line_missing_corner():
+    clipper = CheckedClipper(Vec2(0.125, 0.125), Vec2(1, 1))
     offset = math.nextafter(0.25, 0)
     assert not clipper.clip_line(Vec2(offset, 0), Vec2(0, offset))
 

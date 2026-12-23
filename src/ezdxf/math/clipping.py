@@ -18,6 +18,7 @@ from ezdxf.math import (
 )
 from ezdxf.tools import take2, pairwise
 
+
 __all__ = [
     "greiner_hormann_union",
     "greiner_hormann_difference",
@@ -849,23 +850,25 @@ BOTTOM = 0x4
 TOP = 0x8
 
 
-def _interpolate(x: float, x0: float, x1: float, y0: float, y1: float) -> float:
-    """Interpolate y at x between the two endpoints."""
-    y = y0 + (y1 - y0) * (x - x0) / (x1 - x0)
-    if y0 <= y <= y1 or y1 <= y <= y0:
-        return y
-    # Only finite inputs define a bounded interpolation.
-    if not all(map(math.isfinite, (x, x0, x1, y0, y1))):
-        return y
+def _interpolate(
+    t: float, t0: float, t1: float, v0: float, v1: float, value: float
+) -> float:
+    """Retry interpolation at `t` if the first result `value` is out of bounds.
 
-    # Retry from the other endpoint to reduce cancellation near x1.
-    # Compute the weights first to avoid overflow in the product above.
-    t = (x - x1) / (x0 - x1)
-    y = (1.0 - t) * y1 + t * y0
-    # Roundoff must not move the intersection past either endpoint.
-    if y0 > y1:
-        y0, y1 = y1, y0
-    return min(max(y, y0), y1)
+    The caller guarantees `t0 != t1`. Return the result clamped to the interval
+    between `v0` and `v1`. If any coordinate is non-finite, return the original
+    `value` unchanged.
+    """
+    if not all(map(math.isfinite, (t, t0, t1, v0, v1))):
+        return value
+
+    # Retry from the other endpoint to reduce cancellation near t1.
+    # Compute the weights first to avoid overflow in the product.
+    weight = (t - t1) / (t0 - t1)
+    value = (1.0 - weight) * v1 + weight * v0
+    if v0 > v1:
+        v0, v1 = v1, v0
+    return min(max(value, v0), v1)
 
 
 class CohenSutherlandLineClipping2d:
@@ -926,10 +929,14 @@ class CohenSutherlandLineClipping2d:
             # clipping cannot cross the same edge again and loop at a corner.
             if code & (TOP | BOTTOM):
                 y = self.y_max if code & TOP else self.y_min
-                x = _interpolate(y, y0, y1, x0, x1)
+                x = x0 + (x1 - x0) * (y - y0) / (y1 - y0)
+                if not (x0 <= x <= x1 or x1 <= x <= x0):
+                    x = _interpolate(y, y0, y1, x0, x1, x)
             else:
                 x = self.x_max if code & RIGHT else self.x_min
-                y = _interpolate(x, x0, x1, y0, y1)
+                y = y0 + (y1 - y0) * (x - x0) / (x1 - x0)
+                if not (y0 <= y <= y1 or y1 <= y <= y0):
+                    y = _interpolate(x, x0, x1, y0, y1, y)
 
             if code == code0:
                 x0 = x
