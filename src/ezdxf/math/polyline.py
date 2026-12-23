@@ -17,7 +17,6 @@ from ezdxf.math import (
     Vec2,
     Vec3,
     UVec,
-    NULLVEC,
     intersection_line_line_2d,
     BoundingBox2d,
     intersection_line_line_3d,
@@ -192,10 +191,12 @@ class ConstructionPolyline(Sequence):
     def divide_by_length(
         self, length: float, force_last: bool = False
     ) -> Iterator[Vec3]:
-        """Returns interpolated vertices along the polyline. Each vertex has a
-        fix distance `length` from its predecessor. Yields the last vertex if
-        argument `force_last` is ``True`` even if the last distance is not equal
-        to `length`.
+        """Yields vertices at intervals of `length` along the polyline.
+
+        If a step falls within the relative tolerance `rel_tol` of the total
+        length, it snaps to the end vertex even when `force_last` is ``False``.
+        Set `force_last` to ``True`` to include the end vertex even if the last
+        interval is shorter than `length`.
 
         """
         if length <= 0.0:
@@ -205,18 +206,19 @@ class ConstructionPolyline(Sequence):
 
         total_length: float = self.length
         vertex_at = self._vertex_at
-        distance: float = 0.0
-
-        index = 0
-        vertex: Vec3 = NULLVEC
-        while distance <= total_length:
+        vertex = self._vertices[0]
+        yield vertex
+        index = 1
+        while True:
+            distance = index * length
+            if math.isclose(distance, total_length, rel_tol=self._rel_tol):
+                yield self._vertices[-1]
+                return
+            if not distance < total_length:
+                break
             vertex = vertex_at(distance)
             yield vertex
             index += 1
-            distance = index * length
-            if math.isclose(distance, total_length, rel_tol=1e-12):
-                yield self._vertices[-1]
-                return
 
         if force_last and not vertex.isclose(self._vertices[-1]):
             yield self._vertices[-1]

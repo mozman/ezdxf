@@ -219,12 +219,40 @@ class TestDivide:
         assert vertices[1].isclose((1, 0.5))
         assert vertices[2].isclose(poly1[-1])
 
+    @pytest.mark.parametrize(
+        "points, steps",
+        [
+            ([(0, 0), (0.3, 0)], 3),
+            ([(0, 0), (0.20000000000000004, 0)], 2),
+            ([(0, 0), (0.1, 0), (0.1, 0.2)], 3),
+            ([(0, 0), (0.1, 0), (0.1, 0.1), (0, 0.1), (0, 0)], 4),
+        ],
+    )
     @pytest.mark.parametrize("force_last", [False, True])
-    def test_divide_by_decimal_length_includes_exact_end_once(self, force_last):
-        polyline = ConstructionPolyline([(0, 0), (0.3, 0)])
+    def test_divide_by_decimal_length_includes_end_once(
+        self, points, steps, force_last
+    ):
+        polyline = ConstructionPolyline(points)
         vertices = list(polyline.divide_by_length(0.1, force_last=force_last))
-        assert [v.x for v in vertices] == pytest.approx([0, 0.1, 0.2, 0.3])
-        assert vertices[-1] == polyline[-1]
+        assert len(vertices) == steps + 1
+        assert vertices[0].isclose(polyline[0])
+        assert vertices[-1].isclose(polyline[-1])
+        # The start and end coincide on a closed polyline.
+        assert sum(v.isclose(polyline[-1]) for v in vertices[1:]) == 1
+        for index in range(1, steps):
+            assert vertices[index].isclose(polyline.vertex_at(index * 0.1))
+
+    @pytest.mark.parametrize("rel_tol, count", [(1e-9, 4), (1e-12, 3)])
+    def test_divide_by_length_respects_relative_tolerance(self, rel_tol, count):
+        polyline = ConstructionPolyline([(0, 0), (0.29999999999, 0)], rel_tol=rel_tol)
+        assert len(list(polyline.divide_by_length(0.1))) == count
+
+    @pytest.mark.parametrize("force_last", [False, True])
+    def test_divide_by_length_coincident_vertices(self, force_last):
+        polyline = ConstructionPolyline([(1, 2), (1, 2)])
+        vertices = list(polyline.divide_by_length(0.1, force_last=force_last))
+        assert len(vertices) == 1
+        assert vertices[0].isclose(polyline[0])
 
     def test_divide_by_length(self, poly1):
         vertices: List[Vec3] = list(poly1.divide_by_length(0.7))
