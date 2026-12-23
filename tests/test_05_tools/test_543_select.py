@@ -283,6 +283,15 @@ class TestBoundingBoxIntersectsFence:
         selection = select.bbox_crosses_fence([(-5, 1), (5, 1)], msp.query("POINT"))
         assert len(selection) == 0
 
+    @pytest.mark.parametrize(
+        "x, expected_count", [(float("nan"), 0), (float("-inf"), 0), (float("inf"), 1)]
+    )
+    def test_non_finite_fence_bounds(self, msp: Modelspace, x, expected_count):
+        # The POINT is at the first vertex. BoundingBox2d requires a finite minimum x.
+        vertices = [(0, 1), (x, 1)]
+        selection = select.bbox_crosses_fence(vertices, msp.query("POINT"))
+        assert len(selection) == expected_count
+
     def test_select_nothing_inside_a_closed_fence(self, msp: Modelspace):
         """A closed fence does NOT work like a polygon selection!"""
         selection = select.bbox_crosses_fence(

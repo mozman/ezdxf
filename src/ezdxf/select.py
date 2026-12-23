@@ -248,6 +248,12 @@ def select_by_bbox(
     return EntityQuery(selection)
 
 
+# Keep short fences in one section. Section size counts segments.
+_MIN_FENCE_SECTION_SIZE = 8
+# Above this section count, check the bounding box of the whole fence first.
+_FENCE_BBOX_THRESHOLD = 8
+
+
 def bbox_crosses_fence(
     vertices: Iterable[UVec],
     entities: Iterable[DXFEntity],
@@ -313,8 +319,7 @@ def bbox_crosses_fence(
         sections = [(*fence.extmin, *fence.extmax, points)]
     else:
         # Balance the section count and the number of segments per section.
-        # Keep short fences in one section.
-        size = max(8, isqrt(segment_count))
+        size = max(_MIN_FENCE_SECTION_SIZE, isqrt(segment_count))
         sections = []
         corners: list[tuple[float, float]] = []
         for index in range(0, segment_count, size):
@@ -325,8 +330,7 @@ def bbox_crosses_fence(
             left, bottom, right, top = min(xs), min(ys), max(xs), max(ys)
             corners.extend(((left, bottom), (right, top)))
             sections.append((left, bottom, right, top, part))
-        # For a few sections, test their bounds directly.
-        if len(sections) > 8:
+        if len(sections) > _FENCE_BBOX_THRESHOLD:
             fence = BoundingBox2d(corners)
 
     return select_by_bbox(entities, is_crossing, cache)

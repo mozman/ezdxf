@@ -77,6 +77,7 @@ def main():
     else:
         entities = grid(args.entities)
     vertices = fence(entities, args.segments, args.scattered)
+    entity_count = len(entities)
     if args.setup_only:
         entities = []
     cache = bbox.Cache() if args.cache == "warm" else None
@@ -102,7 +103,8 @@ def main():
         "source": ezdxf.__file__,
         "native_extensions": ezdxf.options.use_c_ext,
         "drawing": str(args.dxf or "grid"),
-        "entities": len(entities),
+        "entities": entity_count,
+        "setup_only": args.setup_only,
         "segments": args.segments,
         "scattered": args.scattered,
         "cache": args.cache,
