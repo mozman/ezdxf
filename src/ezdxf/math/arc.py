@@ -495,7 +495,7 @@ class ConstructionArc:
 
         Args:
             line: intersection line
-            abs_tol: absolute tolerance for the tangent test
+            abs_tol: absolute tolerance for the tangent and line endpoint tests
 
         Returns:
             List of intersection points as :class:`Vec2` objects:

@@ -333,6 +333,32 @@ def test_intersect_line_in_two_points(start, end):
     assert len(circle.intersect_line(ConstructionLine(start, end))) == 2
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+def test_intersect_line_keeps_both_ends_of_a_chord(reverse):
+    circle = ConstructionCircle((0, 0), 25)
+    start, end = (-24, -7), (-15, -20)
+    if reverse:
+        start, end = end, start
+    points = circle.intersect_line(ConstructionLine(start, end))
+    assert len(points) == 2
+    assert any(p.isclose(start) for p in points)
+    assert any(p.isclose(end) for p in points)
+
+
+def test_intersect_line_keeps_tangent_at_endpoint():
+    circle = ConstructionCircle((0, 0), 1)
+    line = ConstructionLine((-0.5, 1), (0, 1))
+    (point,) = circle.intersect_line(line)
+    assert point.isclose((0, 1))
+
+
+def test_intersect_line_uses_absolute_endpoint_tolerance():
+    circle = ConstructionCircle((0, 0), 1)
+    line = ConstructionLine((-1000, 1), (-1e-7, 1))
+    assert not circle.intersect_line(line, abs_tol=1e-8)
+    assert len(circle.intersect_line(line, abs_tol=1e-6)) == 1
+
+
 @pytest.mark.parametrize(
     "radius", [0.0, -1.0, float("nan"), float("inf"), float("-inf")]
 )
