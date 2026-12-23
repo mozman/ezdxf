@@ -1,10 +1,13 @@
 # Copyright (c) 2020-2024, Manfred Moitzi
 # License: MIT License
 from typing import Iterable
+import warnings
+
 import pytest
 import math
 import numpy as np
 
+from ezdxf.math import linalg as py_linalg
 from ezdxf.math.linalg import (
     Matrix,
     detect_banded_matrix,
@@ -13,6 +16,37 @@ from ezdxf.math.linalg import (
     banded_matrix,
 )
 from ezdxf.math.legacy import gauss_vector_solver
+
+try:
+    from ezdxf.acc import np_support
+except ImportError:
+    np_support = None
+
+BANDED_IMPLEMENTATIONS = [
+    pytest.param(
+        (
+            py_linalg._lu_decompose,
+            py_linalg._solve_vector_banded_matrix,
+        ),
+        id="python",
+    )
+]
+if np_support is not None:
+    BANDED_IMPLEMENTATIONS.append(
+        pytest.param(
+            (
+                np_support.lu_decompose,
+                np_support.solve_vector_banded_matrix,
+            ),
+            id="cython",
+        )
+    )
+
+
+@pytest.fixture(params=BANDED_IMPLEMENTATIONS)
+def banded_functions(request):
+    return request.param
+
 
 BANDED_MATRIX = Matrix(
     matrix=[
@@ -97,6 +131,237 @@ def test_solve_banded_matrix_matrix():
     are_close_vectors(r.col(0), CHK1)
     are_close_vectors(r.col(1), CHK2)
     are_close_vectors(r.col(2), CHK3)
+
+
+def test_solve_banded_matrix_vector_rejects_2d_input():
+    m, m1, m2 = banded_matrix(BANDED_MATRIX)
+    lu = BandedMatrixLU(m, m1, m2)
+    with pytest.raises(ValueError):
+        lu.solve_vector(np.array([[value] for value in B1]))
+
+
+def test_banded_matrix_lu_rejects_invalid_band_counts():
+    m, m1, m2 = banded_matrix(BANDED_MATRIX)
+    with pytest.raises(ValueError):
+        BandedMatrixLU(m, m.nrows + 1, m2)
+    with pytest.raises(ValueError):
+        BandedMatrixLU(m, -1, m2)
+    with pytest.raises(TypeError):
+        BandedMatrixLU(m, 1.0, m2)
+
+
+def test_banded_matrix_lu_raises_zero_division_error_for_singular_matrix():
+    matrix = Matrix(matrix=np.zeros((3, 3), dtype=np.float64))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        with pytest.raises(ZeroDivisionError):
+            BandedMatrixLU(matrix, 1, 1)
+
+
+class TestBandedMatrixValidation:
+    def test_accepts_fortran_order_and_read_only_input(self, banded_functions):
+        lu_decompose, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        matrix = np.asfortranarray(m.matrix)
+        matrix.flags.writeable = False
+        upper, lower, index = lu_decompose(matrix, m1, m2)
+        assert upper.flags.c_contiguous
+        assert lower.flags.c_contiguous
+        assert index.dtype == np.int32
+        assert index.flags.c_contiguous
+        result = solve_vector(np.array(B1), upper, lower, index, m1, m2)
+        are_close_vectors(result, CHK1)
+
+    def test_accepts_read_only_decomposition_arrays(self, banded_functions):
+        lu_decompose, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = lu_decompose(m.matrix, m1, m2)
+        for array in (upper, lower, index):
+            array.flags.writeable = False
+        vector = np.array(B1, dtype=np.float64)
+        control = vector.copy()
+        result = solve_vector(vector, upper, lower, index, m1, m2)
+        are_close_vectors(result, CHK1)
+        np.testing.assert_array_equal(vector, control)
+
+    def test_solve_converts_vector_and_does_not_modify_input(self, banded_functions):
+        lu_decompose, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = lu_decompose(m.matrix, m1, m2)
+        for dtype in (np.int64, np.float32):
+            vector = np.array(B1, dtype=dtype)
+            control = vector.copy()
+            result = solve_vector(vector, upper, lower, index, m1, m2)
+            assert result.dtype == np.float64
+            assert result.flags.c_contiguous
+            assert result is not vector
+            np.testing.assert_array_equal(vector, control)
+            are_close_vectors(result, CHK1)
+        result = solve_vector(list(B1), upper, lower, index, m1, m2)
+        are_close_vectors(result, CHK1)
+
+    @pytest.mark.parametrize(
+        "shape,m1,m2",
+        [
+            ((3, 2), 2, 1),
+            ((3, 4), 1, 1),
+            ((3,), 0, 0),
+            ((3, 3, 1), 0, 0),
+            ((3, 6), 4, 1),
+        ],
+    )
+    def test_lu_rejects_invalid_shapes(self, banded_functions, shape, m1, m2):
+        lu_decompose, _ = banded_functions
+        matrix = np.zeros(shape, dtype=np.float64)
+        with pytest.raises(ValueError):
+            lu_decompose(matrix, m1, m2)
+
+    @pytest.mark.parametrize("dtype", [np.int32, np.float32])
+    def test_lu_rejects_wrong_dtype(self, banded_functions, dtype):
+        lu_decompose, _ = banded_functions
+        matrix = np.zeros((3, 3), dtype=dtype)
+        with pytest.raises(ValueError):
+            lu_decompose(matrix, 1, 1)
+
+    def test_lu_rejects_non_ndarray(self, banded_functions):
+        lu_decompose, _ = banded_functions
+        with pytest.raises(TypeError):
+            lu_decompose([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], 1, 1)
+
+    @pytest.mark.parametrize(
+        "m1,m2,exception",
+        [
+            (-1, 0, ValueError),
+            (0, -1, ValueError),
+            (1.0, 0, TypeError),
+            (0, "1", TypeError),
+            (2**31, 0, ValueError),
+            (2, 2**31 - 1, ValueError),
+        ],
+    )
+    def test_lu_rejects_invalid_band_counts(self, banded_functions, m1, m2, exception):
+        lu_decompose, _ = banded_functions
+        matrix = np.zeros((3, 3), dtype=np.float64)
+        with pytest.raises(exception):
+            lu_decompose(matrix, m1, m2)
+
+    def test_lu_raises_zero_division_error_for_singular_matrix(self, banded_functions):
+        lu_decompose, _ = banded_functions
+        matrix = np.zeros((3, 3), dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ZeroDivisionError):
+                lu_decompose(matrix, 1, 1)
+
+    def test_solve_rejects_invalid_arrays(self, banded_functions):
+        lu_decompose, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = lu_decompose(m.matrix, m1, m2)
+        n = upper.shape[0]
+        vector = np.array(B1, dtype=np.float64)
+
+        with pytest.raises(ValueError):
+            solve_vector(np.zeros((n, 1)), upper, lower, index, m1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(np.zeros(n - 1), upper, lower, index, m1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(
+                vector, np.zeros((n, 3), dtype=np.float64), lower, index, m1, m2
+            )
+        with pytest.raises(ValueError):
+            solve_vector(
+                vector, upper, np.zeros((n, 1), dtype=np.float64), index, m1, m2
+            )
+        with pytest.raises(ValueError):
+            solve_vector(
+                vector,
+                upper,
+                lower,
+                np.zeros((n - 1,), dtype=np.int32),
+                m1,
+                m2,
+            )
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper.astype(np.int64), lower, index, m1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower.astype(np.float32), index, m1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower, index.astype(np.int64), m1, m2)
+
+        upper_storage = np.zeros((n, upper.shape[1] * 2), dtype=np.float64)
+        non_contiguous_upper = upper_storage[:, ::2]
+        assert not non_contiguous_upper.flags.c_contiguous
+        with pytest.raises(ValueError):
+            solve_vector(vector, non_contiguous_upper, lower, index, m1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, np.asfortranarray(upper), lower, index, m1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, np.asfortranarray(lower), index, m1, m2)
+        index_storage = np.zeros(n * 2, dtype=np.int32)
+        non_contiguous_index = index_storage[::2]
+        assert not non_contiguous_index.flags.c_contiguous
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower, non_contiguous_index, m1, m2)
+
+        with pytest.raises(TypeError):
+            solve_vector(vector, upper.tolist(), lower, index, m1, m2)
+        with pytest.raises(TypeError):
+            solve_vector(vector, upper, lower.tolist(), index, m1, m2)
+        with pytest.raises(TypeError):
+            solve_vector(vector, upper, lower, index.tolist(), m1, m2)
+
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower, index, n + 1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower, index, -1, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower, index, m1, -1)
+        with pytest.raises(TypeError):
+            solve_vector(vector, upper, lower, index, 1.0, m2)
+        with pytest.raises(ValueError):
+            solve_vector(vector, upper, lower, index, m1, 2**31)
+
+    @pytest.mark.parametrize("row,value", [(0, 0), (0, -2), (0, 8), (1, 1), (6, 1)])
+    def test_solve_rejects_invalid_pivot_indices(self, banded_functions, row, value):
+        lu_decompose, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = lu_decompose(m.matrix, m1, m2)
+        invalid_index = index.copy()
+        invalid_index[row] = value
+        with pytest.raises(ValueError):
+            solve_vector(np.array(B1), upper, lower, invalid_index, m1, m2)
+
+    def test_solve_raises_zero_division_error_for_singular_matrix(
+        self, banded_functions
+    ):
+        _, solve_vector = banded_functions
+        upper = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, 0.0]])
+        lower = np.zeros((2, 1), dtype=np.float64)
+        index = np.array([1, 2], dtype=np.int32)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ZeroDivisionError):
+                solve_vector(np.array([1.0, 2.0]), upper, lower, index, 1, 1)
+
+    def test_pure_lu_output_works_with_cython_solver(self):
+        if np_support is None:
+            pytest.skip("Cython extension is not available")
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = py_linalg._lu_decompose(m.matrix, m1, m2)
+        result = np_support.solve_vector_banded_matrix(
+            np.array(B1), upper, lower, index, m1, m2
+        )
+        are_close_vectors(result, CHK1)
+
+    def test_cython_lu_output_works_with_pure_solver(self):
+        if np_support is None:
+            pytest.skip("Cython extension is not available")
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = np_support.lu_decompose(m.matrix, m1, m2)
+        result = py_linalg._solve_vector_banded_matrix(
+            np.array(B1), upper, lower, index, m1, m2
+        )
+        are_close_vectors(result, CHK1)
 
 
 if __name__ == "__main__":

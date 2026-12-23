@@ -1,7 +1,9 @@
 # cython: language_level=3
-# Copyright (c) 2023-2024, Manfred Moitzi
+# cython: annotation_typing=False
+# Copyright (c) 2023-2026, Manfred Moitzi
 # License: MIT License
 from typing_extensions import TypeAlias
+import operator
 import numpy as np
 import numpy.typing as npt
 
@@ -15,112 +17,218 @@ cdef extern from "constants.h":
 
 NDArray: TypeAlias = npt.NDArray[np.float64]
 
+cdef int _MAX_C_INT = 2147483647
+
+
+cdef int _as_band_width(object value, str name) except -1:
+    cdef object result
+    try:
+        result = operator.index(value)
+    except TypeError:
+        raise TypeError(f"{name} must be an integer") from None
+    if result < 0:
+        raise ValueError(f"{name} must be >= 0")
+    if result > _MAX_C_INT:
+        raise ValueError(f"{name} is too large")
+    return <int> result
+
+
+cdef void _validate_float64_array(
+    object array, str name, int ndim, bint require_c_contiguous
+) except *:
+    if not isinstance(array, np.ndarray):
+        raise TypeError(f"{name} must be a numpy.ndarray")
+    if array.ndim != ndim:
+        raise ValueError(f"{name} must be a {ndim}D array, got {array.ndim}D")
+    if array.dtype != np.float64:
+        raise ValueError(f"{name} must have dtype float64, got {array.dtype}")
+    if require_c_contiguous and not array.flags.c_contiguous:
+        raise ValueError(f"{name} must be a C-contiguous array")
+
+
+cdef void _validate_index_array(object index) except *:
+    if not isinstance(index, np.ndarray):
+        raise TypeError("index must be a numpy.ndarray")
+    if index.ndim != 1:
+        raise ValueError(f"index must be a 1D array, got {index.ndim}D")
+    if index.dtype != np.int32:
+        raise ValueError(f"index must have dtype int32, got {index.dtype}")
+    if not index.flags.c_contiguous:
+        raise ValueError("index must be a C-contiguous array")
+
 
 def has_clockwise_orientation(vertices: np.ndarray) -> bool:
-    """ Returns True if 2D `vertices` have clockwise orientation. Ignores
-    z-axis of all vertices.
+    """Return ``True`` if the 2D `vertices` have clockwise orientation.
+    The function ignores the z-axis of all vertices and closes open polygons.
+
+    `vertices` must be a C-contiguous NumPy array of dtype ``float64`` with
+    at least 3 rows and 2 columns. Read-only arrays are accepted.
 
     Args:
-        vertices: numpy array
+        vertices: 2D NumPy array of vertices.
+
+    Returns:
+        ``True`` if the polygon has clockwise orientation, otherwise ``False``.
 
     Raises:
-        ValueError: less than 3 vertices
+        TypeError: `vertices` is not a NumPy array.
+        ValueError: `vertices` has an invalid shape, dtype, or layout, or
+            contains fewer than 3 vertices.
 
     """
-    if len(vertices) < 3:
-        raise ValueError('At least 3 vertices required.')
+    if not isinstance(vertices, np.ndarray):
+        raise TypeError("vertices must be a numpy.ndarray")
+    if vertices.ndim != 2:
+        raise ValueError(f"vertices must be a 2D array, got {vertices.ndim}D")
+    if vertices.shape[0] < 3:
+        raise ValueError("At least 3 vertices required.")
+    if vertices.shape[1] < 2:
+        raise ValueError("At least 2 columns required.")
+    if vertices.dtype != np.float64:
+        raise ValueError(f"vertices must have dtype float64, got {vertices.dtype}")
+    if not vertices.flags.c_contiguous:
+        raise ValueError("vertices must be a C-contiguous array")
 
     return _has_clockwise_orientation(vertices, vertices.shape[0])
 
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
-cdef bint _has_clockwise_orientation(double [:, ::1] vertices, Py_ssize_t size):
+cdef bint _has_clockwise_orientation(
+    const double[:, ::1] vertices, Py_ssize_t size
+):
     cdef Py_ssize_t index
-    cdef Py_ssize_t start
     cdef Py_ssize_t last = size - 1
     cdef double s = 0.0
-    cdef double p1x = vertices[0][0]
-    cdef double p1y = vertices[0][1]
-    cdef double p2x = vertices[last][0]
-    cdef double p2y = vertices[last][1]
+    cdef double origin_x = vertices[0][0]
+    cdef double origin_y = vertices[0][1]
+    cdef double x1 = 0.0
+    cdef double y1 = 0.0
+    cdef double x2, y2
+    cdef bint closed = isclose(
+        vertices[0][0], vertices[last][0], REL_TOL, ABS_TOL
+    ) and isclose(vertices[0][1], vertices[last][1], REL_TOL, ABS_TOL)
 
-    # Using the same tolerance as the Python implementation:
-    cdef bint x_is_close = isclose(p1x, p2x, REL_TOL, ABS_TOL)
-    cdef bint y_is_close = isclose(p1y, p2y, REL_TOL, ABS_TOL)
-
-    if x_is_close and y_is_close:
-        p1x = vertices[0][0]
-        p1y = vertices[0][1]
-        start = 1
-    else:
-        p1x = vertices[last][0]
-        p1y = vertices[last][1]
-        start = 0
-
-    for index in range(start, size):
-        p2x = vertices[index][0]
-        p2y = vertices[index][1]
-        s += (p2x - p1x) * (p2y + p1y)
-        p1x = p2x
-        p1y = p2y
+    # Translate all vertices by the first vertex to reduce the loss of
+    # precision for polygons far from the origin. Keep this algorithm in sync
+    # with ezdxf.math._construct and ezdxf.acc.construct.
+    for index in range(1, size):
+        x2 = vertices[index][0] - origin_x
+        y2 = vertices[index][1] - origin_y
+        s += (x2 - x1) * (y2 + y1)
+        x1 = x2
+        y1 = y2
+    if not closed:
+        # Close an open polygon back to the translated first vertex (0, 0):
+        s += (0.0 - x1) * (0.0 + y1)
     return s > 0.0
 
 
-def lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArray]:
-    upper: np.ndarray = np.array(A, dtype=np.float64)
-    n: int = upper.shape[0]
-    lower: np.ndarray = np.zeros((n, m1), dtype=np.float64)
+def lu_decompose(
+    A: NDArray, m1: int, m2: int
+) -> tuple[NDArray, NDArray, NDArray]:
+    """Decompose a compact banded matrix into an LU decomposition.
 
-    # Is <np.int_> better to match <int> on all platforms?
-    index: np.ndarray = np.zeros((n,), dtype=np.int32)  
-    _lu_decompose_cext(upper, lower, index, n, m1, m2)
+    `A` must be a 2D NumPy array of dtype ``float64`` with shape
+    ``(n, m1 + m2 + 1)``. The array can have any memory layout and can be
+    read-only. The function copies `A` into a C-contiguous array.
+
+    Args:
+        A: compact banded matrix with shape ``(n, m1 + m2 + 1)``.
+        m1: lower band count, excluding the main diagonal. The value must be
+            an integer in the range [0, n].
+        m2: upper band count, excluding the main diagonal. The value must be
+            a non-negative integer.
+
+    Returns:
+        Tuple of `upper`, `lower`, and `index` arrays. The `upper` array has
+        shape ``(n, m1 + m2 + 1)`` and dtype ``float64``. The `lower` array
+        has shape ``(n, m1)`` and dtype ``float64``. The `index` array has
+        shape ``(n,)`` and dtype ``int32``. The `index` entries are 1-based
+        pivot row indices.
+
+    Raises:
+        TypeError: `A` is not a NumPy array, or `m1` or `m2` is not an
+            integer.
+        ValueError: `A` has an invalid shape or dtype, or `m1` or `m2` is out
+            of range.
+        ZeroDivisionError: the matrix is singular and a zero pivot value
+            occurs.
+
+    """
+    m1_value = _as_band_width(m1, "m1")
+    m2_value = _as_band_width(m2, "m2")
+    _validate_float64_array(A, "A", 2, False)
+    n = A.shape[0]
+    if n > _MAX_C_INT:
+        raise ValueError("row count of A is too large")
+    if m1_value > n:
+        raise ValueError("m1 must not be greater than the row count of A")
+    mm = m1_value + m2_value + 1
+    if mm > _MAX_C_INT:
+        raise ValueError("band width is too large")
+    if A.shape[1] != mm:
+        raise ValueError(f"A must have shape ({n}, {mm}), got {A.shape}")
+
+    upper: np.ndarray = np.array(A, dtype=np.float64, order="C", copy=True)
+    lower: np.ndarray = np.zeros((n, m1_value), dtype=np.float64)
+    # The index array stores 1-based pivot row indices as int32 values:
+    index: np.ndarray = np.zeros((n,), dtype=np.int32)
+    _lu_decompose_cext(upper, lower, index, n, m1_value, m2_value)
     return upper, lower, index
 
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
-cdef _lu_decompose_cext(
-    double [:, ::1] upper, 
-    double [:, ::1] lower, 
-    int [::1] index, 
-    int n, 
-    int m1, 
-    int m2
-):
+@cython.cdivision(True)
+cdef void _lu_decompose_cext(
+    double[:, ::1] upper,
+    double[:, ::1] lower,
+    int[::1] index,
+    int n,
+    int m1,
+    int m2,
+) except *:
     cdef int mm = m1 + m2 + 1
     cdef int l = m1
-    cdef int i, j, k
-    cdef double dum
+    cdef int i, j, k, pivot_row
+    cdef double dum, pivot
 
     for i in range(m1):
         for j in range(m1 - i, mm):
-            upper[i][j - l] = upper[i][j]
+            upper[i, j - l] = upper[i, j]
         l -= 1
         for j in range(mm - l - 1, mm):
-            upper[i][j] = 0.0
+            upper[i, j] = 0.0
 
     l = m1
     for k in range(n):
-        dum = upper[k][0]
-        i = k
+        dum = upper[k, 0]
+        pivot_row = k
         if l < n:
             l += 1
         for j in range(k + 1, l):
-            if abs(upper[j][0]) > abs(dum):
-                dum = upper[j][0]
-                i = j
-        index[k] = i + 1
-        if i != k:
+            if abs(upper[j, 0]) > abs(dum):
+                dum = upper[j, 0]
+                pivot_row = j
+        index[k] = pivot_row + 1
+        if pivot_row != k:
             for j in range(mm):
-                upper[k][j], upper[i][j] = upper[i][j], upper[k][j]
+                upper[k, j], upper[pivot_row, j] = (
+                    upper[pivot_row, j],
+                    upper[k, j],
+                )
 
-        for i in range(k + 1, l):
-            dum = upper[i][0] / upper[k][0]
-            lower[k][i - k - 1] = dum
-            for j in range(1, mm):
-                upper[i][j - 1] = upper[i][j] - dum * upper[k][j]
-            upper[i][mm - 1] = 0.0
+        if k + 1 < l:
+            pivot = upper[k, 0]
+            if pivot == 0.0:
+                raise ZeroDivisionError("singular matrix")
+            for i in range(k + 1, l):
+                dum = upper[i, 0] / pivot
+                lower[k, i - k - 1] = dum
+                for j in range(1, mm):
+                    upper[i, j - 1] = upper[i, j] - dum * upper[k, j]
+                upper[i, mm - 1] = 0.0
 
 
 def solve_vector_banded_matrix(
@@ -131,47 +239,114 @@ def solve_vector_banded_matrix(
     m1: int,
     m2: int,
 ) -> NDArray:
-    n: int = upper.shape[0]
-    x = np.array(x)  # copy x because array x gets modified
-    if x.shape[0] != n:
+    """Solve a banded linear equation system for one vector.
+
+    The function reads `upper`, `lower`, and `index` from a previous
+    :func:`lu_decompose` call. These arrays must be C-contiguous NumPy arrays
+    with the required shapes and dtypes. Read-only arrays are accepted. The
+    function copies `x` into a writable, C-contiguous array of dtype
+    ``float64`` and does not modify the input.
+
+    Args:
+        x: 1D vector with `n` elements. The function converts the input to
+            dtype ``float64``.
+        upper: upper triangular matrix with shape ``(n, m1 + m2 + 1)`` and
+            dtype ``float64``.
+        lower: lower triangular matrix with shape ``(n, m1)`` and dtype
+            ``float64``.
+        index: 1D pivot array with shape ``(n,)`` and dtype ``int32``. The
+            entries are 1-based pivot row indices produced by
+            :func:`lu_decompose`.
+        m1: lower band count, excluding the main diagonal. The value must be
+            an integer in the range [0, n].
+        m2: upper band count, excluding the main diagonal. The value must be
+            a non-negative integer.
+
+    Returns:
+        Solution vector as a new NumPy array of dtype ``float64`` with shape
+        ``(n,)``.
+
+    Raises:
+        TypeError: `upper`, `lower`, or `index` is not a NumPy array, or
+            `m1` or `m2` is not an integer.
+        ValueError: an array has an invalid shape, dtype, or layout, `x` is
+            not 1D, the length of `x` does not match `n`, `m1` or `m2` is out
+            of range, or `index` contains an invalid pivot index.
+        ZeroDivisionError: the matrix is singular.
+
+    """
+    m1_value = _as_band_width(m1, "m1")
+    m2_value = _as_band_width(m2, "m2")
+    _validate_float64_array(upper, "upper", 2, True)
+    _validate_float64_array(lower, "lower", 2, True)
+    _validate_index_array(index)
+    n = upper.shape[0]
+    if n > _MAX_C_INT:
+        raise ValueError("row count of upper is too large")
+    if m1_value > n:
+        raise ValueError("m1 must not be greater than the row count of upper")
+    mm = m1_value + m2_value + 1
+    if mm > _MAX_C_INT:
+        raise ValueError("band width is too large")
+    if upper.shape[1] != mm:
+        raise ValueError(f"upper must have shape ({n}, {mm}), got {upper.shape}")
+    if lower.shape != (n, m1_value):
+        raise ValueError(
+            f"lower must have shape ({n}, {m1_value}), got {lower.shape}"
+        )
+    if index.shape[0] != n:
+        raise ValueError(f"index must have shape ({n},), got {index.shape}")
+
+    x_copy: np.ndarray = np.array(x, dtype=np.float64, order="C", copy=True)
+    if x_copy.ndim != 1:
+        raise ValueError(f"x must be a 1D array, got {x_copy.ndim}D")
+    if x_copy.shape[0] != n:
         raise ValueError(
             "Item count of vector <x> has to match the row count of matrix <upper>."
         )
-    _solve_vector_banded_matrix_cext(x, upper, lower, index, n, m1, m2)
-    return x
+    _solve_vector_banded_matrix_cext(
+        x_copy, upper, lower, index, n, m1_value, m2_value
+    )
+    return x_copy
 
 
 @cython.boundscheck(False)
 @cython.wraparound(False)
-cdef _solve_vector_banded_matrix_cext(
-    double [::1] x,
-    double [:, ::1] au,
-    double [:, ::1] al,
-    int [::1] index,
+@cython.cdivision(True)
+cdef void _solve_vector_banded_matrix_cext(
+    double[::1] x,
+    const double[:, ::1] au,
+    const double[:, ::1] al,
+    const int[::1] index,
     int n,
     int m1,
     int m2,
-):
+) except *:
     cdef int mm = m1 + m2 + 1
     cdef int l = m1
-    cdef int i, j, k
-    cdef double dum
+    cdef int i, j, k, pivot_index, swap_row
+    cdef double dum, divisor
 
     for k in range(n):
-        j = index[k] - 1
-        if j != k:
-            x[k], x[j] = x[j], x[k]
+        pivot_index = index[k]
+        if pivot_index <= k or pivot_index > n:
+            raise ValueError(f"invalid pivot index at row {k}: {pivot_index}")
+        swap_row = pivot_index - 1
+        if swap_row != k:
+            x[k], x[swap_row] = x[swap_row], x[k]
         if l < n:
             l += 1
         for j in range(k + 1, l):
-            x[j] -= al[k][j - k - 1] * x[k]
+            x[j] -= al[k, j - k - 1] * x[k]
 
     l = 1
     for i in range(n - 1, -1, -1):
         dum = x[i]
         for k in range(1, l):
-            dum -= au[i][k] * x[k + i]
-        x[i] = dum / au[i][0]
+            dum -= au[i, k] * x[k + i]
+        divisor = au[i, 0]
+        if divisor == 0.0:
+            raise ZeroDivisionError("singular matrix")
+        x[i] = dum / divisor
         if l < mm:
             l += 1
-    return x

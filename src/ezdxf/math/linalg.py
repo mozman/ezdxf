@@ -16,6 +16,7 @@ import abc
 from functools import lru_cache
 from itertools import repeat
 import math
+import operator
 import reprlib
 
 import numpy as np
@@ -50,6 +51,8 @@ MatrixData: TypeAlias = List[List[float]]
 FrozenMatrixData: TypeAlias = Tuple[Tuple[float, ...]]
 Shape: TypeAlias = Tuple[int, int]
 NDArray: TypeAlias = npt.NDArray[np.float64]
+
+_MAX_C_INT = 2_147_483_647
 
 
 def copy_float_matrix(A) -> MatrixData:
@@ -698,7 +701,23 @@ def compact_banded_matrix(A: Matrix, m1: int, m2: int) -> Matrix:
 
 
 class BandedMatrixLU(Solver):
-    """Represents a LU decomposition of a compact banded matrix."""
+    """Represents an LU decomposition of a compact banded matrix.
+
+    The `m1` and `m2` arguments must be non-negative integers, and `m1` must
+    not be greater than the row count of the matrix. The `index` attribute is
+    a NumPy array of dtype ``int32`` that contains 1-based pivot row indices.
+
+    Args:
+        A: compact banded :class:`Matrix` with shape ``(n, m1 + m2 + 1)``.
+        m1: lower band count, excluding the main matrix diagonal.
+        m2: upper band count, excluding the main matrix diagonal.
+
+    Raises:
+        TypeError: `m1` or `m2` is not an integer.
+        ValueError: `A` has an invalid shape, or `m1` or `m2` is out of range.
+        ZeroDivisionError: the matrix is singular.
+
+    """
 
     def __init__(self, A: Matrix, m1: int, m2: int):
         lu_decompose = _lu_decompose
@@ -706,8 +725,8 @@ class BandedMatrixLU(Solver):
             # import error shows an installation issue
             from ezdxf.acc.np_support import lu_decompose  # type: ignore
 
-        self.m1: int = int(m1)
-        self.m2: int = int(m2)
+        self.m1: int = _as_band_width(m1, "m1")
+        self.m2: int = _as_band_width(m2, "m2")
         self.upper, self.lower, self.index = lu_decompose(A.matrix, self.m1, self.m2)
 
     @property
@@ -716,14 +735,18 @@ class BandedMatrixLU(Solver):
         return self.upper.shape[0]
 
     def solve_vector(self, B: Iterable[float]) -> list[float]:
-        """Solves the linear equation system given by the banded nxn Matrix
-        A . x = B, right-hand side quantities as vector B with n elements.
+        """Solve the linear equation system for a vector.
 
         Args:
-            B: vector [b1, b2, ..., bn]
+            B: 1D vector with :attr:`nrows` elements.
 
         Returns:
-            vector as list of floats
+            Solution vector as list of floats.
+
+        Raises:
+            ValueError: `B` is not 1D or its length does not match
+                :attr:`nrows`.
+            ZeroDivisionError: the matrix is singular.
 
         """
 
@@ -732,8 +755,10 @@ class BandedMatrixLU(Solver):
             # import error shows an installation issue
             from ezdxf.acc.np_support import solve_vector_banded_matrix  # type: ignore
 
-        x: NDArray = np.array(B, dtype=np.float64)
-        if len(x) != self.nrows:
+        x: NDArray = np.asarray(B, dtype=np.float64)
+        if x.ndim != 1:
+            raise ValueError("Vector B must be a 1D array.")
+        if x.shape[0] != self.nrows:
             raise ValueError(
                 "Item count of vector B has to be equal to matrix row count."
             )
@@ -744,16 +769,17 @@ class BandedMatrixLU(Solver):
         )
 
     def solve_matrix(self, B: MatrixData | NDArray) -> Matrix:
-        """
-        Solves the linear equation system given by the banded nxn Matrix
-        A . x = B, right-hand side quantities as nxm Matrix B.
+        """Solve the linear equation system for a matrix.
 
         Args:
-            B: matrix [[b11, b12, ..., b1m], [b21, b22, ..., b2m],
-                ... [bn1, bn2, ..., bnm]]
+            B: right-hand side matrix with :attr:`nrows` rows.
 
         Returns:
-            matrix as :class:`Matrix` object
+            Solution matrix as :class:`Matrix` object.
+
+        Raises:
+            ValueError: `B` does not have :attr:`nrows` rows.
+            ZeroDivisionError: the matrix is singular.
 
         """
         matrix_b = Matrix(matrix=B)
@@ -765,45 +791,129 @@ class BandedMatrixLU(Solver):
         ).transpose()
 
 
+def _as_band_width(value: Any, name: str) -> int:
+    try:
+        result = operator.index(value)
+    except TypeError:
+        raise TypeError(f"{name} must be an integer") from None
+    if result < 0:
+        raise ValueError(f"{name} must be >= 0")
+    if result > _MAX_C_INT:
+        raise ValueError(f"{name} is too large")
+    return result
+
+
+def _validate_float64_array(
+    array: Any, name: str, ndim: int, *, c_contiguous: bool
+) -> None:
+    if not isinstance(array, np.ndarray):
+        raise TypeError(f"{name} must be a numpy.ndarray")
+    if array.ndim != ndim:
+        raise ValueError(f"{name} must be a {ndim}D array, got {array.ndim}D")
+    if array.dtype != np.float64:
+        raise ValueError(f"{name} must have dtype float64, got {array.dtype}")
+    if c_contiguous and not array.flags.c_contiguous:
+        raise ValueError(f"{name} must be a C-contiguous array")
+
+
+def _validate_index_array(index: Any) -> None:
+    if not isinstance(index, np.ndarray):
+        raise TypeError("index must be a numpy.ndarray")
+    if index.ndim != 1:
+        raise ValueError(f"index must be a 1D array, got {index.ndim}D")
+    if index.dtype != np.int32:
+        raise ValueError(f"index must have dtype int32, got {index.dtype}")
+    if not index.flags.c_contiguous:
+        raise ValueError("index must be a C-contiguous array")
+
+
 def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArray]:
+    """Decompose a compact banded matrix into an LU decomposition.
+
+    `A` must be a 2D NumPy array of dtype ``float64`` with shape
+    ``(n, m1 + m2 + 1)``. The array can have any memory layout and can be
+    read-only. The function copies `A` into a C-contiguous array.
+
+    Args:
+        A: compact banded matrix with shape ``(n, m1 + m2 + 1)``.
+        m1: lower band count, excluding the main diagonal. The value must be
+            an integer in the range [0, n].
+        m2: upper band count, excluding the main diagonal. The value must be
+            a non-negative integer.
+
+    Returns:
+        Tuple of `upper`, `lower`, and `index` arrays. The `upper` array has
+        shape ``(n, m1 + m2 + 1)`` and dtype ``float64``. The `lower` array
+        has shape ``(n, m1)`` and dtype ``float64``. The `index` array has
+        shape ``(n,)`` and dtype ``int32``. The `index` entries are 1-based
+        pivot row indices.
+
+    Raises:
+        TypeError: `A` is not a NumPy array, or `m1` or `m2` is not an
+            integer.
+        ValueError: `A` has an invalid shape or dtype, or `m1` or `m2` is out
+            of range.
+        ZeroDivisionError: the matrix is singular and a zero pivot value
+            occurs.
+
+    """
+    m1_value = _as_band_width(m1, "m1")
+    m2_value = _as_band_width(m2, "m2")
+    _validate_float64_array(A, "A", 2, c_contiguous=False)
+    n: int = A.shape[0]
+    if n > _MAX_C_INT:
+        raise ValueError("row count of A is too large")
+    if m1_value > n:
+        raise ValueError("m1 must not be greater than the row count of A")
+    mm: int = m1_value + m2_value + 1
+    if mm > _MAX_C_INT:
+        raise ValueError("band width is too large")
+    if A.shape[1] != mm:
+        raise ValueError(f"A must have shape ({n}, {mm}), got {A.shape}")
+
     # upper triangle of LU decomposition
-    upper: NDArray = np.array(A, dtype=np.float64)
-
+    upper: NDArray = np.array(A, dtype=np.float64, order="C", copy=True)
     # lower triangle of LU decomposition
-    n: int = upper.shape[0]
-    lower: NDArray = np.zeros((n, m1), dtype=np.float64)
-    index: NDArray = np.zeros((n,), dtype=np.int64)
+    lower: NDArray = np.zeros((n, m1_value), dtype=np.float64)
+    # The index array stores 1-based pivot row indices as int32 values:
+    index: NDArray = np.zeros((n,), dtype=np.int32)
 
-    mm: int = m1 + m2 + 1
-    l: int = m1
-    for i in range(m1):
-        for j in range(m1 - i, mm):
-            upper[i][j - l] = upper[i][j]
+    l: int = m1_value
+    for i in range(m1_value):
+        for j in range(m1_value - i, mm):
+            upper[i, j - l] = upper[i, j]
         l -= 1
         for j in range(mm - l - 1, mm):
-            upper[i][j] = 0.0
+            upper[i, j] = 0.0
 
-    l = m1
+    l = m1_value
     for k in range(n):
-        dum = upper[k][0]
-        i = k
+        dum = upper[k, 0]
+        pivot_row = k
         if l < n:
             l += 1
         for j in range(k + 1, l):
-            if abs(upper[j][0]) > abs(dum):
-                dum = upper[j][0]
-                i = j
-        index[k] = i + 1
-        if i != k:
+            if abs(upper[j, 0]) > abs(dum):
+                dum = upper[j, 0]
+                pivot_row = j
+        index[k] = pivot_row + 1
+        if pivot_row != k:
             for j in range(mm):
-                upper[k][j], upper[i][j] = upper[i][j], upper[k][j]
+                upper[k, j], upper[pivot_row, j] = (
+                    upper[pivot_row, j],
+                    upper[k, j],
+                )
 
-        for i in range(k + 1, l):
-            dum = upper[i][0] / upper[k][0]
-            lower[k][i - k - 1] = dum
-            for j in range(1, mm):
-                upper[i][j - 1] = upper[i][j] - dum * upper[k][j]
-            upper[i][mm - 1] = 0.0
+        if k + 1 < l:
+            pivot = upper[k, 0]
+            if pivot == 0.0:
+                raise ZeroDivisionError("singular matrix")
+            for i in range(k + 1, l):
+                dum = upper[i, 0] / pivot
+                lower[k, i - k - 1] = dum
+                for j in range(1, mm):
+                    upper[i, j - 1] = upper[i, j] - dum * upper[k, j]
+                upper[i, mm - 1] = 0.0
     return upper, lower, index
 
 
@@ -815,40 +925,95 @@ def _solve_vector_banded_matrix(
     m1: int,
     m2: int,
 ) -> NDArray:
-    """Solves the linear equation system given by the banded nxn Matrix
-    A . x = B, right-hand side quantities as vector B with n elements.
+    """Solve a banded linear equation system for one vector.
+
+    The function reads `upper`, `lower`, and `index` from a previous
+    :func:`_lu_decompose` call. These arrays must be C-contiguous NumPy arrays
+    with the required shapes and dtypes. Read-only arrays are accepted. The
+    function copies `x` into a writable, C-contiguous array of dtype
+    ``float64`` and does not modify the input.
 
     Args:
-        B: vector [b1, b2, ..., bn]
+        x: 1D vector with `n` elements. The function converts the input to
+            dtype ``float64``.
+        upper: upper triangular matrix with shape ``(n, m1 + m2 + 1)`` and
+            dtype ``float64``.
+        lower: lower triangular matrix with shape ``(n, m1)`` and dtype
+            ``float64``.
+        index: 1D pivot array with shape ``(n,)`` and dtype ``int32``. The
+            entries are 1-based pivot row indices produced by
+            :func:`_lu_decompose`.
+        m1: lower band count, excluding the main diagonal. The value must be
+            an integer in the range [0, n].
+        m2: upper band count, excluding the main diagonal. The value must be
+            a non-negative integer.
 
     Returns:
-        vector as list of floats
+        Solution vector as a new NumPy array of dtype ``float64`` with shape
+        ``(n,)``.
+
+    Raises:
+        TypeError: `upper`, `lower`, or `index` is not a NumPy array, or
+            `m1` or `m2` is not an integer.
+        ValueError: an array has an invalid shape, dtype, or layout, `x` is
+            not 1D, the length of `x` does not match `n`, `m1` or `m2` is out
+            of range, or `index` contains an invalid pivot index.
+        ZeroDivisionError: the matrix is singular.
 
     """
+    m1_value = _as_band_width(m1, "m1")
+    m2_value = _as_band_width(m2, "m2")
+    _validate_float64_array(upper, "upper", 2, c_contiguous=True)
+    _validate_float64_array(lower, "lower", 2, c_contiguous=True)
+    _validate_index_array(index)
     n: int = upper.shape[0]
-    if x.shape[0] != n:
-        raise ValueError("Item count of vector B has to be equal to matrix row count.")
+    if n > _MAX_C_INT:
+        raise ValueError("row count of upper is too large")
+    if m1_value > n:
+        raise ValueError("m1 must not be greater than the row count of upper")
+    mm: int = m1_value + m2_value + 1
+    if mm > _MAX_C_INT:
+        raise ValueError("band width is too large")
+    if upper.shape[1] != mm:
+        raise ValueError(f"upper must have shape ({n}, {mm}), got {upper.shape}")
+    if lower.shape != (n, m1_value):
+        raise ValueError(f"lower must have shape ({n}, {m1_value}), got {lower.shape}")
+    if index.shape[0] != n:
+        raise ValueError(f"index must have shape ({n},), got {index.shape}")
+
+    x_copy: NDArray = np.array(x, dtype=np.float64, order="C", copy=True)
+    if x_copy.ndim != 1:
+        raise ValueError(f"x must be a 1D array, got {x_copy.ndim}D")
+    if x_copy.shape[0] != n:
+        raise ValueError(
+            "Item count of vector <x> has to match the row count of matrix <upper>."
+        )
 
     al: NDArray = lower
     au: NDArray = upper
-    mm: int = m1 + m2 + 1
-    l: int = m1
+    l: int = m1_value
     for k in range(n):
-        j = index[k] - 1
-        if j != k:
-            x[k], x[j] = x[j], x[k]
+        pivot_index = int(index[k])
+        if pivot_index <= k or pivot_index > n:
+            raise ValueError(f"invalid pivot index at row {k}: {pivot_index}")
+        swap_row = pivot_index - 1
+        if swap_row != k:
+            x_copy[k], x_copy[swap_row] = x_copy[swap_row], x_copy[k]
         if l < n:
             l += 1
         for j in range(k + 1, l):
-            x[j] -= al[k][j - k - 1] * x[k]
+            x_copy[j] -= al[k, j - k - 1] * x_copy[k]
 
     l = 1
     for i in range(n - 1, -1, -1):
-        dum = x[i]
+        dum = x_copy[i]
         for k in range(1, l):
-            dum -= au[i][k] * x[k + i]
-        x[i] = dum / au[i][0]
+            dum -= au[i, k] * x_copy[k + i]
+        divisor = au[i, 0]
+        if divisor == 0.0:
+            raise ZeroDivisionError("singular matrix")
+        x_copy[i] = dum / divisor
         if l < mm:
             l += 1
 
-    return x
+    return x_copy

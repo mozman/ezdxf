@@ -58,14 +58,17 @@ def _is_on_segment(
 
 
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
-    """Returns ``True`` if the 2D `vertices` have clockwise orientation.
-    Ignores the z-axis of all vertices.
+    """Return ``True`` if the 2D `vertices` have clockwise orientation.
+    The function ignores the z-axis of all vertices and closes open polygons.
 
     Args:
-        vertices: iterable of :class:`Vec2` compatible objects
+        vertices: iterable of :class:`Vec2` compatible objects.
+
+    Returns:
+        ``True`` if the polygon has clockwise orientation, otherwise ``False``.
 
     Raises:
-        ValueError: less than 3 vertices
+        ValueError: fewer than 3 vertices are provided.
 
     """
     vertices = Vec2.list(vertices)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 import math
 
+import numpy as np
 import pytest
 
 from ezdxf.math import Vec2, Vec3
@@ -10,17 +11,42 @@ from ezdxf.math import _construct as py_construct
 from ezdxf.acc import USE_C_EXT
 
 IMPLEMENTATIONS = [pytest.param(py_construct, id="python")]
+ORIENTATION_IMPLEMENTATIONS = [
+    pytest.param(py_construct.has_clockwise_orientation, id="python")
+]
 if USE_C_EXT:
     try:
         from ezdxf.acc import construct as cy_construct
 
         IMPLEMENTATIONS.append(pytest.param(cy_construct, id="cython"))
+        ORIENTATION_IMPLEMENTATIONS.append(
+            pytest.param(cy_construct.has_clockwise_orientation, id="cython")
+        )
     except ImportError:
         pass
+    try:
+        from ezdxf.acc import np_support
+    except ImportError:
+        pass
+    else:
+
+        def _np_orientation(vertices):
+            return np_support.has_clockwise_orientation(
+                np.array(vertices, dtype=np.float64)
+            )
+
+        ORIENTATION_IMPLEMENTATIONS.append(
+            pytest.param(_np_orientation, id="cython-np_support")
+        )
 
 
 @pytest.fixture(params=IMPLEMENTATIONS)
 def construct(request):
+    return request.param
+
+
+@pytest.fixture(params=ORIENTATION_IMPLEMENTATIONS)
+def orientation(request):
     return request.param
 
 
@@ -29,7 +55,7 @@ class TestHasClockwiseOrientation:
         "offset,size",
         [(0.0, 1.0), (1e8, 1e-3), (-123456789.123, 1.0)],
     )
-    def test_orientation_of_translated_polygon(self, construct, offset, size):
+    def test_orientation_of_translated_polygon(self, orientation, offset, size):
         ccw = [
             (offset, offset),
             (offset + size, offset),
@@ -37,20 +63,20 @@ class TestHasClockwiseOrientation:
             (offset, offset + size),
         ]
         cw = list(reversed(ccw))
-        assert construct.has_clockwise_orientation(ccw) is False
-        assert construct.has_clockwise_orientation(cw) is True
+        assert orientation(ccw) is False
+        assert orientation(cw) is True
 
-    def test_closed_and_open_polygon(self, construct):
+    def test_closed_and_open_polygon(self, orientation):
         ccw = [(0, 0), (1, 0), (1, 1), (0, 1)]
         cw = [(0, 0), (0, 1), (1, 1), (1, 0)]
         for polygon in (ccw, ccw + [ccw[0]]):
-            assert construct.has_clockwise_orientation(polygon) is False
+            assert orientation(polygon) is False
         for polygon in (cw, cw + [cw[0]]):
-            assert construct.has_clockwise_orientation(polygon) is True
+            assert orientation(polygon) is True
 
-    def test_requires_at_least_three_vertices(self, construct):
+    def test_requires_at_least_three_vertices(self, orientation):
         with pytest.raises(ValueError):
-            construct.has_clockwise_orientation([(0, 0), (1, 0)])
+            orientation([(0, 0), (1, 0)])
 
 
 class TestIntersectionLineLine2d:
