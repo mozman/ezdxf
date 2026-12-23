@@ -75,3 +75,23 @@ def test_reversed_chain_checks_each_pair_at_most_once(monkeypatch):
     monkeypatch.setattr(BoundingBox2d, "has_overlap", count_overlap)
     assert len(select.bbox_chained(layout[-1], layout)) == 40
     assert calls <= 40 * 39 // 2
+
+
+def test_long_reversed_chain_with_repeated_entities_and_empty_boxes():
+    layout = ezdxf.new().modelspace()
+    lines = [layout.add_line((x, 0, x), (x + 1, 0, x)) for x in range(400)]
+    ray = layout.add_ray((0, 0), (1, 0))
+    far = layout.add_point((401, 0))
+    entities = [ray, far, *reversed(lines[1:]), *lines[10::20]]
+    assert list(select.bbox_chained(lines[0], iter(entities))) == lines
+
+
+def test_chained_discovery_order_with_many_disconnected_points():
+    layout = ezdxf.new().modelspace()
+    lines = [layout.add_line((x, 0), (x + 1, 0)) for x in range(20)]
+    points = [layout.add_point((x, 10)) for x in range(160)]
+    branches = [layout.add_line((x, 0), (x, 2)) for x in range(8, 20)]
+    entities = lines + branches + points + lines[9:15]
+    random.Random(543).shuffle(entities)
+    expected = reference_bbox_chained(lines[0], entities)
+    assert list(select.bbox_chained(lines[0], iter(entities))) == expected
