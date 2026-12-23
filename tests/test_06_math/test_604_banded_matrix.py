@@ -150,12 +150,32 @@ def test_banded_matrix_lu_rejects_invalid_band_counts():
         BandedMatrixLU(m, 1.0, m2)
 
 
-def test_banded_matrix_lu_raises_zero_division_error_for_singular_matrix():
-    matrix = Matrix(matrix=np.zeros((3, 3), dtype=np.float64))
+@pytest.mark.parametrize(
+    "compact_matrix,m1,m2",
+    [
+        pytest.param(np.zeros((3, 3), dtype=np.float64), 1, 1, id="all-zero"),
+        pytest.param(
+            np.array([[1.0], [0.0]], dtype=np.float64),
+            0,
+            0,
+            id="diagonal-final-zero-pivot",
+        ),
+        pytest.param(
+            compact_banded_matrix(Matrix(matrix=np.diag([1.0, 1.0, 0.0])), 1, 1).matrix,
+            1,
+            1,
+            id="banded-final-zero-pivot",
+        ),
+    ],
+)
+def test_banded_matrix_lu_raises_zero_division_error_for_singular_matrix(
+    compact_matrix, m1, m2
+):
+    matrix = Matrix(matrix=compact_matrix)
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
         with pytest.raises(ZeroDivisionError):
-            BandedMatrixLU(matrix, 1, 1)
+            BandedMatrixLU(matrix, m1, m2)
 
 
 class TestBandedMatrixValidation:
@@ -253,6 +273,75 @@ class TestBandedMatrixValidation:
             with pytest.raises(ZeroDivisionError):
                 lu_decompose(matrix, 1, 1)
 
+    @pytest.mark.parametrize(
+        "matrix,m1,m2",
+        [
+            pytest.param(
+                np.array([[1.0], [0.0]], dtype=np.float64),
+                0,
+                0,
+                id="diagonal-final-zero-pivot",
+            ),
+            pytest.param(
+                compact_banded_matrix(
+                    Matrix(matrix=np.diag([1.0, 1.0, 0.0])), 1, 1
+                ).matrix,
+                1,
+                1,
+                id="banded-final-zero-pivot",
+            ),
+        ],
+    )
+    def test_lu_raises_zero_division_error_for_final_zero_pivot(
+        self, banded_functions, matrix, m1, m2
+    ):
+        lu_decompose, _ = banded_functions
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ZeroDivisionError):
+                lu_decompose(matrix, m1, m2)
+
+    @pytest.mark.parametrize(
+        "matrix,m1,m2",
+        [
+            pytest.param(Matrix(matrix=np.diag([2.0, 3.0, 4.0])), 0, 0, id="m1=0-m2=0"),
+            pytest.param(
+                Matrix(
+                    matrix=[
+                        [2.0, 0.0, 0.0],
+                        [1.0, 3.0, 0.0],
+                        [0.0, 2.0, 4.0],
+                    ]
+                ),
+                1,
+                0,
+                id="m1=1-m2=0",
+            ),
+            pytest.param(
+                Matrix(
+                    matrix=[
+                        [2.0, 1.0, 0.0],
+                        [0.0, 3.0, 2.0],
+                        [0.0, 0.0, 4.0],
+                    ]
+                ),
+                0,
+                1,
+                id="m1=0-m2=1",
+            ),
+        ],
+    )
+    def test_solve_banded_matrices_with_zero_band_width(
+        self, banded_functions, matrix, m1, m2
+    ):
+        lu_decompose, solve_vector = banded_functions
+        compact = compact_banded_matrix(matrix, m1, m2).matrix
+        upper, lower, index = lu_decompose(compact, m1, m2)
+        expected = np.ones(matrix.nrows, dtype=np.float64)
+        rhs = matrix.matrix @ expected
+        result = solve_vector(rhs, upper, lower, index, m1, m2)
+        are_close_vectors(result, expected)
+
     def test_solve_rejects_invalid_arrays(self, banded_functions):
         lu_decompose, solve_vector = banded_functions
         m, m1, m2 = banded_matrix(BANDED_MATRIX)
@@ -321,7 +410,10 @@ class TestBandedMatrixValidation:
         with pytest.raises(ValueError):
             solve_vector(vector, upper, lower, index, m1, 2**31)
 
-    @pytest.mark.parametrize("row,value", [(0, 0), (0, -2), (0, 8), (1, 1), (6, 1)])
+    @pytest.mark.parametrize(
+        "row,value",
+        [(0, 0), (0, -2), (0, 4), (0, 7), (0, 8), (1, 1), (6, 1)],
+    )
     def test_solve_rejects_invalid_pivot_indices(self, banded_functions, row, value):
         lu_decompose, solve_vector = banded_functions
         m, m1, m2 = banded_matrix(BANDED_MATRIX)

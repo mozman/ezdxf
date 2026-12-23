@@ -219,10 +219,10 @@ cdef void _lu_decompose_cext(
                     upper[k, j],
                 )
 
+        pivot = upper[k, 0]
+        if pivot == 0.0:
+            raise ZeroDivisionError("singular matrix")
         if k + 1 < l:
-            pivot = upper[k, 0]
-            if pivot == 0.0:
-                raise ZeroDivisionError("singular matrix")
             for i in range(k + 1, l):
                 dum = upper[i, 0] / pivot
                 lower[k, i - k - 1] = dum
@@ -329,7 +329,7 @@ cdef void _solve_vector_banded_matrix_cext(
 
     for k in range(n):
         pivot_index = index[k]
-        if pivot_index <= k or pivot_index > n:
+        if pivot_index <= k or pivot_index > n or pivot_index - k - 1 > m1:
             raise ValueError(f"invalid pivot index at row {k}: {pivot_index}")
         swap_row = pivot_index - 1
         if swap_row != k:

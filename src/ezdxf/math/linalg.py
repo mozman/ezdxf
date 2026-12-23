@@ -755,16 +755,9 @@ class BandedMatrixLU(Solver):
             # import error shows an installation issue
             from ezdxf.acc.np_support import solve_vector_banded_matrix  # type: ignore
 
-        x: NDArray = np.asarray(B, dtype=np.float64)
-        if x.ndim != 1:
-            raise ValueError("Vector B must be a 1D array.")
-        if x.shape[0] != self.nrows:
-            raise ValueError(
-                "Item count of vector B has to be equal to matrix row count."
-            )
         return list(
             solve_vector_banded_matrix(
-                x, self.upper, self.lower, self.index, self.m1, self.m2
+                B, self.upper, self.lower, self.index, self.m1, self.m2
             )
         )
 
@@ -904,10 +897,10 @@ def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArr
                     upper[k, j],
                 )
 
+        pivot = upper[k, 0]
+        if pivot == 0.0:
+            raise ZeroDivisionError("singular matrix")
         if k + 1 < l:
-            pivot = upper[k, 0]
-            if pivot == 0.0:
-                raise ZeroDivisionError("singular matrix")
             for i in range(k + 1, l):
                 dum = upper[i, 0] / pivot
                 lower[k, i - k - 1] = dum
@@ -918,7 +911,7 @@ def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArr
 
 
 def _solve_vector_banded_matrix(
-    x: NDArray,
+    x: Iterable[float] | NDArray,
     upper: NDArray,
     lower: NDArray,
     index: NDArray,
@@ -994,7 +987,7 @@ def _solve_vector_banded_matrix(
     l: int = m1_value
     for k in range(n):
         pivot_index = int(index[k])
-        if pivot_index <= k or pivot_index > n:
+        if pivot_index <= k or pivot_index > n or pivot_index - k - 1 > m1_value:
             raise ValueError(f"invalid pivot index at row {k}: {pivot_index}")
         swap_row = pivot_index - 1
         if swap_row != k:
