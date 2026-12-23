@@ -255,11 +255,14 @@ def _flip_ellipse_edge(edge: EllipseEdge) -> None:
     # always stored in counter-clockwise order. Flipping the major axis turns the
     # angle "a" into "-a", therefore start- and end angle swap places.
     start, end = edge.start_angle, edge.end_angle
-    if end != start and math.isclose(math.remainder(end - start, 360.0), 0.0):
+    if end != start and math.isclose(
+        math.remainder(end - start, 360.0), 0.0, abs_tol=1e-9
+    ):
         # full ellipse: only 0 to 360 is safe for any start angle
         edge.start_angle, edge.end_angle = 0.0, 360.0
     else:
-        edge.start_angle, edge.end_angle = 360.0 - end, 360.0 - start
+        edge.start_angle = (360.0 - end) % 360.0
+        edge.end_angle = (360.0 - start) % 360.0
     edge.ccw = not edge.ccw
 
 

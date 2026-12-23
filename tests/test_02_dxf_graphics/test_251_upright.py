@@ -16,6 +16,7 @@ from ezdxf.entities import (
     Ellipse,
     LWPolyline,
     Hatch,
+    MPolygon,
 )
 from ezdxf.math import Z_AXIS, Matrix44, OCS, OCSTransform, Vec3
 
@@ -235,12 +236,13 @@ def test_upright_hatch_with_edge_path(all_edge_types_hatch):
     assert path.have_close_control_vertices(p0, p1)
 
 
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
 @pytest.mark.parametrize("ccw", [True, False])
 @pytest.mark.parametrize(
-    "start, end", [(30, 200), (300, 45), (0, 360), (-90, 90)]
+    "start, end", [(30, 200), (300, 45), (-90, 90), (0, 90), (90, 360)]
 )
-def test_upright_hatch_with_partial_ellipse_edge(ccw, start, end):
-    hatch = Hatch.new(dxfattribs={"extrusion": (0, 0, -1)})
+def test_upright_partial_ellipse_edge(cls, ccw, start, end):
+    hatch = cls.new(dxfattribs={"extrusion": (0, 0, -1)})
     edge_path = hatch.paths.add_edge_path()
     edge = edge_path.add_ellipse((8, 1), (3, 1), 0.5, start, end, ccw=ccw)
     ocs = hatch.ocs()
@@ -252,11 +254,24 @@ def test_upright_hatch_with_partial_ellipse_edge(ccw, start, end):
     assert Vec3(edge.real_start_point).isclose(start_point, abs_tol=1e-9)
     assert Vec3(edge.real_end_point).isclose(end_point, abs_tol=1e-9)
     assert math.isclose(edge.construction_tool().param_span, param_span)
+    assert 0 <= edge.start_angle < 360
+    assert 0 <= edge.end_angle < 360
 
 
-@pytest.mark.parametrize("start, end", [(180, 540), (90, 450), (10, 370)])
-def test_upright_hatch_with_full_ellipse_edge(start, end):
-    hatch = Hatch.new(dxfattribs={"extrusion": (0, 0, -1)})
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        (0, 360),
+        (180, 540),
+        (90, 450),
+        (10, 370),
+        # the difference is not exactly 360 as float
+        (152.71428571428572, 152.71428571428572 + 360.0),
+    ],
+)
+def test_upright_full_ellipse_edge(cls, start, end):
+    hatch = cls.new(dxfattribs={"extrusion": (0, 0, -1)})
     edge_path = hatch.paths.add_edge_path()
     edge = edge_path.add_ellipse((8, 1), (3, 1), 0.5, start, end)
 
