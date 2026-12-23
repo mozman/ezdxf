@@ -1,4 +1,4 @@
-# Copyright (c) 2021-2022, Manfred Moitzi
+# Copyright (c) 2021-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
@@ -22,11 +22,12 @@ from ezdxf.math import (
     intersection_line_line_3d,
     BoundingBox,
     AbstractBoundingBox,
+    ABS_TOL,
+    REL_TOL,
 )
-
+from ezdxf.math.typesafe import as_float
 
 import bisect
-
 
 __all__ = [
     "ConstructionPolyline",
@@ -34,8 +35,6 @@ __all__ = [
     "intersect_polylines_2d",
     "intersect_polylines_3d",
 ]
-
-REL_TOL = 1e-9
 
 
 class ConstructionPolyline(Sequence):
@@ -50,6 +49,7 @@ class ConstructionPolyline(Sequence):
         vertices: iterable of polyline vertices
         close: ``True`` to close the polyline (first vertex == last vertex)
         rel_tol: relative tolerance for floating point comparisons
+        abs_tol: absolute tolerance for floating point comparisons
 
     Example to measure or divide a SPLINE entity::
 
@@ -71,13 +71,18 @@ class ConstructionPolyline(Sequence):
         self,
         vertices: Iterable[UVec],
         close: bool = False,
+        *,
         rel_tol: float = REL_TOL,
+        abs_tol: float = ABS_TOL,
     ):
-        self._rel_tol = float(rel_tol)
+        self._rel_tol = as_float(rel_tol)
+        self._abs_tol = as_float(abs_tol)
         v3list: list[Vec3] = Vec3.list(vertices)
         self._vertices: list[Vec3] = v3list
         if close and len(v3list) > 2:
-            if not v3list[0].isclose(v3list[-1], rel_tol=self._rel_tol):
+            if not v3list[0].isclose(
+                v3list[-1], rel_tol=self._rel_tol, abs_tol=self._abs_tol
+            ):
                 v3list.append(v3list[0])
 
         self._distances: list[float] = _distances(v3list)
@@ -95,7 +100,9 @@ class ConstructionPolyline(Sequence):
         if isinstance(item, int):
             return self._vertices[item]
         else:  # slice
-            return self.__class__(self._vertices[item], rel_tol=self._rel_tol)
+            return self.__class__(
+                self._vertices[item], rel_tol=self._rel_tol, abs_tol=self._abs_tol
+            )
 
     @property
     def length(self) -> float:
@@ -111,7 +118,7 @@ class ConstructionPolyline(Sequence):
         """
         if len(self._vertices) > 2:
             return self._vertices[0].isclose(
-                self._vertices[-1], rel_tol=self._rel_tol
+                self._vertices[-1], rel_tol=self._rel_tol, abs_tol=self._abs_tol
             )
         return False
 
@@ -136,6 +143,7 @@ class ConstructionPolyline(Sequence):
         `distance`. Returns the index of last entry if `distance` > :attr:`length`.
 
         """
+        distance = as_float(distance)
         if distance <= 0.0:
             return 0
         if distance >= self.length:
@@ -150,6 +158,7 @@ class ConstructionPolyline(Sequence):
         """Returns the interpolated vertex at the given `distance` from the
         start of the polyline.
         """
+        distance = as_float(distance)
         if distance < 0.0 or distance > self.length:
             raise ValueError("distance out of range")
         if len(self._vertices) < 2:
@@ -199,6 +208,7 @@ class ConstructionPolyline(Sequence):
         interval is shorter than `length`.
 
         """
+        length = as_float(length)
         if length <= 0.0:
             raise ValueError(f"invalid length: {length}")
         if len(self._vertices) < 2:
@@ -211,7 +221,9 @@ class ConstructionPolyline(Sequence):
         index = 1
         while True:
             distance = index * length
-            if math.isclose(distance, total_length, rel_tol=self._rel_tol):
+            if math.isclose(
+                distance, total_length, rel_tol=self._rel_tol, abs_tol=self._abs_tol
+            ):
                 yield self._vertices[-1]
                 return
             if not distance < total_length:
@@ -220,7 +232,9 @@ class ConstructionPolyline(Sequence):
             yield vertex
             index += 1
 
-        if force_last and not vertex.isclose(self._vertices[-1]):
+        if force_last and not vertex.isclose(
+            self._vertices[-1], rel_tol=self._rel_tol, abs_tol=self._abs_tol
+        ):
             yield self._vertices[-1]
 
 
@@ -241,8 +255,7 @@ def _distances(vertices: Iterable[Vec3]) -> list[float]:
 
 
 class SupportsPointMethod(Protocol):
-    def point(self, t: float) -> UVec:
-        ...
+    def point(self, t: float) -> UVec: ...
 
 
 class ApproxParamT:
@@ -279,7 +292,7 @@ class ApproxParamT:
         self._polyline = ConstructionPolyline(
             curve.point(t) for t in np.linspace(0.0, max_t, segments + 1)
         )
-        self._max_t = max_t
+        self._max_t = as_float(max_t)
         self._step = max_t / segments
 
     @property
@@ -290,7 +303,7 @@ class ApproxParamT:
     def polyline(self) -> ConstructionPolyline:
         return self._polyline
 
-    def param_t(self, distance: float):
+    def param_t(self, distance: float) -> float:
         """Approximate parameter t for the given `distance` from the start of
         the curve.
         """
@@ -302,7 +315,7 @@ class ApproxParamT:
         i = poly.index_at(distance)
         station, d0, _ = poly.data(i)
         t = t_step * i  # t for station
-        if d0 > 1e-12:
+        if d0 > ABS_TOL:
             t -= t_step * (station - distance) / d0
         return min(self._max_t, t)
 
@@ -310,6 +323,7 @@ class ApproxParamT:
         """Approximate the distance from the start of the curve to the point
         `t` on the curve.
         """
+        t = as_float(t)
         if t <= 0.0:
             return 0.0
         poly = self._polyline
@@ -323,7 +337,11 @@ class ApproxParamT:
 
 
 def intersect_polylines_2d(
-    p1: Sequence[Vec2], p2: Sequence[Vec2], abs_tol=1e-10
+    p1: Sequence[Vec2],
+    p2: Sequence[Vec2],
+    *,
+    rel_tol: float = REL_TOL,
+    abs_tol: float = ABS_TOL,
 ) -> list[Vec2]:
     """Returns the intersection points for two polylines as list of :class:`Vec2`
     objects, the list is empty if no intersection points exist.
@@ -335,16 +353,21 @@ def intersect_polylines_2d(
     Args:
         p1: first polyline as sequence of :class:`Vec2` objects
         p2: second polyline as sequence of :class:`Vec2` objects
+        rel_tol: relative tolerance for comparisons
         abs_tol: absolute tolerance for comparisons
 
     """
-    intersect = _PolylineIntersection2d(p1, p2, abs_tol)
+    intersect = _PolylineIntersection2d(p1, p2, rel_tol=rel_tol, abs_tol=abs_tol)
     intersect.execute()
     return intersect.intersections
 
 
 def intersect_polylines_3d(
-    p1: Sequence[Vec3], p2: Sequence[Vec3], abs_tol=1e-10
+    p1: Sequence[Vec3],
+    p2: Sequence[Vec3],
+    *,
+    rel_tol: float = REL_TOL,
+    abs_tol: float = ABS_TOL,
 ) -> list[Vec3]:
     """Returns the intersection points for two polylines as list of :class:`Vec3`
     objects, the list is empty if no intersection points exist.
@@ -356,10 +379,11 @@ def intersect_polylines_3d(
     Args:
         p1: first polyline as sequence of :class:`Vec3` objects
         p2: second polyline as sequence of :class:`Vec3` objects
+        rel_tol: relative tolerance for comparisons
         abs_tol: absolute tolerance for comparisons
 
     """
-    intersect = _PolylineIntersection3d(p1, p2, abs_tol)
+    intersect = _PolylineIntersection3d(p1, p2, rel_tol=rel_tol, abs_tol=abs_tol)
     intersect.execute()
     return intersect.intersections
 
@@ -382,12 +406,10 @@ class _PolylineIntersection:
         self.bbox_cache: TCache = {}
 
     @abc.abstractmethod
-    def bbox(self, points: Sequence) -> AbstractBoundingBox:
-        ...
+    def bbox(self, points: Sequence) -> AbstractBoundingBox: ...
 
     @abc.abstractmethod
-    def line_intersection(self, s1: int, e1: int, s2: int, e2: int) -> None:
-        ...
+    def line_intersection(self, s1: int, e1: int, s2: int, e2: int) -> None: ...
 
     def execute(self) -> None:
         l1: int = len(self.p1)
@@ -437,12 +459,20 @@ class _PolylineIntersection:
 
 
 class _PolylineIntersection2d(_PolylineIntersection):
-    def __init__(self, p1: Sequence[Vec2], p2: Sequence[Vec2], abs_tol=1e-10):
+    def __init__(
+        self,
+        p1: Sequence[Vec2],
+        p2: Sequence[Vec2],
+        *,
+        rel_tol: float = REL_TOL,
+        abs_tol: float = ABS_TOL,
+    ):
         super().__init__()
         self.p1 = p1
         self.p2 = p2
         self.intersections: list[Vec2] = []
-        self.abs_tol = abs_tol
+        self.rel_tol: float = as_float(rel_tol)
+        self.abs_tol: float = as_float(abs_tol)
 
     def bbox(self, points: Sequence) -> AbstractBoundingBox:
         return BoundingBox2d(points)
@@ -450,22 +480,29 @@ class _PolylineIntersection2d(_PolylineIntersection):
     def line_intersection(self, s1: int, e1: int, s2: int, e2: int) -> None:
         line1 = self.p1[s1], self.p1[e1]
         line2 = self.p2[s2], self.p2[e2]
-        p = intersection_line_line_2d(
-            line1, line2, virtual=False, abs_tol=self.abs_tol
-        )
+        p = intersection_line_line_2d(line1, line2, virtual=False, abs_tol=self.abs_tol)
         if p is not None and not any(
-            p.isclose(ip, abs_tol=self.abs_tol) for ip in self.intersections
+            p.isclose(ip, rel_tol=self.rel_tol, abs_tol=self.abs_tol)
+            for ip in self.intersections
         ):
             self.intersections.append(p)
 
 
 class _PolylineIntersection3d(_PolylineIntersection):
-    def __init__(self, p1: Sequence[Vec3], p2: Sequence[Vec3], abs_tol=1e-10):
+    def __init__(
+        self,
+        p1: Sequence[Vec3],
+        p2: Sequence[Vec3],
+        *,
+        rel_tol: float = REL_TOL,
+        abs_tol: float = ABS_TOL,
+    ):
         super().__init__()
         self.p1 = p1
         self.p2 = p2
         self.intersections: list[Vec3] = []
-        self.abs_tol = abs_tol
+        self.rel_tol: float = as_float(rel_tol)
+        self.abs_tol: float = as_float(abs_tol)
 
     def bbox(self, points: Sequence) -> AbstractBoundingBox:
         return BoundingBox(points)
@@ -473,10 +510,9 @@ class _PolylineIntersection3d(_PolylineIntersection):
     def line_intersection(self, s1: int, e1: int, s2: int, e2: int) -> None:
         line1 = self.p1[s1], self.p1[e1]
         line2 = self.p2[s2], self.p2[e2]
-        p = intersection_line_line_3d(
-            line1, line2, virtual=False, abs_tol=self.abs_tol
-        )
+        p = intersection_line_line_3d(line1, line2, virtual=False, abs_tol=self.abs_tol)
         if p is not None and not any(
-            p.isclose(ip, abs_tol=self.abs_tol) for ip in self.intersections
+            p.isclose(ip, rel_tol=self.rel_tol, abs_tol=self.abs_tol)
+            for ip in self.intersections
         ):
             self.intersections.append(p)
