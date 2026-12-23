@@ -7,7 +7,8 @@ import ezdxf
 import math
 
 from ezdxf.entities import Ellipse, Point, Arc, DXFEntity, Insert
-from ezdxf.math import Vec3
+from ezdxf.math import Vec2, Vec3
+from ezdxf.render.mleader import ConnectionSide
 
 
 @pytest.fixture(scope="module")
@@ -499,6 +500,54 @@ class TestEntitiesInRedrawOrder:
         entities = list(blk.entities_in_redraw_order(reverse=True))
         handles = [e.dxf.handle for e in entities]
         assert handles[0] > handles[1] > handles[2]
+
+
+class TestNonUniformScalingOfAnnotations:
+    """DIMENSION and MULTILEADER can not represent non-uniform scaling, the block
+    reference has to yield their graphical representation.
+    """
+
+    @staticmethod
+    def virtual_entities(doc):
+        insert = doc.modelspace().add_blockref(
+            "TEST", (10, 20), dxfattribs={"xscale": 2, "yscale": 3}
+        )
+        skipped = []
+        entities = list(
+            insert.virtual_entities(
+                skipped_entity_callback=lambda e, reason: skipped.append(e)
+            )
+        )
+        assert len(skipped) == 0
+        return entities
+
+    def test_dimension(self):
+        doc = ezdxf.new()
+        blk = doc.blocks.new("TEST")
+        blk.add_linear_dim(base=(0, 4), p1=(0, 0), p2=(7, 0)).render()
+
+        entities = self.virtual_entities(doc)
+        assert any(e.dxftype() == "MTEXT" for e in entities) is True
+        points = [e.dxf.location for e in entities if e.dxftype() == "POINT"]
+        # definition points of the dimension
+        assert any(p.isclose((10, 20)) for p in points) is True
+        assert any(p.isclose((24, 20)) for p in points) is True
+        assert any(p.isclose((10, 32)) for p in points) is True
+
+    def test_multileader(self):
+        doc = ezdxf.new()
+        blk = doc.blocks.new("TEST")
+        builder = blk.add_multileader_mtext()
+        builder.set_content("TEXT")
+        builder.add_leader_line(ConnectionSide.left, [Vec2(-8, 5)])
+        builder.build(insert=Vec2(3, 0))
+
+        entities = self.virtual_entities(doc)
+        mtext = [e for e in entities if e.dxftype() == "MTEXT"]
+        assert len(mtext) == 1
+        assert mtext[0].text == "TEXT"
+        lines = [e for e in entities if e.dxftype() == "LINE"]
+        assert any(e.dxf.start.isclose((-6, 35)) for e in lines) is True
 
 
 if __name__ == "__main__":
