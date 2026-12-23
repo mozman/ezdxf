@@ -1,5 +1,7 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
+from io import StringIO
+
 import pytest
 import ezdxf
 from ezdxf.addons.dxf2code import (
@@ -477,6 +479,62 @@ def test_hatch_to_code():
     assert isinstance(new_hatch, Hatch)
     assert new_hatch.has_pattern_fill
     assert len(new_hatch.pattern.lines) == len(hatch.pattern.lines)
+
+
+def execute_with_own_imports(entity):
+    # does not use the imports of this module
+    code = entities_to_code([entity], layout="msp")
+    new_msp = ezdxf.new().modelspace()
+    exec(f"{code.import_str()}\n{code}", {"msp": new_msp})
+    return new_msp[-1]
+
+
+def test_dimension_to_code():
+    layout = ezdxf.new(setup=True).modelspace()
+    override = layout.add_linear_dim(base=(0, 2), p1=(0, 0), p2=(3, 0))
+    override.render()
+
+    new_dimension = execute_with_own_imports(override.dimension)
+    assert new_dimension.dxftype() == "DIMENSION"
+    assert new_dimension.dxf.defpoint2 == (0, 0)
+    assert new_dimension.dxf.defpoint3 == (3, 0)
+
+
+def test_gradient_of_loaded_hatch_to_code():
+    testdoc = ezdxf.new()
+    hatch = testdoc.modelspace().add_hatch()
+    hatch.set_gradient(color1=(255, 0, 0), color2=(0, 0, 255))
+    hatch.paths.add_polyline_path([(0, 0), (1, 0), (1, 1)])
+    stream = StringIO()
+    testdoc.write(stream)
+    stream.seek(0)
+    loaded_hatch = ezdxf.read(stream).modelspace()[0]
+
+    new_hatch = execute_with_own_imports(loaded_hatch)
+    assert new_hatch.gradient.color1 == (255, 0, 0)
+    assert new_hatch.gradient.color2 == (0, 0, 255)
+
+
+def test_hatch_spline_edges_to_code():
+    hatch = ezdxf.new().modelspace().add_hatch()
+    path = hatch.paths.add_edge_path()
+    path.add_spline(
+        control_points=[(0, 0), (1, 3), (4, 3), (5, 0)],
+        knot_values=[0, 0, 0, 0, 1, 1, 1, 1],
+    )
+    path.add_spline(
+        fit_points=[(5, 0), (3, -1), (0, 0)],
+        start_tangent=(-1, -1),
+        end_tangent=(-1, 1),
+    )
+
+    new_hatch = execute_with_own_imports(hatch)
+    edge0, edge1 = new_hatch.paths[0].edges
+    assert edge0.control_points == path.edges[0].control_points
+    assert edge0.knot_values == path.edges[0].knot_values
+    assert edge1.fit_points == path.edges[1].fit_points
+    assert edge1.start_tangent == path.edges[1].start_tangent
+    assert edge1.end_tangent == path.edges[1].end_tangent
 
 
 if __name__ == "__main__":

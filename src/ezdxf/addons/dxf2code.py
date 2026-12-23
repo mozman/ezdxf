@@ -259,6 +259,11 @@ def _fmt_list(l: Iterable, indent: int = 0) -> Iterable[str]:
         yield fmt.format(str(v))
 
 
+def _fmt_points(points: Iterable) -> str:
+    # str() of a list uses repr() for Vec2, but Vec2 is not imported
+    return "[" + ", ".join(str(point) for point in points) + "]"
+
+
 def _fmt_api_call(func_call: str, args: Iterable[str], dxfattribs: dict) -> list[str]:
     attributes = dict(dxfattribs)
     args = list(args) if args else []
@@ -640,7 +645,7 @@ class _SourceCodeGenerator:
         )
 
     def _dimension(self, entity: Dimension):
-        self.add_import_statement("from ezdxf.dimstyleoverride import DimStyleOverride")
+        self.add_import_statement("from ezdxf.entities import DimStyleOverride")
         self.add_source_code_line(
             "# Dimension style attribute overriding is not supported!"
         )
@@ -743,8 +748,8 @@ class _SourceCodeGenerator:
         if entity.gradient is not None:
             g = entity.gradient
             add_line("e.set_gradient(")
-            add_line(arg.format("color1", str(g.color1)))
-            add_line(arg.format("color2", str(g.color2)))
+            add_line(arg.format("color1", str(tuple(g.color1))))
+            add_line(arg.format("color2", str(tuple(g.color2))))
             add_line(arg.format("rotation", g.rotation))
             add_line(arg.format("centered", g.centered))
             add_line(arg.format("one_color", g.one_color))
@@ -792,16 +797,12 @@ class _SourceCodeGenerator:
                         add_line("ep.add_spline(")
                         if edge.fit_points:
                             add_line(
-                                arg.format(
-                                    "fit_points",
-                                    str([fp for fp in edge.fit_points]),
-                                )
+                                arg.format("fit_points", _fmt_points(edge.fit_points))
                             )
                         if edge.control_points:
                             add_line(
                                 arg.format(
-                                    "control_points",
-                                    str([cp for cp in edge.control_points]),
+                                    "control_points", _fmt_points(edge.control_points)
                                 )
                             )
                         if edge.knot_values:
