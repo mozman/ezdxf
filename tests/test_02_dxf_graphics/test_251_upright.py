@@ -16,6 +16,7 @@ from ezdxf.entities import (
     Ellipse,
     LWPolyline,
     Hatch,
+    MPolygon,
 )
 from ezdxf.math import Z_AXIS, Matrix44, OCS, OCSTransform, Vec3
 
@@ -233,6 +234,49 @@ def test_upright_hatch_with_edge_path(all_edge_types_hatch):
     assert hatch.dxf.extrusion.isclose(Z_AXIS)
     p1 = path.make_path(hatch)
     assert path.have_close_control_vertices(p0, p1)
+
+
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
+@pytest.mark.parametrize("ccw", [True, False])
+@pytest.mark.parametrize(
+    "start, end", [(30, 200), (300, 45), (-90, 90), (0, 90), (90, 360)]
+)
+def test_upright_partial_ellipse_edge(cls, ccw, start, end):
+    hatch = cls.new(dxfattribs={"extrusion": (0, 0, -1)})
+    edge_path = hatch.paths.add_edge_path()
+    edge = edge_path.add_ellipse((8, 1), (3, 1), 0.5, start, end, ccw=ccw)
+    ocs = hatch.ocs()
+    start_point = ocs.to_wcs(Vec3(edge.real_start_point))
+    end_point = ocs.to_wcs(Vec3(edge.real_end_point))
+    param_span = edge.construction_tool().param_span
+
+    upright(hatch)
+    assert Vec3(edge.real_start_point).isclose(start_point, abs_tol=1e-9)
+    assert Vec3(edge.real_end_point).isclose(end_point, abs_tol=1e-9)
+    assert math.isclose(edge.construction_tool().param_span, param_span)
+    assert 0 <= edge.start_angle < 360
+    assert 0 <= edge.end_angle < 360
+
+
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
+@pytest.mark.parametrize(
+    "start, end",
+    [
+        (0, 360),
+        (180, 540),
+        (90, 450),
+        (10, 370),
+        # the difference is not exactly 360 as float
+        (152.71428571428572, 152.71428571428572 + 360.0),
+    ],
+)
+def test_upright_full_ellipse_edge(cls, start, end):
+    hatch = cls.new(dxfattribs={"extrusion": (0, 0, -1)})
+    edge_path = hatch.paths.add_edge_path()
+    edge = edge_path.add_ellipse((8, 1), (3, 1), 0.5, start, end)
+
+    upright(hatch)
+    assert math.isclose(edge.construction_tool().param_span, math.tau)
 
 
 def test_upright_insert():
