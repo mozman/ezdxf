@@ -1,7 +1,7 @@
 # Copyright (c) 2022-2024, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Iterable, Iterator
+from typing import Iterable, Iterator, Sequence
 import ezdxf
 from ezdxf.math import Vec2, UVec, Vec3, safe_normal_vector, OCS
 
@@ -22,13 +22,9 @@ __all__ = [
 
 def _as_vec2_list(items: Iterable[UVec]) -> list[Vec2]:
     try:
-        points = Vec2.list(items)
+        return Vec2.list(items)
     except OverflowError:
         raise ValueError("must be real number, not infinite value") from None
-    for point in points:
-        as_float(point.x)
-        as_float(point.y)
-    return points
 
 
 def _as_vec3_list(items: Iterable[UVec]) -> list[Vec3]:
@@ -41,6 +37,14 @@ def _as_vec3_list(items: Iterable[UVec]) -> list[Vec3]:
         as_float(point.y)
         as_float(point.z)
     return points
+
+
+def _validate_holes(holes: Iterable[Sequence[object]]) -> None:
+    for hole in holes:
+        if len(hole) == 2:
+            raise ValueError(
+                "a hole must have at least 3 points, or 1 point for a Steiner point"
+            )
 
 
 def mapbox_earcut_2d(
@@ -78,6 +82,7 @@ def mapbox_earcut_2d(
     holes_: list[list[Vec2]] = []
     if holes:
         holes_ = [_as_vec2_list(hole) for hole in holes]
+    _validate_holes(holes_)
     return earcut(points, holes_)
 
 
@@ -120,11 +125,10 @@ def mapbox_earcut_3d(
     holes_3d: list[list[Vec3]] = []
     if holes:
         holes_3d = [_as_vec3_list(hole) for hole in holes]
+    holes_3d = [hole for hole in holes_3d if hole]
+    _validate_holes(holes_3d)
     count = len(polygon)
     if count < 3:
-        if holes_3d:
-            # Delegate hole validation to earcut() before returning.
-            earcut([], holes_3d)
         return
     if count == 3 and not holes_3d:
         yield polygon[0], polygon[1], polygon[2]

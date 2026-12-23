@@ -81,6 +81,8 @@ def _triangle_signature(triangles):
 
 
 def _assert_exact_parity(exterior, holes=None):
+    if _cy_earcut is None:
+        pytest.skip("Cython extension is not available")
     holes = [] if holes is None else holes
     py_triangles = _py_earcut(exterior, holes)
     cy_triangles = _cy_earcut(exterior, holes)
@@ -512,14 +514,15 @@ def test_exact_python_cython_parity_seeded_random(seed):
         _assert_exact_parity(self_intersecting, [])
 
 
-@needs_cython
 def test_stress_iterative_split_has_no_recursion_error():
     rng = random.Random(1234)
     exterior = [
         _Point(rng.uniform(-10.0, 10.0), rng.uniform(-10.0, 10.0)) for _ in range(1000)
     ]
-    triangles = _assert_exact_parity(exterior, [])
+    triangles = _py_earcut(exterior, [])
     assert len(triangles) > 0
+    if _cy_earcut is not None:
+        _assert_exact_parity(exterior, [])
 
 
 def test_mapbox_earcut_2d_validates_holes_with_empty_exterior():
@@ -527,7 +530,7 @@ def test_mapbox_earcut_2d_validates_holes_with_empty_exterior():
         mapbox_earcut_2d([], [[Vec2(1, 1), Vec2(2, 2)]])
 
 
-def test_mapbox_earcut_2d_ignores_valid_hole_with_empty_exterior():
+def test_mapbox_earcut_2d_accepts_valid_hole_with_empty_exterior():
     hole = [Vec2(1, 1), Vec2(2, 1), Vec2(1, 2)]
     assert mapbox_earcut_2d([], [hole]) == []
 
@@ -545,12 +548,32 @@ def test_mapbox_earcut_3d_triangle_with_empty_hole():
     triangles = list(mapbox_earcut_3d(exterior, [[]]))
     assert len(triangles) == 1
     assert total_area(triangles) == pytest.approx(0.5)
+    assert triangles == list(mapbox_earcut_3d(exterior))
+
+
+def test_mapbox_earcut_3d_degenerate_triangle_with_empty_hole():
+    exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(2, 0, 0)]
+    assert list(mapbox_earcut_3d(exterior, [[]])) == list(mapbox_earcut_3d(exterior))
 
 
 def test_mapbox_earcut_3d_rejects_two_point_hole():
     exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)]
     hole = [Vec3(0.1, 0.1, 0), Vec3(0.2, 0.1, 0)]
     with pytest.raises(ValueError, match="Steiner point"):
+        list(mapbox_earcut_3d(exterior, [hole]))
+
+
+def test_mapbox_earcut_3d_degenerate_exterior_rejects_two_point_hole():
+    exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(2, 0, 0)]
+    hole = [Vec3(0.1, 0.1, 0), Vec3(0.2, 0.1, 0)]
+    with pytest.raises(ValueError, match="Steiner point"):
+        list(mapbox_earcut_3d(exterior, [hole]))
+
+
+def test_mapbox_earcut_3d_degenerate_exterior_with_valid_hole():
+    exterior = [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(2, 0, 0)]
+    hole = [Vec3(0.1, 0.1, 0), Vec3(0.2, 0.1, 0), Vec3(0.15, 0.2, 0)]
+    with pytest.raises(ZeroDivisionError):
         list(mapbox_earcut_3d(exterior, [hole]))
 
 
@@ -567,16 +590,50 @@ def test_mapbox_earcut_3d_validates_holes_for_short_exterior(exterior):
         list(mapbox_earcut_3d(exterior, [hole]))
 
 
-def test_mapbox_earcut_wrappers_reject_overflowing_coordinates():
+@pytest.mark.parametrize(
+    "bad_value",
+    [
+        math.nan,
+        math.inf,
+        -math.inf,
+        10**400,
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+    ],
+)
+def test_mapbox_earcut_wrappers_reject_non_finite_coordinates(bad_value):
     with pytest.raises(ValueError, match="must be real number"):
-        mapbox_earcut_2d([(0, 0), (10**400, 0), (0, 1)])
+        mapbox_earcut_2d([(0, 0), (bad_value, 0), (0, 1)])
     with pytest.raises(ValueError, match="must be real number"):
-        list(mapbox_earcut_3d([(0, 0, 0), (10**400, 0, 0), (0, 1, 0)]))
+        mapbox_earcut_2d([(0, 0), (1, 0), (0, 1)], [[(0, 0), (bad_value, 0), (0, 1)]])
+    with pytest.raises(ValueError, match="must be real number"):
+        list(mapbox_earcut_3d([(0, 0, 0), (bad_value, 0, 0), (0, 1, 0)]))
     with pytest.raises(ValueError, match="must be real number"):
         list(
             mapbox_earcut_3d(
-                [(0, 0, 0), (1, 0, 0)],
-                [[(0, 0, 0), (10**400, 0, 0), (0, 1, 0)]],
+                [(0, 0, 0), (1, 0, 0), (0, 1, 0)],
+                [[(0, 0, 0), (bad_value, 0, 0), (0, 1, 0)]],
+            )
+        )
+
+
+@pytest.mark.parametrize("bad_value", [math.nan, math.inf, -math.inf])
+def test_mapbox_earcut_wrappers_reject_constructed_non_finite_vectors(bad_value):
+    with pytest.raises(ValueError, match="must be real number"):
+        mapbox_earcut_2d([Vec2(0, 0), Vec2(bad_value, 0), Vec2(0, 1)])
+    with pytest.raises(ValueError, match="must be real number"):
+        mapbox_earcut_2d(
+            [Vec2(0, 0), Vec2(1, 0), Vec2(0, 1)],
+            [[Vec2(0, 0), Vec2(bad_value, 0), Vec2(0, 1)]],
+        )
+    with pytest.raises(ValueError, match="must be real number"):
+        list(mapbox_earcut_3d([Vec3(0, 0, 0), Vec3(bad_value, 0, 0), Vec3(0, 1, 0)]))
+    with pytest.raises(ValueError, match="must be real number"):
+        list(
+            mapbox_earcut_3d(
+                [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)],
+                [[Vec3(0, 0, 0), Vec3(bad_value, 0, 0), Vec3(0, 1, 0)]],
             )
         )
 
