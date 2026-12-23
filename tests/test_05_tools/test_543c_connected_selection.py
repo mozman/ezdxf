@@ -3,13 +3,10 @@ from __future__ import annotations
 
 import random
 
+import pytest
 
 import ezdxf
-
-
 from ezdxf import bbox, select
-
-
 from ezdxf.math import BoundingBox2d
 
 
@@ -29,15 +26,22 @@ def reference_bbox_chained(start, entities):
     return list(selected)
 
 
-def test_chained_selection_preserves_discovery_order_with_duplicate_inputs():
+@pytest.mark.parametrize("force_vector", [False, True])
+def test_chained_selection_preserves_discovery_order_with_duplicate_inputs(
+    monkeypatch, force_vector
+):
+    if force_vector:
+        monkeypatch.setattr(select, "_MIN_CHAIN_LENGTH", 1)
+        monkeypatch.setattr(select, "_MIN_CHAIN_CANDIDATES", 1)
     rng = random.Random(543)
-    for _ in range(50):
+    for trial in range(50):
         layout = ezdxf.new().modelspace()
         for _ in range(20):
             x, y = rng.randrange(10), rng.randrange(10)
             layout.add_line((x, y, rng.randrange(10)), (x + 2, y + 2, 100))
+        ray = layout.add_ray((0, 0), (1, 0))
         entities = list(layout)
-        start = rng.choice(entities)
+        start = ray if trial % 10 == 0 else rng.choice(entities)
         entities.extend(rng.choices(entities, k=8))
         rng.shuffle(entities)
         expected = reference_bbox_chained(start, entities)
@@ -95,3 +99,19 @@ def test_chained_discovery_order_with_many_disconnected_points():
     random.Random(543).shuffle(entities)
     expected = reference_bbox_chained(lines[0], entities)
     assert list(select.bbox_chained(lines[0], iter(entities))) == expected
+
+
+def test_empty_source_does_not_remove_an_unbounded_candidate():
+    line = ezdxf.new().modelspace().add_line((0, 0), (1, 1))
+    bounds = BoundingBox2d([(0, 0), (float("inf"), float("inf"))])
+    boxes = select._ChainedBoxes({line: ([0], bounds)})
+    assert boxes.pop_overlapping(BoundingBox2d()) == []
+    assert boxes.pop_overlapping(BoundingBox2d([(0, 0)])) == [line]
+
+
+@pytest.mark.parametrize("remaining", [127, 128, 129])
+def test_chained_selection_at_candidate_threshold(remaining):
+    layout = ezdxf.new().modelspace()
+    # At the eighth scan, the first eight lines have left the candidate pool.
+    lines = [layout.add_line((x, 0), (x + 1, 0)) for x in range(8 + remaining)]
+    assert list(select.bbox_chained(lines[0], reversed(lines))) == lines
