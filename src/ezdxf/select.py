@@ -9,6 +9,8 @@ from heapq import heappop, heappush
 from itertools import pairwise
 from math import isfinite, isqrt
 
+import numpy as np
+
 from ezdxf import bbox
 from ezdxf.entities import DXFEntity
 from ezdxf.math import UVec, Vec2, Vec3, BoundingBox2d, is_point_in_polygon_2d
@@ -356,6 +358,36 @@ def point_in_bbox(
     return select_by_bbox(entities, is_crossing, cache)
 
 
+# Array setup costs more than a few scans of a short chain or a small pool.
+_MIN_CHAIN_LENGTH = 8
+_MIN_CHAIN_CANDIDATES = 128
+
+
+class _ChainedBoxes:
+    """Test the remaining boxes in input order."""
+
+    def __init__(
+        self, candidates: dict[DXFEntity, tuple[list[int], BoundingBox2d]]
+    ) -> None:
+        self.entities = list(candidates)
+        self.bounds = np.empty((4, len(candidates)))
+        for i, (_, box) in enumerate(candidates.values()):
+            lo, hi = box.extmin, box.extmax
+            self.bounds[:, i] = lo.x, lo.y, hi.x, hi.y
+        # Same test as BoundingBox2d.has_data().
+        self.active = np.isfinite(self.bounds[0])
+
+    def pop_overlapping(self, box: BoundingBox2d) -> list[DXFEntity]:
+        left, bottom, right, top = self.bounds
+        lo, hi = box.extmin, box.extmax
+        # Only the start box can be empty. The first scan uses has_overlap().
+        # Strict comparisons include boxes that touch.
+        separated = (left > hi.x) | (right < lo.x) | (bottom > hi.y) | (top < lo.y)
+        hits = np.flatnonzero(self.active & ~separated)
+        self.active[hits] = False
+        return [self.entities[i] for i in hits]
+
+
 def bbox_chained(
     start: DXFEntity, entities: Iterable[DXFEntity], *, cache: bbox.Cache | None = None
 ) -> EntityQuery:
@@ -391,15 +423,22 @@ def bbox_chained(
     # tested once. The (scan, input position) priority preserves the previous
     # scan algorithm's discovery order, including repeated input entities.
     queue = [(0, -1, start, get_bbox_2d(start))]
+    boxes = None
     selected = []
     while queue:
         scan, source_index, entity, source_box = heappop(queue)
         selected.append(entity)
-        matches = [
-            candidate
-            for candidate, (_, box) in candidates.items()
-            if box.has_overlap(source_box)
-        ]
+        if len(selected) < _MIN_CHAIN_LENGTH or len(candidates) < _MIN_CHAIN_CANDIDATES:
+            matches = [
+                candidate
+                for candidate, (_, box) in candidates.items()
+                if box.has_overlap(source_box)
+            ]
+        else:
+            # Compact the arrays as the pool of candidates shrinks.
+            if boxes is None or 2 * len(candidates) < len(boxes.entities):
+                boxes = _ChainedBoxes(candidates)
+            matches = boxes.pop_overlapping(source_box)
         for candidate in matches:
             indices, box = candidates.pop(candidate)
             next_index = bisect_right(indices, source_index)
