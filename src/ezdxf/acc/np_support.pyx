@@ -2,6 +2,7 @@
 # cython: annotation_typing=False
 # Copyright (c) 2023-2026, Manfred Moitzi
 # License: MIT License
+from collections.abc import Iterable
 from typing_extensions import TypeAlias
 import operator
 import numpy as np
@@ -55,6 +56,16 @@ cdef void _validate_index_array(object index) except *:
         raise ValueError(f"index must have dtype int32, got {index.dtype}")
     if not index.flags.c_contiguous:
         raise ValueError("index must be a C-contiguous array")
+
+
+cdef void _validate_vector(object x, int n) except *:
+    if x.ndim != 1:
+        raise ValueError(f"vector must be a 1D array, got {x.ndim}D")
+    if x.shape[0] != n:
+        raise ValueError(
+            "item count of vector must match matrix row count: "
+            f"expected {n}, got {x.shape[0]}"
+        )
 
 
 def has_clockwise_orientation(vertices: np.ndarray) -> bool:
@@ -232,7 +243,7 @@ cdef void _lu_decompose_cext(
 
 
 def solve_vector_banded_matrix(
-    x: NDArray,
+    x: Iterable[float] | NDArray,
     upper: NDArray,
     lower: NDArray,
     index: NDArray,
@@ -248,8 +259,9 @@ def solve_vector_banded_matrix(
     ``float64`` and does not modify the input.
 
     Args:
-        x: 1D vector with `n` elements. The function converts the input to
-            dtype ``float64``.
+        x: 1D vector with `n` elements. Accepts any iterable of floats or a
+            1D NumPy array. The function converts the input to dtype
+            ``float64``.
         upper: upper triangular matrix with shape ``(n, m1 + m2 + 1)`` and
             dtype ``float64``.
         lower: lower triangular matrix with shape ``(n, m1)`` and dtype
@@ -297,13 +309,10 @@ def solve_vector_banded_matrix(
     if index.shape[0] != n:
         raise ValueError(f"index must have shape ({n},), got {index.shape}")
 
+    if isinstance(x, np.ndarray):
+        _validate_vector(x, n)
     x_copy: np.ndarray = np.array(x, dtype=np.float64, order="C", copy=True)
-    if x_copy.ndim != 1:
-        raise ValueError(f"x must be a 1D array, got {x_copy.ndim}D")
-    if x_copy.shape[0] != n:
-        raise ValueError(
-            "Item count of vector <x> has to match the row count of matrix <upper>."
-        )
+    _validate_vector(x_copy, n)
     _solve_vector_banded_matrix_cext(
         x_copy, upper, lower, index, n, m1_value, m2_value
     )

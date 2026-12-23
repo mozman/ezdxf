@@ -136,8 +136,17 @@ def test_solve_banded_matrix_matrix():
 def test_solve_banded_matrix_vector_rejects_2d_input():
     m, m1, m2 = banded_matrix(BANDED_MATRIX)
     lu = BandedMatrixLU(m, m1, m2)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="vector must be a 1D array"):
         lu.solve_vector(np.array([[value] for value in B1]))
+
+
+def test_solve_banded_matrix_vector_rejects_wrong_length():
+    m, m1, m2 = banded_matrix(BANDED_MATRIX)
+    lu = BandedMatrixLU(m, m1, m2)
+    with pytest.raises(
+        ValueError, match="item count of vector must match matrix row count"
+    ):
+        lu.solve_vector(B1[:-1])
 
 
 def test_banded_matrix_lu_rejects_invalid_band_counts():
@@ -349,9 +358,11 @@ class TestBandedMatrixValidation:
         n = upper.shape[0]
         vector = np.array(B1, dtype=np.float64)
 
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="vector must be a 1D array"):
             solve_vector(np.zeros((n, 1)), upper, lower, index, m1, m2)
-        with pytest.raises(ValueError):
+        with pytest.raises(
+            ValueError, match="item count of vector must match matrix row count"
+        ):
             solve_vector(np.zeros(n - 1), upper, lower, index, m1, m2)
         with pytest.raises(ValueError):
             solve_vector(

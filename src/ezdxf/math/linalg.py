@@ -738,7 +738,8 @@ class BandedMatrixLU(Solver):
         """Solve the linear equation system for a vector.
 
         Args:
-            B: 1D vector with :attr:`nrows` elements.
+            B: 1D vector with :attr:`nrows` elements. Accepts any iterable
+                of floats or a 1D NumPy array.
 
         Returns:
             Solution vector as list of floats.
@@ -818,6 +819,16 @@ def _validate_index_array(index: Any) -> None:
         raise ValueError(f"index must have dtype int32, got {index.dtype}")
     if not index.flags.c_contiguous:
         raise ValueError("index must be a C-contiguous array")
+
+
+def _validate_vector(x: Any, n: int) -> None:
+    if x.ndim != 1:
+        raise ValueError(f"vector must be a 1D array, got {x.ndim}D")
+    if x.shape[0] != n:
+        raise ValueError(
+            "item count of vector must match matrix row count: "
+            f"expected {n}, got {x.shape[0]}"
+        )
 
 
 def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArray]:
@@ -927,8 +938,9 @@ def _solve_vector_banded_matrix(
     ``float64`` and does not modify the input.
 
     Args:
-        x: 1D vector with `n` elements. The function converts the input to
-            dtype ``float64``.
+        x: 1D vector with `n` elements. Accepts any iterable of floats or a
+            1D NumPy array. The function converts the input to dtype
+            ``float64``.
         upper: upper triangular matrix with shape ``(n, m1 + m2 + 1)`` and
             dtype ``float64``.
         lower: lower triangular matrix with shape ``(n, m1)`` and dtype
@@ -974,13 +986,10 @@ def _solve_vector_banded_matrix(
     if index.shape[0] != n:
         raise ValueError(f"index must have shape ({n},), got {index.shape}")
 
+    if isinstance(x, np.ndarray):
+        _validate_vector(x, n)
     x_copy: NDArray = np.array(x, dtype=np.float64, order="C", copy=True)
-    if x_copy.ndim != 1:
-        raise ValueError(f"x must be a 1D array, got {x_copy.ndim}D")
-    if x_copy.shape[0] != n:
-        raise ValueError(
-            "Item count of vector <x> has to match the row count of matrix <upper>."
-        )
+    _validate_vector(x_copy, n)
 
     al: NDArray = lower
     au: NDArray = upper
