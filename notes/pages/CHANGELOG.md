@@ -85,6 +85,8 @@
 		- {{pr 1527}}
 	- BUGFIX: Invert bulges of reversed polylines in `edgesmith`
 		- {{pr 1529}}
+	- BUGFIX: Fix `upright()` for partial ellipse edges of HATCH and MPOLYGON
+		- {{pr 1538}}
 	- BUGFIX: Fix `to_splines_and_polylines()` to create 3D POLYLINE entities
 		- {{pr 1539}}
 	- BUGFIX: Fix DXFBackend for paths with curves
