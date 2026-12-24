@@ -22,12 +22,17 @@ Utility Functions
     arc_chord_length
     arc_segment_count
     area
+    circle_radius_3p
     closest_point
+    decdeg2dms
     ellipse_param_span
+    enclosing_angles
     has_matrix_2d_stretching
     has_matrix_3d_stretching
+    np_area
     open_uniform_knot_vector
     required_knot_values
+    sign
     uniform_knot_vector
     xround
     gps_to_world_mercator
@@ -45,6 +50,10 @@ Utility Functions
 
 .. autofunction:: area
 
+.. autofunction:: np_area
+
+.. autofunction:: circle_radius_3p
+
 .. autofunction:: arc_angle_span_deg
 
 .. autofunction:: arc_angle_span_rad
@@ -54,6 +63,12 @@ Utility Functions
 .. autofunction:: arc_chord_length
 
 .. autofunction:: ellipse_param_span
+
+.. autofunction:: enclosing_angles
+
+.. autofunction:: decdeg2dms
+
+.. autofunction:: sign
 
 .. autofunction:: has_matrix_2d_stretching
 
