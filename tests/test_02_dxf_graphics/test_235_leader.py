@@ -1,9 +1,14 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
+import math
 import pytest
+
+import ezdxf
+from ezdxf.disassemble import to_primitives, to_vertices
 from ezdxf.entities.leader import Leader
 from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 from ezdxf.layouts import VirtualLayout
+from ezdxf.math import Matrix44
 from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 
 LEADER = """0
@@ -165,3 +170,36 @@ def test_virtual_sub_entities_source_tracking():
     result = set(e.source_of_copy for e in leader.virtual_entities())
     assert len(result) == 1, "only one source of copy expected"
     assert leader in result, "lwpolyline should be the source of copy"
+
+
+def test_arrow_has_the_elevation_of_the_leader():
+    msp = ezdxf.new().modelspace()
+    leader = msp.add_leader([(1, 2, 5), (4, 6, 5), (8, 6, 5)])
+    arrow = list(leader.virtual_entities())[-1]
+    assert arrow.dxftype() == "SOLID"
+
+    vertices = arrow.wcs_vertices()
+    assert any(v.isclose((1, 2, 5)) for v in vertices) is True
+    assert all(v.z == pytest.approx(5) for v in vertices) is True
+
+
+@pytest.mark.parametrize("arrow_name", ["", "OPEN30", "DOT", "OBLIQUE", "MY_ARROW"])
+def test_transformed_leader_includes_the_arrow(arrow_name):
+    doc = ezdxf.new()
+    arrow_block = doc.blocks.new("MY_ARROW")
+    arrow_block.add_lwpolyline([(-1, 0.3), (0, 0), (-1, -0.3)])
+    leader = doc.modelspace().add_leader(
+        [(1, 2), (4, 6), (8, 6)], override={"dimldrblk": arrow_name}
+    )
+    # front view, not located in the origin
+    m = Matrix44.x_rotate(math.pi / 2) @ Matrix44.translate(1, 2, 3)
+    expected = list(m.transform_vertices(wcs_vertices(leader)))
+
+    leader.transform(m)
+    vertices = wcs_vertices(leader)
+    assert len(vertices) == len(expected)
+    assert all(a.isclose(b) for a, b in zip(vertices, expected)) is True
+
+
+def wcs_vertices(leader):
+    return list(to_vertices(to_primitives(leader.virtual_entities())))

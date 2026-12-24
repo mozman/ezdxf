@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Iterator, cast
 from ezdxf import ARROWS
 from ezdxf.entities import factory
 from ezdxf.lldxf.const import BYBLOCK
-from ezdxf.math import Vec3, fit_points_to_cad_cv
+from ezdxf.math import Matrix44, OCS, Vec3, fit_points_to_cad_cv
 
 if TYPE_CHECKING:
     from ezdxf.entities import DXFGraphic, Leader, Insert, Spline, Dimension, Line
@@ -99,12 +99,16 @@ def virtual_entities(leader: Leader) -> Iterator[DXFGraphic]:
         if arrow_name is None:
             return
         size = override.get("dimasz", 2.5 if measurement else 0.1875) * dimscale
-        rotation = (vertices[0] - vertices[1]).angle_deg
+        # The arrow lies in the plane of the leader, which can be any plane in WCS:
+        ocs = OCS(dxf.normal_vector)
+        location = ocs.from_wcs(vertices[0])
+        rotation = (location - ocs.from_wcs(vertices[1])).angle_deg
         if doc and arrow_name in doc.blocks:
             dxfattribs.update(
                 {
                     "name": arrow_name,
-                    "insert": vertices[0],
+                    "insert": location,
+                    "extrusion": ocs.uz,
                     "rotation": rotation,
                     "xscale": size,
                     "yscale": size,
@@ -117,10 +121,15 @@ def virtual_entities(leader: Leader) -> Iterator[DXFGraphic]:
             )
             yield from insert.virtual_entities()
         else:  # render standard arrows
-            yield from ARROWS.virtual_entities(
+            arrow = ARROWS.virtual_entities(
                 name=arrow_name,
-                insert=vertices[0],
+                insert=location,
                 size=size,
                 rotation=rotation,
                 dxfattribs=dxfattribs,
             )
+            if location.z or ocs.transform:
+                # standard arrows are created in the xy-plane of the WCS
+                m = Matrix44.ucs(ocs.ux, ocs.uy, ocs.uz, origin=ocs.uz * location.z)
+                arrow = (entity.transform(m) for entity in arrow)
+            yield from arrow
