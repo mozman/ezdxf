@@ -151,9 +151,7 @@ class TablePainter:
         """
         if attribs is None:
             attribs = {}
-        cell = BlockCell(
-            self, blockdef, style=style, attribs=attribs, span=span
-        )
+        cell = BlockCell(self, blockdef, style=style, attribs=attribs, span=span)
         return self.set_cell(row, col, cell)
 
     @property
@@ -212,9 +210,7 @@ class TablePainter:
             kwargs: see attributes of class :class:`CellStyle`
 
         """
-        assert (
-            isinstance(name, str) and name != ""
-        ), "name has to be a non-empty string"
+        assert isinstance(name, str) and name != "", "name has to be a non-empty string"
         style: CellStyle = deepcopy(self.get_cell_style("default"))
         style.update(kwargs)
         self.styles[name] = style
@@ -254,9 +250,7 @@ class TablePainter:
         self, visibility_map: VisibilityMap
     ) -> Iterator[tuple[int, int, Cell]]:
         """Iterate over all visible cells"""
-        return (
-            (row, col, self.get_cell(row, col)) for row, col in visibility_map
-        )
+        return ((row, col, self.get_cell(row, col)) for row, col in visibility_map)
 
     def render(self, layout: GenericLayoutType, insert: Optional[UVec] = None):
         """Render table to layout."""
@@ -607,9 +601,7 @@ class Grid:
             bottom_row = row + cell.span[0]
             right_col = col + cell.span[1]
             self._set_rect_borders(row, bottom_row, col, right_col, cell.style)
-            self._set_inner_borders(
-                row, bottom_row, col, right_col, self.no_border
-            )
+            self._set_inner_borders(row, bottom_row, col, right_col, self.no_border)
 
     def _set_inner_borders(
         self,
@@ -772,9 +764,7 @@ class Cell:
         """Returns the associated :class:`CellStyle`."""
         return self.table.get_cell_style(self.stylename)
 
-    def render(
-        self, layout: GenericLayoutType, coords: Sequence[float], layer: str
-    ):
+    def render(self, layout: GenericLayoutType, coords: Sequence[float], layer: str):
         """Renders the cell content into the given `layout`."""
         pass
 
@@ -816,9 +806,7 @@ class TextCell(Cell):
         super(TextCell, self).__init__(table, style, span)
         self.text = text
 
-    def render(
-        self, layout: GenericLayoutType, coords: Sequence[float], layer: str
-    ):
+    def render(self, layout: GenericLayoutType, coords: Sequence[float], layer: str):
         """Text cell.
 
         Args:
@@ -881,9 +869,7 @@ class BlockCell(Cell):
         self.block_name = blockdef.name  # dxf block name!
         self.attribs = attribs
 
-    def render(
-        self, layout: GenericLayoutType, coords: Sequence[float], layer: str
-    ):
+    def render(self, layout: GenericLayoutType, coords: Sequence[float], layer: str):
         """Create the cell content as INSERT-entity with trailing ATTRIB-Entities.
 
         Args:

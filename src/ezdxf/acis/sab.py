@@ -292,9 +292,7 @@ class SabBuilder(AbstractBuilder):
     def dump_sab(self) -> bytes:
         """Returns the SAB representation of the ACIS file as bytes."""
         self.reorder_records()
-        self.header.n_entities = len(self.bodies) + int(
-            self.header.has_asm_header
-        )
+        self.header.n_entities = len(self.bodies) + int(self.header.has_asm_header)
         self.header.n_records = 0  # is always 0
         self.header.flags = 12  # important for 21800 - meaning unknown
         data: list[bytes] = [self.header.dumpb()]
@@ -327,9 +325,7 @@ class SabExporter(EntityExporter[SabEntity]):
         return builder.dump_sab()
 
 
-def build_entities(
-    records: Iterable[SabRecord], version: int
-) -> Iterator[SabEntity]:
+def build_entities(records: Iterable[SabRecord], version: int) -> Iterator[SabEntity]:
     for record in records:
         assert record[0].tag == Tags.ENTITY_TYPE, "invalid entity-name tag"
         name = record[0].value  # 1. entity-name
@@ -376,9 +372,7 @@ def parse_sab(data: Union[bytes, bytearray]) -> SabBuilder:
     builder = SabBuilder()
     decoder = Decoder(data)  # type: ignore
     builder.header = decoder.read_header()
-    entities = list(
-        build_entities(decoder.read_records(), builder.header.version)
-    )
+    entities = list(build_entities(decoder.read_records(), builder.header.version))
     builder.set_entities(resolve_pointers(entities))
     return builder
 
@@ -436,9 +430,7 @@ class SabDataExporter(DataExporter):
 
 def encode_entity_type(name: str) -> list[Token]:
     if name == const.NULL_PTR_NAME:
-        raise InvalidLinkStructure(
-            f"invalid record type: {const.NULL_PTR_NAME}"
-        )
+        raise InvalidLinkStructure(f"invalid record type: {const.NULL_PTR_NAME}")
     parts = name.split("-")
     tokens = [Token(Tags.ENTITY_TYPE_EX, part) for part in parts[:-1]]
     tokens.append(Token(Tags.ENTITY_TYPE, parts[-1]))
@@ -451,9 +443,7 @@ def encode_entity_ptr(entity: SabEntity, entities: list[SabEntity]) -> Token:
     try:
         return Token(Tags.POINTER, entities.index(entity))
     except ValueError:
-        raise InvalidLinkStructure(
-            f"entity {str(entity)} not in record storage"
-        )
+        raise InvalidLinkStructure(f"entity {str(entity)} not in record storage")
 
 
 def build_sab_records(entities: list[SabEntity]) -> Iterator[SabRecord]:

@@ -17,9 +17,7 @@ if not CWD.exists():
 # docs: https://ezdxf.mozman.at/docs/dxfentities/dxfgfx.html#ezdxf.entities.DXFGraphic.transform
 # ------------------------------------------------------------------------------
 
-EXAMPLE = (
-    ezdxf.options.test_files_path / "CADKitSamples" / "AEC Plan Elev Sample.dxf"
-)
+EXAMPLE = ezdxf.options.test_files_path / "CADKitSamples" / "AEC Plan Elev Sample.dxf"
 INCH_TO_MM = 25.4
 
 

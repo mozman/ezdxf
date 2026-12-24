@@ -89,12 +89,10 @@ if TYPE_CHECKING:
 
 class AcDsEntity(abc.ABC):
     @abc.abstractmethod
-    def export_dxf(self, tagwriter: AbstractTagWriter):
-        ...
+    def export_dxf(self, tagwriter: AbstractTagWriter): ...
 
     @abc.abstractmethod
-    def dxftype(self) -> str:
-        ...
+    def dxftype(self) -> str: ...
 
 
 class AcDsDataSection:
@@ -113,9 +111,7 @@ class AcDsDataSection:
 
     @property
     def has_records(self) -> bool:
-        return any(
-            isinstance(entity, AcDsRecord) for entity in self.entities
-        )
+        return any(isinstance(entity, AcDsRecord) for entity in self.entities)
 
     def load_tags(self, entities: Iterator[Tags]) -> None:
         section_head = next(entities)
@@ -123,9 +119,7 @@ class AcDsDataSection:
             2,
             "ACDSDATA",
         ):
-            raise DXFStructureError(
-                "Critical structure error in ACDSDATA section."
-            )
+            raise DXFStructureError("Critical structure error in ACDSDATA section.")
 
         self.section_info = section_head
         for entity in entities:
@@ -147,9 +141,7 @@ class AcDsDataSection:
 
     @property
     def acdsrecords(self) -> Iterator[AcDsRecord]:
-        return (
-            entity for entity in self.entities if isinstance(entity, AcDsRecord)
-        )
+        return (entity for entity in self.entities if isinstance(entity, AcDsRecord))
 
     def get_acis_data(self, handle: str) -> bytes:
         asm_record = self.find_acis_record(handle)
@@ -209,8 +201,7 @@ class AcDsRecord(AcDsEntity):
         self._dxftype = tags[0]
         self.flags = tags[1]
         self.sections = [
-            Section(group)
-            for group in group_tags(islice(tags, 2, None), splitcode=2)
+            Section(group) for group in group_tags(islice(tags, 2, None), splitcode=2)
         ]
 
     def dxftype(self) -> str:

@@ -77,8 +77,7 @@ class _PyQtBackend(Backend):
         self._scene.addItem(item)
 
     @abc.abstractmethod
-    def set_item_data(self, item: qw.QGraphicsItem, entity_handle: str) -> None:
-        ...
+    def set_item_data(self, item: qw.QGraphicsItem, entity_handle: str) -> None: ...
 
     def _get_color(self, color: Color) -> qg.QColor:
         try:

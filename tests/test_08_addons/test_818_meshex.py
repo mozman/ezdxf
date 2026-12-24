@@ -15,9 +15,7 @@ class TestStlLoader:
 
     def test_load_a_single_face(self):
         """This is the minimum required format accuracy the parser needs"""
-        mesh = meshex.stl_loads(
-            "vertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\n"
-        )
+        mesh = meshex.stl_loads("vertex 0 0 0\nvertex 1 0 0\nvertex 1 1 0\nendloop\n")
         assert mesh.vertices[0] == (0, 0, 0)
         assert mesh.vertices[1] == (1, 0, 0)
         assert mesh.vertices[2] == (1, 1, 0)

@@ -201,25 +201,17 @@ class Item:
         if rt == RotationType.WHD:  # width, height, depth
             return Matrix44.translate(x, y, z)
         if rt == RotationType.HWD:  # height, width, depth
-            return Matrix44.z_rotate(PI_2) @ Matrix44.translate(
-                x + self.height, y, z
-            )
+            return Matrix44.z_rotate(PI_2) @ Matrix44.translate(x + self.height, y, z)
         if rt == RotationType.HDW:  # height, depth, width
             return Matrix44.xyz_rotate(PI_2, 0, PI_2) @ Matrix44.translate(
                 x + self.height, y + self.depth, z
             )
         if rt == RotationType.DHW:  # depth, height, width
-            return Matrix44.y_rotate(-PI_2) @ Matrix44.translate(
-                x + self.depth, y, z
-            )
+            return Matrix44.y_rotate(-PI_2) @ Matrix44.translate(x + self.depth, y, z)
         if rt == RotationType.DWH:  # depth, width, height
-            return Matrix44.xyz_rotate(0, PI_2, PI_2) @ Matrix44.translate(
-                x, y, z
-            )
+            return Matrix44.xyz_rotate(0, PI_2, PI_2) @ Matrix44.translate(x, y, z)
         if rt == RotationType.WDH:  # width, depth, height
-            return Matrix44.x_rotate(PI_2) @ Matrix44.translate(
-                x, y + self.depth, z
-            )
+            return Matrix44.x_rotate(PI_2) @ Matrix44.translate(x, y + self.depth, z)
         raise TypeError(rt)
 
 
@@ -704,9 +696,7 @@ def _add_mesh(
     x, y, z = item.position
     mesh.translate(x, y, z)
     mesh.render_polyface(layout, attribs, matrix=m)
-    text = layout.add_text(
-        str(item.payload), height=0.25, dxfattribs={"layer": "TEXT"}
-    )
+    text = layout.add_text(str(item.payload), height=0.25, dxfattribs={"layer": "TEXT"})
     if sy > sx:
         text.dxf.rotation = 90
         align = TextEntityAlignment.TOP_LEFT

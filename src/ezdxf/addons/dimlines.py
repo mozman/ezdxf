@@ -45,8 +45,7 @@ ANGLE_RAD = 1.0
 
 
 class DimStyle(dict):
-    """DimStyle parameter struct, a dumb object just to store values
-    """
+    """DimStyle parameter struct, a dumb object just to store values"""
 
     default_values = [
         # tick block name, use setup to generate default blocks <dimblk> <dimblk1> <dimblk2>
@@ -223,9 +222,7 @@ class _DimensionBase:
             return self.layer if self.layer is not None else self.dimstyle.layer
         elif property_name == "roundval":
             return (
-                self.roundval
-                if self.roundval is not None
-                else self.dimstyle.roundval
+                self.roundval if self.roundval is not None else self.dimstyle.roundval
             )
         else:  # pass through self.dimstyle object DimStyle()
             return self.dimstyle[property_name]
@@ -312,9 +309,7 @@ class LinearDimension(_DimensionBase):
         """
         Get start and end point on the dimension line of dimension section.
         """
-        return self._get_dimline_point(section), self._get_dimline_point(
-            section + 1
-        )
+        return self._get_dimline_point(section), self._get_dimline_point(section + 1)
 
     def _get_dimline_bounds(self) -> tuple[Vec3, Vec3]:
         """
@@ -415,9 +410,7 @@ class LinearDimension(_DimensionBase):
             layout.add_text(
                 text=dimvalue_text,
                 dxfattribs=attribs,
-            ).set_placement(
-                insert_point, align=TextEntityAlignment.MIDDLE_CENTER
-            )
+            ).set_placement(insert_point, align=TextEntityAlignment.MIDDLE_CENTER)
 
     def _get_dimvalue_text(self, section: int) -> str:
         """get the dimension value as text, distance from point1 to point2"""
@@ -555,9 +548,7 @@ class AngularDimension(_DimensionBase):
     def _draw_dimension_text(self, layout: "GenericLayoutType") -> None:
         attribs = {
             "height": self.prop("height"),
-            "rotation": degrees(
-                (self.start_angle + self.end_angle) / 2 - pi / 2.0
-            ),
+            "rotation": degrees((self.start_angle + self.end_angle) / 2 - pi / 2.0),
             "layer": self.prop("layer"),
             "style": self.prop("style"),
             "color": self.prop("textcolor"),
@@ -572,9 +563,7 @@ class AngularDimension(_DimensionBase):
 
     def _get_text_insert_point(self) -> Vec3:
         midvector = ((self.start_vector + self.end_vector) / 2.0).normalize()
-        length = (
-            self.pos_radius + self.prop("textabove") + self.prop("height") / 2.0
-        )
+        length = self.pos_radius + self.prop("textabove") + self.prop("height") / 2.0
         return self.center + (midvector * length)
 
     def _draw_ticks(self, layout: "GenericLayoutType") -> None:
@@ -640,23 +629,17 @@ class ArcDimension(AngularDimension):
     def _setup(self) -> None:
         super()._setup()
         if self.arc3points:
-            self.center = center_of_3points_arc(
-                self.center, self.start, self.end
-            )
+            self.center = center_of_3points_arc(self.center, self.start, self.end)
 
     def _get_extline_start(self, vector: Vec3) -> Vec3:
-        return self.center + (
-            vector * (self.radius + self.prop("dimextlinegap"))
-        )
+        return self.center + (vector * (self.radius + self.prop("dimextlinegap")))
 
     def _get_extline_end(self, vector: Vec3) -> Vec3:
         return self.center + (vector * self.pos_radius)
 
     def _get_dimtext(self) -> str:
         arc_length = (
-            (self.end_angle - self.start_angle)
-            * self.radius
-            * self.prop("scale")
+            (self.end_angle - self.start_angle) * self.radius * self.prop("scale")
         )
         return self.format_dimtext(arc_length)
 
@@ -692,9 +675,7 @@ class RadialDimension(_DimensionBase):
         self.length = float(length)
 
     def _setup(self) -> None:
-        self.target_vector = (
-            self.target - self.center
-        ).normalize()  # type: Vec3
+        self.target_vector = (self.target - self.center).normalize()  # type: Vec3
         self.radius = distance(self.center, self.target)  # type: float
 
     def render(self, layout: "GenericLayoutType") -> None:
@@ -705,9 +686,7 @@ class RadialDimension(_DimensionBase):
         self._draw_ticks(layout)
 
     def _draw_dimension_line(self, layout: "GenericLayoutType") -> None:
-        start_point = self.center + (
-            self.target_vector * (self.radius - self.length)
-        )
+        start_point = self.center + (self.target_vector * (self.radius - self.length))
         layout.add_line(
             start=start_point,
             end=self.target,

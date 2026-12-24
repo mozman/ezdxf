@@ -27,51 +27,37 @@ def test_left_of_line_or_on_the_line():
         is False
     )
     assert (
-        is_point_left_of_line(
-            Vec2(0, 0.5), Vec2(0, 0), Vec2(0, 1), colinear=True
-        )
+        is_point_left_of_line(Vec2(0, 0.5), Vec2(0, 0), Vec2(0, 1), colinear=True)
         is True
     )
     assert (
-        is_point_left_of_line(
-            Vec2(-1, 0.5), Vec2(0, 0), Vec2(0, 1), colinear=True
-        )
+        is_point_left_of_line(Vec2(-1, 0.5), Vec2(0, 0), Vec2(0, 1), colinear=True)
         is True
     )
     # horizontal line
     assert (
-        is_point_left_of_line(Vec2(0, 1), Vec2(0, 0), Vec2(1, 0), colinear=True)
-        is True
+        is_point_left_of_line(Vec2(0, 1), Vec2(0, 0), Vec2(1, 0), colinear=True) is True
     )
     assert (
-        is_point_left_of_line(Vec2(0, 0), Vec2(0, 0), Vec2(1, 0), colinear=True)
-        is True
+        is_point_left_of_line(Vec2(0, 0), Vec2(0, 0), Vec2(1, 0), colinear=True) is True
     )
     assert (
-        is_point_left_of_line(
-            Vec2(0, -1), Vec2(0, 0), Vec2(1, 0), colinear=True
-        )
+        is_point_left_of_line(Vec2(0, -1), Vec2(0, 0), Vec2(1, 0), colinear=True)
         is False
     )
     # 45 deg line
     assert (
-        is_point_left_of_line(Vec2(0, 0), Vec2(0, 0), Vec2(1, 1), colinear=True)
+        is_point_left_of_line(Vec2(0, 0), Vec2(0, 0), Vec2(1, 1), colinear=True) is True
+    )
+    assert (
+        is_point_left_of_line(Vec2(0.5, 0.5), Vec2(0, 0), Vec2(1, 1), colinear=True)
         is True
     )
     assert (
-        is_point_left_of_line(
-            Vec2(0.5, 0.5), Vec2(0, 0), Vec2(1, 1), colinear=True
-        )
-        is True
+        is_point_left_of_line(Vec2(1, 1), Vec2(0, 0), Vec2(1, 1), colinear=True) is True
     )
     assert (
-        is_point_left_of_line(Vec2(1, 1), Vec2(0, 0), Vec2(1, 1), colinear=True)
-        is True
-    )
-    assert (
-        is_point_left_of_line(
-            Vec2(0.5, 0.49), Vec2(0, 0), Vec2(1, 1), colinear=True
-        )
+        is_point_left_of_line(Vec2(0.5, 0.49), Vec2(0, 0), Vec2(1, 1), colinear=True)
         is False
     )
 
@@ -243,9 +229,11 @@ def test_two_points():
 
 
 def test_more_points():
-    assert closest_point(
-        (0, 0), [(0, 0, 1), (1, 1, 1), (2, 2, 2), (0, 0, -0.5)]
-    ) == (0, 0, -0.5)
+    assert closest_point((0, 0), [(0, 0, 1), (1, 1, 1), (2, 2, 2), (0, 0, -0.5)]) == (
+        0,
+        0,
+        -0.5,
+    )
 
 
 def test_decdeg2dms():

@@ -69,8 +69,7 @@ def check(ellipse, vertices, count):
         ellipse_vertices.reverse()
 
     return all(
-        vtx.isclose(chk, abs_tol=1e-5)
-        for vtx, chk in zip(ellipse_vertices, vertices)
+        vtx.isclose(chk, abs_tol=1e-5) for vtx, chk in zip(ellipse_vertices, vertices)
     )
 
 
@@ -102,9 +101,7 @@ def test_random_ellipse_transformations(sx, sy, sz, start, end):
                 angle, dx, dy, dz, axis, start, end, vertex_count
             )
             assert check(ellipse0, vertices0, vertex_count) is True, config
-            ellipse1, vertices1 = synced_scaling(
-                ellipse0, vertices0, sx, sy, sz
-            )
+            ellipse1, vertices1 = synced_scaling(ellipse0, vertices0, sx, sy, sz)
             assert check(ellipse1, vertices1, vertex_count) is True, config
 
 

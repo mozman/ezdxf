@@ -50,9 +50,7 @@ def text_to_predefined_pattern():
     )
     for hatch in hatches:
         # style: 0 = normal; 1 = outer; 2 = ignore
-        hatch.set_pattern_fill(
-            name="ANSI31", color=1, scale=0.02, angle=-45, style=0
-        )
+        hatch.set_pattern_fill(name="ANSI31", color=1, scale=0.02, angle=-45, style=0)
         msp.add_entity(hatch)
 
     zoom.extents(msp)
@@ -64,9 +62,7 @@ def text_to_custom_pattern():
     msp = doc.modelspace()
 
     m = Matrix44.translate(2, 1.5, 0)
-    hatches = text2path.make_hatches_from_str(
-        SAMPLE_STRING, font=FONT, size=4, m=m
-    )
+    hatches = text2path.make_hatches_from_str(SAMPLE_STRING, font=FONT, size=4, m=m)
     # ANSI31 definition: [angle, base_point, offset, dash_length_items]
     # "ANSI31": [[45.0, (0.0, 0.0), (-2.2450640303, 2.2450640303), []]]
     offset = (0, 0.05)  # (x, y) offset in drawing units
@@ -89,9 +85,7 @@ def text_to_custom_pattern():
         msp.add_entity(hatch)
 
     # optional: add outline to text
-    outlines = text2path.make_paths_from_str(
-        SAMPLE_STRING, font=FONT, size=4, m=m
-    )
+    outlines = text2path.make_paths_from_str(SAMPLE_STRING, font=FONT, size=4, m=m)
     path.render_splines_and_polylines(
         msp, outlines, dxfattribs=GfxAttribs(color=ezdxf.colors.YELLOW)
     )

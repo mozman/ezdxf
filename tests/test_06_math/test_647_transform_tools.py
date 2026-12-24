@@ -153,14 +153,10 @@ class TestTransformCCWAngles:
     def test_rotation(self, s, e, rotation):
         ocs = OCSTransform(Z_AXIS, Matrix44.z_rotate(math.radians(rotation)))
         new_angles = normalize_angles(*ocs.transform_ccw_arc_angles_deg(s, e))
-        assert new_angles == pytest.approx(
-            normalize_angles(s + rotation, e + rotation)
-        )
+        assert new_angles == pytest.approx(normalize_angles(s + rotation, e + rotation))
 
     @pytest.mark.parametrize("s,e", TEST_ANGLES)
-    @pytest.mark.parametrize(
-        "rotation", [45, 90, 180, 270, -45, -90, -180, -270]
-    )
+    @pytest.mark.parametrize("rotation", [45, 90, 180, 270, -45, -90, -180, -270])
     @pytest.mark.parametrize(
         "sx,sy",
         [(-1, 1), (1, -1), (-1, -1)],
@@ -179,9 +175,7 @@ class TestTransformCCWAngles:
         new_s, new_e = ocs.transform_ccw_arc_angles_deg(s, e)
         wcs_start = ocs.new_ocs.to_wcs(Vec3.from_deg_angle(new_s))
         wcs_end = ocs.new_ocs.to_wcs(Vec3.from_deg_angle(new_e))
-        assert arc_angle_span_deg(new_s, new_e) == pytest.approx(
-            expected_angle_span
-        )
+        assert arc_angle_span_deg(new_s, new_e) == pytest.approx(expected_angle_span)
         assert wcs_start.isclose(expected_start)
         assert wcs_end.isclose(expected_end)
 

@@ -86,7 +86,7 @@ class TestIntersectPolylines2d:
         assert res[0].isclose(Vec2(2, 2))
 
     def test_coincident_common_segment(self):
-        """ The common segment does not create intersection points.
+        """The common segment does not create intersection points.
         Same as intersection of coincident lines!
         """
         pline1 = Vec2.list([(1, 1), (2, 1)])
@@ -95,7 +95,7 @@ class TestIntersectPolylines2d:
         assert len(res) == 0
 
     def test_coincident_common_last_segment(self):
-        """ The common segment does not create intersection points, but the
+        """The common segment does not create intersection points, but the
         preceding segment does.
         """
         pline1 = Vec2.list([(0, 0), (1, 1), (2, 1)])
@@ -105,7 +105,7 @@ class TestIntersectPolylines2d:
         assert res[0].isclose(Vec2(1, 1))
 
     def test_coincident_common_intermediate_segment(self):
-        """ The common segment does not create intersection points, but the
+        """The common segment does not create intersection points, but the
         preceding and the following segment does.
         """
         pline1 = Vec2.list([(0, 0), (1, 1), (2, 1), (3, 0)])
@@ -126,6 +126,7 @@ class TestIntersectPolylines3d:
     This class tests only if the function intersect_polylines_3d() is implemented.
 
     """
+
     def test_intersecting_single_segments(self):
         pline1 = Vec3.list([(0, 1), (2, 1)])
         pline2 = Vec3.list([(1, 0), (1, 2)])

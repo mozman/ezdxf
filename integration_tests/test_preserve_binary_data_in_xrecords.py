@@ -6,9 +6,7 @@ from io import StringIO
 import ezdxf
 from ezdxf.lldxf.tagwriter import TagWriter
 
-CIVIL_3D = os.path.join(
-    ezdxf.EZDXF_TEST_FILES, "AutodeskProducts/Civil3D_2018.dxf"
-)
+CIVIL_3D = os.path.join(ezdxf.EZDXF_TEST_FILES, "AutodeskProducts/Civil3D_2018.dxf")
 
 
 @pytest.fixture(scope="module")
@@ -34,9 +32,7 @@ BASEDIR = os.path.dirname(__file__)
 DATADIR = "data"
 
 
-@pytest.mark.parametrize(
-    ("handle", "n"), [("22C1", 0), ("22C4", 1), ("22C7", 2)]
-)
+@pytest.mark.parametrize(("handle", "n"), [("22C1", 0), ("22C4", 1), ("22C7", 2)])
 def test_dxf_export_xrecords_with_binary_data(doc, handle, n):
     def expected():
         filename = os.path.join(BASEDIR, DATADIR, f"XRECORD_{n}.bin")

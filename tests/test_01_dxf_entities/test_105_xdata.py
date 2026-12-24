@@ -223,9 +223,7 @@ def test_replace_xdata_list(xdata):
         (1000, "String"),
         (1002, "}"),
     ]
-    xdata.set_xlist(
-        "ACAD", "DSTYLE", [(1070, 2), (1000, "mozman"), (1000, "data")]
-    )
+    xdata.set_xlist("ACAD", "DSTYLE", [(1070, 2), (1000, "mozman"), (1000, "data")])
     xdata_list = xdata.get_xlist("ACAD", "DSTYLE")
     assert len(xdata_list) == 6
     assert xdata_list == [
@@ -481,9 +479,7 @@ class TestXDataUserList:
         assert xlist[1] == "CONTENT"
 
     def test_load_user_list(self, user_list):
-        xlist = XDataUserList(
-            XData([user_list]), name="MyUserList", appid="MyAppID"
-        )
+        xlist = XDataUserList(XData([user_list]), name="MyUserList", appid="MyAppID")
         assert len(xlist) == 2
         assert xlist[0] == "VALUE"
         assert xlist[1] == "CONTENT"
@@ -560,9 +556,7 @@ class TestXDataUserList:
         ]
 
     def test_modify_existing_user_list(self, user_list):
-        xlist = XDataUserList(
-            XData([user_list]), name="MyUserList", appid="MyAppID"
-        )
+        xlist = XDataUserList(XData([user_list]), name="MyUserList", appid="MyAppID")
         xlist[0] = 3.1415
         xlist[1] = 256
         xlist.commit()
@@ -665,9 +659,7 @@ class TestXDataUserDict:
         assert xdict["Float"] == 3.1415
 
     def test_load_user_dict(self, user_dict):
-        xdict = XDataUserDict(
-            XData([user_dict]), name="MyUserDict", appid="MyAppID"
-        )
+        xdict = XDataUserDict(XData([user_dict]), name="MyUserDict", appid="MyAppID")
         assert len(xdict) == 2
         assert xdict["MyKey"] == "MyString"
         assert xdict["Int"] == 65535
@@ -768,9 +760,7 @@ class TestXDataTransformation:
         )
 
     def test_move(self, tags):
-        data = Tags(
-            transform_xdata_tags(tags, Matrix44.translate(100, 100, 100))
-        )
+        data = Tags(transform_xdata_tags(tags, Matrix44.translate(100, 100, 100)))
         # 1010 - fixed 3D point -> no transformation
         assert Vec3((10, 20, 30)).isclose(data[1].value)
         # 1011 - move, scale, rotate and mirror

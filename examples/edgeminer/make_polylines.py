@@ -27,7 +27,9 @@ def make_polyline_with_arcs(edges: list[em.Edge], outname: str) -> None:
     dxfattribs = {"layer": "LWPOLYLINE"}
     deposit = em.Deposit(edges)
     for loop in em.find_all_simple_chains(deposit):
-        polyline = es.lwpolyline_from_chain(loop, dxfattribs=dxfattribs, max_sagitta=.1)
+        polyline = es.lwpolyline_from_chain(
+            loop, dxfattribs=dxfattribs, max_sagitta=0.1
+        )
         msp.add_entity(polyline)
     doc.saveas(OUTBOX / outname)
 

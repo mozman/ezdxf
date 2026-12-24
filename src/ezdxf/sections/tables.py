@@ -71,12 +71,11 @@ class TablesSection:
 
     def _load(self, entities: list[DXFEntity]) -> None:
         section_head: "DXFTagStorage" = entities[0]  # type: ignore
-        if section_head.dxftype() != "SECTION" or section_head.base_class[
-            1
-        ] != (2, "TABLES"):
-            raise DXFStructureError(
-                "Critical structure error in TABLES section."
-            )
+        if section_head.dxftype() != "SECTION" or section_head.base_class[1] != (
+            2,
+            "TABLES",
+        ):
+            raise DXFStructureError("Critical structure error in TABLES section.")
         del entities[0]  # delete first entity (0, SECTION)
 
         table_records: list[DXFEntity] = []
@@ -93,9 +92,7 @@ class TablesSection:
                 table_records = [entity]  # collect table head
             elif entity.dxftype() == "ENDTAB":  # do not collect (0, 'ENDTAB')
                 self._load_table(table_name, table_records)  # type: ignore
-                table_records = (
-                    []
-                )  # collect entities outside of tables, but ignore it
+                table_records = []  # collect entities outside of tables, but ignore it
             else:  # collect table entries
                 table_records.append(entity)
 
@@ -106,9 +103,7 @@ class TablesSection:
             )
             self._load_table(table_name, table_records)  # type: ignore
 
-    def _load_table(
-        self, name: str, table_entities: Iterable[DXFEntity]
-    ) -> None:
+    def _load_table(self, name: str, table_entities: Iterable[DXFEntity]) -> None:
         """
         Load table from tags.
 

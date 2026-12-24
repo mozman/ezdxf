@@ -63,10 +63,7 @@ def virtual_entities(mline: MLine) -> list[DXFGraphic]:
             entities.extend(create_miter(miter_points[0]))
         if style.get_flag_state(style.START_ROUND):
             entities.extend(round_caps(0, top_index, bottom_index))
-        if (
-            style.get_flag_state(style.START_INNER_ARC)
-            and len(style.elements) > 3
-        ):
+        if style.get_flag_state(style.START_INNER_ARC) and len(style.elements) > 3:
             start_index = ordered_indices[-2]
             end_index = ordered_indices[1]
             entities.extend(round_caps(0, start_index, end_index))
@@ -78,10 +75,7 @@ def virtual_entities(mline: MLine) -> list[DXFGraphic]:
             entities.extend(create_miter(miter_points[-1]))
         if style.get_flag_state(style.END_ROUND):
             entities.extend(round_caps(-1, bottom_index, top_index))
-        if (
-            style.get_flag_state(style.END_INNER_ARC)
-            and len(style.elements) > 3
-        ):
+        if style.get_flag_state(style.END_INNER_ARC) and len(style.elements) > 3:
             start_index = ordered_indices[1]
             end_index = ordered_indices[-2]
             entities.extend(round_caps(-1, start_index, end_index))
@@ -94,9 +88,7 @@ def virtual_entities(mline: MLine) -> list[DXFGraphic]:
         end = ocs.from_wcs(miter_points[miter_index][end_index])
         return _arc_caps(start, end, color1, color2)
 
-    def _arc_caps(
-        start: Vec3, end: Vec3, color1: int, color2: int
-    ) -> Sequence[Arc]:
+    def _arc_caps(start: Vec3, end: Vec3, color1: int, color2: int) -> Sequence[Arc]:
         attribs = _dxfattribs(mline)
         center = start.lerp(end)
         radius = (end - start).magnitude / 2.0
@@ -158,17 +150,13 @@ def virtual_entities(mline: MLine) -> list[DXFGraphic]:
         attribs["end"] = zero
         attribs["color"] = element.color
         attribs["linetype"] = element.linetype
-        _lines.append(
-            cast("Line", factory.new("LINE", dxfattribs=attribs, doc=doc))
-        )
+        _lines.append(cast("Line", factory.new("LINE", dxfattribs=attribs, doc=doc)))
         element = style.elements[bottom_index]
         attribs["start"] = bottom
         attribs["end"] = zero
         attribs["color"] = element.color
         attribs["linetype"] = element.linetype
-        _lines.append(
-            cast("Line", factory.new("LINE", dxfattribs=attribs, doc=doc))
-        )
+        _lines.append(cast("Line", factory.new("LINE", dxfattribs=attribs, doc=doc)))
         return _lines
 
     entities: list[DXFGraphic] = []

@@ -18,12 +18,12 @@ def profile1(func, *args) -> float:
 
 
 def py_rendering():
-    r = PyRenderer((1., 1., 2., 1.))  # line-gap-line-gap
+    r = PyRenderer((1.0, 1.0, 2.0, 1.0))  # line-gap-line-gap
     list(r.line_segment((0, 0), (100, 0)))
 
 
 def cy_rendering():
-    r = CyRenderer((1., 1., 2., 1.))  # line-gap-line-gap
+    r = CyRenderer((1.0, 1.0, 2.0, 1.0))  # line-gap-line-gap
     list(r.line_segment((0, 0), (100, 0)))
 
 
@@ -39,4 +39,3 @@ RUNS = 40_000
 
 print(f"Profiling linetype rendering implementations:")
 profile(f"{RUNS} dashed lines: ", dashed_lines, RUNS)
-

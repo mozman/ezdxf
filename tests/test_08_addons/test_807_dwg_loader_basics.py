@@ -40,24 +40,14 @@ def test_load_classes(dwg1):
 
 
 def test_header_commands():
-    assert load_commands("ver: all") == [
-        (CMD_SET_VERSION, ("AC1012", ACAD_LATEST))
-    ]
-    assert load_commands("ver: R13") == [
-        (CMD_SET_VERSION, ("AC1012", "AC1012"))
-    ]
-    assert load_commands("ver: R2000") == [
-        (CMD_SET_VERSION, ("AC1015", "AC1015"))
-    ]
-    assert load_commands("ver: R2004+") == [
-        (CMD_SET_VERSION, ("AC1018", ACAD_LATEST))
-    ]
+    assert load_commands("ver: all") == [(CMD_SET_VERSION, ("AC1012", ACAD_LATEST))]
+    assert load_commands("ver: R13") == [(CMD_SET_VERSION, ("AC1012", "AC1012"))]
+    assert load_commands("ver: R2000") == [(CMD_SET_VERSION, ("AC1015", "AC1015"))]
+    assert load_commands("ver: R2004+") == [(CMD_SET_VERSION, ("AC1018", ACAD_LATEST))]
     assert load_commands("ver: R13 - R14  # comment") == [
         (CMD_SET_VERSION, ("AC1012", "AC1014"))
     ]
-    assert load_commands("$TEST: H  # comment") == [
-        (CMD_SET_VAR, ("$TEST", "H"))
-    ]
+    assert load_commands("$TEST: H  # comment") == [(CMD_SET_VAR, ("$TEST", "H"))]
     assert load_commands("$TEST : BLL") == [(CMD_SET_VAR, ("$TEST", "BLL"))]
     assert load_commands("skip_bits : 7") == [(CMD_SKIP_BITS, "7")]
     assert load_commands("skip_next_if: 1 == 1\n$TEST : BLL") == [

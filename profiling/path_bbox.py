@@ -8,11 +8,14 @@ import ezdxf.path
 
 LARGE_PATH = ezdxf.path.from_vertices(circle(100, radius=10))
 
+
 def current_fast_bbox():
-    ezdxf.path.bbox((LARGE_PATH, ), fast=True)
+    ezdxf.path.bbox((LARGE_PATH,), fast=True)
+
 
 def current_precise_bbox():
-    ezdxf.path.bbox((LARGE_PATH, ), fast=False)
+    ezdxf.path.bbox((LARGE_PATH,), fast=False)
+
 
 def new_fast_bbox():
     fast_bbox(LARGE_PATH)

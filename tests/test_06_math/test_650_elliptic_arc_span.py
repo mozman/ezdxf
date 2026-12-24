@@ -82,16 +82,12 @@ class TestArcParamSpan:
 
 class TestEllipseParamSpan(TestArcParamSpan):
     def span(self, s, e):
-        return math.degrees(
-            ellipse_param_span(math.radians(s), math.radians(e))
-        )
+        return math.degrees(ellipse_param_span(math.radians(s), math.radians(e)))
 
 
 class TestArcParamSpanRadians(TestArcParamSpan):
     def span(self, s, e):
-        return math.degrees(
-            arc_angle_span_rad(math.radians(s), math.radians(e))
-        )
+        return math.degrees(arc_angle_span_rad(math.radians(s), math.radians(e)))
 
 
 PI2 = math.pi / 2.0

@@ -55,7 +55,8 @@ acad_release_to_dxf_version = {acad: dxf for dxf, acad in acad_release.items()}
 
 
 class DXFError(Exception):
-    """Base exception for all `ezdxf` exceptions. """
+    """Base exception for all `ezdxf` exceptions."""
+
     pass
 
 
@@ -81,11 +82,13 @@ class DXFXDataError(DXFStructureError):
 
 class DXFVersionError(DXFError):
     """Errors related to features not supported by the chosen DXF Version"""
+
     pass
 
 
 class DXFInternalEzdxfError(DXFError):
     """Indicates internal errors -  should be fixed by mozman"""
+
     pass
 
 
@@ -93,6 +96,7 @@ class DXFUnsupportedFeature(DXFError):
     """Indicates unsupported features for DXFEntities e.g. translation for
     ACIS data
     """
+
     pass
 
 
@@ -147,6 +151,7 @@ class DXFRenderError(DXFError):
     complex DXF entities by DXF primitives (LINE, TEXT, ...)
     e.g. for DIMENSION or LEADER entities.
     """
+
     pass
 
 
@@ -301,8 +306,7 @@ VERTEX_FLAGS = {
     "AcDb2dPolyline": 0,
     "AcDb3dPolyline": VTX_3D_POLYLINE_VERTEX,
     "AcDbPolygonMesh": VTX_3D_POLYGON_MESH_VERTEX,
-    "AcDbPolyFaceMesh": VTX_3D_POLYGON_MESH_VERTEX
-    | VTX_3D_POLYFACE_MESH_VERTEX,
+    "AcDbPolyFaceMesh": VTX_3D_POLYGON_MESH_VERTEX | VTX_3D_POLYFACE_MESH_VERTEX,
 }
 POLYLINE_FLAGS = {
     "AcDb2dPolyline": 0,
@@ -478,9 +482,7 @@ class BoundaryPathState:
 
     @property
     def default(self) -> bool:
-        return not (
-            self.external or self.derived or self.outermost or self.textbox
-        )
+        return not (self.external or self.derived or self.outermost or self.textbox)
 
 
 GRADIENT_TYPES = frozenset(

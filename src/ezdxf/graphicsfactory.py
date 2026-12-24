@@ -136,9 +136,7 @@ class CreatorInterface:
         dxfattribs["end"] = Vec3(end)
         return self.new_entity("LINE", dxfattribs)  # type: ignore
 
-    def add_circle(
-        self, center: UVec, radius: float, dxfattribs=None
-    ) -> Circle:
+    def add_circle(self, center: UVec, radius: float, dxfattribs=None) -> Circle:
         """
         Add a :class:`~ezdxf.entities.Circle` entity. This is an 2D element,
         which can be placed in space by using :ref:`OCS`.
@@ -478,14 +476,10 @@ class CreatorInterface:
 
         """
         dxfattribs = dict(dxfattribs or {})
-        dxfattribs["flags"] = (
-            dxfattribs.get("flags", 0) | const.POLYLINE_3D_POLYLINE
-        )
+        dxfattribs["flags"] = dxfattribs.get("flags", 0) | const.POLYLINE_3D_POLYLINE
         return self.add_polyline2d(points, close=close, dxfattribs=dxfattribs)
 
-    def add_polymesh(
-        self, size: tuple[int, int] = (3, 3), dxfattribs=None
-    ) -> Polymesh:
+    def add_polymesh(self, size: tuple[int, int] = (3, 3), dxfattribs=None) -> Polymesh:
         """
         Add a :class:`~ezdxf.entities.Polymesh` entity, which is a wrapper class
         for the POLYLINE entity. A polymesh is a grid of `mcount` x `ncount`
@@ -497,9 +491,7 @@ class CreatorInterface:
 
         """
         dxfattribs = dict(dxfattribs or {})
-        dxfattribs["flags"] = (
-            dxfattribs.get("flags", 0) | const.POLYLINE_3D_POLYMESH
-        )
+        dxfattribs["flags"] = dxfattribs.get("flags", 0) | const.POLYLINE_3D_POLYMESH
         m_size = max(size[0], 2)
         n_size = max(size[1], 2)
         dxfattribs["m_count"] = m_size
@@ -526,9 +518,7 @@ class CreatorInterface:
 
         """
         dxfattribs = dict(dxfattribs or {})
-        dxfattribs["flags"] = (
-            dxfattribs.get("flags", 0) | const.POLYLINE_POLYFACE
-        )
+        dxfattribs["flags"] = dxfattribs.get("flags", 0) | const.POLYLINE_POLYFACE
         m_close = dxfattribs.pop("m_close", False)
         n_close = dxfattribs.pop("n_close", False)
         polyface: Polyface = self.new_entity("POLYLINE", dxfattribs)  # type: ignore
@@ -844,9 +834,7 @@ class CreatorInterface:
         dxfattribs["unit_vector"] = Vec3(unit_vector).normalize()
         return self.new_entity("RAY", dxfattribs)  # type: ignore
 
-    def add_xline(
-        self, start: UVec, unit_vector: UVec, dxfattribs=None
-    ) -> XLine:
+    def add_xline(self, start: UVec, unit_vector: UVec, dxfattribs=None) -> XLine:
         """Add an infinity :class:`~ezdxf.entities.XLine` (construction line).
         (requires DXF R2000)
 
@@ -940,9 +928,7 @@ class CreatorInterface:
             dxfattribs: additional DXF attributes
 
         """
-        bspline = global_bspline_interpolation(
-            fit_points, degree=degree, method=method
-        )
+        bspline = global_bspline_interpolation(fit_points, degree=degree, method=method)
         return self.add_open_spline(
             control_points=bspline.control_points,
             degree=bspline.degree,
@@ -957,7 +943,7 @@ class CreatorInterface:
         dxfattribs=None,
     ) -> Spline:
         """Add a :class:`~ezdxf.entities.Spline` entity passing through the
-        given fit points.  This method creates the same control points as CAD 
+        given fit points.  This method creates the same control points as CAD
         applications.
 
         Args:
@@ -1281,9 +1267,7 @@ class CreatorInterface:
     def _safe_dimstyle(self, name: str) -> str:
         if self.doc and self.doc.dimstyles.has_entry(name):
             return name
-        logger.debug(
-            f'Replacing undefined DIMSTYLE "{name}" by "Standard" DIMSTYLE.'
-        )
+        logger.debug(f'Replacing undefined DIMSTYLE "{name}" by "Standard" DIMSTYLE.')
         return "Standard"
 
     def add_linear_dim(
@@ -1620,9 +1604,7 @@ class CreatorInterface:
 
         """
         type_ = {"dimtype": const.DIM_ANGULAR_3P | const.DIM_BLOCK_EXCLUSIVE}
-        dimline = cast(
-            "Dimension", self.new_entity("DIMENSION", dxfattribs=type_)
-        )
+        dimline = cast("Dimension", self.new_entity("DIMENSION", dxfattribs=type_))
         dxfattribs = dict(dxfattribs or {})
         dxfattribs["dimstyle"] = self._safe_dimstyle(dimstyle)
         dxfattribs["text"] = str(text)
@@ -2050,9 +2032,7 @@ class CreatorInterface:
 
         """
         type_ = {"dimtype": const.DIM_DIAMETER | const.DIM_BLOCK_EXCLUSIVE}
-        dimline = cast(
-            "Dimension", self.new_entity("DIMENSION", dxfattribs=type_)
-        )
+        dimline = cast("Dimension", self.new_entity("DIMENSION", dxfattribs=type_))
         center = Vec3(center)
         if location is not None:
             if radius is None:
@@ -2211,9 +2191,7 @@ class CreatorInterface:
 
         """
         type_ = {"dimtype": const.DIM_RADIUS | const.DIM_BLOCK_EXCLUSIVE}
-        dimline = cast(
-            "Dimension", self.new_entity("DIMENSION", dxfattribs=type_)
-        )
+        dimline = cast("Dimension", self.new_entity("DIMENSION", dxfattribs=type_))
         center = Vec3(center)
         if location is not None:
             if radius is None:
@@ -2393,9 +2371,7 @@ class CreatorInterface:
             | (const.DIM_ORDINATE_TYPE * dtype)
         }
 
-        dimline = cast(
-            "Dimension", self.new_entity("DIMENSION", dxfattribs=type_)
-        )
+        dimline = cast("Dimension", self.new_entity("DIMENSION", dxfattribs=type_))
         origin_ = Vec3(origin)
         feature_location_ = Vec3(feature_location)
         end_point_ = feature_location_ + Vec3(offset)
@@ -2409,9 +2385,9 @@ class CreatorInterface:
             dxfattribs["horizontal_direction"] = -rotation
 
         relative_feature_location = feature_location_ - origin_
-        dxfattribs[
-            "defpoint2"
-        ] = origin_ + relative_feature_location.rotate_deg(rotation)
+        dxfattribs["defpoint2"] = origin_ + relative_feature_location.rotate_deg(
+            rotation
+        )
         dxfattribs["defpoint3"] = end_point_.rotate_deg(rotation)
         dxfattribs["text"] = str(text)
         dimline.update_dxf_attribs(dxfattribs)
@@ -2561,9 +2537,7 @@ class CreatorInterface:
             if "dimldrblk" in override:
                 self.doc.acquire_arrow(override["dimldrblk"])
             # Class Leader() supports the required OverrideMixin() interface
-            DimStyleOverride(
-                cast("Dimension", leader), override=override
-            ).commit()
+            DimStyleOverride(cast("Dimension", leader), override=override).commit()
         return leader
 
     def add_multileader_mtext(

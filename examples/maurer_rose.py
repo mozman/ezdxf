@@ -40,9 +40,7 @@ def main(filename: str, n: int, d: int) -> None:
     msp.add_lwpolyline(
         maurer_rose(n, 1, 250), close=True, dxfattribs={"layer": "PETALS"}
     )
-    msp.add_lwpolyline(
-        maurer_rose(n, d, 250), close=True, dxfattribs={"layer": "NET"}
-    )
+    msp.add_lwpolyline(maurer_rose(n, d, 250), close=True, dxfattribs={"layer": "NET"})
 
     zoom.extents(msp)
     doc.saveas(filename)

@@ -100,9 +100,7 @@ class ByteStream:
                 start_index = self.index
                 self.index = self.align(end_index + 2)
                 # noinspection PyTypeChecker
-                return decode(
-                    buffer[start_index:end_index], encoding="utf_16_le"
-                )
+                return decode(buffer[start_index:end_index], encoding="utf_16_le")
         raise EndOfBufferError(
             "Unexpected end of buffer, did not detect terminating zero bytes."
         )
@@ -261,12 +259,10 @@ class BitStream:
             return 0  # 0
 
     @overload
-    def read_bit_short(self) -> int:
-        ...
+    def read_bit_short(self) -> int: ...
 
     @overload
-    def read_bit_short(self, count: int) -> Sequence[int]:
-        ...
+    def read_bit_short(self, count: int) -> Sequence[int]: ...
 
     def read_bit_short(self, count: int = 1) -> Union[int, Sequence[int]]:
         def _read():
@@ -286,12 +282,10 @@ class BitStream:
             return tuple(_read() for _ in range(count))
 
     @overload
-    def read_bit_long(self) -> int:
-        ...
+    def read_bit_long(self) -> int: ...
 
     @overload
-    def read_bit_long(self, count: int) -> Sequence[int]:
-        ...
+    def read_bit_long(self, count: int) -> Sequence[int]: ...
 
     def read_bit_long(self, count: int = 1) -> Union[int, Sequence[int]]:
         def _read():
@@ -327,12 +321,10 @@ class BitStream:
         return value
 
     @overload
-    def read_raw_double(self) -> float:
-        ...
+    def read_raw_double(self) -> float: ...
 
     @overload
-    def read_raw_double(self, count: int) -> Sequence[float]:
-        ...
+    def read_raw_double(self, count: int) -> Sequence[float]: ...
 
     def read_raw_double(self, count: int = 1) -> Union[float, Sequence[float]]:
         if count == 1:
@@ -341,12 +333,10 @@ class BitStream:
             return tuple(self.read_float() for _ in range(count))
 
     @overload
-    def read_bit_double(self) -> float:
-        ...
+    def read_bit_double(self) -> float: ...
 
     @overload
-    def read_bit_double(self, count: int) -> Sequence[float]:
-        ...
+    def read_bit_double(self, count: int) -> Sequence[float]: ...
 
     def read_bit_double(self, count: int = 1) -> Union[float, Sequence[float]]:
         def _read():
@@ -366,18 +356,15 @@ class BitStream:
             return tuple(_read() for _ in range(count))
 
     @overload
-    def read_bit_double_default(self) -> float:
-        ...
+    def read_bit_double_default(self) -> float: ...
 
     @overload
-    def read_bit_double_default(self, count: int) -> Sequence[float]:
-        ...
+    def read_bit_double_default(self, count: int) -> Sequence[float]: ...
 
     @overload
     def read_bit_double_default(
         self, count: int, default: float
-    ) -> Sequence[float]:
-        ...
+    ) -> Sequence[float]: ...
 
     def read_bit_double_default(
         self, count: int = 1, default: float = 0.0
@@ -389,10 +376,7 @@ class BitStream:
             if bits == 0:
                 return default
             elif bits == 1:
-                _data = (
-                    bytes(self.read_unsigned_byte() for _ in range(4))
-                    + data[4:]
-                )
+                _data = bytes(self.read_unsigned_byte() for _ in range(4)) + data[4:]
                 return struct.unpack("<d", _data)[0]
             elif bits == 2:
                 _data = bytearray(data)

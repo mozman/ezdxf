@@ -402,12 +402,8 @@ class TestMTextContext(MLeaderTesting):
         assert ctx.text_align_type == marker_value
         assert ctx.attachment_type == marker_value
         assert ctx.plane_origin.isclose(m.transform((0, 0, 0)))
-        assert ctx.plane_x_axis.isclose(
-            m.transform_direction((1, 0, 0)).normalize()
-        )
-        assert ctx.plane_y_axis.isclose(
-            m.transform_direction((0, 1, 0)).normalize()
-        )
+        assert ctx.plane_x_axis.isclose(m.transform_direction((1, 0, 0)).normalize())
+        assert ctx.plane_y_axis.isclose(m.transform_direction((0, 1, 0)).normalize())
         assert ctx.plane_normal_reversed == 0
 
     def test_transform_context_reversed_extrusion(self):
@@ -451,9 +447,7 @@ class TestMTextContext(MLeaderTesting):
         m = Matrix44.scale(-1, 1, 1)
         mtext.transform(WCSTransform(m))
         assert mtext.text_direction.isclose(m.transform(X_AXIS))
-        assert mtext.extrusion.isclose(
-            -m.transform(Z_AXIS)
-        ), "expected reversed z-axis"
+        assert mtext.extrusion.isclose(-m.transform(Z_AXIS)), "expected reversed z-axis"
 
 
 MTEXT_MLEADER_R2010 = """0

@@ -84,8 +84,7 @@ def bezier_to_bspline(curves: Iterable[AnyBezier]) -> BSpline:
 def have_bezier_curves_g1_continuity(
     b1: AnyBezier, b2: AnyBezier, g1_tol: float = 1e-4
 ) -> bool:
-    """Return ``True`` if the given adjacent Bézier curves have G1 continuity.
-    """
+    """Return ``True`` if the given adjacent Bézier curves have G1 continuity."""
     b1_pnts = tuple(b1.control_points)
     b2_pnts = tuple(b2.control_points)
 
@@ -112,9 +111,7 @@ def reverse_bezier_curves(curves: list[AnyBezier]) -> list[AnyBezier]:
     return curves
 
 
-def split_bezier(
-    control_points: Sequence[T], t: float
-) -> tuple[list[T], list[T]]:
+def split_bezier(control_points: Sequence[T], t: float) -> tuple[list[T], list[T]]:
     """Split a Bèzier curve at parameter `t`.
 
     Returns the control points for two new Bèzier curves of the same degree
@@ -142,9 +139,7 @@ def split_bezier(
         right.append(points[n])
         if n == 0:
             return
-        split(
-            tuple(points[i] * (1.0 - t) + points[i + 1] * t for i in range(n))
-        )
+        split(tuple(points[i] * (1.0 - t) + points[i + 1] * t for i in range(n)))
 
     split(control_points)
     return left, right

@@ -68,9 +68,7 @@ def dbscan(
     return [list(cluster) for cluster in clusters]
 
 
-def k_means(
-    points: list[AnyVec], k: int, max_iter: int = 10
-) -> list[list[AnyVec]]:
+def k_means(points: list[AnyVec], k: int, max_iter: int = 10) -> list[list[AnyVec]]:
     """K-means clustering.
 
     https://en.wikipedia.org/wiki/K-means_clustering
@@ -109,9 +107,7 @@ def k_means(
         return h1 == h2
 
     if not (1 < k < len(points)):
-        raise ValueError(
-            "invalid argument k: must be in range [2, len(points)-1]"
-        )
+        raise ValueError("invalid argument k: must be in range [2, len(points)-1]")
     clusters: dict[AnyVec, list[AnyVec]] = classify(random.sample(points, k))
     for _ in range(max_iter):
         new_clusters = classify(recenter())
@@ -136,6 +132,4 @@ def average_intra_cluster_distance(clusters: list[list[AnyVec]]) -> float:
 def average_cluster_radius(clusters: list[list[AnyVec]]) -> float:
     """Returns the average cluster radius."""
 
-    return statistics.mean(
-        [spherical_envelope(cluster)[1] for cluster in clusters]
-    )
+    return statistics.mean([spherical_envelope(cluster)[1] for cluster in clusters])

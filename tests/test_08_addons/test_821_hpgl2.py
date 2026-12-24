@@ -266,10 +266,13 @@ class TestTokenizer:
         # Ecape sequence to enter HPGL2 mode is missing:  "%1B"
         assert len(self.parse(b"ANYTEXT;IN;BP;")) == 0
 
-    @pytest.mark.parametrize("b", [
-        b"LB MY label PA381,0SI0.125,0.25DI0,1;",
-        b"LBMY label PA381,0SI0.125,0.25DI0,1;"
-    ])
+    @pytest.mark.parametrize(
+        "b",
+        [
+            b"LB MY label PA381,0SI0.125,0.25DI0,1;",
+            b"LBMY label PA381,0SI0.125,0.25DI0,1;",
+        ],
+    )
     def test_label_with_terminator(self, b):
         commands = self.parse(hpgl2(b))
         assert len(commands) == 4

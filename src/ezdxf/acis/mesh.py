@@ -340,8 +340,8 @@ def vertices_from_body(body: Body) -> list[Vec3]:
     The result is not optimized, meaning the vertices are in no particular order and
     there are duplicates.
 
-    This function can be useful to determining the approximate bounding box of an 
-    :term:`ACIS` entity.  The result is exact for polyhedra with flat faces with 
+    This function can be useful to determining the approximate bounding box of an
+    :term:`ACIS` entity.  The result is exact for polyhedra with flat faces with
     straight edges, but not for bodies with curved edges and faces.
 
     Args:
@@ -368,8 +368,8 @@ def vertices_from_body(body: Body) -> list[Vec3]:
 
 
 def vertices_from_lump(lump: Lump, m: Matrix44 | None = None) -> list[Vec3]:
-    """Returns all stored vertices from a given :class:`Lump` entity. 
-    Applies the transformation :class:`~ezdxf.math.Matrix44` `m` to all vertices if not 
+    """Returns all stored vertices from a given :class:`Lump` entity.
+    Applies the transformation :class:`~ezdxf.math.Matrix44` `m` to all vertices if not
     ``None``.
 
     Args:

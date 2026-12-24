@@ -1,6 +1,6 @@
 # Copyright (c) 2019-2026 Manfred Moitzi
 # License: MIT License
-""" :class:`DXFEntity` is the super class of all DXF entities.
+""":class:`DXFEntity` is the super class of all DXF entities.
 
 The current entity system uses the features of the latest supported DXF version.
 

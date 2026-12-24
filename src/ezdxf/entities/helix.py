@@ -84,9 +84,7 @@ class Helix(Spline):
     ) -> DXFNamespace:
         dxf = super().load_dxf_attribs(processor)
         if processor:
-            processor.fast_load_dxfattribs(
-                dxf, acdb_helix_group_codes, 3, recover=True
-            )
+            processor.fast_load_dxfattribs(dxf, acdb_helix_group_codes, 3, recover=True)
         return dxf
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:
@@ -115,8 +113,6 @@ class Helix(Spline):
         self.dxf.axis_base_point = m.transform(self.dxf.axis_base_point)
         self.dxf.axis_vector = m.transform_direction(self.dxf.axis_vector)
         self.dxf.start_point = m.transform(self.dxf.start_point)
-        self.dxf.radius = m.transform_direction(
-            (self.dxf.radius, 0, 0)
-        ).magnitude
+        self.dxf.radius = m.transform_direction((self.dxf.radius, 0, 0)).magnitude
         self.post_transform(m)
         return self

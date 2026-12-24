@@ -44,9 +44,7 @@ class LinearDimension(BaseDimensionRenderer):
             # for ezdxf (just set `base` argument)
             measurement.text_movement_rule = 2
 
-        self.oblique_angle: float = self.dimension.get_dxf_attrib(
-            "oblique_angle", 90
-        )
+        self.oblique_angle: float = self.dimension.get_dxf_attrib("oblique_angle", 90)
         self.dim_line_angle: float = self.dimension.get_dxf_attrib("angle", 0)
         self.dim_line_angle_rad: float = math.radians(self.dim_line_angle)
         self.ext_line_angle: float = self.dim_line_angle + self.oblique_angle
@@ -61,12 +59,8 @@ class LinearDimension(BaseDimensionRenderer):
         self.ext1_line_start = Vec2(self.dimension.dxf.defpoint2)
         self.ext2_line_start = Vec2(self.dimension.dxf.defpoint3)
 
-        ext1_ray = ConstructionRay(
-            self.ext1_line_start, angle=self.ext_line_angle_rad
-        )
-        ext2_ray = ConstructionRay(
-            self.ext2_line_start, angle=self.ext_line_angle_rad
-        )
+        ext1_ray = ConstructionRay(self.ext1_line_start, angle=self.ext_line_angle_rad)
+        ext2_ray = ConstructionRay(self.ext2_line_start, angle=self.ext_line_angle_rad)
         dim_line_ray = ConstructionRay(
             self.dimension.dxf.defpoint, angle=self.dim_line_angle_rad
         )
@@ -78,9 +72,7 @@ class LinearDimension(BaseDimensionRenderer):
         if self.dim_line_start == self.dim_line_end:
             self.dim_line_vec = Vec2.from_angle(self.dim_line_angle_rad)
         else:
-            self.dim_line_vec = (
-                self.dim_line_end - self.dim_line_start
-            ).normalize()
+            self.dim_line_vec = (self.dim_line_end - self.dim_line_start).normalize()
 
         # set dimension defpoint to expected location - 3D vertex required!
         self.dimension.dxf.defpoint = Vec3(self.dim_line_start)
@@ -94,9 +86,7 @@ class LinearDimension(BaseDimensionRenderer):
         # 1 .. move wide text up
         # 2 .. move wide text down
         # None .. ignore
-        self.move_wide_text: Optional[bool] = self.dim_style.pop(
-            "move_wide_text", None
-        )
+        self.move_wide_text: Optional[bool] = self.dim_style.pop("move_wide_text", None)
 
         # actual text width in drawing units
         self._total_text_width: float = 0
@@ -126,9 +116,7 @@ class LinearDimension(BaseDimensionRenderer):
                 and abs(measurement.text_vertical_position) < 0.7
             ):
                 # vertical centered text needs also space for arrows
-                required_space = (
-                    self._total_text_width + 2 * self.arrows.arrow_size
-                )
+                required_space = self._total_text_width + 2 * self.arrows.arrow_size
             else:
                 required_space = self._total_text_width
             measurement.is_wide_text = required_space > raw_measurement
@@ -157,9 +145,7 @@ class LinearDimension(BaseDimensionRenderer):
                         measurement.text_shift_v += shift_value
                 elif self.move_wide_text == 2:  # move text down
                     measurement.text_shift_v = -shift_value
-                    if (
-                        measurement.vertical_placement == 1
-                    ):  # text above dimension line
+                    if measurement.vertical_placement == 1:  # text above dimension line
                         # shift again
                         measurement.text_shift_v -= shift_value
 
@@ -170,15 +156,9 @@ class LinearDimension(BaseDimensionRenderer):
             rotation: float = measurement.text_rotation
             if measurement.user_text_rotation is not None:
                 rotation = measurement.user_text_rotation
-            elif (
-                measurement.text_is_outside
-                and measurement.text_outside_horizontal
-            ):
+            elif measurement.text_is_outside and measurement.text_outside_horizontal:
                 rotation = 0.0
-            elif (
-                measurement.text_is_inside
-                and measurement.text_inside_horizontal
-            ):
+            elif measurement.text_is_inside and measurement.text_inside_horizontal:
                 rotation = 0.0
             measurement.text_rotation = rotation
 
@@ -196,9 +176,7 @@ class LinearDimension(BaseDimensionRenderer):
                 self.dimension.dxf.text_midpoint = measurement.text_location
 
     def init_measurement(self, color: int, scale: float) -> Measurement:
-        return LengthMeasurement(
-            self.dim_style, self.default_color, self.dim_scale
-        )
+        return LengthMeasurement(self.dim_style, self.default_color, self.dim_scale)
 
     def render(self, block: GenericLayoutType) -> None:
         """Main method to create dimension geometry of basic DXF entities in the
@@ -246,9 +224,7 @@ class LinearDimension(BaseDimensionRenderer):
                 text, measurement.text_location, measurement.text_rotation
             )
             if measurement.has_leader:
-                self.add_leader(
-                    self.dim_line_center, self.leader1, self.leader2
-                )
+                self.add_leader(self.dim_line_center, self.leader1, self.leader2)
 
         # add POINT entities at definition points
         self.geometry.add_defpoints(
@@ -264,9 +240,7 @@ class LinearDimension(BaseDimensionRenderer):
         measurement = self.measurement
         if measurement.has_relative_text_movement:
             location = self.default_text_location()
-            location = measurement.apply_text_shift(
-                location, measurement.text_rotation
-            )
+            location = measurement.apply_text_shift(location, measurement.text_rotation)
             self.location_override(location)
 
         if measurement.user_location is not None:
@@ -298,9 +272,7 @@ class LinearDimension(BaseDimensionRenderer):
             location = (start if halign == 3 else end) - hvec
             # vertical location
             vdist = ext_lines.extension_above + self._total_text_width / 2.0
-            location += Vec2.from_deg_angle(self.ext_line_angle).normalize(
-                vdist
-            )
+            location += Vec2.from_deg_angle(self.ext_line_angle).normalize(vdist)
         else:
             # relocate outside text to center location
             if measurement.text_is_outside:
@@ -314,9 +286,7 @@ class LinearDimension(BaseDimensionRenderer):
                     + self.arrows.arrow_size
                     + measurement.text_gap
                 )
-                if (
-                    halign == 1
-                ):  # positions the text next to the first extension line
+                if halign == 1:  # positions the text next to the first extension line
                     location = start + (self.dim_line_vec * hdist)
                 else:  # positions the text next to the second extension line
                     location = end - (self.dim_line_vec * hdist)
@@ -398,9 +368,7 @@ class LinearDimension(BaseDimensionRenderer):
                         arrows.arrow1_name, start, scale, start_angle
                     )
                 if arrow2:
-                    end = connection_point(
-                        arrows.arrow2_name, end, scale, end_angle
-                    )
+                    end = connection_point(arrows.arrow2_name, end, scale, end_angle)
             else:
                 # add additional extension lines to arrows placed outside of
                 # dimension extension lines
@@ -440,9 +408,7 @@ class LinearDimension(BaseDimensionRenderer):
                 dxfattribs=attribs,
             )
 
-    def add_measurement_text(
-        self, dim_text: str, pos: Vec2, rotation: float
-    ) -> None:
+    def add_measurement_text(self, dim_text: str, pos: Vec2, rotation: float) -> None:
         """Add measurement text to dimension BLOCK.
 
         Args:
@@ -483,13 +449,9 @@ class LinearDimension(BaseDimensionRenderer):
                     start, center, dxfattribs=attribs, remove_hidden_lines=True
                 )
             if not dim_line.suppress2:
-                self.add_line(
-                    center, end, dxfattribs=attribs, remove_hidden_lines=True
-                )
+                self.add_line(center, end, dxfattribs=attribs, remove_hidden_lines=True)
         else:
-            self.add_line(
-                start, end, dxfattribs=attribs, remove_hidden_lines=True
-            )
+            self.add_line(start, end, dxfattribs=attribs, remove_hidden_lines=True)
 
     def extension_line_points(
         self, start: Vec2, end: Vec2, text_above_extline=False
@@ -537,9 +499,7 @@ class LinearDimension(BaseDimensionRenderer):
         from_ucs("defpoint2", ucs.to_wcs)
         from_ucs("defpoint3", ucs.to_wcs)
         from_ucs("text_midpoint", ucs.to_ocs)
-        self.dimension.dxf.angle = ucs.to_ocs_angle_deg(
-            self.dimension.dxf.angle
-        )
+        self.dimension.dxf.angle = ucs.to_ocs_angle_deg(self.dimension.dxf.angle)
 
 
 CAN_SUPPRESS_ARROW1 = {
@@ -558,9 +518,7 @@ CAN_SUPPRESS_ARROW1 = {
 }
 
 
-def sort_projected_points(
-    points: Iterable[UVec], angle: float = 0
-) -> list[Vec2]:
+def sort_projected_points(points: Iterable[UVec], angle: float = 0) -> list[Vec2]:
     direction = Vec2.from_deg_angle(angle)
     projected_vectors = [(direction.project(Vec2(p)), p) for p in points]
     return [p for projection, p in sorted(projected_vectors)]

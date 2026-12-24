@@ -120,9 +120,7 @@ def feedback(optimizer: ga.GeneticOptimizer):
 
 def genetic_probing(data, seed):
     random.seed(seed)
-    optimizer = ga.GeneticOptimizer(
-        TSPEvaluator(data), 1000, max_fitness=BEST_OVERALL
-    )
+    optimizer = ga.GeneticOptimizer(TSPEvaluator(data), 1000, max_fitness=BEST_OVERALL)
     optimizer.reset_fitness(-1e99)  # required for searching for shortest path
     optimizer.max_stagnation = 300
     optimizer.selection = ga.RankBasedSelection()
@@ -147,9 +145,7 @@ def genetic_probing(data, seed):
     best_dist = abs(evaluator.evaluate(optimizer.best_dna))
     percent = best_dist / abs(BEST_OVERALL) * 100
     print(f"Shortest path overall: {abs(BEST_OVERALL):.3f}")
-    print(
-        f"Shortest path found (seed={seed}): {best_dist:.3f} ({percent:.1f}%)"
-    )
+    print(f"Shortest path found (seed={seed}): {best_dist:.3f} ({percent:.1f}%)")
     print(optimizer.best_dna)
     name = f"bay29, dist={int(best_dist)} ({percent:.1f}%), seed={seed}"
     show_log(optimizer.log, name)

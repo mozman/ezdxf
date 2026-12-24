@@ -129,6 +129,7 @@ def format_shape_data_string(data: Sequence[int]) -> list[bytes]:
 
 class ShapeFile:
     """Low level representation of a SHX/SHP file."""
+
     def __init__(
         self,
         name: bytes,
@@ -651,6 +652,7 @@ VEC_Y = [0, 0.5, 1, 1, 1, 1, 1, 0.5, 0, -0.5, -1, -1, -1, -1, -1, -0.5]
 
 class ShapeRenderer:
     """Low level glyph renderer for SHX/SHP fonts."""
+
     def __init__(
         self,
         p: path.Path,

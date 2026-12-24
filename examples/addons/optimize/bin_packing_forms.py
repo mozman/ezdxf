@@ -73,6 +73,7 @@ def run_optimizer(packer):
             f"fitness: {optimizer.best_fitness:.3f}"
         )
         return False
+
     evaluator = bp.SubSetEvaluator(packer)
     optimizer = ga.GeneticOptimizer(evaluator, max_generations=GENERATIONS)
     optimizer.name = "pack item subset"
@@ -112,9 +113,7 @@ def get_packer(items: Iterable[DXFGraphic], width, height) -> bp.AbstractPacker:
 
 
 def add_bbox(msp, box: BoundingBox, color: int):
-    msp.add_lwpolyline(
-        box.rect_vertices(), close=True, dxfattribs={"color": color}
-    )
+    msp.add_lwpolyline(box.rect_vertices(), close=True, dxfattribs={"color": color})
 
 
 def make_debug_doc():

@@ -27,13 +27,11 @@ class DNA(abc.ABC):
     _data: list
 
     @abc.abstractmethod
-    def reset(self, values: Iterable):
-        ...
+    def reset(self, values: Iterable): ...
 
     @property
     @abc.abstractmethod
-    def is_valid(self) -> bool:
-        ...
+    def is_valid(self) -> bool: ...
 
     def copy(self):
         return copy.deepcopy(self)
@@ -62,8 +60,7 @@ class DNA(abc.ABC):
         return iter(self._data)
 
     @abc.abstractmethod
-    def flip_mutate_at(self, index: int) -> None:
-        ...
+    def flip_mutate_at(self, index: int) -> None: ...
 
 
 def dna_fitness(dna: DNA) -> float:
@@ -74,8 +71,7 @@ class Mutate(abc.ABC):
     """Abstract mutation."""
 
     @abc.abstractmethod
-    def mutate(self, dna: DNA, rate: float):
-        ...
+    def mutate(self, dna: DNA, rate: float): ...
 
 
 class FlipMutate(Mutate):
@@ -413,20 +409,17 @@ class Selection(abc.ABC):
     """Abstract selection class."""
 
     @abc.abstractmethod
-    def pick(self, count: int) -> Iterable[DNA]:
-        ...
+    def pick(self, count: int) -> Iterable[DNA]: ...
 
     @abc.abstractmethod
-    def reset(self, candidates: Iterable[DNA]):
-        ...
+    def reset(self, candidates: Iterable[DNA]): ...
 
 
 class Evaluator(abc.ABC):
     """Abstract evaluation class."""
 
     @abc.abstractmethod
-    def evaluate(self, dna: DNA) -> float:
-        ...
+    def evaluate(self, dna: DNA) -> float: ...
 
 
 class Log:
@@ -463,9 +456,7 @@ class HallOfFame:
         self._unique_entries = dict()
 
     def __iter__(self):
-        return (
-            self._unique_entries[k] for k in self._sorted_keys()[: self.count]
-        )
+        return (self._unique_entries[k] for k in self._sorted_keys()[: self.count])
 
     def _sorted_keys(self):
         return sorted(self._unique_entries.keys(), reverse=True)
@@ -648,9 +639,7 @@ class GeneticOptimizer:
 
     def filter_threshold(self, candidates: Sequence[DNA]) -> Iterable[DNA]:
         if self.threshold > 0.0:
-            return threshold_filter(
-                candidates, self.best_fitness, self.threshold
-            )
+            return threshold_filter(candidates, self.best_fitness, self.threshold)
         else:
             return candidates
 
@@ -714,8 +703,6 @@ class TournamentSelection(Selection):
 
     def pick(self, count: int) -> Iterable[DNA]:
         for _ in range(count):
-            values = [
-                random.choice(self._candidates) for _ in range(self.candidates)
-            ]
+            values = [random.choice(self._candidates) for _ in range(self.candidates)]
             values.sort(key=dna_fitness)
             yield values[-1]

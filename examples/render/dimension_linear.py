@@ -197,17 +197,13 @@ def example_for_all_text_placings_R12():
 def example_for_all_text_placings_ucs_R12():
     ucs = UCS(origin=(10, 10, 0), ux=(3, 1, 0), uz=(0, 0, 1))
     doc = ezdxf.new("R12", setup=True)
-    example_for_all_text_placings(
-        doc, "dim_linear_text_placing_ucs_R12.dxf", ucs
-    )
+    example_for_all_text_placings(doc, "dim_linear_text_placing_ucs_R12.dxf", ucs)
 
 
 def example_for_all_text_placings_in_space_R12():
     ucs = UCS(ux=(1, 1, 0), uy=(0, 0, 1))
     doc = ezdxf.new("R12", setup=True)
-    example_for_all_text_placings(
-        doc, "dim_linear_text_placing_in_space_R12.dxf", ucs
-    )
+    example_for_all_text_placings(doc, "dim_linear_text_placing_in_space_R12.dxf", ucs)
 
 
 def example_for_all_text_placings_R2007():
@@ -220,9 +216,7 @@ def example_for_all_text_placings_ucs_R2007():
     ucs = UCS(origin=(10, 10, 0), ux=(3, 1, 0), uz=(0, 0, 1))
     doc = ezdxf.new("R2007", setup=True)
     set_text_style(doc)
-    example_for_all_text_placings(
-        doc, "dim_linear_text_placing_ucs_R2007.dxf", ucs
-    )
+    example_for_all_text_placings(doc, "dim_linear_text_placing_ucs_R2007.dxf", ucs)
 
 
 def example_for_all_text_placings_in_space_R2007():
@@ -382,9 +376,7 @@ def example_for_all_text_placings(doc, filename, ucs=None):
         location = Vec3(x + 3, y + 3, 0)
         dim.set_location(location, leader=leader)
         dim.render(ucs=ucs, discard=BRICSCAD)
-        add_text(
-            [f"usr absolute={location}", f"leader={leader}"], insert=Vec3(x, y)
-        )
+        add_text([f"usr absolute={location}", f"leader={leader}"], insert=Vec3(x, y))
 
         x += 4
         dim = msp.add_linear_dim(
@@ -397,9 +389,7 @@ def example_for_all_text_placings(doc, filename, ucs=None):
         relative = Vec3(-1, +1)  # relative to dimline center
         dim.set_location(relative, leader=leader, relative=True)
         dim.render(ucs=ucs, discard=BRICSCAD)
-        add_text(
-            [f"usr relative={relative}", f"leader={leader}"], insert=Vec3(x, y)
-        )
+        add_text([f"usr relative={relative}", f"leader={leader}"], insert=Vec3(x, y))
 
         x += 4
         dim = msp.add_linear_dim(
@@ -532,14 +522,10 @@ def example_multi_point_linear_dimension():
     msp.add_lwpolyline(points)
 
     # create quick a new DIMSTYLE as alternative to overriding DIMSTYLE attributes
-    dimstyle = cast(
-        DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "WITHTFILL")
-    )
+    dimstyle = cast(DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "WITHTFILL"))
     dimstyle.dxf.dimtfill = 1
 
-    msp.add_multi_point_linear_dim(
-        base=(0, 5), points=points, dimstyle="WITHTFILL"
-    )
+    msp.add_multi_point_linear_dim(base=(0, 5), points=points, dimstyle="WITHTFILL")
     doc.saveas(CWD / f"multi_point_linear_dim_R2007.dxf")
 
 
@@ -548,9 +534,7 @@ def random_point(start, end):
     return Vec3(start + random.random() * dist, start + random.random() * dist)
 
 
-def example_random_multi_point_linear_dimension(
-    count=10, length=20, discard=BRICSCAD
-):
+def example_random_multi_point_linear_dimension(count=10, length=20, discard=BRICSCAD):
     """Example for using the ezdxf "multipoint linear dimension" feature, which
     generates dimension entities for multiple points at ones and tries to move
     dimension text to a readable location.
@@ -566,16 +550,12 @@ def example_random_multi_point_linear_dimension(
     msp.add_lwpolyline(points, dxfattribs={"color": 1})
 
     # create quick a new DIMSTYLE as alternative to overriding DIMSTYLE attributes
-    dimstyle = cast(
-        DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "WITHTFILL")
-    )
+    dimstyle = cast(DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "WITHTFILL"))
 
     dimstyle.dxf.dimtfill = 1
     dimstyle.dxf.dimdec = 2
 
-    dimstyle = cast(
-        DimStyle, doc.dimstyles.duplicate_entry("WITHTFILL", "WITHTXT")
-    )
+    dimstyle = cast(DimStyle, doc.dimstyles.duplicate_entry("WITHTFILL", "WITHTXT"))
     dimstyle.dxf.dimblk = ezdxf.ARROWS.closed
     dimstyle.dxf.dimtxsty = "STANDARD"
     dimstyle.dxf.dimrnd = 0.5
@@ -669,26 +649,20 @@ def linear_tutorial_using_tolerances(version=DXFVERSION):
     # DO NOT RENDER BY EZDXF for DXF R12
     discard = version == "R12"
 
-    tol_style = cast(
-        DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "TOLERANCE")
-    )
+    tol_style = cast(DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "TOLERANCE"))
     # not all features are supported by DXF R12:
     # zero suppression (DIMTZIN), align (DIMTOLJ) and dec (DIMTDEC) require
     # DXF R2000+
-    tol_style.set_tolerance(
-        0.1, hfactor=0.5, align=MTextLineAlignment.TOP, dec=2
+    tol_style.set_tolerance(0.1, hfactor=0.5, align=MTextLineAlignment.TOP, dec=2)
+    msp.add_linear_dim(base=(0, 3), p1=(0, 0), p2=(10, 0), dimstyle="tolerance").render(
+        discard=discard
     )
-    msp.add_linear_dim(
-        base=(0, 3), p1=(0, 0), p2=(10, 0), dimstyle="tolerance"
-    ).render(discard=discard)
 
     dim = msp.add_linear_dim(
         base=(0, 3), p1=(15, 0), p2=(15.5, 0), dimstyle="tolerance"
     )
     # set tolerance attributes by dim style override
-    dim.set_tolerance(
-        0.1, 0.15, hfactor=0.4, align=MTextLineAlignment.MIDDLE, dec=2
-    )
+    dim.set_tolerance(0.1, 0.15, hfactor=0.4, align=MTextLineAlignment.MIDDLE, dec=2)
     dim.render(discard=discard)
 
     doc.saveas(CWD / f"dimensions_with_tolerance_{version}.dxf")
@@ -718,12 +692,12 @@ def linear_tutorial_using_limits(version=DXFVERSION):
     # zero suppression (DIMTZIN), align (DIMTOLJ) and dec (DIMTDEC) require DXF R2000+
     tol_style.set_limits(upper=0.1, lower=0.1, hfactor=0.5, dec=2)
 
-    msp.add_linear_dim(
-        base=(0, 3), p1=(0, 0), p2=(10, 0), dimstyle="limits"
-    ).render(discard=discard)
-    msp.add_linear_dim(
-        base=(0, 3), p1=(15, 0), p2=(15.5, 0), dimstyle="limits"
-    ).render(discard=discard)
+    msp.add_linear_dim(base=(0, 3), p1=(0, 0), p2=(10, 0), dimstyle="limits").render(
+        discard=discard
+    )
+    msp.add_linear_dim(base=(0, 3), p1=(15, 0), p2=(15.5, 0), dimstyle="limits").render(
+        discard=discard
+    )
     doc.saveas(CWD / f"dimensions_with_limits_{version}.dxf")
 
 
@@ -738,22 +712,14 @@ def linear_tutorial_using_tvp():
     style = cast(DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "TVP"))
     # shift text upwards
     style.set_text_align(valign="center", vshift=2.0)
-    msp.add_linear_dim(
-        base=(0, 3), p1=(0, 0), p2=(10, 0), dimstyle="TVP"
-    ).render()
-    msp.add_linear_dim(
-        base=(0, 3), p1=(15, 0), p2=(15.5, 0), dimstyle="TVP"
-    ).render()
+    msp.add_linear_dim(base=(0, 3), p1=(0, 0), p2=(10, 0), dimstyle="TVP").render()
+    msp.add_linear_dim(base=(0, 3), p1=(15, 0), p2=(15.5, 0), dimstyle="TVP").render()
 
     style = cast(DimStyle, doc.dimstyles.duplicate_entry("EZDXF", "TVP2"))
     # shift text downwards
     style.set_text_align(valign="center", vshift=-2.0)
-    msp.add_linear_dim(
-        base=(0, 7), p1=(0, 5), p2=(10, 5), dimstyle="TVP2"
-    ).render()
-    msp.add_linear_dim(
-        base=(0, 7), p1=(15, 5), p2=(15.5, 5), dimstyle="TVP2"
-    ).render()
+    msp.add_linear_dim(base=(0, 7), p1=(0, 5), p2=(10, 5), dimstyle="TVP2").render()
+    msp.add_linear_dim(base=(0, 7), p1=(15, 5), p2=(15.5, 5), dimstyle="TVP2").render()
 
     doc.saveas(CWD / "dimensions_with_dimtvp.dxf")
 
@@ -814,9 +780,7 @@ def linear_EZ_CM(fmt):
     ezdxf.setup_dimstyle(doc, fmt)
 
     msp.add_line((0, 0), (100, 0))
-    msp.add_linear_dim(
-        base=(0, 100), p1=(0, 0), p2=(100, 0), dimstyle=fmt
-    ).render()
+    msp.add_linear_dim(base=(0, 100), p1=(0, 0), p2=(100, 0), dimstyle=fmt).render()
     doc.saveas(CWD / f"dim_linear_R12_{fmt}.dxf")
 
 
@@ -826,9 +790,7 @@ def linear_EZ_MM(fmt):
     ezdxf.setup_dimstyle(doc, fmt)
 
     msp.add_line((0, 0), (1000, 0))
-    msp.add_linear_dim(
-        base=(0, 1000), p1=(0, 0), p2=(1000, 0), dimstyle=fmt
-    ).render()
+    msp.add_linear_dim(base=(0, 1000), p1=(0, 0), p2=(1000, 0), dimstyle=fmt).render()
     doc.saveas(CWD / f"dim_linear_R12_{fmt}.dxf")
 
 

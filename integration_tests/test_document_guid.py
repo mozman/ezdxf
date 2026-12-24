@@ -52,5 +52,5 @@ def test_version_guid_changes_at_export(tmp_path):
     assert doc1.header[VERSION_GUID] == doc2.header[VERSION_GUID]
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

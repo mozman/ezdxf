@@ -48,6 +48,6 @@ def place_by_ucs():
     doc.saveas(CWD / "mtext_ucs.dxf")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     place_by_extrusion_vector()
     place_by_ucs()

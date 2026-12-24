@@ -48,9 +48,7 @@ def fillet_tool():
     msp = doc.modelspace()
 
     for angle in range(-165, 180, 15):
-        points = Vec3.list(
-            [(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)]
-        )
+        points = Vec3.list([(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)])
         p = fillet(points, radius=10.0)
         msp.add_polyline3d(p.flattening(0.1))
 
@@ -62,9 +60,7 @@ def polygonal_fillet_tool():
     msp = doc.modelspace()
 
     for angle in range(-165, 180, 15):
-        points = Vec3.list(
-            [(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)]
-        )
+        points = Vec3.list([(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)])
         p = polygonal_fillet(points, radius=10.0, count=16)
         msp.add_polyline3d(p.flattening(0))
 

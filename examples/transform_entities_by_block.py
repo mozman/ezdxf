@@ -43,5 +43,5 @@ def main(size=5):
     doc.saveas(CWD / "transformation_example_after.dxf")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

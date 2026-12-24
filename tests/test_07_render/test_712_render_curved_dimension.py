@@ -108,8 +108,7 @@ def test_dimension_line_divided_by_measurement_text(doc: Drawing, s, e):
     arcs = dim.dimension.get_geometry_block().query("ARC")
     assert len(arcs) == 2
     assert sum(
-        arc_angle_span_deg(arc.dxf.start_angle, arc.dxf.end_angle)
-        for arc in arcs
+        arc_angle_span_deg(arc.dxf.start_angle, arc.dxf.end_angle) for arc in arcs
     ) < arc_angle_span_deg(
         s, e
     ), "sum of visual arcs should be smaller than the full arc"

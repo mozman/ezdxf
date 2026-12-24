@@ -72,9 +72,7 @@ TRICKY = Matrix(
 )
 
 
-def are_close_vectors(
-    v1: Iterable[float], v2: Iterable[float], abs_tol: float = 1e-12
-):
+def are_close_vectors(v1: Iterable[float], v2: Iterable[float], abs_tol: float = 1e-12):
     for i, j in zip(v1, v2):
         assert math.isclose(i, j, abs_tol=abs_tol)
 

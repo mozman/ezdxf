@@ -43,7 +43,9 @@ COPLANAR = 0  # all the vertices are within EPSILON distance from plane
 FRONT = 1  # all the vertices are in front of the plane
 BACK = 2  # all the vertices are at the back of the plane
 SPANNING = 3  # some vertices are in front, some in the back
-PLANE_EPSILON = 1e-5  # Tolerance used by split_polygon() to decide if a point is on the plane.
+PLANE_EPSILON = (
+    1e-5  # Tolerance used by split_polygon() to decide if a point is on the plane.
+)
 
 
 class Plane:
@@ -283,9 +285,7 @@ class BSPNode:
         # split all other polygons at the split plane
         for poly in polygons[1:]:
             # coplanar front and back polygons go into self.polygons
-            self.plane.split_polygon(
-                poly, self.polygons, self.polygons, front, back
-            )
+            self.plane.split_polygon(poly, self.polygons, self.polygons, front, back)
         # recursively build the BSP tree
         if len(front) > 0:
             if self.front is None:

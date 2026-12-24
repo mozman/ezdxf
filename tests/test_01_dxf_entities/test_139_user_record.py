@@ -194,10 +194,7 @@ class TestUserRecord:
 
 
 def test_parse_binary_data():
-    assert (
-        parse_binary_data(Tags.from_text(BINARY_DATA))
-        == b"0123456789\xab\xba" * 2
-    )
+    assert parse_binary_data(Tags.from_text(BINARY_DATA)) == b"0123456789\xab\xba" * 2
 
 
 class TestBinaryRecord:

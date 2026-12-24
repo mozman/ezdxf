@@ -40,9 +40,7 @@ def calc(dxffile):
     inner_walls = groups.get(
         ("LINE", "AR_ME_IW")
     )  # all LINE entities on layer 'AR_ME_IW'
-    beams = groups.get(
-        ("LINE", "AR_ME_TR")
-    )  # all LINE entities on layer 'AR_ME_TR'
+    beams = groups.get(("LINE", "AR_ME_TR"))  # all LINE entities on layer 'AR_ME_TR'
 
     with open(outname(dxffile), "wt", encoding="utf-8") as f:
         f.write("File: {}\n".format(dxffile))

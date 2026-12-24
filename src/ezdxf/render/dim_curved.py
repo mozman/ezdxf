@@ -208,9 +208,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
         self.arc_angle_span_rad: float = arc_angle_span_rad(
             self.start_angle_rad, self.end_angle_rad
         )
-        self.center_angle_rad = (
-            self.start_angle_rad + self.arc_angle_span_rad / 2.0
-        )
+        self.center_angle_rad = self.start_angle_rad + self.arc_angle_span_rad / 2.0
 
         # Additional required parameters but calculated later by sub-classes:
         self.ext1_start = Vec2()  # start of 1st extension line
@@ -278,8 +276,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
         ...
 
     @abstractmethod
-    def get_defpoints(self) -> list[Vec2]:
-        ...
+    def get_defpoints(self) -> list[Vec2]: ...
 
     def transform_ucs_to_wcs(self) -> None:
         """Transforms dimension definition points into WCS or if required into
@@ -302,9 +299,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
 
     def default_location(self, shift: float = 0.0) -> Vec2:
         radius = (
-            self.dim_line_radius
-            + self.measurement.text_vertical_distance()
-            + shift
+            self.dim_line_radius + self.measurement.text_vertical_distance() + shift
         )
         text_radial_dir = Vec2.from_angle(self.center_angle_rad)
         return self.center_of_arc + text_radial_dir * radius
@@ -373,9 +368,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
                 if measurement.is_wide_text:
                     # move measurement text "above" the extension line endings:
                     shift_text_upwards = self.extension_lines.extension_above
-            measurement.text_location = self.default_location(
-                shift=shift_text_upwards
-            )
+            measurement.text_location = self.default_location(shift=shift_text_upwards)
             if (
                 measurement.text_valign > 0 and not has_text_shifting
             ):  # not in the center and no text shifting is applied
@@ -392,9 +385,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
                 # Moves the dimension line with dimension text and
                 # aligns the text direction perpendicular to the connection
                 # line from the arc center to the text center:
-                self.dim_line_radius = (
-                    self.center_of_arc - user_location
-                ).magnitude
+                self.dim_line_radius = (self.center_of_arc - user_location).magnitude
                 # Attributes about the text and arrow fitting have to be
                 # updated now:
                 self.setup_text_and_arrow_fitting()
@@ -427,9 +418,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
                     text_tangential_dir * measurement.text_shift_h
                 )
             if measurement.text_shift_v:
-                measurement.text_location += (
-                    text_radial_dir * measurement.text_shift_v
-                )
+                measurement.text_location += text_radial_dir * measurement.text_shift_v
 
         # apply user text rotation; rotation in degrees:
         if measurement.user_text_rotation is None:
@@ -497,13 +486,9 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
     def add_extension_lines(self) -> None:
         ext_lines = self.extension_lines
         if not ext_lines.suppress1:
-            self._add_ext_line(
-                self.ext1_start, self.ext1_dir, ext_lines.dxfattribs(1)
-            )
+            self._add_ext_line(self.ext1_start, self.ext1_dir, ext_lines.dxfattribs(1))
         if not ext_lines.suppress2:
-            self._add_ext_line(
-                self.ext2_start, self.ext2_dir, ext_lines.dxfattribs(2)
-            )
+            self._add_ext_line(self.ext2_start, self.ext2_dir, ext_lines.dxfattribs(2))
 
     def _add_ext_line(self, start: Vec2, direction: Vec2, dxfattribs) -> None:
         ext_lines = self.extension_lines
@@ -663,9 +648,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
             dxfattribs=self.dimension_line.dxfattribs(),
         )
 
-    def add_measurement_text(
-        self, dim_text: str, pos: Vec2, rotation: float
-    ) -> None:
+    def add_measurement_text(self, dim_text: str, pos: Vec2, rotation: float) -> None:
         """Add measurement text to dimension BLOCK.
 
         Args:
@@ -679,9 +662,7 @@ class _CurvedDimensionLine(BaseDimensionRenderer):
 
 
 class _AngularCommonBase(_CurvedDimensionLine):
-    def init_tolerance(
-        self, scale: float, measurement: Measurement
-    ) -> Tolerance:
+    def init_tolerance(self, scale: float, measurement: Measurement) -> Tolerance:
         return AngularTolerance(
             self.dim_style,
             cap_height=measurement.text_height,
@@ -691,9 +672,7 @@ class _AngularCommonBase(_CurvedDimensionLine):
         )
 
     def init_measurement(self, color: int, scale: float) -> Measurement:
-        return AngleMeasurement(
-            self.dim_style, self.default_color, self.dim_scale
-        )
+        return AngleMeasurement(self.dim_style, self.default_color, self.dim_scale)
 
     def update_measurement(self) -> None:
         self.measurement.update(self.arc_angle_span_rad)
@@ -789,20 +768,12 @@ class AngularDimension(_AngularCommonBase):
 
     def get_ext1_dir(self) -> Vec2:
         center = self.center_of_arc
-        start = (
-            self.leg1_end
-            if self.leg1_start.isclose(center)
-            else self.leg1_start
-        )
+        start = self.leg1_end if self.leg1_start.isclose(center) else self.leg1_start
         return (start - center).normalize()
 
     def get_ext2_dir(self) -> Vec2:
         center = self.center_of_arc
-        start = (
-            self.leg2_end
-            if self.leg2_start.isclose(center)
-            else self.leg2_start
-        )
+        start = self.leg2_end if self.leg2_start.isclose(center) else self.leg2_start
         return (start - center).normalize()
 
 
@@ -930,9 +901,7 @@ class ArcLengthDimension(_CurvedDimensionLine):
         ]
 
     def init_measurement(self, color: int, scale: float) -> Measurement:
-        return ArcLengthMeasurement(
-            self.dim_style, self.default_color, self.dim_scale
-        )
+        return ArcLengthMeasurement(self.dim_style, self.default_color, self.dim_scale)
 
     def get_center_of_arc(self) -> Vec2:
         return self.center_of_arc
@@ -952,9 +921,7 @@ class ArcLengthDimension(_CurvedDimensionLine):
         self.measurement.update(arc_length)
 
 
-def detect_closer_defpoint(
-    direction: Vec2, base: Vec2, p1: Vec2, p2: Vec2
-) -> Vec2:
+def detect_closer_defpoint(direction: Vec2, base: Vec2, p1: Vec2, p2: Vec2) -> Vec2:
     # Calculate the projected distance onto the (normalized) direction vector:
     d0 = direction.dot(base)
     d1 = direction.dot(p1)

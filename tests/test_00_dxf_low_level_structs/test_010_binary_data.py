@@ -14,7 +14,7 @@ def test_hexstr_data_to_bytes_1():
 
 
 def test_hexstr_data_to_bytes_2():
-    assert hex_strings_to_bytes(["F0F0", "1A1C"]) == b"\xF0\xF0\x1A\x1C"
+    assert hex_strings_to_bytes(["F0F0", "1A1C"]) == b"\xf0\xf0\x1a\x1c"
 
 
 def test_bytes_to_hexstr():

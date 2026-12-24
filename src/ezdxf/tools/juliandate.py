@@ -15,9 +15,7 @@ class JulianDate:
         self.result: float = self.julian_date() + self.fractional_day()
 
     def fractional_day(self) -> float:
-        seconds = (
-            self.date.hour * 3600.0 + self.date.minute * 60.0 + self.date.second
-        )
+        seconds = self.date.hour * 3600.0 + self.date.minute * 60.0 + self.date.second
         return seconds / 86400.0
 
     def julian_date(self) -> float:
@@ -43,7 +41,7 @@ class CalendarDate:
             g = floor((Z - 1867216.25) / 36524.25)  # gregorian calendar
             A = Z + 1 + g - floor(g / 4.0)
 
-        B = A + 1524.
+        B = A + 1524.0
         C = floor((B - 122.1) / 365.25)
         D = floor(365.25 * C)
         E = floor((B - D) / 30.6001)

@@ -22,7 +22,7 @@ modelspace.add_ellipse(
     major_axis=(3, 1),
     ratio=0.65,
     start_param=0,  # in range from 0 to 2*pi
-    end_param=math.pi,   # in range from 0 to 2*pi
+    end_param=math.pi,  # in range from 0 to 2*pi
     dxfattribs={
         "layer": "test",
         "linetype": "DASHED",

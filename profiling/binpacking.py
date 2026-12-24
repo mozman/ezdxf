@@ -45,9 +45,7 @@ def make_3d_packer(items) -> bp.Packer:
 
 def setup_flat_packer(n: int) -> bp.FlatPacker:
     items = make_sample(n, 20, 20, 20)
-    packer = make_flat_packer(
-        ((round(w) + 1, round(h) + 1) for w, h, d in items)
-    )
+    packer = make_flat_packer(((round(w) + 1, round(h) + 1) for w, h, d in items))
     area = packer.get_unfitted_volume()
     w = round(math.sqrt(area) / 2.0)
     h = w * 1.60
@@ -94,9 +92,7 @@ def run_shuffle(packer: bp.AbstractPacker, shuffle_count: int):
     print_result(p0, t1 - t0)
 
 
-def make_subset_optimizer(
-    packer: bp.AbstractPacker, generations: int, dna_count: int
-):
+def make_subset_optimizer(packer: bp.AbstractPacker, generations: int, dna_count: int):
     evaluator = bp.SubSetEvaluator(packer)
     optimizer = ga.GeneticOptimizer(evaluator, max_generations=generations)
     optimizer.name = "pack item subset"

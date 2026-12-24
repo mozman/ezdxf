@@ -51,7 +51,7 @@ class EulerSpiral:
 
     def tangent(self, t: float) -> Vec3:
         """Get tangent at distance `t` as :class:`Vec3` object."""
-        angle = t ** 2 / (2.0 * self.curvature_powers[2])
+        angle = t**2 / (2.0 * self.curvature_powers[2])
         return Vec3.from_angle(angle)
 
     def distance(self, radius: float) -> float:
@@ -62,9 +62,7 @@ class EulerSpiral:
         """Get point at distance `t` as :class:`Vec3`."""
 
         def term(length_power, curvature_power, const):
-            return t ** length_power / (
-                const * self.curvature_powers[curvature_power]
-            )
+            return t**length_power / (const * self.curvature_powers[curvature_power])
 
         if t not in self._cache:
             y = (

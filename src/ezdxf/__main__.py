@@ -49,6 +49,7 @@ def print_version(verbose=False):
 
 def print_available_fonts(verbose=False):
     from ezdxf.fonts import fonts
+
     print("Rebuilding system font cache.")
     fonts.build_system_font_cache()
     fonts.font_manager.print_available_fonts(verbose)

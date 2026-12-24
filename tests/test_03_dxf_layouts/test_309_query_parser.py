@@ -45,30 +45,22 @@ class TestEntityQueryParserWithAttributes:
             EntityQueryParser.parse_string("LINE[]", parse_all=True)
 
     def test_one_attribute(self):
-        result = EntityQueryParser.parse_string(
-            'LINE[layer=="0"]', parse_all=True
-        )
+        result = EntityQueryParser.parse_string('LINE[layer=="0"]', parse_all=True)
         assert "LINE" == result.EntityQuery[0]
         assert ("layer", "==", "0") == tuple(result.AttribQuery)
 
     def test_double_quoted_attributes(self):
-        result = EntityQueryParser.parse_string(
-            'LINE[layer=="0"]', parse_all=True
-        )
+        result = EntityQueryParser.parse_string('LINE[layer=="0"]', parse_all=True)
         assert "LINE" == result.EntityQuery[0]
         assert ("layer", "==", "0") == tuple(result.AttribQuery)
 
     def test_single_quoted_attributes(self):
-        result = EntityQueryParser.parse_string(
-            "LINE[layer=='0']", parse_all=True
-        )
+        result = EntityQueryParser.parse_string("LINE[layer=='0']", parse_all=True)
         assert "LINE" == result.EntityQuery[0]
         assert ("layer", "==", "0") == tuple(result.AttribQuery)
 
     def test_attribute_name_with_underscore(self):
-        result = EntityQueryParser.parse_string(
-            "HATCH[solid_fill==0]", parse_all=True
-        )
+        result = EntityQueryParser.parse_string("HATCH[solid_fill==0]", parse_all=True)
         assert "HATCH" == result.EntityQuery[0]
         assert ("solid_fill", "==", 0) == tuple(result.AttribQuery)
 
@@ -145,18 +137,14 @@ class TestInfixBoolQuery:
         assert ("a", "!=", 1) == tuple(relation)
 
     def test_operation_with_brackets(self):
-        result = InfixBoolQuery.parse_string(
-            "(a != 1) & (b != 2)", parse_all=True
-        )
+        result = InfixBoolQuery.parse_string("(a != 1) & (b != 2)", parse_all=True)
         rel1, op, rel2 = result.AttribQuery
         assert ("a", "!=", 1) == tuple(rel1)
         assert "&" == op
         assert ("b", "!=", 2) == tuple(rel2)
 
     def test_operation_with_nested_brackets(self):
-        result = InfixBoolQuery.parse_string(
-            "((a != 1) & (b != 2))", parse_all=True
-        )
+        result = InfixBoolQuery.parse_string("((a != 1) & (b != 2))", parse_all=True)
         rel1, op, rel2 = result.AttribQuery
         assert ("a", "!=", 1) == tuple(rel1)
         assert "&" == op

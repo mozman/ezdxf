@@ -5,7 +5,7 @@ import ezdxf.recover
 
 BASEDIR = os.path.dirname(__file__)
 DATADIR = "data"
-FILENAME = os.path.join(BASEDIR, DATADIR , "R12_with_trash_beyond_EOF.dxf")
+FILENAME = os.path.join(BASEDIR, DATADIR, "R12_with_trash_beyond_EOF.dxf")
 
 
 def test_recover_ignores_junk_beyond_EOF():

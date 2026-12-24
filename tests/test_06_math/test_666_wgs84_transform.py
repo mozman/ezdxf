@@ -8,8 +8,12 @@ from ezdxf.acc import USE_C_EXT
 
 if USE_C_EXT:
     try:
-        from ezdxf.acc.construct import world_mercator_to_gps as cy_world_mercator_to_gps
-        from ezdxf.acc.construct import gps_to_world_mercator as cy_gps_to_world_mercator
+        from ezdxf.acc.construct import (
+            world_mercator_to_gps as cy_world_mercator_to_gps,
+        )
+        from ezdxf.acc.construct import (
+            gps_to_world_mercator as cy_gps_to_world_mercator,
+        )
     except ImportError:
         USE_C_EXT = False
 

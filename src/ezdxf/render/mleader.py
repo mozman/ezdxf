@@ -131,9 +131,7 @@ class MLeaderStyleOverride:
         self._style_dxf = style.dxf
         self._mleader_dxf = mleader.dxf
         self._context = mleader.context
-        self._property_override_flags = mleader.dxf.get(
-            "property_override_flags", 0
-        )
+        self._property_override_flags = mleader.dxf.get("property_override_flags", 0)
         self._block_scale_vector = Vec3(
             (
                 style.dxf.get("block_scale_x", 1.0),
@@ -164,9 +162,7 @@ class MLeaderStyleOverride:
         return bool(flag & self._property_override_flags)
 
 
-def virtual_entities(
-    mleader: MultiLeader, proxy_graphic=False
-) -> Iterator[DXFGraphic]:
+def virtual_entities(mleader: MultiLeader, proxy_graphic=False) -> Iterator[DXFGraphic]:
     doc = mleader.doc
     assert doc is not None, "valid DXF document required"
     if proxy_graphic and mleader.proxy_graphic is not None:
@@ -192,8 +188,7 @@ def get_text_style(handle: str, doc: Drawing) -> Textstyle:
     text_style = doc.entitydb.get(handle)
     if text_style is None:
         logger.warning(
-            f"referenced STYLE(#{handle}) does not exist, "
-            f"replaced by 'Standard'"
+            f"referenced STYLE(#{handle}) does not exist, " f"replaced by 'Standard'"
         )
         text_style = doc.styles.get("Standard")
     assert text_style is not None, "mandatory STYLE 'Standard' does not exist"
@@ -237,9 +232,7 @@ def copy_mtext_data(mtext: MText, mtext_data: MTextData, scale: float) -> None:
         dxf.true_color = true_color
     dxf.insert = mtext_data.insert
     assert mtext.doc is not None
-    mtext.dxf.style = get_text_style(
-        mtext_data.style_handle, mtext.doc
-    ).dxf.name
+    mtext.dxf.style = get_text_style(mtext_data.style_handle, mtext.doc).dxf.name
     if not mtext_data.extrusion.isclose(Z_AXIS):
         dxf.extrusion = mtext_data.extrusion
     dxf.text_direction = mtext_data.text_direction
@@ -283,17 +276,12 @@ def set_mtext_bg_fill(mtext: MText, mtext_data: MTextData) -> None:
     elif color_type == colors.COLOR_TYPE_RGB:
         mtext.dxf.bg_fill_true_color = color
 
-    if (
-        mtext_data.use_window_bg_color
-        or color_type == colors.COLOR_TYPE_WINDOW_BG
-    ):
+    if mtext_data.use_window_bg_color or color_type == colors.COLOR_TYPE_WINDOW_BG:
         # override fill mode, but keep stored colors
         mtext.dxf.bg_fill = 3
 
 
-def set_mtext_columns(
-    mtext: MText, mtext_data: MTextData, scale: float
-) -> None:
+def set_mtext_columns(mtext: MText, mtext_data: MTextData, scale: float) -> None:
     # BricsCAD does not support columns for MTEXT content, so exploring
     # MLEADER with columns was not possible!
     pass
@@ -355,9 +343,7 @@ class RenderEngine:
         self.layer = mleader.dxf.layer
         self.linetype = self.linetype_name()
         self.lineweight = self.style.get("leader_lineweight")
-        aci_color, true_color = decode_raw_color(
-            self.style.get("leader_line_color")
-        )
+        aci_color, true_color = decode_raw_color(self.style.get("leader_line_color"))
         self.leader_aci_color: int = aci_color
         self.leader_true_color: Optional[int] = true_color
         self.leader_type: int = self.style.get("leader_type")
@@ -373,13 +359,9 @@ class RenderEngine:
             self.style.get("text_attachment_direction")
         )
         self.left_attachment_type = self.style.get("text_left_attachment_type")
-        self.right_attachment_type = self.style.get(
-            "text_right_attachment_type"
-        )
+        self.right_attachment_type = self.style.get("text_right_attachment_type")
         self.top_attachment_type = self.style.get("text_top_attachment_type")
-        self.bottom_attachment_type = self.style.get(
-            "text_bottom_attachment_type"
-        )
+        self.bottom_attachment_type = self.style.get("text_bottom_attachment_type")
 
     @property
     def has_extrusion(self) -> bool:
@@ -403,9 +385,7 @@ class RenderEngine:
             # TODO: this is very inaccurate if using inline codes, better
             #  solution is required like a text layout engine with column width
             #  calculation from the MTEXT content.
-            width, height = text_size.estimate_mtext_extents(
-                self.dxf_mtext_entity
-            )
+            width, height = text_size.estimate_mtext_extents(self.dxf_mtext_entity)
         else:
             width, height = 0.0, 0.0
         self._dxf_mtext_extents = (width, height)
@@ -507,9 +487,7 @@ class RenderEngine:
         }
         if true_color is not None:
             attribs["true_color"] = true_color
-        insert = cast(
-            "Insert", factory.new("INSERT", dxfattribs=attribs, doc=self.doc)
-        )
+        insert = cast("Insert", factory.new("INSERT", dxfattribs=attribs, doc=self.doc))
         self.entities.append(insert)
         if self.mleader.block_attribs:
             self.add_block_attributes(insert)
@@ -520,9 +498,7 @@ class RenderEngine:
         for attrib in self.mleader.block_attribs:
             attdef = entitydb.get(attrib.handle)
             if attdef is None:
-                logger.error(
-                    f"required ATTDEF entity #{attrib.handle} does not exist"
-                )
+                logger.error(f"required ATTDEF entity #{attrib.handle} does not exist")
                 continue
             tag = attdef.dxf.tag
             values[tag] = attrib.text
@@ -577,9 +553,7 @@ class RenderEngine:
         is_left = is_point_left_of_line(cp2d, start2d, start2d + up2d)
         is_right = not is_left
         line = mtext.text_direction.normalize(length if is_left else -length)
-        if (is_left and has_left_underline) or (
-            is_right and has_right_underline
-        ):
+        if (is_left and has_left_underline) or (is_right and has_right_underline):
             self.add_dxf_line(connection_point, connection_point + line)
 
     def add_overline(self, leader: LeaderData):
@@ -636,9 +610,7 @@ class RenderEngine:
         has_dogleg: bool = self.has_dogleg
         if leader_type == 2:  # splines do not have a dogleg!
             has_dogleg = False
-        vertices: list[Vec3] = self.leader_vertices(
-            leader, line.vertices, has_dogleg
-        )
+        vertices: list[Vec3] = self.leader_vertices(leader, line.vertices, has_dogleg)
         if len(vertices) < 2:  # at least 2 vertices required
             return
 
@@ -664,9 +636,7 @@ class RenderEngine:
                 scale=arrow_size,
                 color=raw_color,
             )
-            arrow_offset: Vec3 = arrow_direction * arrow_length(
-                block_name, arrow_size
-            )
+            arrow_offset: Vec3 = arrow_direction * arrow_length(block_name, arrow_size)
             vertices[0] += arrow_offset
 
         if leader_type == 1:  # add straight lines
@@ -853,17 +823,14 @@ class MultiLeaderBuilder(abc.ABC):
         self._doc: "Drawing" = doc
         self._mleader_style: MLeaderStyle = style
         self._multileader = multileader
-        self._leaders: dict[ConnectionSide, list[list[Vec2]]] = defaultdict(
-            list
-        )
+        self._leaders: dict[ConnectionSide, list[list[Vec2]]] = defaultdict(list)
         self.set_mleader_style(style)
         self._multileader.context.landing_gap_size = (
             self._mleader_style.dxf.landing_gap_size
         )
 
     @abc.abstractmethod
-    def _init_content(self):
-        ...
+    def _init_content(self): ...
 
     def _reset_cache(self):
         pass
@@ -879,16 +846,13 @@ class MultiLeaderBuilder(abc.ABC):
     @abc.abstractmethod
     def _transform_content_to_render_ucs(
         self, insert: Vec2, rotation: float
-    ) -> None:
-        ...
+    ) -> None: ...
 
     @abc.abstractmethod
-    def _apply_conversion_factor(self, conversion_factor: float) -> None:
-        ...
+    def _apply_conversion_factor(self, conversion_factor: float) -> None: ...
 
     @abc.abstractmethod
-    def _set_base_point(self, left: Vec3, bottom: Vec3):
-        ...
+    def _set_base_point(self, left: Vec3, bottom: Vec3): ...
 
     @property
     def multileader(self) -> MultiLeader:
@@ -1063,9 +1027,7 @@ class MultiLeaderBuilder(abc.ABC):
             # no handle needed
             del self._multileader.dxf.arrow_head_handle
 
-    def add_leader_line(
-        self, side: ConnectionSide, vertices: Iterable[Vec2]
-    ) -> None:
+    def add_leader_line(self, side: ConnectionSide, vertices: Iterable[Vec2]) -> None:
         """Add leader as iterable of vertices in render UCS coordinates
         (:ref:`WCS` by default).
 
@@ -1129,9 +1091,7 @@ class MultiLeaderBuilder(abc.ABC):
                 raise ConnectionTypeError(
                     "invalid mix of horizontal and vertical connection types"
                 )
-            self._multileader.dxf.text_attachment_direction = (
-                0 if horizontal else 1
-            )
+            self._multileader.dxf.text_attachment_direction = 0 if horizontal else 1
             if vertical:
                 self._multileader.dxf.has_dogleg = False
         # else MULTILEADER without any leader lines!
@@ -1168,9 +1128,7 @@ class MultiLeaderBuilder(abc.ABC):
         # dogleg_length is the already scaled length!
         leader.dogleg_length = float(self._multileader.dxf.dogleg_length)
         leader.has_dogleg_vector = 1  # ignored by AutoCAD/BricsCAD
-        leader.has_last_leader_line = (
-            1  # leader is invisible in AutoCAD if 0 ...
-        )
+        leader.has_last_leader_line = 1  # leader is invisible in AutoCAD if 0 ...
         # flag is ignored by BricsCAD
         leader.dogleg_vector = dogleg_direction
         if side == ConnectionSide.left or side == ConnectionSide.right:
@@ -1268,9 +1226,7 @@ class MultiLeaderMTextBuilder(MultiLeaderBuilder):
         self._init_content()
         # following attributes are not stored in the MULTILEADER DXF namespace
         assert context.mtext is not None
-        context.mtext.default_content = text_tools.escape_dxf_line_endings(
-            content
-        )
+        context.mtext.default_content = text_tools.escape_dxf_line_endings(content)
         if char_height:
             context.char_height = char_height * self.multileader.dxf.scale
         if style:
@@ -1355,9 +1311,7 @@ class MultiLeaderMTextBuilder(MultiLeaderBuilder):
             bottom=Vec2(center_x, -height - gap),
         )
 
-    def _transform_content_to_render_ucs(
-        self, insert: Vec2, rotation: float
-    ) -> None:
+    def _transform_content_to_render_ucs(self, insert: Vec2, rotation: float) -> None:
         mtext = self.context.mtext
         assert mtext is not None
         mtext.extrusion = Z_AXIS
@@ -1409,9 +1363,7 @@ class MultiLeaderMTextBuilder(MultiLeaderBuilder):
         if isinstance(connection_type, VerticalConnection):
             alignment = TextAlignment.center
         else:
-            alignment = (
-                TextAlignment.right if offset.x <= 0.0 else TextAlignment.left
-            )
+            alignment = TextAlignment.right if offset.x <= 0.0 else TextAlignment.left
         # Use text color and char height defined by the associated MLEADERSTYLE.
         self.set_content(content, alignment=alignment)
 
@@ -1465,9 +1417,7 @@ class MultiLeaderMTextBuilder(MultiLeaderBuilder):
             last_segment = dogleg_direction * (dogleg_length + gap)
         else:
             last_segment = Vec2()
-        insert = (
-            last_leader_point + last_segment + Vec2(move_text_x, move_text_y)
-        )
+        insert = last_leader_point + last_segment + Vec2(move_text_x, move_text_y)
         self.build(insert, ucs=ucs)
 
     def _set_base_point(self, left: Vec3, bottom: Vec3):
@@ -1524,9 +1474,7 @@ class MultiLeaderBlockBuilder(MultiLeaderBuilder):
         name = block_record.dxf.name
         block_layout = self._doc.blocks.get(name)
         if block_layout is None:
-            raise ValueError(
-                f"BLOCK '{name}' defined by {str(block_record)} not found"
-            )
+            raise ValueError(f"BLOCK '{name}' defined by {str(block_record)} not found")
         self._block_layout = block_layout
         return block_layout
 
@@ -1537,9 +1485,7 @@ class MultiLeaderBlockBuilder(MultiLeaderBuilder):
             from ezdxf import bbox
 
             block_layout = self.block_layout
-            extents = bbox.extents(
-                e for e in block_layout if e.dxftype() != "ATTDEF"
-            )
+            extents = bbox.extents(e for e in block_layout if e.dxftype() != "ATTDEF")
             if not extents.has_data:
                 extents.extend([NULLVEC])
             self._extents = extents

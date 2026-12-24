@@ -55,8 +55,8 @@ with mesh.edit_data() as mesh_data:
 # Add the same mesh as PolyFaceMesh:
 mesh_builder = MeshBuilder.from_mesh(mesh)
 mesh_builder.render_polyface(
-     msp,
-     dxfattribs=GfxAttribs(color=6),
-     matrix=Matrix44.translate(5, 0, 0),
- )
+    msp,
+    dxfattribs=GfxAttribs(color=6),
+    matrix=Matrix44.translate(5, 0, 0),
+)
 doc.saveas(CWD / "cube_mesh_1.dxf")

@@ -55,9 +55,7 @@ def test_exploded_arc(msp: Modelspace):
 def test_exploded_mtext(msp: Modelspace):
     mtext = msp.query("MTEXT")[0]
     assert EXPECTED_EXT.isclose(mtext.dxf.extrusion)
-    assert mtext.dxf.insert.isclose(
-        (5.0, 10.694632931699713, 0.6946329316997115)
-    )
+    assert mtext.dxf.insert.isclose((5.0, 10.694632931699713, 0.6946329316997115))
     assert mtext.dxf.text_direction.isclose((1.0, 0, 0))
 
 

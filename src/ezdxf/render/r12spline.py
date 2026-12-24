@@ -141,9 +141,7 @@ class R12Spline:
         self.degree = degree
         self.closed = closed
 
-    def approximate(
-        self, segments: int = 40, ucs: Optional[UCS] = None
-    ) -> list[UVec]:
+    def approximate(self, segments: int = 40, ucs: Optional[UCS] = None) -> list[UVec]:
         """Approximate the B-spline by a polyline with `segments` line segments.
         If `ucs` is not ``None``, ucs defines an :class:`~ezdxf.math.UCS`, to
         transform the curve into :ref:`OCS`. The control points are placed
@@ -164,9 +162,7 @@ class R12Spline:
 
         """
         if self.closed:
-            spline = closed_uniform_bspline(
-                self.control_points, order=self.degree + 1
-            )
+            spline = closed_uniform_bspline(self.control_points, order=self.degree + 1)
         else:
             spline = BSpline(self.control_points, order=self.degree + 1)
         vertices = spline.approximate(segments)

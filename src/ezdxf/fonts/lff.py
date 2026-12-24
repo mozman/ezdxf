@@ -25,6 +25,7 @@ def loads(s: str) -> LCFont:
 
 class LCFont:
     """Low level representation of LibreCAD fonts."""
+
     def __init__(
         self, name: str = "", letter_spacing: float = 0.0, word_spacing: float = 0.0
     ) -> None:
@@ -57,6 +58,7 @@ Polyline: TypeAlias = Sequence[Sequence[float]]
 
 class Glyph:
     """Low level representation of a LibreCAD glyph."""
+
     __slots__ = ("code", "polylines")
 
     def __init__(self, code: int, polylines: Sequence[Polyline]):

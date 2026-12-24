@@ -34,7 +34,7 @@ def degree_elevation(spline: BSpline, times: int) -> BSpline:
         dim = 4
         Pw = np.array(
             [
-                (v.x*w, v.y*w, v.z*w, w)
+                (v.x * w, v.y * w, v.z * w, w)
                 for v, w in zip(spline.control_points, spline.weights())
             ]
         )

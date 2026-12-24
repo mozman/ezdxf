@@ -30,7 +30,7 @@ class DwgClassesSectionR2000(DwgSectionLoader):
         sentinel = self.data[:SENTINEL_SIZE]
         if (
             sentinel
-            != b"\x8D\xA1\xC4\xB8\xC4\xA9\xF8\xC5\xC0\xDC\xF4\x5F\xE7\xCF\xB6\x8A"
+            != b"\x8d\xa1\xc4\xb8\xc4\xa9\xf8\xc5\xc0\xdc\xf4\x5f\xe7\xcf\xb6\x8a"
         ):
             raise DwgCorruptedClassesSection(
                 "Sentinel for start of CLASSES section not found."
@@ -65,12 +65,10 @@ class DwgClassesSectionR2000(DwgSectionLoader):
             crc = crc8(self.data[start_index:end_index])
             if check != crc:
                 raise CRCError("CRC error in classes section.")
-        sentinel = self.data[
-            end_sentinel_index : end_sentinel_index + SENTINEL_SIZE
-        ]
+        sentinel = self.data[end_sentinel_index : end_sentinel_index + SENTINEL_SIZE]
         if (
             sentinel
-            != b"\x72\x5E\x3B\x47\x3B\x56\x07\x3A\x3F\x23\x0B\xA0\x18\x30\x49\x75"
+            != b"\x72\x5e\x3b\x47\x3b\x56\x07\x3a\x3f\x23\x0b\xa0\x18\x30\x49\x75"
         ):
             raise DwgCorruptedClassesSection(
                 "Sentinel for end of CLASSES section not found."

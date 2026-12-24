@@ -59,9 +59,9 @@ def polyhedron(filename: str):
 
     sponge = MengerSponge(level=3).mesh()
     sponge.flip_normals()  # important for OpenSCAD
-    sphere = forms.sphere(
-        count=32, stacks=16, radius=0.5, quads=True
-    ).translate(0.25, 0.25, 1)
+    sphere = forms.sphere(count=32, stacks=16, radius=0.5, quads=True).translate(
+        0.25, 0.25, 1
+    )
     sphere.flip_normals()  # important for OpenSCAD
 
     script = openscad.boolean_operation(openscad.DIFFERENCE, sponge, sphere)

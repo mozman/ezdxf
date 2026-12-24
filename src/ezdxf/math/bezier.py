@@ -216,9 +216,7 @@ class Bezier:
                 d2 = n0 * n0_1 * (pts[n0] - 2 * pts[n0_1] + pts[n0 - 2])
         return point, d1, d2
 
-    def derivatives(
-        self, t: Iterable[float]
-    ) -> Iterable[tuple[Vec3, Vec3, Vec3]]:
+    def derivatives(self, t: Iterable[float]) -> Iterable[tuple[Vec3, Vec3, Vec3]]:
         """Returns multiple (point, 1st derivative, 2nd derivative) tuples for
         parameter vector  `t` as :class:`Vec3` objects.
         Parameters in range [0, 1]

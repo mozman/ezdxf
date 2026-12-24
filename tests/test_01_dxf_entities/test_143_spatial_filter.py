@@ -17,6 +17,7 @@ def test_setup_from_tags():
     assert sp_filter.dxf.has_back_clipping_plane == 0
     assert sp_filter.dxf.back_clipping_plane_distance == 0.0
 
+
 def test_loaded_transform_matrix():
     sp_filter = SpatialFilter.from_text(SPATIAL_FILTER_0)
     m = sp_filter.transform_matrix
@@ -25,6 +26,7 @@ def test_loaded_transform_matrix():
     assert m.get_row(2) == (0, 0, 1, 0)
     assert m.get_row(3) == (0, 0, 0, 1)
 
+
 def test_loaded_inverse_insert_matrix():
     sp_filter = SpatialFilter.from_text(SPATIAL_FILTER_0)
     m = sp_filter.inverse_insert_matrix
@@ -32,6 +34,7 @@ def test_loaded_inverse_insert_matrix():
     assert m.get_row(1) == (0, 1, 0, 0)
     assert m.get_row(2) == (0, 0, 1, 0)
     assert m.get_row(3) == (-240.0, -165.0, 0, 1)
+
 
 def test_dxf_export():
     sp_filter = SpatialFilter.from_text(SPATIAL_FILTER_0)

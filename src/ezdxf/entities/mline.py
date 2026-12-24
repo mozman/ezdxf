@@ -8,7 +8,7 @@ from typing import (
     Sequence,
     Iterator,
 )
-from typing_extensions  import Self
+from typing_extensions import Self
 
 from collections import OrderedDict, namedtuple
 import math

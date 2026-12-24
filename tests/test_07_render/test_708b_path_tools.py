@@ -503,12 +503,10 @@ class TestToEntityConverter:
         assert h0.dxf.extrusion.isclose(extrusion)
         polypath0 = h0.paths[0]
         assert (
-            all(abs(a) < 1e-12 for a in polypath0.vertices[0])
-            is True  # ~(0, 0, 0)
+            all(abs(a) < 1e-12 for a in polypath0.vertices[0]) is True  # ~(0, 0, 0)
         )  # x, y, bulge
         assert (
-            all(abs(a) < 1e-12 for a in polypath0.vertices[-1])
-            is True  # ~(0, 0, 0)
+            all(abs(a) < 1e-12 for a in polypath0.vertices[-1]) is True  # ~(0, 0, 0)
         ), "should be closed automatically"
 
     def test_to_edge_path_hatches(self, path):
@@ -692,10 +690,7 @@ class TestAllLinesToCurveConverter:
         vertices = list(path.flattening(1))
         assert len(vertices) > 2
         assert all(
-            [
-                math.isclose(v.x, v.y) and math.isclose(v.x, v.z)
-                for v in vertices
-            ]
+            [math.isclose(v.x, v.y) and math.isclose(v.x, v.z) for v in vertices]
         ), "all vertices have to be located along a line (x == y == z)"
 
     def test_remove_line_segments_of_zero_length_at_the_start(self):

@@ -32,10 +32,13 @@ def export_aligned(page_alignment: layout.PageAlignment, filename: str):
 
     Frontend(RenderContext(doc), backend).draw_layout(msp)
     page = layout.Page(width, height, margins=layout.Margins.all(15))
-    pdf_bytes = backend.get_pdf_bytes(page, settings=layout.Settings(
-        fit_page=False,
-        page_alignment=page_alignment,
-    ))
+    pdf_bytes = backend.get_pdf_bytes(
+        page,
+        settings=layout.Settings(
+            fit_page=False,
+            page_alignment=page_alignment,
+        ),
+    )
     (CWD / filename).write_bytes(pdf_bytes)
 
 
@@ -50,6 +53,5 @@ if __name__ == "__main__":
         (layout.PageAlignment.BOTTOM_LEFT, "gear_bottom_left.pdf"),
         (layout.PageAlignment.BOTTOM_CENTER, "gear_bottom_center.pdf"),
         (layout.PageAlignment.BOTTOM_RIGHT, "gear_bottom_right.pdf"),
-
     ]:
         export_aligned(page_alignment, filename)

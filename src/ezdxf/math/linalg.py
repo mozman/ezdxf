@@ -363,12 +363,10 @@ class Matrix:
 
 class Solver(abc.ABC):
     @abc.abstractmethod
-    def solve_matrix(self, B: MatrixData | NDArray) -> Matrix:
-        ...
+    def solve_matrix(self, B: MatrixData | NDArray) -> Matrix: ...
 
     @abc.abstractmethod
-    def solve_vector(self, B: Iterable[float]) -> list[float]:
-        ...
+    def solve_vector(self, B: Iterable[float]) -> list[float]: ...
 
 
 def quadratic_equation(a: float, b: float, c: float, abs_tol=1e-12) -> Sequence[float]:

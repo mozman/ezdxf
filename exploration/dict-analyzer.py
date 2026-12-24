@@ -9,7 +9,9 @@ EX1 = r"C:\Source\dxftest\ACAD_R2010.dxf"
 EX2 = r"C:\Source\dxftest\AutodeskSamples\title_block-iso.dxf"
 ISSUE_1203 = r"C:\Users\mozman\Desktop\Now\ezdxf\1203\dynblock.dxf"
 ISSUE_1279 = r"C:\Users\mozman\Desktop\Now\ezdxf\1279\1279_orig.dxf"
-ISSUE_1285 = r"C:\Users\mozman\Desktop\Now\ezdxf\1285\add_clipping_path_in_block_coordinates.dxf"
+ISSUE_1285 = (
+    r"C:\Users\mozman\Desktop\Now\ezdxf\1285\add_clipping_path_in_block_coordinates.dxf"
+)
 
 """
 Analyze DICTIONARY
@@ -120,6 +122,7 @@ CLONING = {
     4: "$0$<name>",
     5: "Unmangle name",
 }
+
 
 def is_ext_dict(d: Dictionary, owner: DXFEntity) -> bool:
     if owner and owner.has_extension_dict:

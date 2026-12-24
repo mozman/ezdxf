@@ -32,7 +32,7 @@ def cmp_section(sec1, sec2):
         diff = list(diff_tags(a, b, ndigits=6))
         has_diff = any(op.opcode != OpCode.equal for op in diff)
         if has_diff:
-            print("-"*79)
+            print("-" * 79)
             print(f"comparing {e1.dxftype()}(#{handle})")
             print_diff(a, b, diff)
 

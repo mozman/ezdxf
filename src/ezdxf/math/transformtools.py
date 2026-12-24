@@ -309,7 +309,7 @@ class InsertCoordinateSystem:
         uy = ocs.uy
         # Transform source OCS axis into the target coordinate system:
         if self.rotation:
-            # A transformative OCS (extrusion vector != Z_AXIS) requires a full 
+            # A transformative OCS (extrusion vector != Z_AXIS) requires a full
             # transformation of the rotated OCS x- and y-axis:
             rotated_ocs_x_axis = Vec3.from_deg_angle(self.rotation)
             rotated_ocs_y_axis = Vec3.from_deg_angle(self.rotation + 90)

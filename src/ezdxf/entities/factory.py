@@ -46,9 +46,7 @@ def register_entity(cls):
     return cls
 
 
-def new(
-    dxftype: str, dxfattribs=None, doc: Optional[Drawing] = None
-) -> DXFEntity:
+def new(dxftype: str, dxfattribs=None, doc: Optional[Drawing] = None) -> DXFEntity:
     """Create a new entity, does not require an instantiated DXF document."""
     entity = cls(dxftype).new(
         handle=None,

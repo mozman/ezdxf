@@ -3,7 +3,12 @@ import pytest
 import ezdxf
 import math
 from math import isclose
-from ezdxf.math import Vec3, global_bspline_interpolation, close_vectors, cad_fit_point_interpolation
+from ezdxf.math import (
+    Vec3,
+    global_bspline_interpolation,
+    close_vectors,
+    cad_fit_point_interpolation,
+)
 from ezdxf.math.parametrize import (
     uniform_t_vector,
     distance_t_vector,
@@ -211,9 +216,7 @@ def test_create_t_vectors_for_identical_points(method):
 
 def test_bspline_interpolation_first_derivatives(fit_points):
     tangents = estimate_tangents(fit_points)
-    spline = global_bspline_interpolation(
-        fit_points, degree=3, tangents=tangents
-    )
+    spline = global_bspline_interpolation(fit_points, degree=3, tangents=tangents)
     assert len(spline.control_points) == 2 * len(fit_points)
 
 
@@ -273,9 +276,7 @@ expected = [
 
 def test_check_values():
     test_points = [(0.0, 0.0), (1.0, 2.0), (3.0, 1.0), (5.0, 3.0)]
-    spline = global_bspline_interpolation(
-        test_points, degree=3, method="distance"
-    )
+    spline = global_bspline_interpolation(test_points, degree=3, method="distance")
     result = list(spline.approximate(49))
     assert len(result) == 50
     for p1, p2 in zip(result, expected):
@@ -308,5 +309,3 @@ def test_cad_fit_point_interpolation_for_5_points():
     assert control_points[4].isclose(Vec3(22.5, 12.857142857142858, 0.0))
     assert control_points[5].isclose(Vec3(20.833333333333332, 4.2857142857142865, -0.0))
     assert control_points[6].isclose(points[-1])
-
-

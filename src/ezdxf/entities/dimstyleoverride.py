@@ -21,8 +21,7 @@ logger = logging.getLogger("ezdxf")
 
 
 class SupportsOverride(Protocol):
-    def override(self) -> DimStyleOverride:
-        ...
+    def override(self) -> DimStyleOverride: ...
 
 
 class DimStyleOverride:

@@ -56,7 +56,7 @@ class RGB(NamedTuple):
 
 
 class RGBA(NamedTuple):
-    """Named tuple representing an RGBA color value. 
+    """Named tuple representing an RGBA color value.
     The default alpha channel is 255 (opaque).
 
     Attributes:
@@ -79,7 +79,7 @@ class RGBA(NamedTuple):
     def from_floats(cls, values: Sequence[float]) -> Self:
         """Returns an :class:`RGBA` instance from floats in range [0, 1].
 
-        The alpha channel is optional. 
+        The alpha channel is optional.
         The default alpha channel is 255 (opaque).
         """
         r = max(min(255, round(values[0] * 255)), 0)
@@ -98,8 +98,8 @@ class RGBA(NamedTuple):
     @classmethod
     def from_hex(cls, color: str) -> Self:
         """Returns an :class:`RGBA` instance from a hex color string, the `color` string
-        is a hex string "RRGGBBAA" with an optional leading "#". 
-        The alpha channel is optional. 
+        is a hex string "RRGGBBAA" with an optional leading "#".
+        The alpha channel is optional.
         The default alpha channel is 255 (opaque).
         """
         hex_string = color.lstrip("#")

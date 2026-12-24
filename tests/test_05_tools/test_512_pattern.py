@@ -87,9 +87,7 @@ TEST_PATTERN = """; Hatch Patterns adapted to ISO scaling
 def test_parse_pattern_file():
     result = pattern.parse(TEST_PATTERN)
     assert len(result) == 9
-    assert result["SOLID"] == [
-        [45.0, (0.0, 0.0), (-0.0883883476, 0.0883883476), []]
-    ]
+    assert result["SOLID"] == [[45.0, (0.0, 0.0), (-0.0883883476, 0.0883883476), []]]
     assert result["ANSI33"] == [
         [45.0, (0.0, 0.0), (-4.4901280605, 4.4901280605), []],
         [

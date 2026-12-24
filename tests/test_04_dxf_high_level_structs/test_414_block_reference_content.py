@@ -19,9 +19,7 @@ def doc():
     blk.add_line((0, 0), (0, 1))
     msp = d.modelspace()
     msp.add_blockref("Test1", (10, 10))
-    msp.add_blockref(
-        "Test1", (20, 10), dxfattribs={"xscale": 2}
-    )  # yscale and zscale
+    msp.add_blockref("Test1", (20, 10), dxfattribs={"xscale": 2})  # yscale and zscale
     return d
 
 
@@ -109,9 +107,7 @@ def test_explode_blockrefs(doc, msp, entitydb):
 
     assert len(msp) == 2  # 2 INSERT
     exploded_entities = blockref.explode()
-    assert (
-        blockref.is_alive is False
-    ), "Exploded block reference should be destroyed."
+    assert blockref.is_alive is False, "Exploded block reference should be destroyed."
     assert len(exploded_entities) == 2
     assert len(msp) == 3  # 2 INSERT - 1 exploded INSERT + 2 LINE
 
@@ -177,9 +173,7 @@ def test_explode_blockref_with_attrib(msp):
     attrib = blockref.attribs[0]
 
     exploded_entities = blockref.explode()
-    assert (
-        blockref.is_alive is False
-    ), "Exploded block reference should be destroyed."
+    assert blockref.is_alive is False, "Exploded block reference should be destroyed."
     assert attrib.is_alive is False, "Exploded attribs should be destroyed."
     assert len(exploded_entities) == 3, "2x LINE and 1x TEXT"
     text = exploded_entities[-1]
@@ -205,9 +199,7 @@ def test_skipped_entities_callback(doc, msp):
     edge_path = hatch.paths.add_edge_path()
     edge_path.add_arc((0, 0))
     blk.add_line((0, 0), (1, 0))
-    blkref = msp.add_blockref("test_block", insert=(0, 0)).place(
-        (0, 0), (1, 2, 3)
-    )
+    blkref = msp.add_blockref("test_block", insert=(0, 0)).place((0, 0), (1, 2, 3))
     skipped_entities = []
 
     def on_entity_skipped(entity, reason):
@@ -215,9 +207,7 @@ def test_skipped_entities_callback(doc, msp):
 
     assert not blkref.has_uniform_scaling
     assert hatch.paths.has_critical_elements()
-    entities = list(
-        blkref.virtual_entities(skipped_entity_callback=on_entity_skipped)
-    )
+    entities = list(blkref.virtual_entities(skipped_entity_callback=on_entity_skipped))
 
     assert len(entities) == 2
     assert entities[0].dxftype() == "HATCH"

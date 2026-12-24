@@ -571,7 +571,8 @@ class TraceBuilder(Sequence):
             default_end_width = polyline.dxf.default_end_width
 
             filtered_vertices = [
-                vertex for vertex in polyline.vertices
+                vertex
+                for vertex in polyline.vertices
                 if should_include_vertex_for_rendering(vertex.dxf.get("flags", 0))
             ]
 

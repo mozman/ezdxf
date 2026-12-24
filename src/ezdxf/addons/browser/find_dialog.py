@@ -15,7 +15,9 @@ class Ui_FindDialog(object):
     def setupUi(self, FindDialog):
         FindDialog.setObjectName("FindDialog")
         FindDialog.resize(320, 376)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Minimum)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Minimum, QtWidgets.QSizePolicy.Minimum
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(FindDialog.sizePolicy().hasHeightForWidth())
@@ -34,10 +36,14 @@ class Ui_FindDialog(object):
         self.label.setObjectName("label")
         self.horizontalLayout.addWidget(self.label)
         self.find_text_edit = QtWidgets.QLineEdit(FindDialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.find_text_edit.sizePolicy().hasHeightForWidth())
+        sizePolicy.setHeightForWidth(
+            self.find_text_edit.sizePolicy().hasHeightForWidth()
+        )
         self.find_text_edit.setSizePolicy(sizePolicy)
         self.find_text_edit.setMinimumSize(QtCore.QSize(0, 24))
         self.find_text_edit.setMaximumSize(QtCore.QSize(16777215, 24))
@@ -45,12 +51,16 @@ class Ui_FindDialog(object):
         self.horizontalLayout.addWidget(self.find_text_edit)
         self.verticalLayout.addLayout(self.horizontalLayout)
         self.groupBox = QtWidgets.QGroupBox(FindDialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.MinimumExpanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.MinimumExpanding, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.groupBox.sizePolicy().hasHeightForWidth())
         self.groupBox.setSizePolicy(sizePolicy)
-        self.groupBox.setAlignment(QtCore.Qt.AlignLeading|QtCore.Qt.AlignLeft|QtCore.Qt.AlignTop)
+        self.groupBox.setAlignment(
+            QtCore.Qt.AlignLeading | QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop
+        )
         self.groupBox.setFlat(False)
         self.groupBox.setObjectName("groupBox")
         self.verticalLayout_3 = QtWidgets.QVBoxLayout(self.groupBox)
@@ -66,12 +76,16 @@ class Ui_FindDialog(object):
         self.verticalLayout_3.addWidget(self.number_tags_check_box)
         self.verticalLayout.addWidget(self.groupBox, 0, QtCore.Qt.AlignTop)
         self.groupBox_2 = QtWidgets.QGroupBox(FindDialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Expanding
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.groupBox_2.sizePolicy().hasHeightForWidth())
         self.groupBox_2.setSizePolicy(sizePolicy)
-        self.groupBox_2.setAlignment(QtCore.Qt.AlignLeading|QtCore.Qt.AlignLeft|QtCore.Qt.AlignTop)
+        self.groupBox_2.setAlignment(
+            QtCore.Qt.AlignLeading | QtCore.Qt.AlignLeft | QtCore.Qt.AlignTop
+        )
         self.groupBox_2.setObjectName("groupBox_2")
         self.verticalLayout_4 = QtWidgets.QVBoxLayout(self.groupBox_2)
         self.verticalLayout_4.setObjectName("verticalLayout_4")
@@ -107,29 +121,45 @@ class Ui_FindDialog(object):
         self.buttons_layout.setSizeConstraint(QtWidgets.QLayout.SetNoConstraint)
         self.buttons_layout.setObjectName("buttons_layout")
         self.find_forward_button = QtWidgets.QPushButton(FindDialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.find_forward_button.sizePolicy().hasHeightForWidth())
+        sizePolicy.setHeightForWidth(
+            self.find_forward_button.sizePolicy().hasHeightForWidth()
+        )
         self.find_forward_button.setSizePolicy(sizePolicy)
         self.find_forward_button.setMinimumSize(QtCore.QSize(0, 0))
         self.find_forward_button.setMaximumSize(QtCore.QSize(200, 100))
         self.find_forward_button.setObjectName("find_forward_button")
-        self.buttons_layout.addWidget(self.find_forward_button, 0, QtCore.Qt.AlignBottom)
+        self.buttons_layout.addWidget(
+            self.find_forward_button, 0, QtCore.Qt.AlignBottom
+        )
         self.find_backwards_button = QtWidgets.QPushButton(FindDialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
-        sizePolicy.setHeightForWidth(self.find_backwards_button.sizePolicy().hasHeightForWidth())
+        sizePolicy.setHeightForWidth(
+            self.find_backwards_button.sizePolicy().hasHeightForWidth()
+        )
         self.find_backwards_button.setSizePolicy(sizePolicy)
         self.find_backwards_button.setMinimumSize(QtCore.QSize(0, 0))
         self.find_backwards_button.setMaximumSize(QtCore.QSize(200, 100))
         self.find_backwards_button.setObjectName("find_backwards_button")
-        self.buttons_layout.addWidget(self.find_backwards_button, 0, QtCore.Qt.AlignBottom)
-        spacerItem = QtWidgets.QSpacerItem(40, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum)
+        self.buttons_layout.addWidget(
+            self.find_backwards_button, 0, QtCore.Qt.AlignBottom
+        )
+        spacerItem = QtWidgets.QSpacerItem(
+            40, 20, QtWidgets.QSizePolicy.Expanding, QtWidgets.QSizePolicy.Minimum
+        )
         self.buttons_layout.addItem(spacerItem)
         self.close_button = QtWidgets.QPushButton(FindDialog)
-        sizePolicy = QtWidgets.QSizePolicy(QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred)
+        sizePolicy = QtWidgets.QSizePolicy(
+            QtWidgets.QSizePolicy.Preferred, QtWidgets.QSizePolicy.Preferred
+        )
         sizePolicy.setHorizontalStretch(0)
         sizePolicy.setVerticalStretch(0)
         sizePolicy.setHeightForWidth(self.close_button.sizePolicy().hasHeightForWidth())
@@ -138,7 +168,9 @@ class Ui_FindDialog(object):
         self.close_button.setMaximumSize(QtCore.QSize(200, 100))
         self.close_button.setToolTip("")
         self.close_button.setObjectName("close_button")
-        self.buttons_layout.addWidget(self.close_button, 0, QtCore.Qt.AlignRight|QtCore.Qt.AlignBottom)
+        self.buttons_layout.addWidget(
+            self.close_button, 0, QtCore.Qt.AlignRight | QtCore.Qt.AlignBottom
+        )
         self.verticalLayout_5.addLayout(self.buttons_layout)
 
         self.retranslateUi(FindDialog)
@@ -149,13 +181,25 @@ class Ui_FindDialog(object):
         FindDialog.setWindowTitle(_translate("FindDialog", "Find"))
         self.label.setText(_translate("FindDialog", "Find Text:"))
         self.groupBox.setTitle(_translate("FindDialog", "Options"))
-        self.whole_words_check_box.setToolTip(_translate("FindDialog", "Search only whole words in normal mode if checked."))
+        self.whole_words_check_box.setToolTip(
+            _translate(
+                "FindDialog", "Search only whole words in normal mode if checked."
+            )
+        )
         self.whole_words_check_box.setText(_translate("FindDialog", "Whole Words"))
-        self.match_case_check_box.setToolTip(_translate("FindDialog", "Case sensitive search in normal mode if checked."))
+        self.match_case_check_box.setToolTip(
+            _translate("FindDialog", "Case sensitive search in normal mode if checked.")
+        )
         self.match_case_check_box.setText(_translate("FindDialog", "Match Case"))
-        self.number_tags_check_box.setToolTip(_translate("FindDialog", "Ignore numeric DXF tags if checked."))
-        self.number_tags_check_box.setText(_translate("FindDialog", "Search in Numeric Tags"))
-        self.groupBox_2.setToolTip(_translate("FindDialog", "Select sections to search in."))
+        self.number_tags_check_box.setToolTip(
+            _translate("FindDialog", "Ignore numeric DXF tags if checked.")
+        )
+        self.number_tags_check_box.setText(
+            _translate("FindDialog", "Search in Numeric Tags")
+        )
+        self.groupBox_2.setToolTip(
+            _translate("FindDialog", "Select sections to search in.")
+        )
         self.groupBox_2.setTitle(_translate("FindDialog", "Search in Sections"))
         self.header_check_box.setText(_translate("FindDialog", "HEADER"))
         self.classes_check_box.setText(_translate("FindDialog", "CLASSES"))

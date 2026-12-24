@@ -1,6 +1,7 @@
 #  Copyright (c) 2023, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
+
 try:
     from ezdxf.addons.xqt import QtWidgets
 except ImportError as e:
@@ -23,5 +24,5 @@ def main():
     sys.exit(app.exec())
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

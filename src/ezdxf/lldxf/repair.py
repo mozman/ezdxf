@@ -92,9 +92,7 @@ def filter_invalid_point_codes(tagger: Iterable[DXFTag]) -> Iterable[DXFTag]:
             if len(point) > 1:
                 yield from point
             else:
-                logger.info(
-                    f"remove misplaced x-axis tag: {str(point[0])}" + entity()
-                )
+                logger.info(f"remove misplaced x-axis tag: {str(point[0])}" + entity())
             point.clear()
 
         if code in X_CODES:
@@ -112,9 +110,7 @@ def filter_invalid_point_codes(tagger: Iterable[DXFTag]) -> Iterable[DXFTag]:
                 yield tag
             else:
                 axis = "y-axis" if code in INVALID_Y_CODES else "z-axis"
-                logger.info(
-                    f"remove misplaced {axis} tag: {str(tag)}" + entity()
-                )
+                logger.info(f"remove misplaced {axis} tag: {str(tag)}" + entity())
 
     if len(point) == 1:
         logger.info(f"remove misplaced x-axis tag: {str(point[0])}" + entity())

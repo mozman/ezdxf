@@ -75,9 +75,7 @@ def test_random_circle_transformation(sx, sy, sz):
             circle.vertices(np.linspace(0, 360, vertex_count, endpoint=False))
         )
         m = Matrix44.chain(
-            Matrix44.axis_rotate(
-                axis=Vec3.random(), angle=random.uniform(0, math.tau)
-            ),
+            Matrix44.axis_rotate(axis=Vec3.random(), angle=random.uniform(0, math.tau)),
             Matrix44.translate(
                 dx=random.uniform(-2, 2),
                 dy=random.uniform(-2, 2),
@@ -107,9 +105,7 @@ def test_random_circle_transformation(sx, sy, sz):
         vertices_extrusion = (vertices[0] - vertices_center).cross(
             (vertices[1] - vertices_center)
         )
-        assert vertices_extrusion.is_parallel(
-            circle.dxf.extrusion, abs_tol=1e-9
-        )
+        assert vertices_extrusion.is_parallel(circle.dxf.extrusion, abs_tol=1e-9)
 
     # test transformed circle against transformed WCS vertices of the circle
     for _ in range(10):
@@ -133,9 +129,7 @@ def test_random_arc_transformation(sx, sy, sz):
         )
         vertices = list(arc.vertices(arc.angles(vertex_count)))
         m = Matrix44.chain(
-            Matrix44.axis_rotate(
-                axis=Vec3.random(), angle=random.uniform(0, math.tau)
-            ),
+            Matrix44.axis_rotate(axis=Vec3.random(), angle=random.uniform(0, math.tau)),
             Matrix44.translate(
                 dx=random.uniform(-2, 2),
                 dy=random.uniform(-2, 2),
@@ -270,9 +264,7 @@ def test_random_block_reference_transformation(sx, sy, sz, doc1: "Drawing"):
         # coordinate system, which can not represented by the
         # INSERT entity.
         Matrix44.scale(sx, sy, sz),
-        Matrix44.axis_rotate(
-            axis=Vec3.random(), angle=random.uniform(0, math.tau)
-        ),
+        Matrix44.axis_rotate(axis=Vec3.random(), angle=random.uniform(0, math.tau)),
         Matrix44.translate(
             dx=random.uniform(-2, 2),
             dy=random.uniform(-2, 2),

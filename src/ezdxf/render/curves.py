@@ -131,9 +131,7 @@ class Bezier:
         ):
             self.start = Vec3(start)
             self.end = Vec3(end)
-            self.start_tangent = Vec3(
-                start_tangent
-            )  # as vector, from start point
+            self.start_tangent = Vec3(start_tangent)  # as vector, from start point
             self.end_tangent = Vec3(end_tangent)  # as vector, from end point
             self.segments = segments
 
@@ -241,9 +239,7 @@ class Spline:
 
     """
 
-    def __init__(
-        self, points: Optional[Iterable[UVec]] = None, segments: int = 100
-    ):
+    def __init__(self, points: Optional[Iterable[UVec]] = None, segments: int = 100):
         """
         Args:
             points: spline definition points
@@ -289,9 +285,7 @@ class Spline:
             dxfattribs: DXF attributes for :class:`~ezdxf.entities.Polyline`
 
         """
-        spline = global_bspline_interpolation(
-            self.points, degree=degree, method=method
-        )
+        spline = global_bspline_interpolation(self.points, degree=degree, method=method)
         vertices = list(spline.approximate(self.segments))
         if any(vertex.z != 0.0 for vertex in vertices):
             layout.add_polyline3d(vertices, dxfattribs=dxfattribs)
@@ -392,9 +386,7 @@ class Spline:
             dxfattribs: DXF attributes for :class:`~ezdxf.entities.Polyline`
 
         """
-        spline = closed_uniform_bspline(
-            self.points, order=degree + 1, weights=weights
-        )
+        spline = closed_uniform_bspline(self.points, order=degree + 1, weights=weights)
         layout.add_polyline3d(
             list(spline.approximate(self.segments)), dxfattribs=dxfattribs
         )
@@ -417,9 +409,7 @@ class Spline:
             dxfattribs: DXF attributes for :class:`~ezdxf.entities.Polyline`
 
         """
-        spline = closed_uniform_bspline(
-            self.points, order=degree + 1, weights=weights
-        )
+        spline = closed_uniform_bspline(self.points, order=degree + 1, weights=weights)
         layout.add_polyline3d(
             list(spline.approximate(self.segments)), dxfattribs=dxfattribs
         )

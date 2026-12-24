@@ -2,6 +2,7 @@
 #  License: MIT License
 from __future__ import annotations
 from typing import NamedTuple
+
 # A Visual Guide to the Anatomy of Typography: https://visme.co/blog/type-anatomy/
 # Anatomy of a Character: https://www.fonts.com/content/learning/fontology/level-1/type-anatomy/anatomy
 

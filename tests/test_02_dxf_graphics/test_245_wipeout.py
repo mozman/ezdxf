@@ -48,9 +48,7 @@ def test_wipeout_write_dxf():
 
 def test_wipeout_creator_interface():
     layout = VirtualLayout()
-    wipeout = layout.add_wipeout(
-        [(150, 100), (250, 100), (250, 200), (150, 200)]
-    )
+    wipeout = layout.add_wipeout([(150, 100), (250, 100), (250, 200), (150, 200)])
     assert wipeout.dxftype() == "WIPEOUT"
     assert wipeout.dxf.insert == (150, 100, 0)
     assert wipeout.dxf.u_pixel == (100, 0, 0)

@@ -64,9 +64,7 @@ def iter_2D_plan():
     for e in msp:
         e.dxftype()
         count += 1
-    print(
-        f"Iterated {count} entities in modelspace (AEC Plan Elev Sample.dxf)."
-    )
+    print(f"Iterated {count} entities in modelspace (AEC Plan Elev Sample.dxf).")
     del doc
 
 
@@ -82,12 +80,8 @@ def run(func):
 
 
 if __name__ == "__main__":
-    print_result(
-        run(load_3D_model), 'ezdxf.readfile() - load "faunc-430-arm.dxf"'
-    )
-    print_result(
-        run(iter_3D_model), 'ezdxf.readfile() - iteration "faunc-430-arm.dxf"'
-    )
+    print_result(run(load_3D_model), 'ezdxf.readfile() - load "faunc-430-arm.dxf"')
+    print_result(run(iter_3D_model), 'ezdxf.readfile() - iteration "faunc-430-arm.dxf"')
     print_result(
         run(single_pass_iter_3D_model),
         'iterdxf.single_pass_modelspace() - single pass iteration from disk "faunc-430-arm.dxf"',

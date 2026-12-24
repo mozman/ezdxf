@@ -91,7 +91,7 @@ def main(rows: int, cols: int):
 
         # Disable rendering of entities outside the render area:
         def is_intersecting_render_area(entity):
-            """Returns True if entity should be rendered. """
+            """Returns True if entity should be rendered."""
             entity_bbox = bbox.extents([entity], cache=cache, fast=True)
             return render_area.has_intersection(entity_bbox)
 

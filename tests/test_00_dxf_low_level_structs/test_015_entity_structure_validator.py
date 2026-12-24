@@ -34,9 +34,7 @@ STRING
 
 def test_invalid_app_data_without_closing_tag():
     with pytest.raises(DXFAppDataError):
-        list(
-            entity_structure_validator(compile(INVALID_APPDATA_NO_CLOSING_TAG))
-        )
+        list(entity_structure_validator(compile(INVALID_APPDATA_NO_CLOSING_TAG)))
 
 
 INVALID_APPDATA_NO_CLOSING_TAG = """0
@@ -54,9 +52,7 @@ STRING
 
 def test_invalid_app_data_without_opening_tag():
     with pytest.raises(DXFAppDataError):
-        list(
-            entity_structure_validator(compile(INVALID_APPDATA_NO_OPENING_TAG))
-        )
+        list(entity_structure_validator(compile(INVALID_APPDATA_NO_OPENING_TAG)))
 
 
 INVALID_APPDATA_NO_OPENING_TAG = """0
@@ -91,9 +87,7 @@ STRING
 
 
 def test_xrecord_with_group_code_102():
-    tags = list(
-        entity_structure_validator(compile(XRECORD_WITH_GROUP_CODE_102))
-    )
+    tags = list(entity_structure_validator(compile(XRECORD_WITH_GROUP_CODE_102)))
     assert tags[0] == (0, "XRECORD")
 
 
@@ -135,9 +129,7 @@ kbez
 
 
 def test_xrecord_with_long_closing_tag():
-    tags = list(
-        entity_structure_validator(compile(XRECORD_APP_DATA_LONG_CLOSING_TAG))
-    )
+    tags = list(entity_structure_validator(compile(XRECORD_APP_DATA_LONG_CLOSING_TAG)))
     assert tags[0] == (0, "XRECORD")
 
 
@@ -370,9 +362,7 @@ AcDbBlockBasepointParameter
 
 def test_extended_group_code_before_XDATA():
     tags = list(
-        entity_structure_validator(
-            compile(BLOCKBASEPOINTPARAMETER_CVIL_3D_2018)
-        )
+        entity_structure_validator(compile(BLOCKBASEPOINTPARAMETER_CVIL_3D_2018))
     )
     assert tags[0] == (0, "BLOCKBASEPOINTPARAMETER")
 

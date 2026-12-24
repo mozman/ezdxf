@@ -209,9 +209,7 @@ def test_upright_hatch_with_polyline_path():
             "extrusion": (0, 0, -1),
         }
     )
-    hatch.paths.add_polyline_path(
-        [(x, y, b) for x, y, s, e, b in POLYLINE_POINTS]
-    )
+    hatch.paths.add_polyline_path([(x, y, b) for x, y, s, e, b in POLYLINE_POINTS])
     p0 = path.make_path(hatch)
     assert p0.has_curves is True
 
@@ -303,9 +301,7 @@ def test_upright_insert():
     msp.add_entity(blk_ref_copy)
 
     assert blk_ref_copy.dxf.extrusion.isclose(Z_AXIS)
-    for e0, e1 in zip(
-        blk_ref.virtual_entities(), blk_ref_copy.virtual_entities()
-    ):
+    for e0, e1 in zip(blk_ref.virtual_entities(), blk_ref_copy.virtual_entities()):
         assert e0.dxftype() == e1.dxftype(), "same DXF type expected"
         p0 = path.make_path(e0)
         assert len(p0) > 0, "source path cannot be empty"

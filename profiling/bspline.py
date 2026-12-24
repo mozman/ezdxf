@@ -27,16 +27,13 @@ from ezdxf.math import fit_points_to_cad_cv
 SPLINE_COUNT = 20
 POINT_COUNT = 20
 splines = [
-    fit_points_to_cad_cv(random_3d_path(POINT_COUNT))
-    for _ in range(SPLINE_COUNT)
+    fit_points_to_cad_cv(random_3d_path(POINT_COUNT)) for _ in range(SPLINE_COUNT)
 ]
 
 
 class PySpline:
     def __init__(self, bspline, weights=None):
-        self.basis = Basis(
-            bspline.knots(), bspline.order, bspline.count, weights
-        )
+        self.basis = Basis(bspline.knots(), bspline.order, bspline.count, weights)
         self.evaluator = Evaluator(self.basis, bspline.control_points)
 
     def point(self, u):
@@ -54,9 +51,7 @@ class PySpline:
 
 class CySpline(PySpline):
     def __init__(self, bspline, weights=None):
-        self.basis = CBasis(
-            bspline.knots(), bspline.order, bspline.count, weights
-        )
+        self.basis = CBasis(bspline.knots(), bspline.order, bspline.count, weights)
         self.evaluator = CEvaluator(self.basis, bspline.control_points)
 
 

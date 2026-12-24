@@ -346,9 +346,7 @@ def test_get_not_existing_reactor(xtags4):
 
 def test_new_reactors(xtags4):
     xtags4.new_app_data(ACAD_REACTORS)
-    assert (102, 0) == xtags4.noclass[
-        -1
-    ]  # code = 102, value = index in appdata list
+    assert (102, 0) == xtags4.noclass[-1]  # code = 102, value = index in appdata list
 
 
 def test_append_not_existing_reactors(xtags4):
@@ -449,9 +447,7 @@ def test_group_code_1000_outside_XDATA():
     tags = ExtendedTags(Tags.from_text(BLOCKBASEPOINTPARAMETER_CVIL_3D_2018))
     assert tags.dxftype() == "BLOCKBASEPOINTPARAMETER"
     assert len(tags.subclasses) == 6
-    block_base_point_parameter = tags.get_subclass(
-        "AcDbBlockBasepointParameter"
-    )
+    block_base_point_parameter = tags.get_subclass("AcDbBlockBasepointParameter")
     assert len(block_base_point_parameter) == 3
     assert block_base_point_parameter[0] == (100, "AcDbBlockBasepointParameter")
     assert block_base_point_parameter[1] == (1011, (0.0, 0.0, 0.0))

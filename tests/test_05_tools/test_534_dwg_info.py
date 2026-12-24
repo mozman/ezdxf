@@ -33,7 +33,8 @@ def test_detect(s, ver, rel):
 
 
 @pytest.mark.parametrize(
-    "s", [unknown1, unknown2],
+    "s",
+    [unknown1, unknown2],
     ids=["invalid", "empty"],
 )
 def test_detect_invalid(s):

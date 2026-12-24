@@ -83,9 +83,7 @@ class RadiusDimension(BaseDimensionRenderer):
                 and measurement.text_movement_rule == 1
             ):  # move text, add leader
                 # use algorithm for user define dimension line location
-                measurement.user_location = self.center.lerp(
-                    self.point_on_circle
-                )
+                measurement.user_location = self.center.lerp(self.point_on_circle)
                 measurement.text_valign = 0  # text vertical centered
 
         direction = self.point_on_circle - self.center
@@ -126,9 +124,7 @@ class RadiusDimension(BaseDimensionRenderer):
             rotation = 0.0
 
         # final absolute text rotation (x-axis=0)
-        measurement.text_rotation = normalize_text_angle(
-            rotation, fix_upside_down=True
-        )
+        measurement.text_rotation = normalize_text_angle(rotation, fix_upside_down=True)
 
         # final text location
         measurement.text_location = self.get_text_location()
@@ -137,9 +133,7 @@ class RadiusDimension(BaseDimensionRenderer):
         if measurement.user_location:
             self.dimension.dxf.text_midpoint = measurement.user_location
         # default locations
-        elif (
-            measurement.text_is_outside and measurement.text_outside_horizontal
-        ):
+        elif measurement.text_is_outside and measurement.text_outside_horizontal:
             self.dimension.dxf.text_midpoint = self.outside_default_defpoint
         else:
             self.dimension.dxf.text_midpoint = measurement.text_location
@@ -353,9 +347,7 @@ class RadiusDimension(BaseDimensionRenderer):
     def add_radial_dim_line(self, end: UVec) -> None:
         """Add radial dimension line."""
         attribs = self.dimension_line.dxfattribs()
-        self.add_line(
-            self.center, end, dxfattribs=attribs, remove_hidden_lines=True
-        )
+        self.add_line(self.center, end, dxfattribs=attribs, remove_hidden_lines=True)
 
     def add_radial_dim_line_from_text(self, start, end: UVec) -> None:
         """Add radial dimension line, starting point at the measurement text."""
@@ -417,9 +409,7 @@ class RadiusDimension(BaseDimensionRenderer):
         end = self.measurement.user_location + self.dim_line_vec * length
         self.add_line(start, end, dxfattribs=attribs)
 
-    def add_measurement_text(
-        self, dim_text: str, pos: Vec2, rotation: float
-    ) -> None:
+    def add_measurement_text(self, dim_text: str, pos: Vec2, rotation: float) -> None:
         """Add measurement text to dimension BLOCK."""
         attribs = self.measurement.dxfattribs()
         self.add_text(dim_text, pos=pos, rotation=rotation, dxfattribs=attribs)

@@ -237,7 +237,7 @@ class PyMuPdfRenderBackend(BackendInterface):
         # The page content is stored in a shared shape:
         self.content_shape = self.page.new_shape()
         # see also: https://github.com/pymupdf/PyMuPDF/issues/3800
-        
+
     def get_pdf_bytes(self) -> bytes:
         return self.doc.tobytes()
 

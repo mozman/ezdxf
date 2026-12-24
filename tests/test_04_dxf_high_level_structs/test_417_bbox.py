@@ -114,9 +114,7 @@ def test_cache_usage_for_recreation_on_the_fly(msp_solids):
     assert cache.hits == 0
 
 
-@pytest.mark.parametrize(
-    "func", [bbox.multi_flat, bbox.extents, bbox.multi_recursive]
-)
+@pytest.mark.parametrize("func", [bbox.multi_flat, bbox.extents, bbox.multi_recursive])
 def test_cache_usage_for_reused_virtual_entities(msp_solids, func):
     cache = bbox.Cache()
     # Create flat entity structure by yourself, so that virtual entities are
@@ -135,9 +133,7 @@ def test_cache_usage_for_reused_virtual_entities(msp_solids, func):
     assert cache.hits == 0  # parent INSERT bbox is not calculated and cached
 
 
-@pytest.mark.parametrize(
-    "func", [bbox.multi_flat, bbox.extents, bbox.multi_recursive]
-)
+@pytest.mark.parametrize("func", [bbox.multi_flat, bbox.extents, bbox.multi_recursive])
 def test_cache_usage_with_uuids_for_reused_virtual_entities(msp_solids, func):
     cache = bbox.Cache(uuid=True)
     # Create flat entity structure by yourself, so that virtual entities are

@@ -38,12 +38,8 @@ class OrdinateDimension(BaseDimensionRenderer):
         # The local coordinate system is defined by origin and the
         # horizontal_direction in OCS:
         self.origin_ocs: Vec2 = get_required_defpoint(dimension, "defpoint")
-        self.feature_location_ocs: Vec2 = get_required_defpoint(
-            dimension, "defpoint2"
-        )
-        self.end_of_leader_ocs: Vec2 = get_required_defpoint(
-            dimension, "defpoint3"
-        )
+        self.feature_location_ocs: Vec2 = get_required_defpoint(dimension, "defpoint2")
+        self.end_of_leader_ocs: Vec2 = get_required_defpoint(dimension, "defpoint3")
         # Horizontal direction in clockwise orientation, see DXF reference
         # for group code 51:
         self.horizontal_dir = -dimension.dxf.get("horizontal_direction", 0.0)
@@ -104,8 +100,7 @@ class OrdinateDimension(BaseDimensionRenderer):
         return (
             self.end_of_leader_ocs
             + self.measurement_orthogonal * (self.text_box.width * 0.5)
-            + text_vertical_shifting_dir
-            * self.measurement.text_vertical_distance()
+            + text_vertical_shifting_dir * self.measurement.text_vertical_distance()
         )
 
     def get_default_text_rotation(self) -> float:
@@ -181,9 +176,7 @@ class OrdinateDimension(BaseDimensionRenderer):
         # d0 = distance from feature location (x) to 1st upward junction
         d0 = direction.project(self.leader_vec_ocs).magnitude - 2.0 * leg_size
 
-        start0 = (
-            self.feature_location_ocs + direction * self.extension_lines.offset
-        )
+        start0 = self.feature_location_ocs + direction * self.extension_lines.offset
         end0 = self.feature_location_ocs + direction * max(leg_size, d0)
         start1 = self.end_of_leader_ocs - direction * leg_size
         end1 = self.end_of_leader_ocs
@@ -194,9 +187,7 @@ class OrdinateDimension(BaseDimensionRenderer):
         self.add_line(end0, start1, dxfattribs=attribs)
         self.add_line(start1, end1, dxfattribs=attribs)
 
-    def add_measurement_text(
-        self, dim_text: str, pos: Vec2, rotation: float
-    ) -> None:
+    def add_measurement_text(self, dim_text: str, pos: Vec2, rotation: float) -> None:
         """Add measurement text to dimension BLOCK.
 
         Args:

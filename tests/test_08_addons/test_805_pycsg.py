@@ -23,25 +23,19 @@ def test_cube_subtract():
 
 def test_sphere_cylinder_intersect():
     a = sphere(count=8, stacks=4, radius=0.5).translate(0.5, 0.5, 0.5)
-    b = cylinder_2p(
-        count=16, base_center=(0, 0, 0), top_center=(1, 0, 0), radius=0.3
-    )
+    b = cylinder_2p(count=16, base_center=(0, 0, 0), top_center=(1, 0, 0), radius=0.3)
     CSG(a) * CSG(b)
 
 
 def test_sphere_cylinder_union():
     a = sphere(count=8, stacks=4, radius=0.5).translate(0.5, 0.5, 0.5)
-    b = cylinder_2p(
-        count=16, base_center=(0, 0, 0), top_center=(1, 0, 0), radius=0.3
-    )
+    b = cylinder_2p(count=16, base_center=(0, 0, 0), top_center=(1, 0, 0), radius=0.3)
     CSG(a) + CSG(b)
 
 
 def test_sphere_cylinder_subtract():
     a = sphere(count=8, stacks=4, radius=0.5).translate(0.5, 0.5, 0.5)
-    b = cylinder_2p(
-        count=16, base_center=(0, 0, 0), top_center=(1, 0, 0), radius=0.3
-    )
+    b = cylinder_2p(count=16, base_center=(0, 0, 0), top_center=(1, 0, 0), radius=0.3)
     CSG(a) - CSG(b)
 
 

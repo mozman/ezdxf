@@ -85,9 +85,7 @@ def test_reset_boundary_path(image):
 
 
 def test_set_boundary_path(image):
-    image.set_boundary_path(
-        [(0, 0), (640, 180), (320, 360)]
-    )  # 3 vertices triangle
+    image.set_boundary_path([(0, 0), (640, 180), (320, 360)])  # 3 vertices triangle
     assert image.dxf.count_boundary_points == 4
     assert image.dxf.clipping_boundary_type == 2
     # auto close
@@ -113,9 +111,7 @@ def test_post_load_hook_creates_image_def_reactor(doc):
 
     assert handle is not None, "must have an ImageDefReactor"
     assert handle != old_reactor_handle, "must have a new ImageDefReactor"
-    assert (
-        handle in image_def.reactors
-    ), "ImageDef must be linked to ImageDefReactor"
+    assert handle in image_def.reactors, "ImageDef must be linked to ImageDefReactor"
     assert (
         reactor.dxf.image_handle == image.dxf.handle
     ), "ImageDefReactor must be linked to Image"
@@ -166,9 +162,7 @@ def test_post_load_hook_destroys_image_without_valid_image_def(doc):
     image.dxf.image_def_handle = None
     image.post_load_hook(doc)
 
-    assert (
-        image.is_alive is False
-    ), "Image with invalid ImageDef must be destroyed"
+    assert image.is_alive is False, "Image with invalid ImageDef must be destroyed"
 
 
 @pytest.fixture
@@ -197,9 +191,7 @@ def test_new_image_def(new_doc):
 def test_create_and_delete_image(new_doc):
     msp = new_doc.modelspace()
     image_def = new_doc.add_image_def("mycat.jpg", size_in_pixel=(640, 360))
-    image = msp.add_image(
-        image_def=image_def, insert=(0, 0), size_in_units=(3.2, 1.8)
-    )
+    image = msp.add_image(image_def=image_def, insert=(0, 0), size_in_units=(3.2, 1.8))
     assert image.dxf.insert.isclose((0, 0, 0))
     assert image.dxf.u_pixel.isclose((0.005, 0, 0))
     assert image.dxf.v_pixel.isclose((0.0, 0.005, 0))
@@ -247,9 +239,7 @@ def test_create_and_delete_image(new_doc):
 def create_image(doc):
     msp = doc.modelspace()
     image_def = doc.add_image_def("mycat.jpg", size_in_pixel=(640, 360))
-    image = msp.add_image(
-        image_def=image_def, insert=(0, 0), size_in_units=(3.2, 1.8)
-    )
+    image = msp.add_image(image_def=image_def, insert=(0, 0), size_in_units=(3.2, 1.8))
     image.boundary_path = [(0, 0), (1, 1), (2, 2), (3, 3)]
     return image_def, image
 
@@ -281,9 +271,7 @@ def test_create_and_copy_image(new_doc):
     assert (
         reactor_handle_of_copy in image_def.reactors
     ), "ImageDefReactor of copied image not stored in ImageDef object."
-    assert (
-        image.boundary_path == copy.boundary_path
-    ), "Invalid copy of boundary path."
+    assert image.boundary_path == copy.boundary_path, "Invalid copy of boundary path."
     assert (
         image.boundary_path is not copy.boundary_path
     ), "Copied image needs an independent copy of the boundary path."
@@ -310,9 +298,7 @@ def test_copying_to_another_layout(new_doc):
     # duplicate_entity() binds entity to document and triggers the
     # post_bind_hook() to create a new ImageDefReactor:
     copy_reactor_handle = copy.dxf.image_def_reactor_handle
-    assert (
-        copy_reactor_handle != "0"
-    ), "Image copy did not get a new ImageDefReactor"
+    assert copy_reactor_handle != "0", "Image copy did not get a new ImageDefReactor"
     assert (
         copy_reactor_handle != old_reactor_handle
     ), "Image copy has the same ImageDefReactor as the source image."

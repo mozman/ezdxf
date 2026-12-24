@@ -150,9 +150,7 @@ class SatDataLoader(DataLoader):
         elif value == false:
             self.index += 1
             return False
-        raise ParsingError(
-            f"expected bool string '{true}' or '{false}', got {value}"
-        )
+        raise ParsingError(f"expected bool string '{true}' or '{false}', got {value}")
 
     def read_str(self) -> str:
         value = self.data[self.index]
@@ -195,9 +193,7 @@ class SatBuilder(AbstractBuilder):
 
         """
         self.reorder_records()
-        self.header.n_entities = len(self.bodies) + int(
-            self.header.has_asm_header
-        )
+        self.header.n_entities = len(self.bodies) + int(self.header.has_asm_header)
         if self.header.version == 700:
             self.header.n_records = 0  # ignored for old versions
         else:
@@ -328,18 +324,14 @@ def parse_records(data: Sequence[str]) -> list[SatRecord]:
         if first_token.startswith("-"):
             num = -int(first_token)
             if num != expected_seq_num:
-                raise ParsingError(
-                    "non-continuous sequence numbers not supported"
-                )
+                raise ParsingError("non-continuous sequence numbers not supported")
             tokens.pop(0)
         records.append(tokens)
         expected_seq_num += 1
     return records
 
 
-def build_entities(
-    records: Sequence[SatRecord], version: int
-) -> list[SatEntity]:
+def build_entities(records: Sequence[SatRecord], version: int) -> list[SatEntity]:
     entities: list[SatEntity] = []
     for record in records:
         name = record[0]

@@ -106,9 +106,7 @@ def test_load_from_text(line):
     assert line.dxf.end == (1, 1, 1)
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)])
 def test_write_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     line = TEST_CLASS.from_text(txt)
@@ -211,9 +209,7 @@ def test_rotation():
     m = Matrix44.z_rotate(angle)
     line.transform(m)
     assert line.dxf.start == (0, 0, 0)
-    assert line.dxf.end.isclose(
-        (math.cos(angle), math.sin(angle), 0), abs_tol=1e-9
-    )
+    assert line.dxf.end.isclose((math.cos(angle), math.sin(angle), 0), abs_tol=1e-9)
     assert line.dxf.extrusion.isclose(
         (-math.cos(angle), math.sin(angle), 0), abs_tol=1e-9
     )
@@ -258,9 +254,7 @@ def test_load_entity_with_invalid_transparency():
     # No auto fix in normal loading mode - Auditor fixes this issue at DXF
     # attribute level!
     assert line.dxf.transparency == 268435456
-    assert (
-        line.transparency == 0.0
-    ), "should replace invalid transparency by opaque"
+    assert line.transparency == 0.0, "should replace invalid transparency by opaque"
 
 
 ERR_LINE = """0
@@ -369,4 +363,3 @@ def test_malformed_line():
     assert line.dxf.color == 7
     assert line.dxf.start.isclose((1, 1, 1))
     assert line.dxf.end.isclose((2, 2, 2))
-

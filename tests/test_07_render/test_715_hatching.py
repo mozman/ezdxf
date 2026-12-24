@@ -26,33 +26,23 @@ class TestHatchBaseLine:
 
     def test_dense_hatching_error(self):
         with pytest.raises(hatching.DenseHatchingLinesError):
-            hatching.HatchBaseLine(
-                Vec2(), direction=Vec2(1, 0), offset=Vec2(1, 0)
-            )
+            hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(1, 0))
         with pytest.raises(hatching.DenseHatchingLinesError):
-            hatching.HatchBaseLine(
-                Vec2(), direction=Vec2(1, 0), offset=Vec2(-1, 0)
-            )
+            hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(-1, 0))
 
     def test_no_offset_error(self):
         with pytest.raises(hatching.DenseHatchingLinesError):
-            hatching.HatchBaseLine(
-                Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 0)
-            )
+            hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 0))
 
     def test_very_small_offset_error(self):
         with pytest.raises(hatching.DenseHatchingLinesError):
-            hatching.HatchBaseLine(
-                Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1e-6)
-            )
+            hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1e-6))
 
 
 class TestIntersectHatchLine:
     @pytest.fixture
     def horizontal_baseline(self):
-        return hatching.HatchBaseLine(
-            Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1)
-        )
+        return hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
 
     def test_intersect_line_collinear(self, horizontal_baseline):
         a = Vec2(3, 0)
@@ -147,9 +137,7 @@ def test_hatch_polygons(d: str, count):
     exploration/hatching.py,
 
     """
-    baseline = hatching.HatchBaseLine(
-        Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1)
-    )
+    baseline = hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
     lines = list(hatching.hatch_polygons(baseline, [list(forms.turtle(d))]))
     assert len(lines) == count
 
@@ -160,9 +148,7 @@ def test_hatch_paths(d: str, count):
     exploration/hatching.py,
 
     """
-    baseline = hatching.HatchBaseLine(
-        Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1)
-    )
+    baseline = hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
     lines = list(
         hatching.hatch_paths(
             baseline, [path.from_vertices(forms.turtle(d), close=True)]
@@ -180,17 +166,13 @@ def test_hatch_curved_path():
     p.line_to((10, 0))
     p.curve3_to((10, 10), (14, 5))
     p.line_to((0, 10))
-    baseline = hatching.HatchBaseLine(
-        Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1)
-    )
+    baseline = hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
     lines = list(hatching.hatch_paths(baseline, [p]))
     assert len(lines) == 10
 
 
 def test_hatch_path_with_hole():
-    baseline = hatching.HatchBaseLine(
-        Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1)
-    )
+    baseline = hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
     polygons = [
         list(forms.square(10)),
         list(forms.translate(forms.square(6), (2, 2))),
@@ -227,9 +209,7 @@ def test_vertical_hatching_with_hole():
     ]
     direction = Vec2.from_deg_angle(angle)
     offset = direction.orthogonal() * 0.1
-    baseline = hatching.HatchBaseLine(
-        Vec2(0, 0), direction=direction, offset=offset
-    )
+    baseline = hatching.HatchBaseLine(Vec2(0, 0), direction=direction, offset=offset)
     lines = list(hatching.hatch_polygons(baseline, polygons))
     assert len(lines) == 241
 
@@ -259,9 +239,7 @@ class TestLinePatternRendering:
     def test_render_start_to_offset(self, baseline):
         renderer = baseline.pattern_renderer(0)
         lines = list(
-            renderer.render_offset_to_offset(
-                index=0, s_offset=0.0, e_offset=2.0
-            )
+            renderer.render_offset_to_offset(index=0, s_offset=0.0, e_offset=2.0)
         )
         dash1, dash2 = lines
         assert dash1[0] == (0, 0)
@@ -272,9 +250,7 @@ class TestLinePatternRendering:
     def test_render_offset_to_end(self, baseline):
         renderer = baseline.pattern_renderer(0)
         lines = list(
-            renderer.render_offset_to_offset(
-                index=0, s_offset=0.5, e_offset=4.0
-            )
+            renderer.render_offset_to_offset(index=0, s_offset=0.5, e_offset=4.0)
         )
         dash1, dash2 = lines
         assert dash1[0] == (0.5, 0)
@@ -285,9 +261,7 @@ class TestLinePatternRendering:
     def test_render_offset_to_offset(self, baseline):
         renderer = baseline.pattern_renderer(0)
         lines = list(
-            renderer.render_offset_to_offset(
-                index=0, s_offset=0.5, e_offset=2.0
-            )
+            renderer.render_offset_to_offset(index=0, s_offset=0.5, e_offset=2.0)
         )
         dash1, dash2 = lines
         assert dash1[0] == (0.5, 0)

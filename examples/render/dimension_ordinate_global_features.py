@@ -24,10 +24,7 @@ doc = ezdxf.new(setup=True)
 msp = doc.modelspace()
 # Add a rectangle: width=4, height = 2.5, lower left corner is WCS(x=2, y=3)
 origin = Vec3(2, 3)
-msp.add_lwpolyline(
-    forms.translate(forms.box(4, 2.5), origin),
-    close=True
-)
+msp.add_lwpolyline(forms.translate(forms.box(4, 2.5), origin), close=True)
 
 # Add a x-type ordinate DIMENSION with global feature locations:
 msp.add_ordinate_x_dim(
@@ -61,4 +58,3 @@ msp.add_ordinate_y_dim(
 # Additional processing of the DIMENSION entity could happen between adding
 # the entity and the rendering call.
 doc.saveas(CWD / "ord_global_features.dxf")
-

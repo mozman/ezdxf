@@ -48,9 +48,9 @@ def main(dxfversion="R12"):
 
     # open quadratic b-spline
     draw(msp, spline_points)
-    msp.add_text(
-        "Open Quadratic R12Spline", dxfattribs={"height": 0.1}
-    ).set_placement(spline_points[0])
+    msp.add_text("Open Quadratic R12Spline", dxfattribs={"height": 0.1}).set_placement(
+        spline_points[0]
+    )
     R12Spline(spline_points, degree=2, closed=False).render(
         msp, segments=SEGMENTS, dxfattribs={"color": 3}
     )
@@ -62,9 +62,9 @@ def main(dxfversion="R12"):
     # open cubic b-spline
     spline_points = list(next_frame.transform_vertices(spline_points))
     draw(msp, spline_points)
-    msp.add_text(
-        "Open Cubic R12Spline", dxfattribs={"height": 0.1}
-    ).set_placement(spline_points[0])
+    msp.add_text("Open Cubic R12Spline", dxfattribs={"height": 0.1}).set_placement(
+        spline_points[0]
+    )
     R12Spline(spline_points, degree=3, closed=False).render(
         msp, segments=SEGMENTS, dxfattribs={"color": 3}
     )
@@ -76,9 +76,9 @@ def main(dxfversion="R12"):
     # closed cubic b-spline
     spline_points = list(next_frame.transform_vertices(spline_points))
     draw(msp, spline_points)
-    msp.add_text(
-        "Closed Cubic R12Spline", dxfattribs={"height": 0.1}
-    ).set_placement(spline_points[0])
+    msp.add_text("Closed Cubic R12Spline", dxfattribs={"height": 0.1}).set_placement(
+        spline_points[0]
+    )
     R12Spline(spline_points, degree=3, closed=True).render(
         msp, segments=SEGMENTS, dxfattribs={"color": 3}
     )

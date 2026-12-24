@@ -38,7 +38,5 @@ def profile(text, func):
 
 
 profile("intersect ConstructionRay: ", profile_construction_ray)
-profile(
-    "intersect ConstructionRay init once: ", profile_construction_ray_init_once
-)
+profile("intersect ConstructionRay init once: ", profile_construction_ray_init_once)
 profile("intersect line line xy: ", profile_intersection_line_line_xy)

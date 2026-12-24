@@ -447,7 +447,7 @@ def _update_location_from_mtext(text: Text, mtext: MText) -> None:
         rotation = ocs.from_wcs(text_direction).angle_deg
 
     dxf.insert = insert
-    dxf.rotation = rotation  
+    dxf.rotation = rotation
     dxf.extrusion = extrusion
     dxf.align_point = insert  # the same point for all MTEXT alignments!
     dxf.halign, dxf.valign = MAP_MTEXT_ALIGN_TO_FLAGS.get(

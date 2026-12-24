@@ -421,8 +421,8 @@ class InvertedClippingPolygon(ClippingPolygon):
     """Represents an arbitrary inverted clipping polygon.  Removes the geometry
     inside the clipping polygon.
 
-    .. Important:: 
-    
+    .. Important::
+
         The `outer_bounds` must be larger than the content to clip to work correctly.
 
     """

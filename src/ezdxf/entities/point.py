@@ -135,6 +135,7 @@ class Point(DXFGraphic):
 
         """
         from ezdxf.render import point
+
         for e in point.virtual_entities(self, pdsize, pdmode):
             e.set_source_of_copy(self)
             yield e

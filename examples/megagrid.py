@@ -32,9 +32,7 @@ def print_progress(count, max_count, start_time, msg=""):
         return
     time = perf_counter() - start_time
     estimated_time = time / status
-    print(
-        f"{msg}{count} of {max_count}, time: {time:.0f}s of {estimated_time:.0f}s "
-    )
+    print(f"{msg}{count} of {max_count}, time: {time:.0f}s of {estimated_time:.0f}s ")
 
 
 def megagrid(

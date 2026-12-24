@@ -44,9 +44,5 @@ def test_write_R12_without_handles(filename, tmpdir):
                 with pytest.raises(ezdxf.DXFValueError):  # has no handles
                     entity.get_handle()
             else:  # special DIMSTYLE entity
-                assert (
-                    len(entity.find_all(105)) == 0
-                ), "remove handle group code 105"
-                assert (
-                    len(entity.find_all(5)) == 1
-                ), "do not remove group code 5"
+                assert len(entity.find_all(105)) == 0, "remove handle group code 105"
+                assert len(entity.find_all(5)) == 1, "do not remove group code 5"

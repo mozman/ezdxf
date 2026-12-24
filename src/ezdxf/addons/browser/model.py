@@ -48,9 +48,7 @@ def calc_line_numbers(start: int, tags: Tags) -> list[int]:
 
 
 class DXFTagsModel(QAbstractTableModel):
-    def __init__(
-        self, tags: Tags, start_line_number: int = 1, valid_handles=None
-    ):
+    def __init__(self, tags: Tags, start_line_number: int = 1, valid_handles=None):
         super().__init__()
         self._tags = compile_tags(tags)
         self._line_numbers = calc_line_numbers(start_line_number, self._tags)

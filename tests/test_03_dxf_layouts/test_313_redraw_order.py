@@ -11,11 +11,13 @@ def test_set_redraw_order():
     p1 = msp.add_point((0, 0))
     p2 = msp.add_point((0, 0))
     p3 = msp.add_point((0, 0))
-    msp.set_redraw_order([
-        (p1.dxf.handle, "F"),
-        (p2.dxf.handle, "E"),
-        (p3.dxf.handle, "D"),
-    ])
+    msp.set_redraw_order(
+        [
+            (p1.dxf.handle, "F"),
+            (p2.dxf.handle, "E"),
+            (p3.dxf.handle, "D"),
+        ]
+    )
 
     result = list(msp.get_redraw_order())
     assert result[0] == (p1.dxf.handle, "F")

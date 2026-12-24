@@ -329,9 +329,7 @@ class Text(DXFGraphic):
         if not ocs.scale_uniform:
             oblique_vec = Vec3.from_deg_angle(old_rotation + 90.0 - dxf.oblique)
             new_oblique_deg = (
-                new_rotation
-                + 90.0
-                - ocs.transform_direction(oblique_vec).angle_deg
+                new_rotation + 90.0 - ocs.transform_direction(oblique_vec).angle_deg
             )
             dxf.oblique = new_oblique_deg
             y_scale *= math.cos(math.radians(new_oblique_deg))

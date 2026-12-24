@@ -32,9 +32,7 @@ def test_copy_entity_with_extension_dict():
 
     new_placeholder = new_xdict["Test"]
     assert isinstance(new_placeholder, Placeholder)
-    assert (
-        new_placeholder is not placeholder
-    ), "deep copy of the dictionary required"
+    assert new_placeholder is not placeholder, "deep copy of the dictionary required"
     assert (
         new_placeholder in doc.objects
     ), "copied dictionary content should be added to OBJECTS section"
@@ -87,9 +85,7 @@ def test_virtual_copy_with_extension_dict():
 
     new_placeholder = new_xdict["Test"]
     assert isinstance(new_placeholder, Placeholder)
-    assert (
-        new_placeholder is not placeholder
-    ), "deep copy of the dictionary required"
+    assert new_placeholder is not placeholder, "deep copy of the dictionary required"
     assert (
         new_placeholder in doc.objects
     ), "copied dictionary content should be added to OBJECTS section"
@@ -103,9 +99,7 @@ def test_source_of_copy_for_bound_entity():
     c0 = e.copy()
     assert c0.is_virtual is True, "copy should be a virtual entity"
     assert c0.is_copy is True
-    assert (
-        c0.source_of_copy is e
-    ), "should return the immediate source of the copy"
+    assert c0.source_of_copy is e, "should return the immediate source of the copy"
     assert (
         c0.origin_of_copy is e
     ), "should return the non virtual DXF entity as source of the copy"
@@ -129,18 +123,14 @@ def test_origin_of_copy_for_copy_chains():
     c0 = e.copy()
     # second level copy
     c1 = c0.copy()
-    assert (
-        c1.source_of_copy is c0
-    ), "should return the immediate source of the copy"
+    assert c1.source_of_copy is c0, "should return the immediate source of the copy"
     assert (
         c1.origin_of_copy is e
     ), "should return the non virtual DXF entity as source of the copy"
 
     # third level copy
     c2 = c1.copy()
-    assert (
-        c2.source_of_copy is c1
-    ), "should return the immediate source of the copy"
+    assert c2.source_of_copy is c1, "should return the immediate source of the copy"
     assert (
         c2.origin_of_copy is e
     ), "should return the non virtual DXF entity as source of the copy"
@@ -153,12 +143,8 @@ def test_source_of_copy_for_virtual_entity():
     c = e.copy()
     assert c.is_virtual is True, "copy should be a virtual entity"
     assert c.is_copy is True, "should be a copy"
-    assert (
-        c.source_of_copy is e
-    ), "should return the immediate source of the copy"
-    assert (
-        c.origin_of_copy is None
-    ), "has no real DXF entity as source of the copy"
+    assert c.source_of_copy is e, "should return the immediate source of the copy"
+    assert c.origin_of_copy is None, "has no real DXF entity as source of the copy"
 
 
 if __name__ == "__main__":

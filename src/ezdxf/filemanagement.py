@@ -102,11 +102,11 @@ def readfile(
 ) -> Drawing:
     """Read the DXF document `filename` from the file-system.
 
-    This is the preferred method to load existing ASCII or Binary DXF files from trusted 
-    and reliable sources (AutoCAD, BricsCAD and similar CAD applications). Use function 
-    :func:`ezdxf.recover.readfile` to load DXF documents from unreliable sources. 
-    
-    The required text encoding will be detected automatically and decoding errors will 
+    This is the preferred method to load existing ASCII or Binary DXF files from trusted
+    and reliable sources (AutoCAD, BricsCAD and similar CAD applications). Use function
+    :func:`ezdxf.recover.readfile` to load DXF documents from unreliable sources.
+
+    The required text encoding will be detected automatically and decoding errors will
     be ignored. Override encoding detection by setting argument `encoding` to the
     estimated encoding. (use Python encoding names like in the :func:`open`
     function).

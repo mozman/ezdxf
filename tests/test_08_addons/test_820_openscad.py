@@ -81,9 +81,7 @@ class TestScriptBuilder:
     def test_add_auto_resize_operation(self):
         script = openscad.Script()
         script.add_resize(10, 0, 0, auto=True)
-        assert (
-            script.get_string() == "resize(newsize = [10, 0, 0], auto = true)"
-        )
+        assert script.get_string() == "resize(newsize = [10, 0, 0], auto = true)"
 
     def test_add_multi_auto_resize_operation(self):
         script = openscad.Script()
@@ -106,7 +104,9 @@ def test_str_polygon():
 
 def test_str_polygon_is_automatically_closed():
     s = openscad.str_polygon([(0, 0), (1, 0)])
-    assert s == "polygon(points = [\n  [0, 0],\n  [1, 0],\n  [0, 0],\n],\nconvexity = 10);"
+    assert (
+        s == "polygon(points = [\n  [0, 0],\n  [1, 0],\n  [0, 0],\n],\nconvexity = 10);"
+    )
 
 
 def test_str_polygon_with_holes():
@@ -123,8 +123,8 @@ def test_str_polygon_with_holes():
         "  [2, 2],\n"
         "],\n"
         "paths = [\n"  # list of 3 paths
-        "  [0, 1],\n"  # list if vertex indices of exterior path 
-        "  [2, 3],\n"  # list of vertex indices of the 1st hole 
+        "  [0, 1],\n"  # list if vertex indices of exterior path
+        "  [2, 3],\n"  # list of vertex indices of the 1st hole
         "  [4, 5],\n"  # list of vertex indices of the 2nd hole
         "],\n"
         "convexity = 10);"

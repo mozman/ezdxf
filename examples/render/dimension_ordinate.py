@@ -86,18 +86,10 @@ def ordinate_wcs(
 
     for dimtad, feature_location in [(1, (5, 20)), (0, (0, 0)), (4, (-5, -20))]:
         override["dimtad"] = dimtad
-        add_x_and_y_type(
-            msp, Vec3(feature_location), Vec3(1, 3), rotate, override
-        )
-        add_x_and_y_type(
-            msp, Vec3(feature_location), Vec3(-1, 3), rotate, override
-        )
-        add_x_and_y_type(
-            msp, Vec3(feature_location), Vec3(1, -3), rotate, override
-        )
-        add_x_and_y_type(
-            msp, Vec3(feature_location), Vec3(-1, -3), rotate, override
-        )
+        add_x_and_y_type(msp, Vec3(feature_location), Vec3(1, 3), rotate, override)
+        add_x_and_y_type(msp, Vec3(feature_location), Vec3(-1, 3), rotate, override)
+        add_x_and_y_type(msp, Vec3(feature_location), Vec3(1, -3), rotate, override)
+        add_x_and_y_type(msp, Vec3(feature_location), Vec3(-1, -3), rotate, override)
     doc.set_modelspace_vport(height=70)
     doc.saveas(CWD / f"{filename}_{DXFVERSION}.dxf")
 
@@ -114,14 +106,10 @@ def ordinate_ucs(
     for origin in [Vec3(5, 20), Vec3(0, 0), Vec3(-5, -20)]:
         ucs = UCS(origin, ux=Vec3.from_deg_angle(rotate), uz=(0, 0, 1))
         msp.add_ordinate_x_dim(
-            feature_location=(3, 2),
-            offset=(1, 2),
-            dimstyle="ORD_CENTER"
+            feature_location=(3, 2), offset=(1, 2), dimstyle="ORD_CENTER"
         ).render(ucs=ucs)
         msp.add_ordinate_y_dim(
-            feature_location=(3, 2),
-            offset=(1, -2),
-            dimstyle="ORD_CENTER"
+            feature_location=(3, 2), offset=(1, -2), dimstyle="ORD_CENTER"
         ).render(ucs=ucs)
 
     doc.set_modelspace_vport(height=70)

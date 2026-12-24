@@ -27,10 +27,7 @@ def test_find_orphaned_block_record():
     doc.blocks.new("*Paper_Space99")
     auditor = doc.audit()
     assert len(auditor.fixes) == 1
-    assert (
-        auditor.fixes[0].code
-        == AuditError.ORPHANED_PAPER_SPACE_BLOCK_RECORD_ENTITY
-    )
+    assert auditor.fixes[0].code == AuditError.ORPHANED_PAPER_SPACE_BLOCK_RECORD_ENTITY
     assert "*Paper_Space99" not in doc.blocks
 
 

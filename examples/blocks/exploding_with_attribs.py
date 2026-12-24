@@ -36,12 +36,8 @@ def main():
         (0, 0), 0.4, dxfattribs={"color": 1}
     )  # mark the base point with a circle
     flag.add_attdef("NAME", (0.5, -0.5), dxfattribs={"height": 0.5, "color": 3})
-    flag.add_attdef(
-        "XPOS", (0.5, -1.0), dxfattribs={"height": 0.25, "color": 4}
-    )
-    flag.add_attdef(
-        "YPOS", (0.5, -1.5), dxfattribs={"height": 0.25, "color": 4}
-    )
+    flag.add_attdef("XPOS", (0.5, -1.0), dxfattribs={"height": 0.25, "color": 4})
+    flag.add_attdef("YPOS", (0.5, -1.5), dxfattribs={"height": 0.25, "color": 4})
 
     # Create 50 random placing points.
     placing_points = [get_random_point() for _ in range(50)]

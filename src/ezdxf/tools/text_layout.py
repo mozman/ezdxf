@@ -301,7 +301,7 @@ class Box(abc.ABC):
         """Render content at the final location."""
 
     def bbox(self) -> BoundingBox2d:
-        """Returns the 2D bounding box of the container. If the cell is not placed the 
+        """Returns the 2D bounding box of the container. If the cell is not placed the
         top/left corner is (0, 0).
 
         """

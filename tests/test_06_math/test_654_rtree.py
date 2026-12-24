@@ -47,9 +47,7 @@ class TestBiggerTree:
     def test_setup_is_correct(self, tree):
         assert len(tree) == 100
 
-    @pytest.mark.parametrize(
-        "point", [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(99, 0, 0)]
-    )
+    @pytest.mark.parametrize("point", [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(99, 0, 0)])
     def test_known_point_is_present(self, tree, point):
         assert tree.contains(point) is True
 

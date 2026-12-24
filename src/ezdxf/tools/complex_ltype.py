@@ -162,15 +162,11 @@ def lin_parser(definition: str) -> Sequence[Token]:
 
         if token.startswith("["):
             if sublist is not None:
-                raise DXFValueError(
-                    "Complex line type error. {}".format(definition)
-                )
+                raise DXFValueError("Complex line type error. {}".format(definition))
             sublist = []
             if token.startswith('["'):
                 sublist.append("TEXT")
-                sublist.append(
-                    token[2:-1]
-                )  # text without surrounding '["' and '"'
+                sublist.append(token[2:-1])  # text without surrounding '["' and '"'
             else:
                 sublist.append("SHAPE")
                 try:
@@ -189,9 +185,7 @@ def lin_parser(definition: str) -> Sequence[Token]:
                 sublist.append(_token)
         if token.endswith("]"):
             if sublist is None:
-                raise DXFValueError(
-                    "Complex line type error. {}".format(definition)
-                )
+                raise DXFValueError("Complex line type error. {}".format(definition))
             bag.append(sublist)
             sublist = None  # type: ignore
     return bag

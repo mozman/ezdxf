@@ -468,7 +468,7 @@ def _load_table_values(tags: Tags, split_code: int) -> list[str]:
         if g_tags.has_tag(302):  # DXF R2007 and later
             # contains all text as one long string, with more than 66000 chars tested
             values.append(g_tags.get_first_value(302))
-        else:  
+        else:
             # DXF R2004
             # Text is divided into chunks (2, 2, 2, ..., 1) or (3, 3, 3, ..., 1)
             # DXF reference says group code 2, BricsCAD writes group code 3

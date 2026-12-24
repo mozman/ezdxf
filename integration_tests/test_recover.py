@@ -183,8 +183,8 @@ def test_recover_layout_broken_links_1():
 def test_recover_layout_broken_links_2():
     """
     Links broken in both directions.
-    
-    LAYOUT entities have invalid handles to block records and BLOCK_RECORDs have no 
+
+    LAYOUT entities have invalid handles to block records and BLOCK_RECORDs have no
     LAYOUT handles.
     """
     doc, _ = recover.readfile(fullpath("layout_broken_links_2.dxf"))

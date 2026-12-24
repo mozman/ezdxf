@@ -81,9 +81,7 @@ def test_write_dxf_no_fill(entity):
         (78, 0),  # pattern length tag must be presents
     ], "required pattern tags are not in expected order"
 
-    assert (
-        result.has_tag(450) is False
-    ), "gradient data is not supported for DXF R2000"
+    assert result.has_tag(450) is False, "gradient data is not supported for DXF R2000"
 
 
 def test_write_dxf_r2004_no_fill_requires_basic_gradient_data(entity):
@@ -106,21 +104,11 @@ def test_write_dxf_with_fill(entity):
     entity.dxf.fill_color = 163
     result = TagCollector.dxftags(entity, dxfversion=ezdxf.const.DXF2000)
     assert result.get_first_value(71) == 1  # solid_fill
-    assert (
-        result.has_tag(52) is False
-    ), "pattern_angle tag should not be presents"
-    assert (
-        result.has_tag(41) is False
-    ), "pattern_scale tag should not be presents"
-    assert (
-        result.has_tag(77) is False
-    ), "pattern_double tag should not be presents"
-    assert (
-        result.has_tag(78) is False
-    ), "pattern length tag should not be presents"
-    assert (
-        result.has_tag(63) is False
-    ), "fill color tag is not supported for DXF R2000"
+    assert result.has_tag(52) is False, "pattern_angle tag should not be presents"
+    assert result.has_tag(41) is False, "pattern_scale tag should not be presents"
+    assert result.has_tag(77) is False, "pattern_double tag should not be presents"
+    assert result.has_tag(78) is False, "pattern length tag should not be presents"
+    assert result.has_tag(63) is False, "fill color tag is not supported for DXF R2000"
 
 
 def test_write_dxf_R2004_with_fill(entity):

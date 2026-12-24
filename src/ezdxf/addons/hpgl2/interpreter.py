@@ -33,6 +33,7 @@ class Interpreter:
         plotter: virtual :class:`Plotter` device
 
     """
+
     def __init__(self, plotter: Plotter) -> None:
         self.errors: list[str] = []
         self.not_implemented_commands: set[str] = set()

@@ -45,5 +45,5 @@ def main():
     doc.saveas(CWD / "ezdxf.dxf")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

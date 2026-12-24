@@ -61,7 +61,9 @@ def test_valid_hatch():
     assert p.root != {}
 
 
-def test_proxy_given_hatch_when_force_line_string_generates_valid_multi_line_string() -> None:
+def test_proxy_given_hatch_when_force_line_string_generates_valid_multi_line_string() -> (
+    None
+):
     hatch = factory.new("HATCH")
     paths = hatch.paths
     paths.add_polyline_path(square(10), flags=const.BOUNDARY_PATH_EXTERNAL)

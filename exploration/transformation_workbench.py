@@ -62,9 +62,7 @@ def synced_scaling(
     return entity, chk
 
 
-def synced_rotation(
-    entity, chk, axis_vertices=None, axis=Z_AXIS, angle: float = 0
-):
+def synced_rotation(entity, chk, axis_vertices=None, axis=Z_AXIS, angle: float = 0):
     entity = entity.copy()
     entity.rotate_axis(axis, angle)
     m = Matrix44.axis_rotate(axis, angle)
@@ -104,9 +102,7 @@ def add(msp, entity, vertices, layer="0"):
 
 
 def circle(radius=1, count=16):
-    circle_ = Circle.new(
-        dxfattribs={"center": (0, 0, 0), "radius": radius}, doc=doc
-    )
+    circle_ = Circle.new(dxfattribs={"center": (0, 0, 0), "radius": radius}, doc=doc)
     control_vertices = list(circle_.vertices(np.linspace(0, 360, count)))
     return circle_, control_vertices
 
@@ -144,9 +140,7 @@ def ellipse(
         doc=doc,
     )
     control_vertices = list(ellipse_.vertices(ellipse_.params(count)))
-    axis_vertices = list(
-        ellipse_.vertices([0, math.pi / 2, math.pi, math.pi * 1.5])
-    )
+    axis_vertices = list(ellipse_.vertices([0, math.pi / 2, math.pi, math.pi * 1.5]))
     return ellipse_, control_vertices, axis_vertices
 
 
@@ -169,9 +163,7 @@ def insert():
 
 
 def main_ellipse(layout):
-    entity, vertices, axis_vertices = ellipse(
-        start=math.pi / 2, end=-math.pi / 2
-    )
+    entity, vertices, axis_vertices = ellipse(start=math.pi / 2, end=-math.pi / 2)
     axis = Vec3.random()
     angle = random_angle()
     entity, vertices, axis_vertices = synced_rotation(
@@ -202,12 +194,8 @@ def main_ellipse(layout):
             dxfattribs={"color": 6, "linetype": "DASHED", "layer": "old axis"},
         )
         p = list(entity0.vertices([0, math.pi / 2, math.pi, math.pi * 1.5]))
-        layout.add_line(
-            p[0], p[2], dxfattribs={"color": 1, "layer": "new axis"}
-        )
-        layout.add_line(
-            p[1], p[3], dxfattribs={"color": 3, "layer": "new axis"}
-        )
+        layout.add_line(p[0], p[2], dxfattribs={"color": 1, "layer": "new axis"})
+        layout.add_line(p[1], p[3], dxfattribs={"color": 3, "layer": "new axis"})
 
 
 def main_multi_ellipse(layout):
@@ -216,9 +204,7 @@ def main_multi_ellipse(layout):
         Matrix44.z_rotate(math.radians(10)),
         Matrix44.translate(1, 1, 0),
     )
-    entity, vertices, axis_vertices = ellipse(
-        start=math.pi / 2, end=-math.pi / 2
-    )
+    entity, vertices, axis_vertices = ellipse(start=math.pi / 2, end=-math.pi / 2)
 
     for index in range(5):
         entity, vertices = synced_transformation(entity, vertices, m)
@@ -233,13 +219,9 @@ def main_insert(layout):
 
     for sx, sy, sz in NON_UNIFORM_SCALING:
         # 1. scale
-        entity0, vertices0 = synced_scaling(
-            entity, vertices, sx=sx, sy=sy, sz=sz
-        )
+        entity0, vertices0 = synced_scaling(entity, vertices, sx=sx, sy=sy, sz=sz)
         # 2. rotate
-        entity0, vertices0 = synced_rotation(
-            entity0, vertices0, axis=axis, angle=angle
-        )
+        entity0, vertices0 = synced_rotation(entity0, vertices0, axis=axis, angle=angle)
         # 3. translate
         entity0, vertices0 = synced_translation(
             entity0,
@@ -298,9 +280,7 @@ def main_text(layout):
 
         t = Text.new(
             dxfattribs={
-                "text": content.format(
-                    num
-                ),  # should easily show reflexion errors
+                "text": content.format(num),  # should easily show reflexion errors
                 "height": height,
                 "width": width,
                 "rotation": 0,
@@ -322,18 +302,10 @@ def main_text(layout):
         layout.add_line(p2, p3, dxfattribs={"color": 3, "layer": "rect"})
         layout.add_line(p3, p4, dxfattribs={"color": 1, "layer": "rect"})
         layout.add_line(p4, p1, dxfattribs={"color": 3, "layer": "rect"})
-        layout.add_line(
-            center_right, p1, dxfattribs={"color": 2, "layer": "rect"}
-        )
-        layout.add_line(
-            center_right, p4, dxfattribs={"color": 2, "layer": "rect"}
-        )
-        layout.add_line(
-            center_top, p1, dxfattribs={"color": 4, "layer": "rect"}
-        )
-        layout.add_line(
-            center_top, p2, dxfattribs={"color": 4, "layer": "rect"}
-        )
+        layout.add_line(center_right, p1, dxfattribs={"color": 2, "layer": "rect"})
+        layout.add_line(center_right, p4, dxfattribs={"color": 2, "layer": "rect"})
+        layout.add_line(center_top, p1, dxfattribs={"color": 4, "layer": "rect"})
+        layout.add_line(center_top, p2, dxfattribs={"color": 4, "layer": "rect"})
 
     entity0, vertices0 = text(1)
     entity0, vertices0 = synced_rotation(
@@ -385,18 +357,10 @@ def main_mtext(layout):
         layout.add_line(p2, p3, dxfattribs={"color": 3, "layer": "rect"})
         layout.add_line(p3, p4, dxfattribs={"color": 1, "layer": "rect"})
         layout.add_line(p4, p1, dxfattribs={"color": 3, "layer": "rect"})
-        layout.add_line(
-            center_right, p1, dxfattribs={"color": 2, "layer": "rect"}
-        )
-        layout.add_line(
-            center_right, p4, dxfattribs={"color": 2, "layer": "rect"}
-        )
-        layout.add_line(
-            center_top, p1, dxfattribs={"color": 4, "layer": "rect"}
-        )
-        layout.add_line(
-            center_top, p2, dxfattribs={"color": 4, "layer": "rect"}
-        )
+        layout.add_line(center_right, p1, dxfattribs={"color": 2, "layer": "rect"})
+        layout.add_line(center_right, p4, dxfattribs={"color": 2, "layer": "rect"})
+        layout.add_line(center_top, p1, dxfattribs={"color": 4, "layer": "rect"})
+        layout.add_line(center_top, p2, dxfattribs={"color": 4, "layer": "rect"})
 
     entity0, vertices0 = mtext(1)
     entity0, vertices0 = synced_rotation(
@@ -483,18 +447,12 @@ def main_ellipse_hatch(layout, spline=False):
     hatch = cast(Hatch, layout.add_hatch(color=1))
     path = hatch.paths.add_edge_path()
     path.add_line((0, 0), (5, 0))
-    path.add_ellipse(
-        (2.5, 0), (2.5, 0), ratio=0.5, start_angle=0, end_angle=180, ccw=1
-    )
+    path.add_ellipse((2.5, 0), (2.5, 0), ratio=0.5, start_angle=0, end_angle=180, ccw=1)
     if spline:
         hatch.paths.all_to_line_edges(spline_factor=4)
 
-    chk_ellipse, chk_vertices, _ = ellipse(
-        (2.5, 0), ratio=0.5, start=0, end=math.pi
-    )
-    chk_ellipse, chk_vertices = synced_translation(
-        chk_ellipse, chk_vertices, dx=2.5
-    )
+    chk_ellipse, chk_vertices, _ = ellipse((2.5, 0), ratio=0.5, start=0, end=math.pi)
+    chk_ellipse, chk_vertices = synced_translation(chk_ellipse, chk_vertices, dx=2.5)
 
     m = Matrix44.chain(
         Matrix44.scale(1.1, 1.3, 1),
@@ -514,9 +472,7 @@ def main_ellipse_hatch(layout, spline=False):
         if not spline:
             draw_ellipse_axis(ellipse_edge)
 
-        chk_ellipse, chk_vertices = synced_transformation(
-            chk_ellipse, chk_vertices, m
-        )
+        chk_ellipse, chk_vertices = synced_transformation(chk_ellipse, chk_vertices, m)
         add(layout, chk_ellipse, chk_vertices)
 
 

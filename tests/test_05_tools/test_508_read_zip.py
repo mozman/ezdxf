@@ -16,9 +16,7 @@ def get_zip_path(zip_file_name):
 
 @pytest.mark.skipif(
     not os.path.exists(get_zip_path(ZIPFILE)),
-    reason="Skipped TestReadZip(): file '{}' not found.".format(
-        get_zip_path(ZIPFILE)
-    ),
+    reason="Skipped TestReadZip(): file '{}' not found.".format(get_zip_path(ZIPFILE)),
 )
 def test_read_ac1009():
     dwg = ezdxf.readzip(get_zip_path(ZIPFILE), "AC1009.dxf")

@@ -110,6 +110,7 @@ def test_discard_empty_extension(doc: Drawing):
     entity.discard_empty_extension_dict()
     assert entity.has_extension_dict is False
 
+
 def test_do_not_discard_non_empty_extension(doc: Drawing):
     msp = doc.modelspace()
     entity = msp.add_line((0, 0), (10, 0))
@@ -149,5 +150,5 @@ def test_add_new_dictionary_to_xdict(doc):
     assert new_dict.dxf.owner == xdict.handle
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

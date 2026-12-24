@@ -81,7 +81,7 @@ def solids_with_transparency():
     doc.saveas(CWD / "transparent_solids.dxf")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     lwpolyline_with_true_color()
     lines_with_true_color()
     solids_with_true_color()

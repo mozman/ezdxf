@@ -170,23 +170,17 @@ def test_order_of_occurrence(header_custom):
 
 
 def test_get_custom_property(header_custom):
-    assert "Custom Value 1" == header_custom.custom_vars.get(
-        "Custom Property 1"
-    )
+    assert "Custom Value 1" == header_custom.custom_vars.get("Custom Property 1")
 
 
 def test_get_custom_property_2(header_custom):
-    assert "Custom Value 2" == header_custom.custom_vars.get(
-        "Custom Property 2"
-    )
+    assert "Custom Value 2" == header_custom.custom_vars.get("Custom Property 2")
 
 
 def test_add_custom_property(header_custom):
     header_custom.custom_vars.append("Custom Property 3", "Custom Value 3")
     assert 3 == len(header_custom.custom_vars)
-    assert "Custom Value 3" == header_custom.custom_vars.get(
-        "Custom Property 3"
-    )
+    assert "Custom Value 3" == header_custom.custom_vars.get("Custom Property 3")
 
 
 def test_remove_custom_property(header_custom):

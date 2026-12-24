@@ -16,9 +16,7 @@ if not CWD.exists():
     CWD = pathlib.Path(".")
 
 
-def get_wcs_to_image_transform(
-    ax: plt.Axes, image_size: tuple[int, int]
-) -> Matrix44:
+def get_wcs_to_image_transform(ax: plt.Axes, image_size: tuple[int, int]) -> Matrix44:
     """Returns the transformation matrix from modelspace coordinates to image
     coordinates.
     """
@@ -28,17 +26,13 @@ def get_wcs_to_image_transform(
     image_width, image_height = image_size
     return (
         Matrix44.translate(-x1, -y1, 0)
-        @ Matrix44.scale(
-            image_width / data_width, -image_height / data_height, 1.0
-        )
+        @ Matrix44.scale(image_width / data_width, -image_height / data_height, 1.0)
         # +1 to counteract the effect of the pixels being flipped in y
         @ Matrix44.translate(0, image_height + 1, 0)
     )
 
 
-def get_image_to_wcs_transform(
-    ax: plt.Axes, image_size: tuple[int, int]
-) -> Matrix44:
+def get_image_to_wcs_transform(ax: plt.Axes, image_size: tuple[int, int]) -> Matrix44:
     """Returns the transformation matrix from image coordinates to modelspace
     coordinates.
     """

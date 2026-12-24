@@ -76,6 +76,7 @@ def test_get_point_error():
     with pytest.raises(IndexError):
         line[3]
 
+
 def test_insert_point():
     points = [(1, 1), (2, 2), (3, 3), (4, 4), (5, 5)]
     line = lwpolyline(points)
@@ -187,9 +188,7 @@ def test_clear():
     assert line.closed is True, "Polyline should be closed"
     line.clear()
     assert 0 == len(line), "Polyline count should be 0."
-    assert (
-        len(list(line.get_points())) == 0
-    ), "Polyline should not have any points."
+    assert len(list(line.get_points())) == 0, "Polyline should not have any points."
     assert line.closed is True, "Polyline should be closed"
 
 

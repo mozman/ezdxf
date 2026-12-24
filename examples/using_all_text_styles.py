@@ -25,9 +25,9 @@ y = 0
 height = 0.5
 line_height = 1.5
 for style, font in styles():
-    msp.add_text(
-        style, dxfattribs={"style": style, "height": height}
-    ).set_placement((0, y))
+    msp.add_text(style, dxfattribs={"style": style, "height": height}).set_placement(
+        (0, y)
+    )
     y += height * line_height
 
 doc.saveas(CWD / "using_all_text_styles.dxf")

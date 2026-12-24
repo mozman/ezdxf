@@ -46,9 +46,7 @@ class SierpinskyPyramid:
 
     __iter__ = vertices
 
-    def _calc_vertices(
-        self, location: UVec, length: float
-    ) -> list[Vec3]:
+    def _calc_vertices(self, location: UVec, length: float) -> list[Vec3]:
         """
         Calculates the pyramid vertices.
 
@@ -116,9 +114,7 @@ class SierpinskyPyramid:
         """
         if merge:
             mesh = self.mesh()
-            mesh.render_mesh(
-                layout, dxfattribs=dxfattribs, matrix=matrix, ucs=ucs
-            )
+            mesh.render_mesh(layout, dxfattribs=dxfattribs, matrix=matrix, ucs=ucs)
         else:
             for pyramid in self.pyramids():
                 pyramid.render_mesh(layout, dxfattribs, matrix=matrix, ucs=ucs)
@@ -167,9 +163,7 @@ def sierpinsky_pyramid(
     for _ in range(level - 1):
         next_level_pyramids = []
         for location, length in pyramids:
-            next_level_pyramids.extend(
-                _sierpinsky_pyramid(location, length, sides)
-            )
+            next_level_pyramids.extend(_sierpinsky_pyramid(location, length, sides))
         pyramids = next_level_pyramids
     return pyramids
 

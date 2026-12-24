@@ -306,9 +306,7 @@ class TextLinePrimitive(ConvertedPrimitive):
             self._path = Path()
             return
 
-        font = fonts.make_font(
-            get_font_name(text), text.dxf.height, text.dxf.width
-        )
+        font = fonts.make_font(get_font_name(text), text.dxf.height, text.dxf.width)
         text_line = TextLine(content, font)
         alignment, p1, p2 = text.get_placement()
         if p2 is None:
@@ -445,9 +443,7 @@ class MTextPrimitive(ConvertedPrimitive):
         columns = mtext.columns
         if columns is None:
             box_width = mtext.dxf.get("width", 0)
-            font = fonts.make_font(
-                get_font_name(mtext), mtext.dxf.char_height, 1.0
-            )
+            font = fonts.make_font(get_font_name(mtext), mtext.dxf.char_height, 1.0)
             content: list[str] = get_content()
             if len(content) == 0:
                 # empty path - does not render any vertices!
@@ -519,9 +515,7 @@ _PRIMITIVE_CLASSES = {
 }
 
 
-def make_primitive(
-    entity: DXFEntity, max_flattening_distance=None
-) -> Primitive:
+def make_primitive(entity: DXFEntity, max_flattening_distance=None) -> Primitive:
     """Factory to create path/mesh primitives. The `max_flattening_distance`
     defines the max distance between the approximation line and the original
     curve. Use `max_flattening_distance` to override the default value.
@@ -560,8 +554,8 @@ def recursive_decompose(entities: Iterable[DXFEntity]) -> Iterable[DXFEntity]:
 
     Decomposition of XREF, UNDERLAY and ACAD_TABLE entities is not supported.
 
-    This function does not apply the clipping path created by the XCLIP command. 
-    The function returns all entities and ignores the clipping path polygon and no 
+    This function does not apply the clipping path created by the XCLIP command.
+    The function returns all entities and ignores the clipping path polygon and no
     entity is clipped.
 
     """

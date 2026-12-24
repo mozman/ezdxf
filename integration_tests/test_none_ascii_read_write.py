@@ -20,9 +20,7 @@ def test_write_and_read_unicode(doc, tmpdir):
     try:
         doc.saveas(filename)
     except ezdxf.DXFError as e:
-        pytest.fail(
-            "DXFError: {0} for DXF version {1}".format(str(e), doc.dxfversion)
-        )
+        pytest.fail("DXFError: {0} for DXF version {1}".format(str(e), doc.dxfversion))
     assert os.path.exists(filename)
 
     doc = ezdxf.readfile(filename)

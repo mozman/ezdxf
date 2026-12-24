@@ -178,9 +178,7 @@ def decode(enum: int) -> Optional[str]:
     return _unit_spec[int(enum)]
 
 
-def conversion_factor(
-    source_units: InsertUnits, target_units: InsertUnits
-) -> float:
+def conversion_factor(source_units: InsertUnits, target_units: InsertUnits) -> float:
     """Returns the conversion factor to represent `source_units` in
     `target_units`.
 

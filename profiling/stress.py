@@ -17,9 +17,7 @@ DIRS = [
     "",
 ]
 
-files = list(
-    chain(*[(ezdxf.options.test_files_path / d).glob("*.dxf") for d in DIRS])
-)
+files = list(chain(*[(ezdxf.options.test_files_path / d).glob("*.dxf") for d in DIRS]))
 
 
 @pytest.mark.parametrize("filename", files)

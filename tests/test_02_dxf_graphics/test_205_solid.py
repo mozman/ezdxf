@@ -151,9 +151,7 @@ def test_load_from_text(entity):
     assert entity.dxf.vtx3 == (0, 0, 0)
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)])
 def test_write_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     solid = TEST_CLASS.from_text(txt)
@@ -202,7 +200,6 @@ def test_3dface():
 
     face.dxf.vtx3 = (1, 2, 3)
     assert face.get_edges_visibility() == [True, False, True, False]
-
 
     face.dxf.invisible_edges = 0
     face.set_edge_visibility(3, False)

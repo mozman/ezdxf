@@ -69,9 +69,7 @@ class DXFDocument:
 
     def get_line_number(self, entity: Tags, offset: int = 0) -> int:
         if self.entity_index:
-            return (
-                self.entity_index.get_start_line_for_entity(entity) + offset * 2
-            )
+            return self.entity_index.get_start_line_for_entity(entity) + offset * 2
         return 0
 
     def get_entity_at_line(self, number: int) -> Optional[Tags]:
@@ -369,9 +367,7 @@ class SearchIndex:
                 entity_index = self._current_entity_index - 1
                 if entity_index >= 0:
                     self._current_entity_index = entity_index
-                    self._current_tag_index = (
-                        len(self.entities[entity_index]) - 1
-                    )
+                    self._current_tag_index = len(self.entities[entity_index]) - 1
                 else:
                     self._end_of_index = True
             else:

@@ -98,9 +98,7 @@ class TestFitPoints:
 
         spline.audit(auditor)
         assert len(auditor.fixes) == 1
-        assert (
-            auditor.fixes[0].code == AuditError.INVALID_SPLINE_FIT_POINT_COUNT
-        )
+        assert auditor.fixes[0].code == AuditError.INVALID_SPLINE_FIT_POINT_COUNT
 
         # Test if invalid spline will be destroyed:
         auditor.empty_trashcan()
@@ -113,9 +111,7 @@ class TestFitPoints:
         spline.knots = [1, 2, 3, 4]
         spline.audit(auditor)
         assert len(auditor.fixes) == 1
-        assert (
-            auditor.fixes[0].code == AuditError.INVALID_SPLINE_KNOT_VALUE_COUNT
-        )
+        assert auditor.fixes[0].code == AuditError.INVALID_SPLINE_KNOT_VALUE_COUNT
         assert len(spline.knots) == 0
 
         # Spline is usable, test if spline will not be destroyed:
@@ -151,10 +147,7 @@ class TestControlPoints:
 
         spline.audit(auditor)
         assert len(auditor.fixes) == 1
-        assert (
-            auditor.fixes[0].code
-            == AuditError.INVALID_SPLINE_CONTROL_POINT_COUNT
-        )
+        assert auditor.fixes[0].code == AuditError.INVALID_SPLINE_CONTROL_POINT_COUNT
 
         # Test if invalid spline will be destroyed:
         auditor.empty_trashcan()
@@ -169,9 +162,7 @@ class TestControlPoints:
 
         spline.audit(auditor)
         assert len(auditor.fixes) == 1
-        assert (
-            auditor.fixes[0].code == AuditError.INVALID_SPLINE_KNOT_VALUE_COUNT
-        )
+        assert auditor.fixes[0].code == AuditError.INVALID_SPLINE_KNOT_VALUE_COUNT
 
         # Test if invalid spline will be destroyed:
         auditor.empty_trashcan()

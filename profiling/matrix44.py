@@ -174,9 +174,7 @@ profile(
     CMatrix44,
     RUNS,
 )
-profile(
-    f"{RUN2}x chain 3x Matrix44: ", m44_chain_matrix, Matrix44, CMatrix44, RUN2
-)
+profile(f"{RUN2}x chain 3x Matrix44: ", m44_chain_matrix, Matrix44, CMatrix44, RUN2)
 profile(
     f"transform {RUNS} vectors: ",
     m44_transform_vector,
@@ -198,7 +196,5 @@ profile(
     CMatrix44,
     RUNS,
 )
-profile(
-    f"{RUNS} determinant Matrix44: ", m44_determinant, Matrix44, CMatrix44, RUNS
-)
+profile(f"{RUNS} determinant Matrix44: ", m44_determinant, Matrix44, CMatrix44, RUNS)
 profile(f"{RUN2} inverse Matrix44: ", m44_inverse, Matrix44, CMatrix44, RUN2)

@@ -5,9 +5,7 @@ import ezdxf
 from ezdxf import recover
 import os
 
-CP936_FILE = os.path.join(
-    ezdxf.EZDXF_TEST_FILES, "ChineseChars_cp936_R2004.dxf"
-)
+CP936_FILE = os.path.join(ezdxf.EZDXF_TEST_FILES, "ChineseChars_cp936_R2004.dxf")
 
 
 @pytest.mark.skipif(
@@ -19,9 +17,7 @@ def test_read_plain_cp936_chinese():
     assert doc.dxfversion is not None
 
 
-CP936_ZIP_FILE = os.path.join(
-    ezdxf.EZDXF_TEST_FILES, "ChineseChars_cp936_R2004.zip"
-)
+CP936_ZIP_FILE = os.path.join(ezdxf.EZDXF_TEST_FILES, "ChineseChars_cp936_R2004.zip")
 
 
 @pytest.mark.skipif(
@@ -103,9 +99,7 @@ class TestCorruptCivil3D:
         assert len(auditor.fixes) == 536
 
 
-FILE_MAP_3D = os.path.join(
-    ezdxf.EZDXF_TEST_FILES, "AutodeskProducts/Map3D_2017.dxf"
-)
+FILE_MAP_3D = os.path.join(ezdxf.EZDXF_TEST_FILES, "AutodeskProducts/Map3D_2017.dxf")
 
 
 @pytest.mark.skipif(

@@ -28,7 +28,7 @@ def transform_helix(filename: str):
     doc = ezdxf.new()
     msp = doc.modelspace()
     helix = msp.add_helix(radius=5, pitch=1, turns=5)
-    helix.transform(Matrix44.x_rotate(math.pi/4) @ Matrix44.translate(2, 4, 6))
+    helix.transform(Matrix44.x_rotate(math.pi / 4) @ Matrix44.translate(2, 4, 6))
     doc.saveas(CWD / filename)
 
 

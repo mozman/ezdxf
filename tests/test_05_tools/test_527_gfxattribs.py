@@ -65,7 +65,8 @@ class TestGfxAttribsFromDict:
         with pytest.raises(const.DXFValueError):
             GfxAttribs.from_dict({"color": 300})
         with pytest.raises(const.DXFValueError):
-            GfxAttribs.from_dict({"rgb": (0, )})
+            GfxAttribs.from_dict({"rgb": (0,)})
+
 
 class TestGfxAttribLayer:
     def test_init_by_value(self):

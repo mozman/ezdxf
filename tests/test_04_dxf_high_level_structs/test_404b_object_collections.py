@@ -83,9 +83,7 @@ class TestDeleteEntry:
         collection_rw.delete("DEL1")
         assert len(collection_rw) == count
 
-    def test_delete_non_existing_entry_does_not_raise_exception(
-        self, collection_rw
-    ):
+    def test_delete_non_existing_entry_does_not_raise_exception(self, collection_rw):
         count = len(collection_rw)
         collection_rw.delete("DEL2")
         assert len(collection_rw) == count
@@ -99,9 +97,7 @@ class TestDuplicateEntry:
         assert obj.dxf.name == "Dup1"
         assert len(collection_rw) == count + 1
 
-    def test_duplicate_entry_with_same_name_raises_clear_exception(
-        self, collection_rw
-    ):
+    def test_duplicate_entry_with_same_name_raises_clear_exception(self, collection_rw):
         with pytest.raises(ValueError, match="table names are case-insensitive"):
             collection_rw.duplicate_entry("Standard", "STANDARD")
 
@@ -120,8 +116,8 @@ class TestDuplicateEntry:
     def test_duplicated_entries_have_same_content(self, collection_rw):
         def attribs(obj):
             a = obj.dxf.all_existing_dxf_attribs()
-            del a['handle']
-            del a['name']
+            del a["handle"]
+            del a["name"]
             return a
 
         obj0 = collection_rw.get("Standard")

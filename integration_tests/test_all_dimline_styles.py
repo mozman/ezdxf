@@ -39,16 +39,12 @@ def test_linear_dimline_all_arrow_style(drawing, tmpdir):
         )
         dim.render()
 
-    filename = str(
-        tmpdir.join("all_dimline_styles_{}.dxf".format(drawing.dxfversion))
-    )
+    filename = str(tmpdir.join("all_dimline_styles_{}.dxf".format(drawing.dxfversion)))
     try:
         drawing.saveas(filename)
     except ezdxf.DXFError as e:
         pytest.fail(
-            "DXFError: {0} for DXF version {1}".format(
-                str(e), drawing.dxfversion
-            )
+            "DXFError: {0} for DXF version {1}".format(str(e), drawing.dxfversion)
         )
     assert os.path.exists(filename)
 
@@ -126,9 +122,7 @@ def test_draw_all_arrows(drawing, tmpdir):
             msp.add_arrow_blockref(name, insert=(7, y), size=0.3, rotation=45)
         )
         add_connection_point(
-            msp.add_arrow_blockref(
-                name, insert=(7.5, y), size=0.3, rotation=135
-            )
+            msp.add_arrow_blockref(name, insert=(7.5, y), size=0.3, rotation=135)
         )
         add_connection_point(
             msp.add_arrow_blockref(name, insert=(8, y), size=0.5, rotation=-90)
@@ -138,15 +132,11 @@ def test_draw_all_arrows(drawing, tmpdir):
     msp.add_line((4, 0), (4, y))
     msp.add_line((8, 0), (8, y))
 
-    filename = str(
-        tmpdir.join("draw_all_arrows_{}.dxf".format(drawing.dxfversion))
-    )
+    filename = str(tmpdir.join("draw_all_arrows_{}.dxf".format(drawing.dxfversion)))
     try:
         drawing.saveas(filename)
     except ezdxf.DXFError as e:
         pytest.fail(
-            "DXFError: {0} for DXF version {1}".format(
-                str(e), drawing.dxfversion
-            )
+            "DXFError: {0} for DXF version {1}".format(str(e), drawing.dxfversion)
         )
     assert os.path.exists(filename)

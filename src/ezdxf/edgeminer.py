@@ -6,7 +6,7 @@ EdgeMiner
 
 A module for detecting linked edges.
 
-The complementary module ezdxf.edgesmith can create entities from the output of this 
+The complementary module ezdxf.edgesmith can create entities from the output of this
 module.
 
 Terminology
@@ -27,7 +27,7 @@ Edge (in this module)
     Intersection points of edges are not known and cannot be calculated.
 
 Vertex
-    A connection point of two or more edges. 
+    A connection point of two or more edges.
     The degree of a vertex is the number of connected edges.
 
 Leaf
@@ -41,8 +41,8 @@ Junction
     Graph Theory: multiple adjacency
 
 Chain
-    A chain has sequential connected edges. 
-    The end point of an edge is connected to the start point of the following edge. 
+    A chain has sequential connected edges.
+    The end point of an edge is connected to the start point of the following edge.
     A chain has unique edges, each edge appears only once in the chain.
     A chain can contain vertices of degree greater 2.
     A solitary edge is also a chain.
@@ -52,7 +52,7 @@ Chain
 Simple Chain (special to this module)
     A simple chain contains only vertices of degree 2, except the start- and end vertex.
     The start- and end vertices are leafs (degree of 1) or junctions (degree greater 2).
-    
+
 Open Chain
     An open chain is a chain which starts and ends with at leaf.
     A solitary edge is also an open chain.
@@ -62,15 +62,15 @@ Loop
     A loop is a simple chain with connected start- and end vertices.
     A loop has two or more edges.
     A loop contains only vertices of degree 2.
-    Graph Theory: Cycle - no edge is repeated, no vertex is repeated, endings connected; 
+    Graph Theory: Cycle - no edge is repeated, no vertex is repeated, endings connected;
     a loop in Graph Theory is something different
 
 Network
-    A network has two or more edges that are directly and indirectly connected. 
+    A network has two or more edges that are directly and indirectly connected.
     The edges in a network have no order.
     A network can contain vertices of degree greater 2 (junctions).
-    A solitary edge is not a network. 
-    A chain with two or more edges is a network. 
+    A solitary edge is not a network.
+    A chain with two or more edges is a network.
     Networks are represented as Sequence[Edge].
     Graph Theory: multigraph; a network in Graph Theory is something different
 
@@ -78,12 +78,12 @@ Gap Tolerance
     Maximum vertex distance to consider two edges as connected
 
 Forward Connection
-    An edge is forward connected when the end point of the edge is connected to the 
+    An edge is forward connected when the end point of the edge is connected to the
     start point of the following edge.
 
 .. important::
-    
-    THIS MODULE IS WORK IN PROGRESS (ALPHA VERSION), EVERYTHING CAN CHANGE UNTIL 
+
+    THIS MODULE IS WORK IN PROGRESS (ALPHA VERSION), EVERYTHING CAN CHANGE UNTIL
     THE RELEASE IN EZDXF V1.4.
 
 .. _Graph Theory: https://en.wikipedia.org/wiki/Glossary_of_graph_theory

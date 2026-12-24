@@ -126,9 +126,7 @@ class R12NameTranslator:
         # `name` has to be upper case!
         if not name:
             return ""
-        new_name = "".join(
-                (char if char in valid_chars else "_") for char in name[:31]
-            )
+        new_name = "".join((char if char in valid_chars else "_") for char in name[:31])
         # special names like anonymous blocks or the "*ACTIVE" viewport configuration
         if name[0] == "*":
             return "*" + new_name[1:31]

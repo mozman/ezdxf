@@ -30,9 +30,7 @@ class BasicBackend(Backend):
     ) -> None:
         self.collector.append(("filled_polygon", points, properties))
 
-    def draw_image(
-        self, image_data: ImageData, properties: BackendProperties
-    ) -> None:
+    def draw_image(self, image_data: ImageData, properties: BackendProperties) -> None:
         self.collector.append(("image", image_data, properties))
 
     def set_background(self, color: str) -> None:

@@ -93,9 +93,7 @@ def test_escape_line_endings_in_key_and_data(doc):
     metadata = doc.ezdxf_metadata()
     metadata[custom] = custom
     assert custom in metadata
-    assert (
-        metadata[custom] == "CUSTOM\\P"
-    ), "line ending should be replaced by \\P"
+    assert metadata[custom] == "CUSTOM\\P", "line ending should be replaced by \\P"
 
 
 if __name__ == "__main__":

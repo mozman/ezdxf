@@ -47,8 +47,7 @@ def test_init_with_tags(entity):
     assert entity.dxf.owner == "ABBA"
     assert str(entity) == "DXFENTITY(#FFFF)"
     assert (
-        repr(entity)
-        == "<class 'ezdxf.entities.dxfentity.DXFEntity'> DXFENTITY(#FFFF)"
+        repr(entity) == "<class 'ezdxf.entities.dxfentity.DXFEntity'> DXFENTITY(#FFFF)"
     )
 
 
@@ -417,9 +416,7 @@ class TestReactors:
 
         entity.append_reactor_handle("B000")  # same handle again
         assert "B000" in entity.get_reactors()
-        assert 2 == len(
-            entity.get_reactors()
-        ), "handle entries should be unique"
+        assert 2 == len(entity.get_reactors()), "handle entries should be unique"
 
         entity.append_reactor_handle(
             "FF"

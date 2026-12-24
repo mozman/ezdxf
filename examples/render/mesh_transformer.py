@@ -20,9 +20,7 @@ if not CWD.exists():
 def main():
     # cube and cylinder are MeshTransformer instances:
     cube = forms.cube().scale_uniform(10).subdivide(2)
-    cylinder = forms.cylinder(12, radius=5, top_center=(0, 0, 10)).translate(
-        0, 20
-    )
+    cylinder = forms.cylinder(12, radius=5, top_center=(0, 0, 10)).translate(0, 20)
 
     doc = ezdxf.new()
     msp = doc.modelspace()

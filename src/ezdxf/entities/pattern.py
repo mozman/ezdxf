@@ -20,9 +20,7 @@ class Pattern:
     @classmethod
     def load_tags(cls, tags: Tags) -> Pattern:
         grouped_line_tags = group_tags(tags, splitcode=53)
-        return cls(
-            PatternLine.load_tags(line_tags) for line_tags in grouped_line_tags
-        )
+        return cls(PatternLine.load_tags(line_tags) for line_tags in grouped_line_tags)
 
     def clear(self) -> None:
         """Delete all pattern definition lines."""
@@ -39,12 +37,8 @@ class Pattern:
         :attr:`Pattern.lines` attribute.
 
         """
-        assert (
-            dash_length_items is not None
-        ), "argument 'dash_length_items' is None"
-        self.lines.append(
-            PatternLine(angle, base_point, offset, dash_length_items)
-        )
+        assert dash_length_items is not None, "argument 'dash_length_items' is None"
+        self.lines.append(PatternLine(angle, base_point, offset, dash_length_items))
 
     def export_dxf(self, tagwriter: AbstractTagWriter, force=False) -> None:
         if len(self.lines) or force:
@@ -104,9 +98,7 @@ class PatternLine:
                 dash_length_items.append(value)
             else:
                 p[code] = value
-        return PatternLine(
-            p[53], (p[43], p[44]), (p[45], p[46]), dash_length_items
-        )
+        return PatternLine(p[53], (p[43], p[44]), (p[45], p[46]), dash_length_items)
 
     def export_dxf(self, tagwriter: AbstractTagWriter) -> None:
         write_tag = tagwriter.write_tag2

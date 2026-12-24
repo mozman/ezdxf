@@ -77,9 +77,7 @@ def text_size(text: Text) -> TextSize:
     return TextSize(text_width, cap_height, total_height)
 
 
-def mtext_size(
-    mtext: MText, tool: Optional[MTextSizeDetector] = None
-) -> MTextSize:
+def mtext_size(mtext: MText, tool: Optional[MTextSizeDetector] = None) -> MTextSize:
     """Returns the total-width, -height and columns information for a
     :class:`~ezdxf.entities.MText` entity.
 

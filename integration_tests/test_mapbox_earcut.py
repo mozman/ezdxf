@@ -97,9 +97,7 @@ def filename(request):
     return request.param
 
 
-@pytest.mark.parametrize(
-    "earcut", [py_earcut, cy_earcut], ids=("CPython", CYTHON)
-)
+@pytest.mark.parametrize("earcut", [py_earcut, cy_earcut], ids=("CPython", CYTHON))
 def test_mapbox_earcut(filename: Path, earcut):
     name = filename.stem
     with filename.open("rt") as fp:

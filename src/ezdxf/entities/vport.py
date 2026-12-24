@@ -35,12 +35,8 @@ acdb_vport = DefSubclass(
         "upper_right": DXFAttr(11, xtype=XType.point2d, default=Vec2(1, 1)),
         "center": DXFAttr(12, xtype=XType.point2d, default=Vec2(0, 0)),
         "snap_base": DXFAttr(13, xtype=XType.point2d, default=Vec2(0, 0)),
-        "snap_spacing": DXFAttr(
-            14, xtype=XType.point2d, default=Vec2(0.5, 0.5)
-        ),
-        "grid_spacing": DXFAttr(
-            15, xtype=XType.point2d, default=Vec2(0.5, 0.5)
-        ),
+        "snap_spacing": DXFAttr(14, xtype=XType.point2d, default=Vec2(0.5, 0.5)),
+        "grid_spacing": DXFAttr(15, xtype=XType.point2d, default=Vec2(0.5, 0.5)),
         "direction": DXFAttr(
             16,
             xtype=XType.point3d,
@@ -183,9 +179,7 @@ class VPort(DXFEntity):
     ) -> DXFNamespace:
         dxf = super().load_dxf_attribs(processor)
         if processor:
-            processor.fast_load_dxfattribs(
-                dxf, acdb_vport_group_codes, subclass=2
-            )
+            processor.fast_load_dxfattribs(dxf, acdb_vport_group_codes, subclass=2)
         return dxf
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:

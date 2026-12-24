@@ -7,9 +7,11 @@ import ezdxf
 from ezdxf.document import export_json_tags, load_json_tags
 from ezdxf.lldxf.tagger import json_tag_loader
 
+
 @pytest.fixture(scope="module")
 def doc():
     return ezdxf.new()
+
 
 def test_export_json_tags(doc):
     result = export_json_tags(doc, compact=False)

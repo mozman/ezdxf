@@ -26,7 +26,7 @@ class Command(enum.IntEnum):
 
 
 class LineTo(NamedTuple):
-    end: Vec2|Vec3
+    end: Vec2 | Vec3
 
     @property
     def type(self):
@@ -34,7 +34,7 @@ class LineTo(NamedTuple):
 
 
 class MoveTo(NamedTuple):
-    end: Vec2|Vec3
+    end: Vec2 | Vec3
 
     @property
     def type(self):
@@ -42,8 +42,8 @@ class MoveTo(NamedTuple):
 
 
 class Curve3To(NamedTuple):
-    end: Vec2|Vec3
-    ctrl: Vec2|Vec3
+    end: Vec2 | Vec3
+    ctrl: Vec2 | Vec3
 
     @property
     def type(self):
@@ -51,9 +51,9 @@ class Curve3To(NamedTuple):
 
 
 class Curve4To(NamedTuple):
-    end: Vec2|Vec3
-    ctrl1: Vec2|Vec3
-    ctrl2: Vec2|Vec3
+    end: Vec2 | Vec3
+    ctrl1: Vec2 | Vec3
+    ctrl2: Vec2 | Vec3
 
     @property
     def type(self):

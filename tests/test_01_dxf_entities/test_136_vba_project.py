@@ -11,9 +11,7 @@ def test_vba_project():
     assert vba.dxftype() == "VBA_PROJECT"
     assert len(vba.data) == 0
 
-    data = (
-        b"abcdefghij" * 100
-    )  # 1000 bytes => 8 DXFBinaryTags() with <= 127 bytes
+    data = b"abcdefghij" * 100  # 1000 bytes => 8 DXFBinaryTags() with <= 127 bytes
     assert len(data) == 1000
 
     vba.data = data
@@ -46,4 +44,4 @@ A0B0C0D0E0F0
 def test_load_vba_project():
     vba = VBAProject.from_text(VBA_PROJECT)
     assert len(vba.data) == 6
-    assert vba.data == b"\xA0\xB0\xC0\xD0\xE0\xF0"
+    assert vba.data == b"\xa0\xb0\xc0\xd0\xe0\xf0"

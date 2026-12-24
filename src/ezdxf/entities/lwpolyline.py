@@ -478,9 +478,9 @@ class LWPolylinePoints(VertexArray):
             return point
 
         unprocessed_tags = Tags()
-        vertices: list[Sequence[float]]= []
+        vertices: list[Sequence[float]] = []
         point: list[float] | None = None
-        attribs: dict[int, float]= {}
+        attribs: dict[int, float] = {}
         for tag in tags:
             if tag.code in LWPOINTCODES:
                 if tag.code == 10:

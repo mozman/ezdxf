@@ -346,6 +346,7 @@ def test_get_pos_handles_missing_align_point():
     assert p1 == (1, 2)  # use the insert point instead
     assert p2 is None  # only used for FIT and ALIGNED
 
+
 MALFORMED_TEXT = """0
 TEXT
 5

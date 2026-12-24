@@ -155,9 +155,7 @@ class DXFStructureBrowser(QtWidgets.QMainWindow):
             shortcut="Ctrl+C",
             icon_name="icon-copy-64px.png",
         )
-        self._quit_action = self.make_action(
-            "&Quit", self.close, shortcut="Ctrl+Q"
-        )
+        self._quit_action = self.make_action("&Quit", self.close, shortcut="Ctrl+Q")
         self._goto_handle_action = self.make_action(
             "&Go to Handle...",
             self.ask_for_handle,
@@ -475,9 +473,7 @@ class DXFStructureBrowser(QtWidgets.QMainWindow):
         if entity:
             self._current_entity = entity
             start_line_number = self.doc.get_line_number(entity)
-            model = DXFTagsModel(
-                entity, start_line_number, self.doc.entity_index
-            )
+            model = DXFTagsModel(entity, start_line_number, self.doc.entity_index)
             self._dxf_tags_table.setModel(model)
             if select_line_number is not None:
                 row = get_row_from_line_number(
@@ -668,9 +664,7 @@ class DXFStructureBrowser(QtWidgets.QMainWindow):
                 model = self._dxf_tags_table.model()
                 row = indices[0].row()
                 line_number = model.line_number(row)
-            self._open_text_editor(
-                str(self.doc.absolute_filepath()), line_number
-            )
+            self._open_text_editor(str(self.doc.absolute_filepath()), line_number)
 
     def _open_text_editor(self, filename: str, line_number: int) -> None:
         cmd = TEXT_EDITOR.format(
@@ -740,9 +734,7 @@ class DXFStructureBrowser(QtWidgets.QMainWindow):
                 self._dxf_tags_table.scrollTo(index)
 
             else:
-                QtWidgets.QMessageBox.critical(
-                    self, "Bookmark not found!", str(name)
-                )
+                QtWidgets.QMessageBox.critical(self, "Bookmark not found!", str(name))
 
 
 def copy_dxf_to_clipboard(tags: Tags):

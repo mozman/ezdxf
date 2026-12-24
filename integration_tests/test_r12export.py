@@ -112,7 +112,6 @@ def test_export_spline_as_3d_polyline():
     assert polyline.dxf.color == 144
 
 
-
 def test_export_proxy_graphic():
     from ezdxf.lldxf.tags import Tags
     from ezdxf.proxygraphic import load_proxy_graphic
@@ -142,7 +141,9 @@ def test_export_mtext():
     assert text0.dxf.text == "LINE0"
     assert text1.dxf.text == "LINE1"
     assert doc_r12.styles.has_entry("MTXPL_OPEN_SANS")
-    assert doc_r12.styles.has_entry("MTXPL_DEJAVU_SANS_CONDENSED")  # default font for TXT
+    assert doc_r12.styles.has_entry(
+        "MTXPL_DEJAVU_SANS_CONDENSED"
+    )  # default font for TXT
 
 
 def test_export_virtual_entities():

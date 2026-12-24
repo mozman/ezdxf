@@ -4,6 +4,7 @@ import pytest
 
 from ezdxf.math import is_axes_aligned_rectangle_2d, Vec2
 
+
 @pytest.mark.parametrize(
     "points",
     [
@@ -36,5 +37,5 @@ def test_is_not_aligned_rectangle(points):
     assert is_axes_aligned_rectangle_2d(Vec2.list(points)) is False
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

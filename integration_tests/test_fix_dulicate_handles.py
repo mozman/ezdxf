@@ -31,5 +31,5 @@ def test_recover_duplicate_handles(filename, tmp_path):
     assert len(doc2.modelspace()) == 132
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

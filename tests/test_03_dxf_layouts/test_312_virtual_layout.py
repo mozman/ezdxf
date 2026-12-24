@@ -43,9 +43,7 @@ def test_purge_destroyed_entities(layout):
     point.destroy()
     assert len(layout) == 1, "entity should not be removed immediately"
     layout.purge()
-    assert (
-        len(layout) == 0
-    ), "destroyed entity should be removed from entity space"
+    assert len(layout) == 0, "destroyed entity should be removed from entity space"
 
 
 def test_can_add_entity_to_a_real_layout(layout, doc):
@@ -65,9 +63,7 @@ def test_copy_all_entities_to_a_real_layout(layout, doc):
     assert point is not copy, "entity should be copied"
     assert copy.doc is doc, "copy should be assigned to DXF document"
     assert copy.dxf.handle is not None, "copy should have a handle"
-    assert (
-        copy.dxf.owner == msp.layout_key
-    ), "copy should have new layout as owner"
+    assert copy.dxf.owner == msp.layout_key, "copy should have new layout as owner"
     assert (
         copy.dxf.handle in doc.entitydb
     ), "copy should be stored in document entity database"
@@ -82,9 +78,7 @@ def test_move_all_entities_to_a_real_layout(layout, doc):
     assert point is entity
     assert entity.doc is doc, "entity should be assigned to DXF document"
     assert entity.dxf.handle is not None, "entity should have a handle"
-    assert (
-        entity.dxf.owner == msp.layout_key
-    ), "entity should have new layout as owner"
+    assert entity.dxf.owner == msp.layout_key, "entity should have new layout as owner"
     assert (
         entity.dxf.handle in doc.entitydb
     ), "entity should be stored in document entity database"
@@ -139,9 +133,7 @@ def test_move_all_sub_entities_to_a_real_layout(layout, doc):
         len(doc.entitydb) == len_db + 5
     ), "add 1x POLYLINE, 3x VERTEX and 1x SEQEND to entity database"
     assert entity.dxf.handle is not None, "entity should have a handle"
-    assert (
-        entity.dxf.owner == msp.layout_key
-    ), "entity should have `msp` as owner"
+    assert entity.dxf.owner == msp.layout_key, "entity should have `msp` as owner"
     assert (
         entity.dxf.handle in doc.entitydb
     ), "entity should be stored in document entity database"

@@ -21,9 +21,7 @@ def create_simple_mpolygon_no_fill(dxfversion="R2000"):
     doc = ezdxf.new(dxfversion)
     msp = doc.modelspace()
     mpolygon = msp.add_mpolygon(color=2, fill_color=None)
-    mpolygon.paths.add_polyline_path(
-        [(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)]
-    )
+    mpolygon.paths.add_polyline_path([(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)])
     zoom.extents(msp)
     doc.saveas(CWD / f"simple_mpolygon_no_fill_{dxfversion}.dxf")
 
@@ -32,9 +30,7 @@ def create_simple_solid_aci_filled_mpolygon(dxfversion="R2000"):
     doc = ezdxf.new(dxfversion)
     msp = doc.modelspace()
     mpolygon = msp.add_mpolygon(color=1, fill_color=5)
-    mpolygon.paths.add_polyline_path(
-        [(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)]
-    )
+    mpolygon.paths.add_polyline_path([(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)])
     zoom.extents(msp)
     doc.saveas(CWD / f"simple_solid_aci_filled_mpolygon_{dxfversion}.dxf")
 
@@ -43,9 +39,7 @@ def create_simple_solid_rgb_filled_mpolygon(dxfversion="R2000"):
     doc = ezdxf.new(dxfversion)
     msp = doc.modelspace()
     mpolygon = msp.add_mpolygon(color=1, fill_color=5)
-    mpolygon.paths.add_polyline_path(
-        [(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)]
-    )
+    mpolygon.paths.add_polyline_path([(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)])
     mpolygon.set_solid_fill(rgb=(60, 180, 60))  # overrides fill_color!
     zoom.extents(msp)
     doc.saveas(CWD / f"simple_solid_rgb_filled_mpolygon_{dxfversion}.dxf")
@@ -67,9 +61,7 @@ def create_simple_pattern_filled_mpolygon(dxfversion="R2000"):
     msp = doc.modelspace()
     mpolygon = msp.add_mpolygon()
     mpolygon.set_pattern_fill("ANSI33", color=7, scale=0.01)
-    mpolygon.paths.add_polyline_path(
-        [(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)]
-    )
+    mpolygon.paths.add_polyline_path([(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)])
     zoom.extents(msp)
     doc.saveas(CWD / f"simple_pattern_filled_mpolygon_{dxfversion}.dxf")
 
@@ -81,14 +73,10 @@ def create_pattern_filled_mpolygon_with_bgcolor():
     # TrueView doesn't show this MPOLYGON at all!
     mpolygon = msp.add_mpolygon()
     mpolygon.set_pattern_fill("ANSI33", color=7, scale=0.01)
-    mpolygon.paths.add_polyline_path(
-        [(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)]
-    )
+    mpolygon.paths.add_polyline_path([(0, 0), (0, 3), (3, 6), (6, 6), (6, 3), (3, 0)])
     mpolygon.bgcolor = (100, 200, 100)
     zoom.extents(msp)
-    doc.saveas(
-        CWD / f"simple_pattern_filled_mpolygon_with_bgcolor_{dxfversion}.dxf"
-    )
+    doc.saveas(CWD / f"simple_pattern_filled_mpolygon_with_bgcolor_{dxfversion}.dxf")
 
 
 def using_hatch_style():
@@ -97,9 +85,7 @@ def using_hatch_style():
             return x + point[0], y + point[1]
 
         # outer loop - flags = 1 (external) default value
-        hatch.paths.add_polyline_path(
-            map(shift, [(0, 0), (8, 0), (8, 8), (0, 8)])
-        )
+        hatch.paths.add_polyline_path(map(shift, [(0, 0), (8, 0), (8, 8), (0, 8)]))
         # first inner loop - flags = 16 (outermost)
         hatch.paths.add_polyline_path(
             map(shift, [(2, 2), (7, 2), (7, 7), (2, 7)]),
@@ -116,9 +102,7 @@ def using_hatch_style():
             return x + point[0], y + point[1]
 
         # outer loop - flags = 1 (external) default value
-        hatch.paths.add_polyline_path(
-            map(shift, [(0, 0), (8, 0), (8, 8), (0, 8)])
-        )
+        hatch.paths.add_polyline_path(map(shift, [(0, 0), (8, 0), (8, 8), (0, 8)]))
         # partly 1. inner loop - flags = 16 (outermost)
         hatch.paths.add_polyline_path(
             map(shift, [(3, 1), (7, 1), (7, 5), (3, 5)]),

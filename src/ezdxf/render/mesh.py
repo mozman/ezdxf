@@ -698,14 +698,14 @@ class MeshBuilder:
     def render_3dsolid(self, layout: GenericLayoutType, dxfattribs=None) -> Solid3d:
         """Render mesh as :class:`~ezdxf.entities.Solid3d` entity into `layout`.
 
-        This is an **experimental** feature to create simple 3DSOLID entities from 
+        This is an **experimental** feature to create simple 3DSOLID entities from
         polyhedrons.
-        
-        The method supports closed and open shells.  A 3DSOLID entity can contain 
-        multiple shells.  Separate the meshes beforehand by the method 
-        :meth:`separate_meshes` if required.  The normals vectors of all faces should 
-        point outwards. Faces can have more than 3 vertices (ngons) but non-planar 
-        faces and concave faces will cause problems in some CAD applications.  The 
+
+        The method supports closed and open shells.  A 3DSOLID entity can contain
+        multiple shells.  Separate the meshes beforehand by the method
+        :meth:`separate_meshes` if required.  The normals vectors of all faces should
+        point outwards. Faces can have more than 3 vertices (ngons) but non-planar
+        faces and concave faces will cause problems in some CAD applications.  The
         method :meth:`mesh_tesselation` can help to break down the faces into triangles.
 
         Requires a valid DXF document for `layout` and DXF version R2000 or newer.
@@ -713,7 +713,7 @@ class MeshBuilder:
         Args:
             layout: :class:`~ezdxf.layouts.BaseLayout` object
             dxfattribs: dict of DXF attributes e.g. ``{'layer': 'mesh', 'color': 7}``
-        
+
         Raises:
             DXFValueError: valid DXF document required, if :attr:`layout.doc` is ``None``
             DXFVersionError: invalid DXF version
@@ -1154,9 +1154,9 @@ class MeshAverageVertexMerger(MeshBuilder):
     # can not support vertex transformation
     def __init__(self, precision: int = 6):
         super().__init__()
-        self.ledger: dict[
-            Vec3, tuple[int, int]
-        ] = {}  # each key points to a tuple (vertex index, vertex count)
+        self.ledger: dict[Vec3, tuple[int, int]] = (
+            {}
+        )  # each key points to a tuple (vertex index, vertex count)
         self.precision: int = precision
 
     def add_vertices(self, vertices: Iterable[UVec]) -> Face:

@@ -20,6 +20,7 @@ if not CWD.exists():
 # reorder module: https://ezdxf.mozman.at/docs/reorder.html
 # ------------------------------------------------------------------------------
 
+
 def random_in_range(a, b):
     return random.random() * float(b - a) + a
 
@@ -32,9 +33,7 @@ def random_pos(lower_left=(0, 0), upper_right=(100, 100)):
     return Vec3(x, y)
 
 
-def add_solids(
-    msp, count=20, min_size=1, max_size=5, color=None, layer="SOLIDS"
-):
+def add_solids(msp, count=20, min_size=1, max_size=5, color=None, layer="SOLIDS"):
     def add_solid(pos, size, dxfattribs):
         points = [
             pos,
@@ -68,8 +67,7 @@ def order_solids_by_color(msp):
     # use the ACI color as sort-handle
     # '%X': uppercase hex-value without 0x prefix, like 'FF'
     msp.set_redraw_order(
-        (solid.dxf.handle, "%X" % solid.dxf.color)
-        for solid in msp.query("SOLID")
+        (solid.dxf.handle, "%X" % solid.dxf.color) for solid in msp.query("SOLID")
     )
 
 

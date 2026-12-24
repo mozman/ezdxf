@@ -43,9 +43,7 @@ def main():
     # horizontal
     msp.add_blockref("TEST", (0, 0))
     msp.add_blockref("TEST", (2, 0)).set_scale(2)
-    msp.add_blockref(
-        "TEST", (5, 0), dxfattribs={"xscale": 2}
-    )  # none uniform scaling
+    msp.add_blockref("TEST", (5, 0), dxfattribs={"xscale": 2})  # none uniform scaling
 
     # rotated 45 degrees
     msp.add_blockref("TEST", (0, 3), dxfattribs={"rotation": 45})

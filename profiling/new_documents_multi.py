@@ -10,7 +10,7 @@ def work():
     ezdxf.new()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     cpu = cpu_count()
     N = 10000
 

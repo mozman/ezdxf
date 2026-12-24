@@ -30,9 +30,7 @@ def test_write_r12(filename):
         dxf.add_solid([(0, 0), (1, 0), (0, 1), (1, 1)])
         dxf.add_point((1.5, 1.5))
         dxf.add_polyline_2d([(5, 5), (7, 3), (7, 6)])  # 2d polyline
-        dxf.add_polyline_2d(
-            [(5, 5), (7, 3), (7, 6)], closed=True
-        )  # closed 2d polyline
+        dxf.add_polyline_2d([(5, 5), (7, 3), (7, 6)], closed=True)  # closed 2d polyline
         dxf.add_polyline_2d(
             [(5, 5), (7, 3, 0.5), (7, 6)],
             format="xyb",
@@ -46,9 +44,7 @@ def test_write_r12(filename):
         dxf.add_text("test the text entity", align="MIDDLE_CENTER")
 
         for i in range(CIRCLE_COUNT):
-            dxf.add_circle(
-                (MAX_X_COORD * random(), MAX_Y_COORD * random()), radius=2
-            )
+            dxf.add_circle((MAX_X_COORD * random(), MAX_Y_COORD * random()), radius=2)
 
     assert os.path.exists(filename)
 
@@ -130,9 +126,7 @@ def test_write_characters_missing_in_cp1252(tmp_path, fmt):
 def test_polyline_2d_format_code_v(tmp_path):
     filename = tmp_path / "polyline.dxf"
     with r12writer(filename) as dxf:
-        dxf.add_polyline_2d(
-            [((5, 5), 0), ((7, 3, 9), 0.5), ((7, 6), 0)], format="vb"
-        )
+        dxf.add_polyline_2d([((5, 5), 0), ((7, 3, 9), 0.5), ((7, 6), 0)], format="vb")
 
     polyline = ezdxf.readfile(filename).modelspace()[0]
     # the z-axis is ignored

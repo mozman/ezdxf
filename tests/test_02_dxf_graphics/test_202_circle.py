@@ -145,9 +145,7 @@ def test_get_point_with_ocs():
     assert vertices[1].isclose(Vec3(1.5, 2, -3), abs_tol=1e-6)
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)])
 def test_write_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     circle = TEST_CLASS.from_text(txt)
@@ -174,9 +172,7 @@ def test_circle_default_ocs():
 
 
 def test_circle_fast_translation():
-    circle = Circle.new(
-        dxfattribs={"center": (2, 3, 4), "extrusion": Vec3.random()}
-    )
+    circle = Circle.new(dxfattribs={"center": (2, 3, 4), "extrusion": Vec3.random()})
     ocs = circle.ocs()
     offset = Vec3(1, 2, 3)
     center = ocs.to_wcs(circle.dxf.center) + offset

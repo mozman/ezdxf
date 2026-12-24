@@ -102,9 +102,7 @@ for block_ref in anonymous_block_refs:
 
 # Evaluation example: collect all flag names.
 flag_numbers = [
-    flag.get_attrib_text("NAME")
-    for flag in flag_refs
-    if flag.has_attrib("NAME")
+    flag.get_attrib_text("NAME") for flag in flag_refs if flag.has_attrib("NAME")
 ]
 
 print(flag_numbers)

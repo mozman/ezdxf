@@ -72,9 +72,7 @@ def test_bind_entity_to_doc(doc):
     factory.bind(e, doc)
     assert e.doc is doc
     assert e.dxf.handle is not None, "should have a handle"
-    assert (
-        e.dxf.handle in doc.entitydb
-    ), "should be stored in the entity database"
+    assert e.dxf.handle in doc.entitydb, "should be stored in the entity database"
     assert e.dxf.owner is None, "should not be linked to a layout or owner"
     assert e.is_virtual is False, "is not a virtual entity"
 
@@ -85,9 +83,7 @@ def test_bind_entity_with_existing_handle_to_doc(doc):
     factory.bind(e, doc)
     assert e.doc is doc
     assert e.dxf.handle == "ABBA", "should have the original handle"
-    assert (
-        e.dxf.handle in doc.entitydb
-    ), "should be stored in the entity database"
+    assert e.dxf.handle in doc.entitydb, "should be stored in the entity database"
 
 
 def test_bind_dead_entity_to_doc(doc):
@@ -122,9 +118,7 @@ def test_create_db_entry(doc):
     e = factory.create_db_entry("POINT", {}, doc)
     assert e.doc is doc
     assert e.dxf.handle is not None, "should have a handle"
-    assert (
-        e.dxf.handle in doc.entitydb
-    ), "should be stored in the entity database"
+    assert e.dxf.handle in doc.entitydb, "should be stored in the entity database"
     assert e.dxf.owner is None, "should not be linked to a layout or owner"
     assert e.is_virtual is False, "is not a virtual entity"
 

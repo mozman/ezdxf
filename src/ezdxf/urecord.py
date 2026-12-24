@@ -155,9 +155,7 @@ def parse_items(tags: Tags) -> list:
         ):
             stack.append(items)
             items = []
-        elif code == COLLECTION_GROUP_CODE and (
-            value == END_LIST or value == END_DICT
-        ):
+        elif code == COLLECTION_GROUP_CODE and (value == END_LIST or value == END_DICT):
             try:
                 prev_level = stack.pop()
             except IndexError:
@@ -171,9 +169,7 @@ def parse_items(tags: Tags) -> list:
                 prev_level.append(items)
             items = prev_level
         else:
-            raise const.DXFValueError(
-                f"invalid group code in tag: ({code}, {value})"
-            )
+            raise const.DXFValueError(f"invalid group code in tag: ({code}, {value})")
     if stack:
         raise const.DXFStructureError(
             f"invalid nested structure, mismatch of structure tags"
@@ -194,13 +190,9 @@ def tags_from_list(items: Iterable) -> Tags:
     for item in items:
         if isinstance(item, str):
             if len(item) > 2049:  # DXF R2000 limit for group codes 0-9
-                raise const.DXFValueError(
-                    "string too long, max. 2049 characters"
-                )
+                raise const.DXFValueError("string too long, max. 2049 characters")
             if "\n" in item or "\r" in item:
-                raise const.DXFValueError(
-                    "found invalid line break '\\n' or '\\r'"
-                )
+                raise const.DXFValueError("found invalid line break '\\n' or '\\r'")
             tags.append(dxftag(STR_GROUP_CODE, item))
         elif isinstance(item, int):
             tags.append(dxftag(INT_GROUP_CODE, item))

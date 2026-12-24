@@ -464,9 +464,7 @@ def test_transform_mtext_with_linked_columns():
     mtext2 = mtext.copy()
     mtext2.translate(*offset.xyz)
     assert mtext2.dxf.insert.isclose(mtext.dxf.insert + offset)
-    for col1, col2 in zip(
-        mtext.columns.linked_columns, mtext2.columns.linked_columns
-    ):
+    for col1, col2 in zip(mtext.columns.linked_columns, mtext2.columns.linked_columns):
         assert col2.dxf.insert.isclose(col1.dxf.insert + offset)
 
 

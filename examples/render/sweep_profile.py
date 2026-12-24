@@ -59,9 +59,7 @@ def main(filepath):
     add_debug_profiles(
         [
             list(forms.translate(p, offset))
-            for p in forms.debug_sweep_profiles(
-                square, sweeping_path, close=True
-            )
+            for p in forms.debug_sweep_profiles(square, sweeping_path, close=True)
         ],
         list(forms.translate(sweeping_path, offset)),
     )

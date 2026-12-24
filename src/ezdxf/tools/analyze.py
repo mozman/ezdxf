@@ -78,9 +78,7 @@ class HatchAnalyzer:
             dxfattribs=attribs,
         )
         text.dxf.height = height
-        text.set_placement(
-            (text_start, 0), align=TextEntityAlignment.MIDDLE_LEFT
-        )
+        text.set_placement((text_start, 0), align=TextEntityAlignment.MIDDLE_LEFT)
 
         # end marker: name --X
         blk = self.doc.blocks.new(EDGE_END_MARKER)
@@ -106,9 +104,7 @@ class HatchAnalyzer:
             dxfattribs=attribs,
         )
         text.dxf.height = height
-        text.set_placement(
-            (text_start, 0), align=TextEntityAlignment.MIDDLE_RIGHT
-        )
+        text.set_placement((text_start, 0), align=TextEntityAlignment.MIDDLE_RIGHT)
 
     def export(self, name: str) -> None:
         self.doc.saveas(name)
@@ -137,9 +133,7 @@ class HatchAnalyzer:
     def add_end_marker(self, location: Vec2, name: str, layer: str) -> None:
         self.add_marker(EDGE_END_MARKER, location, name, layer)
 
-    def add_marker(
-        self, blk_name: str, location: Vec2, name: str, layer: str
-    ) -> None:
+    def add_marker(self, blk_name: str, location: Vec2, name: str, layer: str) -> None:
         blkref = self.msp.add_blockref(
             name=blk_name,
             insert=location,
@@ -151,12 +145,8 @@ class HatchAnalyzer:
         blkref.add_auto_attribs({"NAME": name})
 
     def add_polyline_markers(self, p: PolylinePath, num: int) -> None:
-        self.add_start_marker(
-            Vec2(p.vertices[0]), f"Poly-S({num})", POLYLINE_LAYER
-        )
-        self.add_end_marker(
-            Vec2(p.vertices[0]), f"Poly-E({num})", POLYLINE_LAYER
-        )
+        self.add_start_marker(Vec2(p.vertices[0]), f"Poly-S({num})", POLYLINE_LAYER)
+        self.add_end_marker(Vec2(p.vertices[0]), f"Poly-E({num})", POLYLINE_LAYER)
 
     def add_edge_markers(self, p: EdgePath, num: int) -> None:
         edge_num: int = 0
@@ -186,23 +176,15 @@ class HatchAnalyzer:
         self.add_end_marker(arc.end_point, "Arc-E" + name, ARC_LAYER)
 
     def add_ellipse_edge_markers(self, ellipse: EllipseEdge, name: str) -> None:
-        self.add_start_marker(
-            ellipse.start_point, "Ellipse-S" + name, ELLIPSE_LAYER
-        )
-        self.add_end_marker(
-            ellipse.end_point, "Ellipse-E" + name, ELLIPSE_LAYER
-        )
+        self.add_start_marker(ellipse.start_point, "Ellipse-S" + name, ELLIPSE_LAYER)
+        self.add_end_marker(ellipse.end_point, "Ellipse-E" + name, ELLIPSE_LAYER)
 
     def add_spline_edge_markers(self, spline: SplineEdge, name: str) -> None:
         if len(spline.control_points):
             # Assuming a clamped B-spline, because this is the only practical
             # usable B-spline for edges.
-            self.add_start_marker(
-                spline.start_point, "SplineS" + name, SPLINE_LAYER
-            )
-            self.add_end_marker(
-                spline.end_point, "SplineE" + name, SPLINE_LAYER
-            )
+            self.add_start_marker(spline.start_point, "SplineS" + name, SPLINE_LAYER)
+            self.add_end_marker(spline.end_point, "SplineE" + name, SPLINE_LAYER)
 
     @staticmethod
     def report(hatch: DXFPolygon) -> list[str]:
@@ -255,8 +237,7 @@ def edge_path_report(p: EdgePath, num: int) -> list[str]:
     if len(edges):
         closed = edges[0].start_point.isclose(edges[-1].end_point)
         connected = all(
-            e1.end_point.isclose(e2.start_point)
-            for e1, e2 in zip(edges, edges[1:])
+            e1.end_point.isclose(e2.start_point) for e1, e2 in zip(edges, edges[1:])
         )
 
     return [
@@ -326,9 +307,7 @@ class MultileaderAnalyzer:
         return symbol * self.report_width
 
     def shorten_lines(self, lines: Iterable[str]) -> list[str]:
-        return [
-            textwrap.shorten(line, width=self.report_width) for line in lines
-        ]
+        return [textwrap.shorten(line, width=self.report_width) for line in lines]
 
     def report(self) -> list[str]:
         report = [
@@ -461,9 +440,7 @@ class MultileaderAnalyzer:
                 report.extend(self._leader_attributes(index, leader))
         return self.shorten_lines(report)
 
-    def _leader_attributes(
-        self, index: int, leader: mleader.LeaderData
-    ) -> list[str]:
+    def _leader_attributes(self, index: int, leader: mleader.LeaderData) -> list[str]:
         report = [
             self.divider_line(),
             f"{index+1}. LEADER attributes:",
@@ -559,9 +536,7 @@ class MultileaderAnalyzer:
         return self.shorten_lines(report)
 
 
-def _content_attributes(
-    entity, exclude: Optional[Sequence[str]] = None
-) -> list[str]:
+def _content_attributes(entity, exclude: Optional[Sequence[str]] = None) -> list[str]:
     exclude = exclude or []
     if entity is not None:
         return [

@@ -1,6 +1,6 @@
 # Copyright (c) 2018-2022, Manfred Moitzi
 # License: MIT License
-""" ezdxf typing hints
+"""ezdxf typing hints
 
 Only usable in type checking mode:
 

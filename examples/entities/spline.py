@@ -70,9 +70,7 @@ def add_points_to_spline():
     spline.knots = (
         []
     )  # delete knot values, this shouldn't modify the geometry of the spline
-    spline.weights = (
-        []
-    )  # delete weights, this could modify the geometry of the spline
+    spline.weights = []  # delete weights, this could modify the geometry of the spline
 
     doc.saveas(CWD / "Spline_R2000_with_added_points.dxf")
 

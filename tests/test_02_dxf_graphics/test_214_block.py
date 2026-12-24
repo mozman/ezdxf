@@ -96,9 +96,7 @@ def test_load_from_text(entity):
     assert entity.dxf.base_point == (0, 0, 0)
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)])
 def test_write_block_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     block = TEST_CLASS.from_text(txt)
@@ -128,9 +126,7 @@ AcDbBlockEnd
 """
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENDBLK_R2000, DXF2000), (ENDBLK_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENDBLK_R2000, DXF2000), (ENDBLK_R12, DXF12)])
 def test_write_endblk_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     endblk = EndBlk.from_text(txt)

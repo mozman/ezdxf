@@ -87,6 +87,7 @@ _permutation = (
 
 class BaseNoise:
     """Noise abstract base class"""
+
     period = len(_permutation)
     # Double permutation array so we don't need to wrap
     permutation = _permutation * 2
@@ -114,9 +115,7 @@ class BaseNoise:
         period and permutation_table may not be specified together.
         """
         if period is not None and permutation_table is not None:
-            raise ValueError(
-                "Can specify either period or permutation_table, not both"
-            )
+            raise ValueError("Can specify either period or permutation_table, not both")
         if period is not None:
             self.randomize(period)
         elif permutation_table is not None:
@@ -189,9 +188,7 @@ class SimplexNoise(BaseNoise):
 
         x1 = x0 - i1 + _G2  # Offsets for middle corner in (x,y) unskewed coords
         y1 = y0 - j1 + _G2
-        x2 = (
-            x0 + _G2 * 2.0 - 1.0
-        )  # Offsets for last corner in (x,y) unskewed coords
+        x2 = x0 + _G2 * 2.0 - 1.0  # Offsets for last corner in (x,y) unskewed coords
         y2 = y0 + _G2 * 2.0 - 1.0
 
         # Determine hashed gradient indices of the three simplex corners
@@ -203,22 +200,22 @@ class SimplexNoise(BaseNoise):
         gi2 = perm[ii + 1 + perm[jj + 1]] % 12
 
         # Calculate the contribution from the three corners
-        tt = 0.5 - x0 ** 2 - y0 ** 2
+        tt = 0.5 - x0**2 - y0**2
         if tt > 0:
             g = _GRAD3[gi0]
-            noise = tt ** 4 * (g[0] * x0 + g[1] * y0)
+            noise = tt**4 * (g[0] * x0 + g[1] * y0)
         else:
             noise = 0.0
 
-        tt = 0.5 - x1 ** 2 - y1 ** 2
+        tt = 0.5 - x1**2 - y1**2
         if tt > 0:
             g = _GRAD3[gi1]
-            noise += tt ** 4 * (g[0] * x1 + g[1] * y1)
+            noise += tt**4 * (g[0] * x1 + g[1] * y1)
 
-        tt = 0.5 - x2 ** 2 - y2 ** 2
+        tt = 0.5 - x2**2 - y2**2
         if tt > 0:
             g = _GRAD3[gi2]
-            noise += tt ** 4 * (g[0] * x2 + g[1] * y2)
+            noise += tt**4 * (g[0] * x2 + g[1] * y2)
 
         return noise * 70.0  # scale noise to [-1, 1]
 
@@ -309,27 +306,27 @@ class SimplexNoise(BaseNoise):
 
         # Calculate the contribution from the four corners
         noise = 0.0
-        tt = 0.6 - x0 ** 2 - y0 ** 2 - z0 ** 2
+        tt = 0.6 - x0**2 - y0**2 - z0**2
         if tt > 0:
             g = _GRAD3[gi0]
-            noise = tt ** 4 * (g[0] * x0 + g[1] * y0 + g[2] * z0)
+            noise = tt**4 * (g[0] * x0 + g[1] * y0 + g[2] * z0)
         else:
             noise = 0.0
 
-        tt = 0.6 - x1 ** 2 - y1 ** 2 - z1 ** 2
+        tt = 0.6 - x1**2 - y1**2 - z1**2
         if tt > 0:
             g = _GRAD3[gi1]
-            noise += tt ** 4 * (g[0] * x1 + g[1] * y1 + g[2] * z1)
+            noise += tt**4 * (g[0] * x1 + g[1] * y1 + g[2] * z1)
 
-        tt = 0.6 - x2 ** 2 - y2 ** 2 - z2 ** 2
+        tt = 0.6 - x2**2 - y2**2 - z2**2
         if tt > 0:
             g = _GRAD3[gi2]
-            noise += tt ** 4 * (g[0] * x2 + g[1] * y2 + g[2] * z2)
+            noise += tt**4 * (g[0] * x2 + g[1] * y2 + g[2] * z2)
 
-        tt = 0.6 - x3 ** 2 - y3 ** 2 - z3 ** 2
+        tt = 0.6 - x3**2 - y3**2 - z3**2
         if tt > 0:
             g = _GRAD3[gi3]
-            noise += tt ** 4 * (g[0] * x3 + g[1] * y3 + g[2] * z3)
+            noise += tt**4 * (g[0] * x3 + g[1] * y3 + g[2] * z3)
 
         return noise * 32.0
 
@@ -376,9 +373,9 @@ class TileableNoise(BaseNoise):
         x -= floor(x)
         y -= floor(y)
         z -= floor(z)
-        fx = x ** 3 * (x * (x * 6 - 15) + 10)
-        fy = y ** 3 * (y * (y * 6 - 15) + 10)
-        fz = z ** 3 * (z * (z * 6 - 15) + 10)
+        fx = x**3 * (x * (x * 6 - 15) + 10)
+        fy = y**3 * (y * (y * 6 - 15) + 10)
+        fz = z**3 * (z * (z * 6 - 15) + 10)
 
         perm = self.permutation
         A = perm[i]

@@ -63,6 +63,7 @@ class BlockDefinitionIndex:
     (XREF) and XREF overlays are included.
 
     """
+
     def __init__(self, doc: Drawing):
         self._doc = doc
         # mapping: handle -> BlockRecord entity

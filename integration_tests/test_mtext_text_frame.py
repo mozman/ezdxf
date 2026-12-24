@@ -31,9 +31,7 @@ def doc(request):
 
 def test_remove_mtext_text_frame_at_loading_stage(doc):
     msp = doc.modelspace()
-    assert (
-        len(msp.query("LWPOLYLINE")) == 0
-    ), "text frame entities should be removed"
+    assert len(msp.query("LWPOLYLINE")) == 0, "text frame entities should be removed"
     mtext = msp.query("MTEXT").first
     assert bool(mtext.dxf.bg_fill & 16) is True
 
@@ -41,9 +39,7 @@ def test_remove_mtext_text_frame_at_loading_stage(doc):
 def test_remove_column_text_frames_at_loading_stage():
     doc = ezdxf.readfile(DATA / "mtext_framed_columns.dxf")
     msp = doc.modelspace()
-    assert (
-        len(msp.query("LWPOLYLINE")) == 0
-    ), "text frame entities should be removed"
+    assert len(msp.query("LWPOLYLINE")) == 0, "text frame entities should be removed"
 
 
 def test_do_not_export_mtext_text_borders(tmp_path):
@@ -51,9 +47,7 @@ def test_do_not_export_mtext_text_borders(tmp_path):
     doc1.saveas(tmp_path / TEXT_FRAME)
     doc2 = ezdxf.readfile(tmp_path / TEXT_FRAME)
     msp = doc2.modelspace()
-    assert (
-        len(msp.query("LWPOLYLINE")) == 0
-    ), "text frame entities should be removed"
+    assert len(msp.query("LWPOLYLINE")) == 0, "text frame entities should be removed"
     mtext = msp.query("MTEXT").first
     assert mtext.xdata is None, "XDATA for MTEXT_TEXT_BORDERS should be removed"
     assert bool(mtext.dxf.bg_fill & 16) is True

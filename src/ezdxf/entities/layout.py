@@ -30,7 +30,6 @@ acdb_plot_settings = DefSubclass(
     {
         # acdb_plot_settings is also part of LAYOUT and LAYOUT has a 'name' attribute
         "page_setup_name": DXFAttr(1, default=""),
-
         # An optional empty string selects the default printer/plotter
         "plot_configuration_file": DXFAttr(2, default="", optional=True),
         "paper_size": DXFAttr(4, default="A3"),

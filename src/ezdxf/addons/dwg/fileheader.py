@@ -65,10 +65,7 @@ class FileHeader:
 
         if self.crc_check:
             # CRC from first byte of file until start of crc value
-            check = (
-                crc8(data[:index], seed=0)
-                ^ FILE_HEADER_MAGIC[len(self.sections)]
-            )
+            check = crc8(data[:index], seed=0) ^ FILE_HEADER_MAGIC[len(self.sections)]
             crc = struct.unpack_from("<H", data, index)[0]
             if crc != check:
                 raise CRCError("CRC error in file header.")
@@ -77,11 +74,9 @@ class FileHeader:
         sentinel = data[index : index + SENTINEL_SIZE]
         if (
             sentinel
-            != b"\x95\xA0\x4E\x28\x99\x82\x1A\xE5\x5E\x41\xE0\x5F\x9D\x3A\x4D\x00"
+            != b"\x95\xa0\x4e\x28\x99\x82\x1a\xe5\x5e\x41\xe0\x5f\x9d\x3a\x4d\x00"
         ):
-            raise DwgCorruptedFileHeader(
-                "Corrupted DXF R13/14/2000 file header."
-            )
+            raise DwgCorruptedFileHeader("Corrupted DXF R13/14/2000 file header.")
 
     def print(self):
         print(f"DWG version: {self.version}")

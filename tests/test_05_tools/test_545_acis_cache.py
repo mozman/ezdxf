@@ -20,6 +20,7 @@ def test_get_bodies_from_sat_data(cube_sat: str):
     assert isinstance(bodies[0], acis.Body)
     assert len(cache) == 1
 
+
 def test_empty_data_does_not_create_cache_entries():
     cache = acis.AcisCache()
     bodies = cache.get_bodies([])

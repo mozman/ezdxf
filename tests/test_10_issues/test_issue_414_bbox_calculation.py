@@ -22,9 +22,7 @@ def lwpolyline() -> LWPolyline:
     # ]
     # simplified test data:
     points = [(-10.0, 1.0, 0.0, 0.0, -1.0), (-10.0, 1.45, 0.0, 0.0, -1.0)]
-    pline = LWPolyline.new(
-        dxfattribs={"extrusion": (0, 0, -1), "const_width": 0.45}
-    )
+    pline = LWPolyline.new(dxfattribs={"extrusion": (0, 0, -1), "const_width": 0.45})
     pline.append_points(points)
     pline.close()
     return pline

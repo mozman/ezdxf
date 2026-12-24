@@ -117,9 +117,7 @@ def test_add_horizontal_dimline(dxf2000):
     block = dimline.get_geometry_block()
     assert len(list(block.query("MTEXT"))) == 1
     assert len(list(block.query("INSERT"))) == 2
-    assert (
-        len(list(block.query("LINE"))) == 3
-    )  # dimension line + 2 extension lines
+    assert len(list(block.query("LINE"))) == 3  # dimension line + 2 extension lines
     assert len(list(block.query("POINT"))) == 3  # def points
 
 
@@ -132,9 +130,7 @@ def test_virtual_entities_and_explode(dxf2000):
     parts = dimline.explode()
     assert len(list(parts.query("MTEXT"))) == 1
     assert len(list(parts.query("INSERT"))) == 2
-    assert (
-        len(list(parts.query("LINE"))) == 3
-    )  # dimension line + 2 extension lines
+    assert len(list(parts.query("LINE"))) == 3  # dimension line + 2 extension lines
     assert len(list(parts.query("POINT"))) == 3  # def points
     assert dimline.is_alive is False
     assert (
@@ -148,9 +144,7 @@ def test_transformation_of_associated_anonymous_geometry_block(dxf2000):
     block = dimline.get_geometry_block()
     original_points = [e.dxf.location for e in block if e.dxftype() == "POINT"]
     dimline.translate(dx, dy, 0)
-    transformed_points = [
-        e.dxf.location for e in block if e.dxftype() == "POINT"
-    ]
+    transformed_points = [e.dxf.location for e in block if e.dxftype() == "POINT"]
     for o, t in zip(original_points, transformed_points):
         assert t.isclose(o + (dx, dy))
 
@@ -178,17 +172,13 @@ def test_transform_virtual_geometry_block(dxf2000):
     original = add_linear_dimension(dxf2000)
 
     original_points = [
-        e.dxf.location
-        for e in original.virtual_entities()
-        if e.dxftype() == "POINT"
+        e.dxf.location for e in original.virtual_entities() if e.dxftype() == "POINT"
     ]
     vcopy = original.copy()
     dx, dy = 1, 1
     vcopy.translate(dx, dy, 0)
     transformed_points = [
-        e.dxf.location
-        for e in vcopy.virtual_entities()
-        if e.dxftype() == "POINT"
+        e.dxf.location for e in vcopy.virtual_entities() if e.dxftype() == "POINT"
     ]
     assert len(transformed_points) == len(original_points)
     for o, t in zip(original_points, transformed_points):
@@ -203,9 +193,7 @@ def test_add_virtual_dimension_copy_to_layout(dxf2000):
     msp.add_entity(vcopy)
     assert vcopy.is_virtual is False
     assert vcopy.virtual_block_content is None
-    assert all(
-        not e.is_virtual for e in content
-    ), "all entities should be non virtual"
+    assert all(not e.is_virtual for e in content), "all entities should be non virtual"
     db = dxf2000.entitydb
     assert all(
         e.dxf.handle in db for e in content

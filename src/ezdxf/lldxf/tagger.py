@@ -356,7 +356,7 @@ def json_tag_loader(
     unicode string without a trailing ``\n``.
 
     The expected JSON format is a list of [group-code, value] pairs where each pair is
-    a DXF tag. The `compact` and the `verbose` format is supported. 
+    a DXF tag. The `compact` and the `verbose` format is supported.
 
     Args:
         data: JSON data structure as a sequence of [group-code, value] pairs

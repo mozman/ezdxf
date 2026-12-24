@@ -39,7 +39,5 @@ def test_complex_line_type(tmpdir):
     try:
         dwg.saveas(filename)
     except ezdxf.DXFError as e:
-        pytest.fail(
-            "DXFError: {0} for DXF version {1}".format(str(e), dwg.dxfversion)
-        )
+        pytest.fail("DXFError: {0} for DXF version {1}".format(str(e), dwg.dxfversion))
     assert os.path.exists(filename)

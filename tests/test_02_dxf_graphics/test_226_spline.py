@@ -209,17 +209,17 @@ def test_fit_points(spline, points):
     assert spline.dxf.n_fit_points == 4
     assert cmp_vertices(spline.fit_points, points) is True
 
+
 def cmp_vertices(a, b):
     return all(Vec3(v0).isclose(v1) for v0, v1 in zip(a, b))
+
 
 def test_set_open_uniform(spline, points):
     spline.set_open_uniform(points, degree=3)
     assert spline.dxf.degree == 3
     assert cmp_vertices(spline.control_points, points) is True
     assert spline.dxf.n_control_points == len(points)
-    assert (
-        spline.dxf.n_knots == len(points) + spline.dxf.degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(points) + spline.dxf.degree + 1  # n + p + 2
     assert spline.closed is False
 
 
@@ -228,9 +228,7 @@ def test_set_uniform(spline, points):
     assert spline.dxf.degree == 3
     assert cmp_vertices(spline.control_points, points) is True
     assert spline.dxf.n_control_points == len(points)
-    assert (
-        spline.dxf.n_knots == len(points) + spline.dxf.degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(points) + spline.dxf.degree + 1  # n + p + 2
     assert spline.closed is False
 
 
@@ -240,9 +238,7 @@ def test_set_closed(spline, points):
     spline.set_closed(points, degree=degree)
     assert spline.dxf.degree == degree
     assert spline.dxf.n_control_points == len(points) + degree
-    assert (
-        spline.dxf.n_knots == len(spline.control_points) + degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(spline.control_points) + degree + 1  # n + p + 2
     assert spline.closed is True
 
 
@@ -253,9 +249,7 @@ def test_set_open_rational(spline, points, weights):
     assert list(spline.weights) == weights
     assert spline.dxf.n_control_points == len(points)
     assert len(spline.weights) == len(points)
-    assert (
-        spline.dxf.n_knots == len(points) + spline.dxf.degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(points) + spline.dxf.degree + 1  # n + p + 2
     assert spline.closed is False
 
 
@@ -266,9 +260,7 @@ def test_set_uniform_rational(spline, points, weights):
     assert list(spline.weights) == weights
     assert spline.dxf.n_control_points == len(points)
     assert len(spline.weights) == len(points)
-    assert (
-        spline.dxf.n_knots == len(points) + spline.dxf.degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(points) + spline.dxf.degree + 1  # n + p + 2
     assert spline.closed is False
 
 
@@ -279,9 +271,7 @@ def test_set_closed_rational(spline, points, weights):
     assert spline.dxf.degree == 3
     assert spline.dxf.n_control_points == len(points) + degree
     assert len(spline.weights) == len(points) + degree
-    assert (
-        spline.dxf.n_knots == len(spline.control_points) + degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(spline.control_points) + degree + 1  # n + p + 2
     assert spline.closed is True
 
 
@@ -296,9 +286,7 @@ def test_open_spline(msp, points):
     assert spline.dxf.degree == 3
     assert cmp_vertices(spline.control_points, points) is True
     assert spline.dxf.n_control_points == len(points)
-    assert (
-        spline.dxf.n_knots == len(points) + spline.dxf.degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(points) + spline.dxf.degree + 1  # n + p + 2
     assert spline.closed is False
 
 
@@ -309,9 +297,7 @@ def test_open_rational_spline(msp, points, weights):
     assert list(spline.weights) == weights
     assert spline.dxf.n_control_points == len(points)
     assert len(spline.weights) == len(points)
-    assert (
-        spline.dxf.n_knots == len(points) + spline.dxf.degree + 1
-    )  # n + p + 2
+    assert spline.dxf.n_knots == len(points) + spline.dxf.degree + 1  # n + p + 2
     assert spline.closed is False
 
 

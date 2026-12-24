@@ -250,9 +250,7 @@ class UCS:
             angle: in UCS in degrees
 
         """
-        return self.ucs_direction_to_ocs_direction(
-            Vec3.from_deg_angle(angle)
-        ).angle_deg
+        return self.ucs_direction_to_ocs_direction(Vec3.from_deg_angle(angle)).angle_deg
 
     def to_ocs_angle_rad(self, angle: float) -> float:
         """Transforms `angle` from current UCS to the parent coordinate system
@@ -356,9 +354,7 @@ class UCS:
         return self.matrix.is_cartesian
 
     @staticmethod
-    def from_x_axis_and_point_in_xy(
-        origin: UVec, axis: UVec, point: UVec
-    ) -> UCS:
+    def from_x_axis_and_point_in_xy(origin: UVec, axis: UVec, point: UVec) -> UCS:
         """Returns a new :class:`UCS` defined by the origin, the x-axis vector
         and an arbitrary point in the xy-plane.
 
@@ -374,9 +370,7 @@ class UCS:
         return UCS(origin=origin, ux=x_axis, uz=z_axis)
 
     @staticmethod
-    def from_x_axis_and_point_in_xz(
-        origin: UVec, axis: UVec, point: UVec
-    ) -> UCS:
+    def from_x_axis_and_point_in_xz(origin: UVec, axis: UVec, point: UVec) -> UCS:
         """Returns a new :class:`UCS` defined by the origin, the x-axis vector
         and an arbitrary point in the xz-plane.
 
@@ -393,9 +387,7 @@ class UCS:
         return UCS(origin=origin, ux=x_axis, uy=y_axis)
 
     @staticmethod
-    def from_y_axis_and_point_in_xy(
-        origin: UVec, axis: UVec, point: UVec
-    ) -> UCS:
+    def from_y_axis_and_point_in_xy(origin: UVec, axis: UVec, point: UVec) -> UCS:
         """Returns a new :class:`UCS` defined by the origin, the y-axis vector
         and an arbitrary point in the xy-plane.
 
@@ -412,9 +404,7 @@ class UCS:
         return UCS(origin=origin, uy=y_axis, uz=z_axis)
 
     @staticmethod
-    def from_y_axis_and_point_in_yz(
-        origin: UVec, axis: UVec, point: UVec
-    ) -> UCS:
+    def from_y_axis_and_point_in_yz(origin: UVec, axis: UVec, point: UVec) -> UCS:
         """Returns a new :class:`UCS` defined by the origin, the y-axis vector
         and an arbitrary point in the yz-plane.
 
@@ -431,9 +421,7 @@ class UCS:
         return UCS(origin=origin, ux=x_axis, uy=y_axis)
 
     @staticmethod
-    def from_z_axis_and_point_in_xz(
-        origin: UVec, axis: UVec, point: UVec
-    ) -> UCS:
+    def from_z_axis_and_point_in_xz(origin: UVec, axis: UVec, point: UVec) -> UCS:
         """Returns a new :class:`UCS` defined by the origin, the z-axis vector
         and an arbitrary point in the xz-plane.
 
@@ -449,9 +437,7 @@ class UCS:
         return UCS(origin=origin, uy=y_axis, uz=z_axis)
 
     @staticmethod
-    def from_z_axis_and_point_in_yz(
-        origin: UVec, axis: UVec, point: UVec
-    ) -> UCS:
+    def from_z_axis_and_point_in_yz(origin: UVec, axis: UVec, point: UVec) -> UCS:
         """Returns a new :class:`UCS` defined by the origin, the z-axis vector
         and an arbitrary point in the yz-plane.
 

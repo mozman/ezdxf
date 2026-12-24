@@ -35,9 +35,7 @@ class LinkedEntities(DXFGraphic):
     def copy_data(self, entity: Self, copy_strategy=default_copy) -> None:
         """Copy all sub-entities ands SEQEND. (internal API)"""
         assert isinstance(entity, LinkedEntities)
-        entity._sub_entities = [
-            copy_strategy.copy(e) for e in self._sub_entities
-        ]
+        entity._sub_entities = [copy_strategy.copy(e) for e in self._sub_entities]
         if self.seqend:
             entity.seqend = copy_strategy.copy(self.seqend)
 

@@ -141,9 +141,7 @@ class MPolygon(DXFPolygon):
 
     def preprocess_export(self, tagwriter: AbstractTagWriter) -> bool:
         if self.paths.has_edge_paths:
-            logger.warning(
-                "MPOLYGON including edge paths are not exported by ezdxf!"
-            )
+            logger.warning("MPOLYGON including edge paths are not exported by ezdxf!")
             return False
         return True
 
@@ -204,9 +202,7 @@ class MPolygon(DXFPolygon):
             self.gradient = Gradient(kind=0, num=0, type=0)
         self.gradient.export_dxf(tagwriter)
 
-    def set_solid_fill(
-        self, color: int = 7, style: int = 1, rgb: Optional[RGB] = None
-    ):
+    def set_solid_fill(self, color: int = 7, style: int = 1, rgb: Optional[RGB] = None):
         """Set :class:`MPolygon` to solid fill mode and removes all gradient and
         pattern fill related data.
 

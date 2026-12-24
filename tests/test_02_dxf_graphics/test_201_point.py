@@ -138,9 +138,7 @@ def test_load_malformed_entity():
     assert entity.dxf.location.isclose((1, 2, 3))
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)])
 def test_write_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     point = TEST_CLASS.from_text(txt)
@@ -199,4 +197,3 @@ def test_virtual_sub_entities():
     e = entities[0]
     assert e.is_copy is True
     assert e.source_of_copy is point
-

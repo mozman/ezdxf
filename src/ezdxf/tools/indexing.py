@@ -18,7 +18,7 @@ class Index:
         else:
             result = int(item)
         if error and not (0 <= result < self.length):
-            raise error('index out of range')
+            raise error("index out of range")
         return result
 
     def slicing(self, *args) -> Iterable[int]:

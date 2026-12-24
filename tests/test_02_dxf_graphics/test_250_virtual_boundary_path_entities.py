@@ -187,13 +187,9 @@ class TestSpatialTransformation:
     def test_wcs_clockwise_ellipse(self, paths, matrix):
         ellipse = paths[0][1]
         assert ellipse.dxf.center.isclose(matrix.transform((0, 5)))
-        assert ellipse.dxf.major_axis.isclose(
-            matrix.transform_direction((0, 5))
-        )
+        assert ellipse.dxf.major_axis.isclose(matrix.transform_direction((0, 5)))
         # ellipse normal vector
-        assert ellipse.dxf.extrusion.isclose(
-            matrix.transform_direction((0, 0, 1))
-        )
+        assert ellipse.dxf.extrusion.isclose(matrix.transform_direction((0, 0, 1)))
         # only the center and the major axis are transformed:
         assert ellipse.dxf.start_param == pytest.approx(math.radians(180))
         assert ellipse.dxf.end_param == pytest.approx(math.radians(360))
@@ -201,13 +197,9 @@ class TestSpatialTransformation:
     def test_wcs_counter_clockwise_ellipse(self, paths, matrix):
         ellipse = paths[0][3]
         assert ellipse.dxf.center.isclose(matrix.transform((10, 5)))
-        assert ellipse.dxf.major_axis.isclose(
-            matrix.transform_direction((0, -5))
-        )
+        assert ellipse.dxf.major_axis.isclose(matrix.transform_direction((0, -5)))
         # ellipse normal vector
-        assert ellipse.dxf.extrusion.isclose(
-            matrix.transform_direction((0, 0, 1))
-        )
+        assert ellipse.dxf.extrusion.isclose(matrix.transform_direction((0, 0, 1)))
         # only the center and the major axis are transformed:
         assert ellipse.dxf.start_param == pytest.approx(math.radians(0))
         assert ellipse.dxf.end_param == pytest.approx(math.radians(180))

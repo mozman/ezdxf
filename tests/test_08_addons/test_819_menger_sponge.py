@@ -18,7 +18,7 @@ def test_euler_characteristic_for_menger_sponge(mesh):
 
 
 def test_edge_balance_for_menger_sponge(mesh):
-    """ The is_edge_balance_broken property is not reliable for concave meshes
+    """The is_edge_balance_broken property is not reliable for concave meshes
     each edge connects two faces
     """
     diag = mesh.diagnose()
@@ -38,5 +38,5 @@ def test_menger_sponge_edge_count(mesh):
     assert len(mesh.vertices) == 64
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

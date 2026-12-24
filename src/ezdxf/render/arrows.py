@@ -42,9 +42,7 @@ class ObliqueStroke(BaseArrow):
         self.place(insert, angle)
 
     def render(self, layout: GenericLayoutType, dxfattribs=None):
-        layout.add_line(
-            start=self.shape[0], end=self.shape[1], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[0], end=self.shape[1], dxfattribs=dxfattribs)
 
 
 class ArchTick(ObliqueStroke):
@@ -84,9 +82,7 @@ class ClosedArrow(ClosedArrowBlank):
         super().render(layout, dxfattribs)
         end_point = self.shape[0].lerp(self.shape[2])
 
-        layout.add_line(
-            start=self.shape[1], end=end_point, dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[1], end=end_point, dxfattribs=dxfattribs)
 
 
 class ClosedArrowFilled(ClosedArrow):
@@ -115,9 +111,7 @@ class _OpenArrow(BaseArrow):
             layout.add_lwpolyline(points=self.shape[:-1], dxfattribs=dxfattribs)
         else:
             layout.add_polyline2d(points=self.shape[:-1], dxfattribs=dxfattribs)
-        layout.add_line(
-            start=self.shape[1], end=self.shape[-1], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[1], end=self.shape[-1], dxfattribs=dxfattribs)
 
 
 class OpenArrow(_OpenArrow):
@@ -157,17 +151,13 @@ class Circle(BaseArrow):
 class Origin(Circle):
     def render(self, layout: GenericLayoutType, dxfattribs=None):
         super().render(layout, dxfattribs)
-        layout.add_line(
-            start=self.shape[0], end=self.shape[2], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[0], end=self.shape[2], dxfattribs=dxfattribs)
 
 
 class CircleBlank(Circle):
     def render(self, layout: GenericLayoutType, dxfattribs=None):
         super().render(layout, dxfattribs)
-        layout.add_line(
-            start=self.shape[1], end=self.shape[2], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[1], end=self.shape[2], dxfattribs=dxfattribs)
 
 
 class Origin2(Circle):
@@ -178,9 +168,7 @@ class Origin2(Circle):
         layout.add_circle(
             center=self.shape[0], radius=self.radius / 2, dxfattribs=dxfattribs
         )
-        layout.add_line(
-            start=self.shape[1], end=self.shape[2], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[1], end=self.shape[2], dxfattribs=dxfattribs)
 
 
 class DotSmall(Circle):
@@ -210,9 +198,7 @@ class DotSmall(Circle):
 
 class Dot(DotSmall):
     def render(self, layout: GenericLayoutType, dxfattribs=None):
-        layout.add_line(
-            start=self.shape[1], end=self.shape[2], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[1], end=self.shape[2], dxfattribs=dxfattribs)
         super().render(layout, dxfattribs)
 
 
@@ -242,9 +228,7 @@ class Box(BaseArrow):
                 points=self.shape[0:4], dxfattribs=dxfattribs
             )
         polyline.close(True)
-        layout.add_line(
-            start=self.shape[4], end=self.shape[5], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[4], end=self.shape[5], dxfattribs=dxfattribs)
 
 
 class BoxFilled(Box):
@@ -254,9 +238,7 @@ class BoxFilled(Box):
             return [v[0], v[1], v[3], v[2]]
 
         layout.add_solid(points=solid_order(), dxfattribs=dxfattribs)
-        layout.add_line(
-            start=self.shape[4], end=self.shape[5], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[4], end=self.shape[5], dxfattribs=dxfattribs)
 
 
 class Integral(BaseArrow):
@@ -332,9 +314,7 @@ class _EzArrow(BaseArrow):
 
     def render(self, layout: GenericLayoutType, dxfattribs=None):
         if layout.dxfversion > "AC1009":
-            polyline = layout.add_lwpolyline(
-                self.shape[:-1], dxfattribs=dxfattribs
-            )
+            polyline = layout.add_lwpolyline(self.shape[:-1], dxfattribs=dxfattribs)
         else:
             polyline = layout.add_polyline2d(  # type: ignore
                 self.shape[:-1], dxfattribs=dxfattribs
@@ -345,17 +325,13 @@ class _EzArrow(BaseArrow):
 class EzArrowBlank(_EzArrow):
     def render(self, layout: GenericLayoutType, dxfattribs=None):
         super().render(layout, dxfattribs)
-        layout.add_line(
-            start=self.shape[-2], end=self.shape[-1], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[-2], end=self.shape[-1], dxfattribs=dxfattribs)
 
 
 class EzArrow(_EzArrow):
     def render(self, layout: GenericLayoutType, dxfattribs=None):
         super().render(layout, dxfattribs)
-        layout.add_line(
-            start=self.shape[1], end=self.shape[-1], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[1], end=self.shape[-1], dxfattribs=dxfattribs)
 
 
 class EzArrowFilled(_EzArrow):
@@ -364,9 +340,7 @@ class EzArrowFilled(_EzArrow):
         layout.add_solid(
             [points[0], points[1], points[3], points[2]], dxfattribs=dxfattribs
         )
-        layout.add_line(
-            start=self.shape[-2], end=self.shape[-1], dxfattribs=dxfattribs
-        )
+        layout.add_line(start=self.shape[-2], end=self.shape[-1], dxfattribs=dxfattribs)
 
 
 class _Arrows:
@@ -544,9 +518,7 @@ class _Arrows:
         dxfattribs["xscale"] = size
         dxfattribs["yscale"] = size
         layout.add_blockref(block_name, insert=insert, dxfattribs=dxfattribs)
-        return connection_point(
-            name, insert=insert, scale=size, rotation=rotation
-        )
+        return connection_point(name, insert=insert, scale=size, rotation=rotation)
 
     def render_arrow(
         self,
@@ -562,9 +534,7 @@ class _Arrows:
         dxfattribs = dict(dxfattribs or {})
         arrow = self.arrow_shape(name, insert, size, rotation)
         arrow.render(layout, dxfattribs)
-        return connection_point(
-            name, insert=insert, scale=size, rotation=rotation
-        )
+        return connection_point(name, insert=insert, scale=size, rotation=rotation)
 
     def virtual_entities(
         self,

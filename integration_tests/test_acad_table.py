@@ -35,5 +35,5 @@ def test_virtual_entities_from_proxy_graphic(acad_table):
     assert sum(int(e.dxftype() == "INSERT") for e in content) == 0
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

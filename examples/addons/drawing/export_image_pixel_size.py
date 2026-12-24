@@ -15,15 +15,13 @@ if not CWD.exists():
 
 
 def draw_box(msp: Modelspace, width: int, height: int):
-    msp.add_lwpolyline(
-        [(0, 0), (width, 0), (width, height), (0, height)], close=True
-    )
+    msp.add_lwpolyline([(0, 0), (width, 0), (width, height), (0, height)], close=True)
     msp.add_line((0, 0), (width, height))
     msp.add_line((0, height), (width, 0))
     text = f"Box {width}x{height} drawing units"
-    msp.add_text(
-        text, height=0.1, dxfattribs=dict(style="Arial")
-    ).set_placement((0.1, 0.1))
+    msp.add_text(text, height=0.1, dxfattribs=dict(style="Arial")).set_placement(
+        (0.1, 0.1)
+    )
 
 
 def set_pixel_density(fig: plt.Figure, ax: plt.Axes, ppu: int):

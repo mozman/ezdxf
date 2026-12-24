@@ -30,9 +30,7 @@ def main():
         "bounding boxes based on Matplotlib", color=colors.MAGENTA
     )
     mtext_layer = doc.layers.add("MTEXT by current viewer")
-    path_layer = doc.layers.add(
-        "path rendering by Matplotlib", color=colors.YELLOW
-    )
+    path_layer = doc.layers.add("path rendering by Matplotlib", color=colors.YELLOW)
 
     msp = doc.modelspace()
     mtext = msp.add_mtext(

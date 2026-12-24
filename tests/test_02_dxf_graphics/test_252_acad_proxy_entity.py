@@ -11,6 +11,7 @@ from ezdxf.math import Matrix44
 from ezdxf.protocols import SupportsVirtualEntities, virtual_entities
 from ezdxf.entities.copy import CopyNotSupported
 
+
 @pytest.fixture(scope="module")
 def proxy() -> ACADProxyEntity:
     xtags = ExtendedTags.from_text(AEC_DOOR)

@@ -9,23 +9,29 @@ from ezdxf import colors
 # 0xff = opaque
 
 
-@pytest.mark.parametrize("t_int, t_float", [
-    (0x02000000, 1.0),
-    (0x0200007F, 0.5),
-    (0x020000FF, 0.0),
-    (0, 1.0),
-    (127, 0.5),
-    (255, 0.0),
-])
+@pytest.mark.parametrize(
+    "t_int, t_float",
+    [
+        (0x02000000, 1.0),
+        (0x0200007F, 0.5),
+        (0x020000FF, 0.0),
+        (0, 1.0),
+        (127, 0.5),
+        (255, 0.0),
+    ],
+)
 def test_transparency_to_float(t_int, t_float):
     assert round(colors.transparency2float(t_int), 2) == t_float
 
 
-@pytest.mark.parametrize("t_int, t_float", [
-    (0x02000000, 1.0),
-    (0x0200007F, 0.5),
-    (0x020000FF, 0.0),
-])
+@pytest.mark.parametrize(
+    "t_int, t_float",
+    [
+        (0x02000000, 1.0),
+        (0x0200007F, 0.5),
+        (0x020000FF, 0.0),
+    ],
+)
 def test_float_to_transparency(t_int, t_float):
     assert colors.float2transparency(t_float) == t_int
 
@@ -52,5 +58,5 @@ def test_transparency_constants():
     assert colors.float2transparency(0.9) == colors.TRANSPARENCY_90
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

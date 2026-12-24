@@ -191,8 +191,7 @@ def test_dimstyle_virtual_dimtxsty_attribute(dimstyle2):
     # prepare for export
     dimstyle2.set_handles()
     assert (
-        dimstyle2.dxf.dimtxsty_handle
-        == dimstyle2.doc.styles.get(TEXT_STYLE).dxf.handle
+        dimstyle2.dxf.dimtxsty_handle == dimstyle2.doc.styles.get(TEXT_STYLE).dxf.handle
     )
 
 
@@ -216,16 +215,13 @@ def test_dimstyle_virtual_linetypes_attributes(dimstyle2):
     # prepare for export
     dimstyle2.set_handles()
     assert (
-        dimstyle2.dxf.dimltype_handle
-        == dimstyle2.doc.linetypes.get("DOT2").dxf.handle
+        dimstyle2.dxf.dimltype_handle == dimstyle2.doc.linetypes.get("DOT2").dxf.handle
     )
     assert (
-        dimstyle2.dxf.dimltex1_handle
-        == dimstyle2.doc.linetypes.get("DOT").dxf.handle
+        dimstyle2.dxf.dimltex1_handle == dimstyle2.doc.linetypes.get("DOT").dxf.handle
     )
     assert (
-        dimstyle2.dxf.dimltex2_handle
-        == dimstyle2.doc.linetypes.get("DOTX2").dxf.handle
+        dimstyle2.dxf.dimltex2_handle == dimstyle2.doc.linetypes.get("DOTX2").dxf.handle
     )
 
 

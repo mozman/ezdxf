@@ -221,7 +221,7 @@ class Page:
 
     @classmethod
     def from_dxf_layout(cls, layout: DXFLayout) -> Self:
-        """Returns the :class:`Page` based on the DXF attributes stored in the LAYOUT 
+        """Returns the :class:`Page` based on the DXF attributes stored in the LAYOUT
         entity. The modelspace layout often **doesn't** have usable page settings!
 
         Args:

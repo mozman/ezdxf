@@ -188,9 +188,9 @@ class BaseLayout(_AbstractLayout):
         owner layout.  Adding entities from a different DXF drawing is not
         supported.
 
-        .. warning:: 
-        
-            This is a low-level tool - use it with caution and make sure you understand 
+        .. warning::
+
+            This is a low-level tool - use it with caution and make sure you understand
             what you are doing! If used improperly, the DXF document may be damaged.
 
         """

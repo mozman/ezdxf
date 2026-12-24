@@ -26,8 +26,7 @@ class DwgSectionLoader:
         self.data = self.load_data_section(data)
 
     @abstractmethod
-    def load_data_section(self, data: Bytes) -> Bytes:
-        ...
+    def load_data_section(self, data: Bytes) -> Bytes: ...
 
 
 class DwgHeaderSectionR2000(DwgSectionLoader):
@@ -42,7 +41,7 @@ class DwgHeaderSectionR2000(DwgSectionLoader):
         sentinel = data[:16]
         if (
             sentinel
-            != b"\xCF\x7B\x1F\x23\xFD\xDE\x38\xA9\x5F\x7C\x68\xB8\x4E\x6D\x33\x5F"
+            != b"\xcf\x7b\x1f\x23\xfd\xde\x38\xa9\x5f\x7c\x68\xb8\x4e\x6d\x33\x5f"
         ):
             raise DwgCorruptedHeaderSection(
                 "Sentinel for start of HEADER section not found."
@@ -66,7 +65,7 @@ class DwgHeaderSectionR2000(DwgSectionLoader):
         sentinel = data[-16:]
         if (
             sentinel
-            != b"\x30\x84\xE0\xDC\x02\x21\xC7\x56\xA0\x83\x97\x47\xB1\x92\xCC\xA0"
+            != b"\x30\x84\xe0\xdc\x02\x21\xc7\x56\xa0\x83\x97\x47\xb1\x92\xcc\xa0"
         ):
             raise DwgCorruptedHeaderSection(
                 "Sentinel for end of HEADER section not found."
@@ -126,9 +125,7 @@ def load_commands(desc: str) -> List[Tuple[str, Any]]:
     return commands
 
 
-def parse_bitstream(
-    bs: BitStream, commands: List[Tuple[str, Any]]
-) -> Dict[str, Any]:
+def parse_bitstream(bs: BitStream, commands: List[Tuple[str, Any]]) -> Dict[str, Any]:
     version = bs.dxfversion
     min_ver = ACAD_13
     max_ver = ACAD_LATEST

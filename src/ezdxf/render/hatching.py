@@ -577,7 +577,7 @@ def _line_segments(vertices: list[Intersection], distance: float) -> Iterator[Li
         p
         for p in vertices
         if p.type != IntersectionType.NONE and p.type != IntersectionType.COLLINEAR
-    ] 
+    ]
     intersections.sort(key=lambda p: p.p0.round(SORT_NDIGITS))
     inside = False
     prev_point = NONE_VEC2

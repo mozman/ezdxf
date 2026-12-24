@@ -46,9 +46,7 @@ def test_convex_hull_set1():
 
 def test_convex_hull_set2():
     set2 = import_asc_coords(StringIO(cx_set2))
-    expected = set(
-        Vec2(set2[k]) for k in ["1", "2", "8", "15"]
-    )
+    expected = set(Vec2(set2[k]) for k in ["1", "2", "8", "15"])
 
     hull = set(convex_hull_2d(set2.values()))
     assert hull == expected
@@ -56,9 +54,7 @@ def test_convex_hull_set2():
 
 def test_convex_hull_set3():
     set3 = import_asc_coords(StringIO(cx_set3))
-    expected = set(
-         Vec2(set3[k]) for k in ["1", "7", "13", "19"]
-     )
+    expected = set(Vec2(set3[k]) for k in ["1", "7", "13", "19"])
     hull = set(convex_hull_2d(set3.values()))
     assert hull == expected
 

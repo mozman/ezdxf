@@ -41,9 +41,7 @@ def test_set_redraw_order(doc):
     set_redraw_order(msp)
     result = list(msp.get_redraw_order())
 
-    assert len(result) == len(
-        msp
-    ), "redraw entry count does not match entity count"
+    assert len(result) == len(msp), "redraw entry count does not match entity count"
 
     assert set(k for k, v in result) == set(
         e.dxf.handle for e in msp
@@ -64,9 +62,7 @@ def test_store_and_load_redraw_order(doc, tmp_path):
     fs_copy = ezdxf.readfile(p)
     result = list(fs_copy.modelspace().get_redraw_order())
 
-    assert len(result) == len(
-        src_msp
-    ), "redraw entry count does not match entity count"
+    assert len(result) == len(src_msp), "redraw entry count does not match entity count"
 
     assert set(k for k, v in result) == set(
         e.dxf.handle for e in src_msp

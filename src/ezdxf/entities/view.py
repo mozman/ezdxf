@@ -112,9 +112,7 @@ acdb_view = DefSubclass(
             fixer=RETURN_DEFAULT,
         ),
         "background_handle": DXFAttr(332, optional=True, dxfversion=DXF2007),
-        "live_selection_handle": DXFAttr(
-            334, optional=True, dxfversion=DXF2007
-        ),
+        "live_selection_handle": DXFAttr(334, optional=True, dxfversion=DXF2007),
         "visual_style_handle": DXFAttr(348, optional=True, dxfversion=DXF2007),
         "sun_handle": DXFAttr(361, optional=True, dxfversion=DXF2010),
     },

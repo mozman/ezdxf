@@ -11,6 +11,7 @@ __all__ = ["RoundtripXRecord"]
 SECTION_MARKER_CODE = 102
 NOT_FOUND = -1
 
+
 class RoundtripXRecord:
     """Helper class for ACAD Roundtrip Data.
 

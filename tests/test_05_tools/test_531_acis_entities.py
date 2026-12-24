@@ -140,6 +140,7 @@ class TestPolyhedronFaceBuilder:
     @classmethod
     def cube(cls):
         from ezdxf.render.forms import cube
+
         return mesh.PolyhedronFaceBuilder(cube())
 
     def test_creates_six_faces(self, cube):
@@ -386,8 +387,7 @@ class TestExportTransform:
         t.matrix = Matrix44()
         t.export(exporter)
         assert (
-            " ".join(data)
-            == "1 0 0 0 1 0 0 0 1 0 0 0 1 no_rotate no_reflect no_shear"
+            " ".join(data) == "1 0 0 0 1 0 0 0 1 0 0 0 1 no_rotate no_reflect no_shear"
         )
 
     def test_export_sab_identity_matrix(self, sab_exporter):

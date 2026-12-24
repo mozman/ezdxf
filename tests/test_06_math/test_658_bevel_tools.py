@@ -36,9 +36,7 @@ class TestInscribeCircle:
     )
     @pytest.mark.parametrize("r", [1.0, -1.0, 2.0, -2.0])
     def test_90_deg_directions(self, r, ax1, ax2):
-        assert inscribe_circle_tangent_length(ax1, ax2, r) == pytest.approx(
-            abs(r)
-        )
+        assert inscribe_circle_tangent_length(ax1, ax2, r) == pytest.approx(abs(r))
 
     def test_45_deg_direction(self):
         assert inscribe_circle_tangent_length(
@@ -262,10 +260,7 @@ class TestPolygonalFillet:
         assert points == list(p.flattening(0))
 
     @pytest.mark.parametrize(
-        "count, expected", [
-            (0, 3), (1, 3), (4, 3),
-            (16, 4 + 2), (32, 8 + 2)
-        ]
+        "count, expected", [(0, 3), (1, 3), (4, 3), (16, 4 + 2), (32, 8 + 2)]
     )
     def test_for_required_segment_count(self, count, expected):
         p = polygonal_fillet(Vec3.list([(0, 0), (5, 0), (5, 5)]), 1, count)

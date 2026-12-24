@@ -238,7 +238,8 @@ class ACI(IntEnum):
 
 
 class EndCaps(IntEnum):
-    """ Lineweight end caps setting for new objects. """
+    """Lineweight end caps setting for new objects."""
+
     NONE = 0
     ROUND = 1
     ANGLE = 2
@@ -246,7 +247,8 @@ class EndCaps(IntEnum):
 
 
 class JoinStyle(IntEnum):
-    """ Lineweight joint setting for new objects. """
+    """Lineweight joint setting for new objects."""
+
     NONE = 0
     ROUND = 1
     ANGLE = 2

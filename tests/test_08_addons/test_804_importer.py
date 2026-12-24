@@ -150,9 +150,7 @@ def test_import_block_with_conflict_rename_resolve_block_ref_inside_block_def(
     importer,
 ):
     src_blocks = [
-        block.name
-        for block in importer.source.blocks
-        if not block.is_any_layout
+        block.name for block in importer.source.blocks if not block.is_any_layout
     ]
     importer.import_blocks(src_blocks, rename=True)
     importer.finalize()
@@ -170,9 +168,7 @@ def test_import_block_with_conflict_rename_resolve_block_ref_inside_block_def(
         ("GAS", "Standard", "txt"),  # text
     ],
 )
-def test_import_entities_using_complex_linetypes(
-    importer, name, style_name, font
-):
+def test_import_entities_using_complex_linetypes(importer, name, style_name, font):
     lines = importer.source.query(f'LINE[linetype=="{name}"]')
     assert len(lines) == 1, "Required test LINE does not exist."
 

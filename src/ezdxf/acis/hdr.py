@@ -95,6 +95,7 @@ class AcisHeader:
 
     def asm_header(self):
         from .entities import AsmHeader
+
         return AsmHeader(self.asm_version)
 
     def sat_end_marker(self) -> str:

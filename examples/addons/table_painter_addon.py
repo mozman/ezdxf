@@ -117,7 +117,7 @@ def table_tutorial():
 
     th = table.table_height
     tw = table.table_width
-    doc.set_modelspace_vport(height=th * 1.5, center=(tw/2, th/2))
+    doc.set_modelspace_vport(height=th * 1.5, center=(tw / 2, th / 2))
     filepath = CWD / "table_tutorial.dxf"
     doc.saveas(filepath)
 
@@ -221,9 +221,7 @@ def main():
     table.text_cell(6, 3, "STACKED FIELD", span=(7, 1), style="stacked")
 
     for pos in [3, 4, 5, 6]:
-        table.block_cell(
-            pos, 1, mat_symbol, attribs={"num": pos}, style="matsym"
-        )
+        table.block_cell(pos, 1, mat_symbol, attribs={"num": pos}, style="matsym")
 
     # 3rd TablePainter rendering
     # Render table to a layout: the modelspace, a paperspace layout or a block

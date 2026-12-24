@@ -161,10 +161,7 @@ class ExtendedTags:
                 return False
             else:
                 # really an embedded object
-                if (
-                    tag.code == EMBEDDED_OBJ_MARKER
-                    and tag.value != EMBEDDED_OBJ_STR
-                ):
+                if tag.code == EMBEDDED_OBJ_MARKER and tag.value != EMBEDDED_OBJ_STR:
                     return False
                 else:
                     return True
@@ -239,9 +236,7 @@ class ExtendedTags:
                         "Missing closing (102, '}') tag in appdata structure."
                     )
                 data.append(tag)
-                if (tag.code == APP_DATA_MARKER) and (
-                    tag.value in closing_strings
-                ):
+                if (tag.code == APP_DATA_MARKER) and (tag.value in closing_strings):
                     break
                     # Other (102, ) tags are treated as usual DXF tags.
             self.appdata.append(data)
@@ -290,10 +285,7 @@ class ExtendedTags:
             try:
                 while True:
                     tag = next(tags)
-                    if (
-                        is_embedded_object_marker(tag)
-                        or tag.code == XDATA_MARKER
-                    ):
+                    if is_embedded_object_marker(tag) or tag.code == XDATA_MARKER:
                         # Another embedded object found: maybe in the future
                         # DXF entities can contain more than one embedded
                         # object.
@@ -319,9 +311,7 @@ class ExtendedTags:
             tag = collect_xdata(tag)
 
         if tag is not NONE_TAG:
-            raise DXFStructureError(
-                "Unexpected tag '%r' at end of entity." % tag
-            )
+            raise DXFStructureError("Unexpected tag '%r' at end of entity." % tag)
 
     def __iter__(self) -> Iterator[DXFTag]:
         for subclass in self.subclasses:
@@ -376,9 +366,7 @@ class ExtendedTags:
         xdata = self.get_xdata(appid)
         xdata[1:] = tuples_to_tags(tags)
 
-    def new_xdata(
-        self, appid: str, tags: Optional[IterableTags] = None
-    ) -> Tags:
+    def new_xdata(self, appid: str, tags: Optional[IterableTags] = None) -> Tags:
         """Append a new XDATA block.
 
         Assumes that no XDATA block with the same `appid` already exist::
@@ -404,9 +392,7 @@ class ExtendedTags:
         for appdata in self.appdata:
             if appdata[0].value == appid:
                 return appdata
-        raise DXFValueError(
-            f'Application defined group "{appid}" does not exist.'
-        )
+        raise DXFValueError(f'Application defined group "{appid}" does not exist.')
 
     def get_app_data_content(self, appid: str) -> Tags:
         """Returns application defined data for `appid` as :class:`Tags`

@@ -16,9 +16,7 @@ def group_chars(s: str, n: int = 4, sep="-") -> str:
     return ""
 
 
-def bitmask_strings(
-    value: int, base: int = 10, sep: str = "-"
-) -> Sequence[str]:
+def bitmask_strings(value: int, base: int = 10, sep: str = "-") -> Sequence[str]:
     if base == 10:
         top, bottom = (
             "3322-2222-2222-1111-1111-1100-0000-0000",

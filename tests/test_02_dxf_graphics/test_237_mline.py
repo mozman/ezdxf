@@ -310,8 +310,7 @@ class TestMLineAudit:
         mline1.audit(auditor)
         assert mline1.dxf.style_name == "Standard"
         assert (
-            mline1.dxf.style_handle
-            == auditor.doc.mline_styles["Standard"].dxf.handle
+            mline1.dxf.style_handle == auditor.doc.mline_styles["Standard"].dxf.handle
         )
         assert auditor.has_fixes is True
 

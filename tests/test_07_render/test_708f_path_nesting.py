@@ -101,9 +101,7 @@ def test_winding_deconstruction(polygons, exp_ccw, exp_cw):
     [
         pytest.param([[EXT1_PATH]], 1, id="1 polygon"),
         pytest.param([[EXT1_PATH], [EXT1_PATH]], 2, id="2 polygons"),
-        pytest.param(
-            [[EXT1_PATH, [CH1_PATH]]], 2, id="1 polygon 1 nested sub-polygon"
-        ),
+        pytest.param([[EXT1_PATH, [CH1_PATH]]], 2, id="1 polygon 1 nested sub-polygon"),
         pytest.param(
             [[EXT1_PATH, [CH1_PATH, [CH1_PATH]]]],
             3,

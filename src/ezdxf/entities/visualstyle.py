@@ -54,9 +54,7 @@ acdb_visualstyle = DefSubclass(
         # 25 = X-Ray
         # 26 = Shaded with edges
         # 27 = Shaded
-        "style_type": DXFAttr(
-            70, validator=validator.is_in_integer_range(0, 28)
-        ),
+        "style_type": DXFAttr(70, validator=validator.is_in_integer_range(0, 28)),
         # Face lighting type:
         # 0 = Invisible
         # 1 = Visible
@@ -81,17 +79,13 @@ acdb_visualstyle = DefSubclass(
         # 4 = Mono color
         # 5 = Tinted
         # 6 = Desaturated
-        "face_color_mode": DXFAttr(
-            73, validator=validator.is_in_integer_range(0, 6)
-        ),
+        "face_color_mode": DXFAttr(73, validator=validator.is_in_integer_range(0, 6)),
         # Face modifiers:
         # 0 = No modifiers
         # 1 = Opacity
         # 2 = Specular
         # 3 = Unknown
-        "face_modifiers": DXFAttr(
-            90, validator=validator.is_in_integer_range(0, 4)
-        ),
+        "face_modifiers": DXFAttr(90, validator=validator.is_in_integer_range(0, 4)),
         "face_opacity_level": DXFAttr(40),
         "face_specular_level": DXFAttr(41),
         "color1": DXFAttr(62),
@@ -101,9 +95,7 @@ acdb_visualstyle = DefSubclass(
         # 0 = No edges
         # 1 = Isolines
         # 2 = Facet edges
-        "edge_style_model": DXFAttr(
-            74, validator=validator.is_in_integer_range(0, 3)
-        ),
+        "edge_style_model": DXFAttr(74, validator=validator.is_in_integer_range(0, 3)),
         "edge_style": DXFAttr(91),
         "edge_intersection_color": DXFAttr(64),
         "edge_obscured_color": DXFAttr(65),
@@ -126,9 +118,7 @@ acdb_visualstyle = DefSubclass(
         "brightness": DXFAttr(44),
         "shadow_type": DXFAttr(173),
         "unknown1": DXFAttr(177),  # required if xdata is present?
-        "internal_use_only_flag": DXFAttr(
-            291
-        ),  # visual style only use internal
+        "internal_use_only_flag": DXFAttr(291),  # visual style only use internal
         # Xdata must follow tag 291 (AutoCAD -> 'Xdata wasn't read' error)
         # 70: Xdata count (count of tag groups)
         # any code, value: multiple tags build a tag group

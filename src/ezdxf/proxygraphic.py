@@ -82,9 +82,7 @@ def export_proxy_graphic(
     tagwriter.write_tag2(length_code, length)
     index = 0
     while index < length:
-        tagwriter.write_tag(
-            DXFBinaryTag(data_code, data[index : index + CHUNK_SIZE])
-        )
+        tagwriter.write_tag(DXFBinaryTag(data_code, data[index : index + CHUNK_SIZE]))
         index += CHUNK_SIZE
 
 

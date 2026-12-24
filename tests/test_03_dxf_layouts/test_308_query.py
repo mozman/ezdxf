@@ -136,17 +136,13 @@ def test_bool_select(modelspace):
 
 
 def test_bool_select_2(modelspace):
-    result = EntityQuery(
-        modelspace, '*[layer=="lay_lines" & color==7 | color==6]'
-    )
+    result = EntityQuery(modelspace, '*[layer=="lay_lines" & color==7 | color==6]')
     # 1xLINE(layer=="lay_lines" & color==7) 1xPOLYLINE(color==6) 1xTEXT(color==6)
     assert len(result) == 3
 
 
 def test_bool_select_3(modelspace):
-    result = EntityQuery(
-        modelspace, '*[layer=="lay_lines" & (color==7 | color==6)]'
-    )
+    result = EntityQuery(modelspace, '*[layer=="lay_lines" & (color==7 | color==6)]')
     # 1xLINE(layer=="lay_lines" & color==7) 1xPOLYLINE(layer=="lay_lines" & color==6)
     assert len(result) == 2
 
@@ -274,10 +270,12 @@ class TestGetSetDelItemInterface:
 class TestVirtualAttributes:
     @pytest.fixture
     def entities(self):
-        return EntityQuery([
-            MText.new(dxfattribs={"text": "content"}),  # virtual text attribute
-            Text.new(dxfattribs={"text": "content"})
-        ])
+        return EntityQuery(
+            [
+                MText.new(dxfattribs={"text": "content"}),  # virtual text attribute
+                Text.new(dxfattribs={"text": "content"}),
+            ]
+        )
 
     def test_get_virtual_attributes(self, entities):
         assert len(entities["text"]) == 2
@@ -287,7 +285,7 @@ class TestVirtualAttributes:
         assert all(e.dxf.text == "XYZ" for e in entities)
 
     def test_cannot_delete_virtual_attributes(self, entities):
-        """Cannot delete virtual DXF attributes! """
+        """Cannot delete virtual DXF attributes!"""
         del entities["text"]
         assert entities.query("MTEXT").first.dxf.text == "content"
 
@@ -376,9 +374,7 @@ class TestRegexMatch:
         return EntityQuery(
             [
                 Line.new(dxfattribs={"layer": "Lay_line", "color": 1}),
-                Circle.new(
-                    dxfattribs={"layer": "lAy_circle", "center": Vec3(0, 0)}
-                ),
+                Circle.new(dxfattribs={"layer": "lAy_circle", "center": Vec3(0, 0)}),
                 Text.new(dxfattribs={"layer": "laY_text"}),
             ]
         )

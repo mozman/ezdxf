@@ -64,6 +64,4 @@ def test_points_from_wcs():
     assert list(ucs.points_from_wcs(points)) == points
 
     ucs2 = UCS()
-    assert list(ucs.points_from_wcs(points)) == list(
-        ucs2.points_from_wcs(points)
-    )
+    assert list(ucs.points_from_wcs(points)) == list(ucs2.points_from_wcs(points))

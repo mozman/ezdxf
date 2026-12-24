@@ -123,14 +123,17 @@ class TestBulgeFromRadiusAndChord:
         assert math.isclose(bulge_from_radius_and_chord(radius, 1.0), 1.0)
 
 
-@pytest.mark.parametrize("angle,bulge", [
-    (180, 1.0),
-    (-180, -1.0),
-    (106.26020471, 0.5),
-    (-106.26020471, -0.5),
-    (56.14497387, 0.25),
-    (-56.14497387, -0.25),
-])
+@pytest.mark.parametrize(
+    "angle,bulge",
+    [
+        (180, 1.0),
+        (-180, -1.0),
+        (106.26020471, 0.5),
+        (-106.26020471, -0.5),
+        (56.14497387, 0.25),
+        (-56.14497387, -0.25),
+    ],
+)
 def test_bulge_from_arc_angle(angle, bulge):
     assert math.isclose(bulge_from_arc_angle(math.radians(angle)), bulge)
 
@@ -139,4 +142,3 @@ def test_bulge_from_arc_angle(angle, bulge):
 def test_bulge_from_arc_angle_full_circle(angle):
     # a full circle is not representable by a bulge value
     assert bulge_from_arc_angle(angle) == 0.0
-

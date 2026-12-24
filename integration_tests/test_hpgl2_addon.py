@@ -31,5 +31,5 @@ def test_basic_svg_attributes(svg_str):
     assert root.attrib["viewBox"] == "0 0 23752 16794"
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

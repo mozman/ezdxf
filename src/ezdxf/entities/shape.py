@@ -127,9 +127,7 @@ class Shape(DXFGraphic):
 
         dxf.rotation = ocs.transform_deg_angle(dxf.rotation)
         dxf.size = ocs.transform_length((0, dxf.size, 0))
-        dxf.x_scale = ocs.transform_length(
-            (dxf.x_scale, 0, 0), reflection=dxf.x_scale
-        )
+        dxf.x_scale = ocs.transform_length((dxf.x_scale, 0, 0), reflection=dxf.x_scale)
         if dxf.hasattr("thickness"):
             dxf.thickness = ocs.transform_thickness(dxf.thickness)
 

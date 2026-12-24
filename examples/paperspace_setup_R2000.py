@@ -29,12 +29,8 @@ def draw_raster(doc: Drawing):
     marker.add_line((0, -1), (0, 1), dxfattribs=attribs)
     marker.add_circle((0, 0), 0.4, dxfattribs=attribs)
 
-    marker.add_attdef(
-        "XPOS", (0.5, -1.0), dxfattribs={"height": 0.25, "color": 4}
-    )
-    marker.add_attdef(
-        "YPOS", (0.5, -1.5), dxfattribs={"height": 0.25, "color": 4}
-    )
+    marker.add_attdef("XPOS", (0.5, -1.0), dxfattribs={"height": 0.25, "color": 4})
+    marker.add_attdef("YPOS", (0.5, -1.5), dxfattribs={"height": 0.25, "color": 4})
     modelspace = doc.modelspace()
     for x in range(10):
         for y in range(10):
@@ -106,9 +102,7 @@ def setup_layout1(doc: Drawing):
     else:
         layout = doc.layouts.new(name)
 
-    layout.page_setup(
-        size=(11, 8.5), margins=(0.5, 0.5, 0.5, 0.5), units="inch"
-    )
+    layout.page_setup(size=(11, 8.5), margins=(0.5, 0.5, 0.5, 0.5), units="inch")
     lower_left, upper_right = layout.get_paper_limits()
     x1, y1 = lower_left
     x2, y2 = upper_right

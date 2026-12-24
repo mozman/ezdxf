@@ -41,13 +41,11 @@ def corner_vertices(
 
 
 class DrawInterface(Protocol):
-    def draw_line(self, start: AnyVec, end: AnyVec, properties: Properties) -> None:
-        ...
+    def draw_line(self, start: AnyVec, end: AnyVec, properties: Properties) -> None: ...
 
     def draw_filled_polygon(
         self, points: Iterable[AnyVec], properties: Properties
-    ) -> None:
-        ...
+    ) -> None: ...
 
     def draw_text(
         self,
@@ -55,8 +53,7 @@ class DrawInterface(Protocol):
         transform: Matrix44,
         properties: Properties,
         cap_height: float,
-    ) -> None:
-        ...
+    ) -> None: ...
 
 
 class FrameRenderer(tl.ContentRenderer):

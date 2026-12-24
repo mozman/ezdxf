@@ -38,9 +38,7 @@ def main():
     print(f"{name}\n{len(name) * '-'}")
     counter = Counter()
     t0 = time.perf_counter()
-    for entity in iterdxf.single_pass_modelspace(
-        open(BIGFILE, "rb"), types=["LINE"]
-    ):
+    for entity in iterdxf.single_pass_modelspace(open(BIGFILE, "rb"), types=["LINE"]):
         counter[entity.dxftype()] += 1
 
     ta = time.perf_counter() - t0

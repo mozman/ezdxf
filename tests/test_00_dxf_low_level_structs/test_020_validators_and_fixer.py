@@ -42,14 +42,16 @@ def test_invalid_layer_name():
     assert is_valid_layer_name("\\Layer`") is False
     assert is_valid_layer_name('"Layer"') is False
 
+
 def test_the_asterisk_in_layer_names():
-    """The `*` as first letter is used by AutoCAD for internal layer names, 
+    """The `*` as first letter is used by AutoCAD for internal layer names,
     which do not show up in the layers panel. Only the first letter can be a asterisk.
     """
     assert is_valid_layer_name("*Layer") is True
     assert is_valid_layer_name("*") is False
     assert is_valid_layer_name("L*ayer") is False
     assert is_valid_layer_name("Layer*") is False
+
 
 def test_allow_dxf_unicode_encoding_in_layer_names():
     assert is_valid_layer_name(r"tschüss mit \U+00FC") is True
@@ -279,29 +281,35 @@ def test_is_not_transparency(t):
     assert is_transparency(t) is False
 
 
-@pytest.mark.parametrize("rgb", [
-    (0, 0, 0),
-    [0, 0, 0],
-    (255, 255, 255),
-    [255, 255, 255],
-])
+@pytest.mark.parametrize(
+    "rgb",
+    [
+        (0, 0, 0),
+        [0, 0, 0],
+        (255, 255, 255),
+        [255, 255, 255],
+    ],
+)
 def test_is_valid_rgb(rgb):
     assert is_valid_rgb(rgb) is True
 
 
-@pytest.mark.parametrize("rgb", [
-    None,
-    1,
-    1.0,
-    "1",
-    (0,),
-    (0, 0),
-    (0, 0, 0, 0),
-    (-1, 0, 0),
-    (256, 0, 0),
-    ("0", 0, 0),
-    (0.0, 0, 0),  # no floats!
-])
+@pytest.mark.parametrize(
+    "rgb",
+    [
+        None,
+        1,
+        1.0,
+        "1",
+        (0,),
+        (0, 0),
+        (0, 0, 0, 0),
+        (-1, 0, 0),
+        (256, 0, 0),
+        ("0", 0, 0),
+        (0.0, 0, 0),  # no floats!
+    ],
+)
 def test_is_not_valid_rgb(rgb):
     assert is_valid_rgb(rgb) is False
 

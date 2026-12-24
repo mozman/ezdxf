@@ -67,9 +67,7 @@ def render_test_case(filepath: Path):
     for hole in holes:
         msp.add_lwpolyline(hole, close=True, dxfattribs={"layer": "SOURCE"})
     for triangle in mapbox_earcut_2d(shape, holes=holes):
-        msp.add_solid(
-            triangle, dxfattribs={"color": colors[0], "layer": "TRIANGLES"}
-        )
+        msp.add_solid(triangle, dxfattribs={"color": colors[0], "layer": "TRIANGLES"})
         colors.rotate()
     bbox = BoundingBox2d(shape)
     doc.set_modelspace_vport(bbox.size.y, bbox.center)

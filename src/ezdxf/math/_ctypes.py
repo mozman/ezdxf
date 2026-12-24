@@ -2,6 +2,7 @@
 #  License: MIT License
 from typing import Union, Sequence
 from typing_extensions import TypeAlias
+
 # noinspection PyUnresolvedReferences
 from ezdxf.acc import USE_C_EXT
 
@@ -63,7 +64,6 @@ if USE_C_EXT:
         is_point_in_polygon_2d,
         world_mercator_to_gps,
         gps_to_world_mercator,
-
     )
 else:
     from ._vector import (

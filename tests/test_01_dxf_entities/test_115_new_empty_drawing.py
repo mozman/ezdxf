@@ -43,13 +43,9 @@ def test_layers(doc):
     assert len(doc.layers) == 2
     assert "0" in doc.layers
     assert "Defpoints" in doc.layers
+    assert doc.layers.get("0").dxf.material_handle == doc.materials["Global"].dxf.handle
     assert (
-        doc.layers.get("0").dxf.material_handle
-        == doc.materials["Global"].dxf.handle
-    )
-    assert (
-        doc.layers.get("0").dxf.plotstyle_handle
-        == doc.plotstyles["Normal"].dxf.handle
+        doc.layers.get("0").dxf.plotstyle_handle == doc.plotstyles["Normal"].dxf.handle
     )
     assert len(doc.views) == 0
 

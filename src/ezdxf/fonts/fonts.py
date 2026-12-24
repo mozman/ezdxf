@@ -497,8 +497,7 @@ class _CachedFont(AbstractFont, abc.ABC):
         )
 
     @abc.abstractmethod
-    def create_cache(self, font_name: str) -> Glyphs:
-        ...
+    def create_cache(self, font_name: str) -> Glyphs: ...
 
     def text_width(self, text: str) -> float:
         """Returns the text width in drawing units for the given `text` string."""

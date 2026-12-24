@@ -206,9 +206,7 @@ class Hatch(DXFPolygon):
             start_index = tags.tag_index(98)
         except const.DXFValueError:
             return tags
-        seed_data = tags.collect_consecutive_tags(
-            {98, 10, 20}, start=start_index
-        )
+        seed_data = tags.collect_consecutive_tags({98, 10, 20}, start=start_index)
 
         # Remove seed data from tags:
         del tags[start_index : start_index + len(seed_data) + 1]
@@ -237,9 +235,7 @@ class Hatch(DXFPolygon):
             for path in self.paths:
                 path.source_boundary_objects = []
 
-    def set_solid_fill(
-        self, color: int = 7, style: int = 1, rgb: Optional[RGB] = None
-    ):
+    def set_solid_fill(self, color: int = 7, style: int = 1, rgb: Optional[RGB] = None):
         """Set the solid fill mode and removes all gradient and pattern fill related
         data.
 
@@ -263,9 +259,7 @@ class Hatch(DXFPolygon):
         if rgb is not None:
             self.rgb = rgb
 
-    def associate(
-        self, path: AbstractBoundaryPath, entities: Iterable[DXFEntity]
-    ):
+    def associate(self, path: AbstractBoundaryPath, entities: Iterable[DXFEntity]):
         """Set association from hatch boundary `path` to DXF geometry `entities`.
 
         A HATCH entity can be associative to a base geometry, this association

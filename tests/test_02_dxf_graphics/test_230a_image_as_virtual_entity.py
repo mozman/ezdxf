@@ -81,9 +81,7 @@ def test_default_init():
 
 
 def test_default_new():
-    entity = Image.new(
-        handle="ABBA", owner="0", dxfattribs={"image_size": (640, 200)}
-    )
+    entity = Image.new(handle="ABBA", owner="0", dxfattribs={"image_size": (640, 200)})
     assert entity.dxf.layer == "0"
     assert entity.dxf.insert is None  # set by add_image()
     assert entity.dxf.u_pixel is None  # set by add_image()

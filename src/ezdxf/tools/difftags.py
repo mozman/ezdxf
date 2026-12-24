@@ -51,9 +51,7 @@ def round_tags(tags: Tags, ndigits: int) -> Iterator[DXFTag]:
             yield tag
 
 
-def diff_tags(
-    a: Tags, b: Tags, ndigits: Optional[int] = None
-) -> Iterator[Operation]:
+def diff_tags(a: Tags, b: Tags, ndigits: Optional[int] = None) -> Iterator[Operation]:
     if ndigits is not None:
         a = Tags(round_tags(a, ndigits))
         b = Tags(round_tags(b, ndigits))

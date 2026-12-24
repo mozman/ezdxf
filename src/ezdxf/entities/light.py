@@ -111,9 +111,7 @@ class Light(DXFGraphic):
     ) -> DXFNamespace:
         dxf = super().load_dxf_attribs(processor)
         if processor:
-            processor.fast_load_dxfattribs(
-                dxf, acdb_light_group_codes, 2, recover=True
-            )
+            processor.fast_load_dxfattribs(dxf, acdb_light_group_codes, 2, recover=True)
         return dxf
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:

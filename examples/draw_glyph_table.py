@@ -73,7 +73,7 @@ def render_font(font_name: str, sideload: bool):
     render_glyph_table(font, msp)  # type: ignore
     size = 260 * SQUARE_SIZE
     doc.set_modelspace_vport(size, center=(size / 2, size / 2))
-    out_name = pathlib.Path(font_name).name.replace('.', '_')
+    out_name = pathlib.Path(font_name).name.replace(".", "_")
     file_path = CWD / f"glyph_table_{out_name}.dxf"
     print(f"writing: {file_path}")
     doc.saveas(file_path)

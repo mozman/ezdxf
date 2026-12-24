@@ -154,9 +154,7 @@ class Linetype(DXFEntity):
     """DXF LTYPE entity"""
 
     DXFTYPE = "LTYPE"
-    DXFATTRIBS = DXFAttributes(
-        base_class, acdb_symbol_table_record, acdb_linetype
-    )
+    DXFATTRIBS = DXFAttributes(base_class, acdb_symbol_table_record, acdb_linetype)
 
     def __init__(self):
         """Default constructor"""

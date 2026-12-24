@@ -177,9 +177,7 @@ def test_discard_entity_with_handle_not_in_database():
     db.discard(e)
     # 2nd call should not raise any Exception
     db.discard(e)
-    assert (
-        e.dxf.handle is "ABBA"
-    ), "set handle to None, only if entity was removed"
+    assert e.dxf.handle is "ABBA", "set handle to None, only if entity was removed"
 
 
 def test_trashcan_context_manager():

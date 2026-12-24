@@ -27,7 +27,7 @@ if TYPE_CHECKING:
 
 __all__ = ["SpatialFilter"]
 
-# The HEADER variable $XCLIPFRAME determines if the clipping path polygon is displayed 
+# The HEADER variable $XCLIPFRAME determines if the clipping path polygon is displayed
 # and plotted:
 #   0 - not displayed, not plotted
 #   1 - displayed, not plotted
@@ -188,12 +188,12 @@ class SpatialFilter(DXFObject):
         )
         has_front_clipping = self.dxf.has_front_clipping_plane
         tagwriter.write_tag2(72, has_front_clipping)
-        if has_front_clipping:  
+        if has_front_clipping:
             # AutoCAD does no accept tag 40, if front clipping is disabled
             tagwriter.write_tag2(40, self.dxf.front_clipping_plane_distance)
         has_back_clipping = self.dxf.has_back_clipping_plane
         tagwriter.write_tag2(73, has_back_clipping)
-        if has_back_clipping:  
+        if has_back_clipping:
             # AutoCAD does no accept tag 41, if back clipping is disabled
             tagwriter.write_tag2(41, self.dxf.back_clipping_plane_distance)
 

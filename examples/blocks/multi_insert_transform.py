@@ -23,6 +23,8 @@ TRANSFORMATIONS = [
     ((0, SPACING), -1, -1, 15),
     ((SPACING, SPACING), -2, -2, 15),
 ]
+
+
 def main():
     doc = ezdxf.new()
     doc.layers.add("FLAGS")
@@ -37,17 +39,19 @@ def main():
         dxfattribs={
             "layer": "FLAGS",
         },
-    ).grid(
-        size=(5, 5), spacing=(10, 10)
-    )
+    ).grid(size=(5, 5), spacing=(10, 10))
 
-    msp = doc.modelspace()    
+    msp = doc.modelspace()
     for location, sx, sy, rotation in TRANSFORMATIONS:
-        block_ref = msp.add_blockref( "FLAG_GRID", location, dxfattribs={
-            "xscale": sx,
-            "yscale": sy,
-            "rotation": rotation,
-        })
+        block_ref = msp.add_blockref(
+            "FLAG_GRID",
+            location,
+            dxfattribs={
+                "xscale": sx,
+                "yscale": sy,
+                "rotation": rotation,
+            },
+        )
 
     filename = CWD / "multi_insert_transform.dxf"
     doc.set_modelspace_vport(height=500)

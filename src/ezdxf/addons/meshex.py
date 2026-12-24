@@ -57,6 +57,7 @@ def stl_loads(content: str) -> MeshTransformer:
         ParsingError: vertex parsing error
 
     """
+
     # http://www.fabbers.com/tech/STL_Format#Sct_ASCII
     # This implementation is not very picky and grabs only lines which start
     # with "vertex" or "endloop" and ignores the rest.
@@ -179,9 +180,7 @@ def off_loads(content: str) -> MeshTransformer:
             try:
                 face_indices.append(int(f[1 + index]))
             except (ValueError, IndexError):
-                raise ParsingError(
-                    f"OFF format face index parsing error: {face}"
-                )
+                raise ParsingError(f"OFF format face index parsing error: {face}")
         mesh.faces.append(tuple(face_indices))
         face_indices.clear()
     return MeshTransformer.from_builder(mesh)
@@ -208,6 +207,7 @@ def obj_loads(content: str) -> list[MeshTransformer]:
         ParsingError: vertex parsing error
 
     """
+
     # https://en.wikipedia.org/wiki/Wavefront_.obj_file
     # This implementation is not very picky and grabs only lines which start
     # with "v", "g" or "f" and ignores the rest.
@@ -232,17 +232,13 @@ def obj_loads(content: str) -> list[MeshTransformer]:
             try:
                 vtx = parse_vertex(line[2:])
             except (IndexError, ValueError):
-                raise ParsingError(
-                    f"OBJ vertex parsing error in line {num}: {line}"
-                )
+                raise ParsingError(f"OBJ vertex parsing error in line {num}: {line}")
             vertices.append(vtx)
         elif tag == "f":
             try:
                 mesh.add_face(vertices[i] for i in parse_face(line[2:]))
             except ValueError:
-                raise ParsingError(
-                    f"OBJ face parsing error in line {num}: {line}"
-                )
+                raise ParsingError(f"OBJ face parsing error in line {num}: {line}")
             except IndexError:
                 raise ParsingError(
                     f"OBJ face index error (n={len(vertices)}) in line {num}: {line}"
@@ -420,16 +416,11 @@ def _guid_compress(g: str) -> str:
     bs = [int(g[i : i + 2], 16) for i in range(0, len(g), 2)]
 
     def b64(v: int, size: int = 4):
-        return "".join(
-            [chars[(v // (64**i)) % 64] for i in range(size)][::-1]
-        )
+        return "".join([chars[(v // (64**i)) % 64] for i in range(size)][::-1])
 
     return "".join(
         [b64(bs[0], 2)]
-        + [
-            b64((bs[i] << 16) + (bs[i + 1] << 8) + bs[i + 2])
-            for i in range(1, 16, 3)
-        ]
+        + [b64((bs[i] << 16) + (bs[i + 1] << 8) + bs[i + 2]) for i in range(1, 16, 3)]
     )
 
 
@@ -608,9 +599,7 @@ DATA;
         face_records: list[str] = []
         for face in mesh.open_faces():
             indices = ",".join(str(i + 1) for i in face)  # 1-based indexing
-            face_records.append(
-                records.add(f"IFCINDEXEDPOLYGONALFACE(({indices}));")
-            )
+            face_records.append(records.add(f"IFCINDEXEDPOLYGONALFACE(({indices}));"))
         # list index required
         records.update_record(entity_num - 1, "$FACES$", ",".join(face_records))
         return entity
@@ -637,9 +626,7 @@ DATA;
             vertices = ",".join("#" + str(first_vertex + i) for i in face)
             records.add(f"IFCPOLYLOOP(({vertices}));")
             records.add(f"IFCFACEOUTERBOUND(#{records.prev_num+1},.T.);")
-            face_records.append(
-                records.add(f"IFCFACE((#{records.prev_num+1}));")
-            )
+            face_records.append(records.add(f"IFCFACE((#{records.prev_num+1}));"))
         # list index required
         records.update_record(shell_num - 1, "$FACES$", ",".join(face_records))
         return entity
@@ -688,8 +675,6 @@ def export_ifcZIP(
     name = os.path.basename(filename) + ".ifc"
     zf = zipfile.ZipFile(filename, mode="w", compression=zipfile.ZIP_DEFLATED)
     try:
-        zf.writestr(
-            name, ifc4_dumps(mesh, entity_type, layer=layer, color=color)
-        )
+        zf.writestr(name, ifc4_dumps(mesh, entity_type, layer=layer, color=color))
     finally:
         zf.close()

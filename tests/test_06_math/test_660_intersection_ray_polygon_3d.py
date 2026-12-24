@@ -22,16 +22,12 @@ def test_intersection_point_inside(polygon):
 
 
 def test_intersection_point_at_boundary_line(polygon):
-    ip = intersection_ray_polygon_3d(
-        Vec3(1, 0, 0), Z_AXIS, polygon, boundary=True
-    )
+    ip = intersection_ray_polygon_3d(Vec3(1, 0, 0), Z_AXIS, polygon, boundary=True)
     assert ip.isclose((1, 0, 1))
 
 
 def test_ignore_intersection_point_at_boundary_line(polygon):
-    ip = intersection_ray_polygon_3d(
-        Vec3(1, 0, 0), Z_AXIS, polygon, boundary=False
-    )
+    ip = intersection_ray_polygon_3d(Vec3(1, 0, 0), Z_AXIS, polygon, boundary=False)
     assert ip is None
 
 

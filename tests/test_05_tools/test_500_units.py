@@ -49,9 +49,7 @@ def test_msp_1_ft():
     u = DrawingUnits(1, "ft")
     assert isclose(1 * u("ft"), 1), "should be 1 drawing unit"
     assert isclose(10 * u("yd"), 30), "should be 30 drawing unit"
-    assert isclose(
-        100 * u("in"), 8.3333333333
-    ), "should be 8.33333 drawing unit"
+    assert isclose(100 * u("in"), 8.3333333333), "should be 8.33333 drawing unit"
     assert round(u("mi")) == 5280, "should be 5280 drawing unit"
     assert isclose(100 * u("m"), 328.0839895), "should be 328.084 drawing unit"
     assert isclose(u("km"), 3280.839895), "should be 3280.8399 drawing unit"
@@ -70,9 +68,7 @@ def test_msp_1_in():
     assert isclose(1 * u("ft"), 12), "should be 12 drawing units"
     assert isclose(1 * u("yd"), 36), "should be 36 drawing units"
     assert round(u("mi")) == 63360, "should be 63360 drawing units"
-    assert isclose(
-        100 * u("m"), 3937.007874
-    ), "should be 3937.0079 drawing units"
+    assert isclose(100 * u("m"), 3937.007874), "should be 3937.0079 drawing units"
     assert isclose(u("km"), 39370.07874)
     assert isclose(100 * u("dm"), 393.7007874)
     assert isclose(100 * u("cm"), 39.37007874)
@@ -87,19 +83,13 @@ def test_paper_space_scale_1_1():
     assert psu.from_msp(10, "mm") == 10
 
     psu = PaperSpaceUnits(DrawingUnits(1, "yd"), unit="in", scale=1.0)
-    assert (
-        round(psu.from_msp(1, "yd")) == 36
-    ), "should be 36 inch in paper space"
-    assert (
-        round(psu.from_msp(1, "ft")) == 12
-    ), "should be 12 inch in paper space"
+    assert round(psu.from_msp(1, "yd")) == 36, "should be 36 inch in paper space"
+    assert round(psu.from_msp(1, "ft")) == 12, "should be 12 inch in paper space"
 
 
 def test_paper_space_scale_1_100():
     psu = PaperSpaceUnits(DrawingUnits(1, "m"), unit="mm", scale=100.0)
-    assert (
-        psu.from_msp(1, "m") == 10
-    ), "1m in msp, should be 10 mm in paper space 1:100"
+    assert psu.from_msp(1, "m") == 10, "1m in msp, should be 10 mm in paper space 1:100"
     assert psu.from_msp(500, "cm") == 50
 
     psu = PaperSpaceUnits(DrawingUnits(1, "yd"), unit="in", scale=100.0)

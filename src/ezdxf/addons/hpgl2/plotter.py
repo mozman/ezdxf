@@ -34,6 +34,7 @@ class Plotter:
     The scaling commands IP, RP, SC are supported.
 
     """
+
     def __init__(self, backend: Backend) -> None:
         self.backend = backend
         self._output_backend = backend

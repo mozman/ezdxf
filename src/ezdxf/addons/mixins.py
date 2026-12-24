@@ -8,7 +8,7 @@ class SubscriptAttributes:
             return getattr(self, item)
         else:
             raise KeyError(item)
-        
+
     def __setitem__(self, key, value):
         if hasattr(self, key):
             setattr(self, key, value)

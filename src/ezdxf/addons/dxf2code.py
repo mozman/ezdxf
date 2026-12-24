@@ -479,9 +479,9 @@ class _SourceCodeGenerator:
         name = dxfattribs.pop("name")
         s = [
             f'if "{name}" not in {table}:',
-            f'    t = {table}.new(',
+            f"    t = {table}.new(",
             f'        "{name}",',
-            '        dxfattribs={',
+            "        dxfattribs={",
         ]
         s.extend(_fmt_mapping(dxfattribs, indent=12))
         s.extend(

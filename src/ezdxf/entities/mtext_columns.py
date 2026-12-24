@@ -34,9 +34,7 @@ def make_static_columns_r2000(
 ) -> MText:
     if len(content) < 1:
         raise ValueError("no content")
-    columns = MTextColumns.new_static_columns(
-        len(content), width, gutter_width, height
-    )
+    columns = MTextColumns.new_static_columns(len(content), width, gutter_width, height)
     mtext = MText.new(dxfattribs=dxfattribs)
     mtext.setup_columns(columns, linked=True)
     content = list(add_column_breaks(content))
@@ -83,9 +81,7 @@ def make_dynamic_manual_height_columns_r2000(
     return mtext
 
 
-def set_dynamic_columns_content(
-    content: str, mtext: MText, columns: MTextColumns
-):
+def set_dynamic_columns_content(content: str, mtext: MText, columns: MTextColumns):
     mtext.setup_columns(columns, linked=True)
     # temp. hack: assign whole content to the main column
     mtext.text = content
@@ -106,9 +102,7 @@ def make_static_columns_r2018(
 ) -> MText:
     if len(content) < 1:
         raise ValueError("no content")
-    columns = MTextColumns.new_static_columns(
-        len(content), width, gutter_width, height
-    )
+    columns = MTextColumns.new_static_columns(len(content), width, gutter_width, height)
     mtext = MText.new(dxfattribs=dxfattribs)
     mtext.setup_columns(columns, linked=False)
     mtext.text = "".join(add_column_breaks(content))

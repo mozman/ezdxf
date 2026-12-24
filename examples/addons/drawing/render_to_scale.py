@@ -30,9 +30,7 @@ def make_doc(offset=(0, 0), size=(3, 4)):
     red_dashed = {"color": 1, "linetype": "dashed"}
     msp.add_line((-100, 5), (100, 5), dxfattribs=red_dashed)
     msp.add_line((6, -100), (6, 100), dxfattribs=red_dashed)
-    msp.add_lwpolyline(
-        [(x, y), (x + sx, y), (x + sx, y + sy), (x, y + sy)], close=True
-    )
+    msp.add_lwpolyline([(x, y), (x + sx, y), (x + sx, y + sy), (x, y + sy)], close=True)
     center = Vec2(offset) + Vec2(size) * 0.5
     msp.add_text(
         f"{size[0]:.1f} inch x {size[1]:.1f} inch ",
@@ -84,9 +82,7 @@ def export_to_scale(
         f"scale = 1:{scale}\n"
         f"paper size = {paper_size[0]:.1f} inch x {paper_size[1]:.1f} inch ",
         dxfattribs={"style": "OpenSans", "char_height": 0.25},
-    ).set_location(
-        (0.2, 0.2), attachment_point=MTextEntityAlignment.BOTTOM_LEFT
-    )
+    ).set_location((0.2, 0.2), attachment_point=MTextEntityAlignment.BOTTOM_LEFT)
 
     ctx = RenderContext(doc)
     fig: plt.Figure = plt.figure(dpi=dpi)
@@ -96,9 +92,7 @@ def export_to_scale(
     ax.margins(0)
 
     # get the final render limits in drawing units:
-    min_x, min_y, max_x, max_y = render_limits(
-        origin, paper_size, scale
-    )
+    min_x, min_y, max_x, max_y = render_limits(origin, paper_size, scale)
 
     ax.set_xlim(min_x, max_x)
     ax.set_ylim(min_y, max_y)

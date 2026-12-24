@@ -91,18 +91,10 @@ def all_mtext_content_horizontal(name: str):
             y0: float = -15
             y1: float = 20
 
-            ml_builder.add_leader_line(
-                mleader.ConnectionSide.right, [Vec2(x1, y1)]
-            )
-            ml_builder.add_leader_line(
-                mleader.ConnectionSide.right, [Vec2(x1, y0)]
-            )
-            ml_builder.add_leader_line(
-                mleader.ConnectionSide.left, [Vec2(x0, y0)]
-            )
-            ml_builder.add_leader_line(
-                mleader.ConnectionSide.left, [Vec2(x0, y1)]
-            )
+            ml_builder.add_leader_line(mleader.ConnectionSide.right, [Vec2(x1, y1)])
+            ml_builder.add_leader_line(mleader.ConnectionSide.right, [Vec2(x1, y0)])
+            ml_builder.add_leader_line(mleader.ConnectionSide.left, [Vec2(x0, y0)])
+            ml_builder.add_leader_line(mleader.ConnectionSide.left, [Vec2(x0, y1)])
             x: float = 5
             if alignment == mleader.TextAlignment.center:
                 x += width / 2
@@ -161,9 +153,7 @@ def quick_mtext_horizontal(name: str):
     mleaderstyle.set_mtext_style("OpenSans")
     msp = doc.modelspace()
     target_point = Vec2(40, 15)
-    msp.add_circle(
-        target_point, radius=0.5, dxfattribs=GfxAttribs(color=colors.RED)
-    )
+    msp.add_circle(target_point, radius=0.5, dxfattribs=GfxAttribs(color=colors.RED))
 
     for angle in [45, 135, 225, -45]:
         ml_builder = msp.add_multileader_mtext("EZDXF")
@@ -183,9 +173,7 @@ def quick_mtext_vertical(name: str):
     mleaderstyle.set_mtext_style("OpenSans")
     msp = doc.modelspace()
     target_point = Vec2(40, 15)
-    msp.add_circle(
-        target_point, radius=0.5, dxfattribs=GfxAttribs(color=colors.RED)
-    )
+    msp.add_circle(target_point, radius=0.5, dxfattribs=GfxAttribs(color=colors.RED))
 
     for angle in [45, 135, 225, -45]:
         ml_builder = msp.add_multileader_mtext("EZDXF")
@@ -212,17 +200,13 @@ def create_block(
     attdef_attribs["style"] = "OpenSans"
     tag = "ONE"
     attdef_attribs["prompt"] = tag
-    bottom_left_attdef = block.add_attdef(
-        tag, text=tag, dxfattribs=attdef_attribs
-    )
+    bottom_left_attdef = block.add_attdef(tag, text=tag, dxfattribs=attdef_attribs)
     bottom_left_attdef.set_placement(
         (margin, margin), align=TextEntityAlignment.BOTTOM_LEFT
     )
     tag = "TWO"
     attdef_attribs["prompt"] = tag
-    top_right_attdef = block.add_attdef(
-        tag, text=tag, dxfattribs=attdef_attribs
-    )
+    top_right_attdef = block.add_attdef(tag, text=tag, dxfattribs=attdef_attribs)
     top_right_attdef.set_placement(
         (size - margin, size - margin), align=TextEntityAlignment.TOP_RIGHT
     )
@@ -267,9 +251,7 @@ def block_content_horizontal(
     # visual additions:
     msp.add_circle(insert, radius=0.25)  # show the insertion point
     msp.add_lwpolyline(construction_box.corners, close=True)  # draw target box
-    doc.set_modelspace_vport(
-        construction_box.width, center=construction_box.center
-    )
+    doc.set_modelspace_vport(construction_box.width, center=construction_box.center)
     doc.saveas(CWD / f"{name}_{DXFVERSION}.dxf")
 
 
@@ -307,9 +289,7 @@ def block_content_vertical(
     # visual additions:
     msp.add_circle(insert, radius=0.25)  # show the insertion point
     msp.add_lwpolyline(construction_box.corners, close=True)  # draw target box
-    doc.set_modelspace_vport(
-        construction_box.width, center=construction_box.center
-    )
+    doc.set_modelspace_vport(construction_box.width, center=construction_box.center)
     doc.saveas(CWD / f"{name}_{DXFVERSION}.dxf")
 
 

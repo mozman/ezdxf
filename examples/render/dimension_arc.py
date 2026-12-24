@@ -33,9 +33,7 @@ DIM_TEXT_STYLE = ezdxf.options.default_dimension_text_style
 BRICSCAD = False
 
 
-def add_lines(
-    msp, center: Vec3, radius: float, start_angle: float, end_angle: float
-):
+def add_lines(msp, center: Vec3, radius: float, start_angle: float, end_angle: float):
     attribs = {"color": 7}
     start_point = center + Vec3.from_deg_angle(start_angle) * radius
     end_point = center + Vec3.from_deg_angle(end_angle) * radius
@@ -43,9 +41,7 @@ def add_lines(
     msp.add_line(center, end_point, dxfattribs=attribs)
 
 
-def add_arc(
-    msp, center: Vec3, radius: float, start_angle: float, end_angle: float
-):
+def add_arc(msp, center: Vec3, radius: float, start_angle: float, end_angle: float):
     attribs = {"color": 7}
     msp.add_arc(center, radius, start_angle, end_angle, dxfattribs=attribs)
 
@@ -217,9 +213,7 @@ def dim_arc_3d():
         msp.add_line(arc.center, arc.start_point).transform(ucs.matrix)
         msp.add_line(arc.center, arc.end_point).transform(ucs.matrix)
 
-        dim = msp.add_arc_dim_arc(
-            arc=arc, distance=distance, dimstyle="EZ_CURVED"
-        )
+        dim = msp.add_arc_dim_arc(arc=arc, distance=distance, dimstyle="EZ_CURVED")
         dim.render(discard=BRICSCAD, ucs=ucs)
 
     doc.set_modelspace_vport(height=30)

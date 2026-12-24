@@ -74,23 +74,17 @@ def test_missing_endsec():
         )
 
     with pytest.raises(DXFStructureError):
-        validator(
-            "  0\nSECTION\n 2\nHEADER\n  0\nSECTION\n  2\nCLASSES\n  0\nEOF\n"
-        )
+        validator("  0\nSECTION\n 2\nHEADER\n  0\nSECTION\n  2\nCLASSES\n  0\nEOF\n")
 
 
 def test_missing_endsec_and_eof():
     with pytest.raises(DXFStructureError):
-        validator(
-            "  0\nSECTION\n 2\nHEADER\n  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n"
-        )
+        validator("  0\nSECTION\n 2\nHEADER\n  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n")
 
 
 def test_missing_section():
     with pytest.raises(DXFStructureError):
-        validator(
-            "  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n  0\nENDSEC\n  0\nEOF\n"
-        )
+        validator("  0\nENDSEC\n  0\nSECTION\n  2\nCLASSES\n  0\nENDSEC\n  0\nEOF\n")
 
 
 TEST_HEADER = """  0

@@ -80,9 +80,7 @@ def create_gear(
             height=height,
             outside_radius=outside_radius,
         ),
-        cycle(
-            [0, 0.1, 0, 0.1]
-        ),  # bulge values: top, down flank,  bottom, up flank
+        cycle([0, 0.1, 0, 0.1]),  # bulge values: top, down flank,  bottom, up flank
     )
     msp.add_lwpolyline(
         vertices,

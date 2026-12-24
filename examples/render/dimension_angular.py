@@ -218,9 +218,7 @@ def angular_3p_default(distance: float = 2.0):
     doc.saveas(CWD / f"dim_angular_3p_{DXFVERSION}.dxf")
 
 
-def add_lines(
-    msp, center: Vec3, radius: float, start_angle: float, end_angle: float
-):
+def add_lines(msp, center: Vec3, radius: float, start_angle: float, end_angle: float):
     attribs = {"color": 7}
     start_point = center + Vec3.from_deg_angle(start_angle) * radius
     end_point = center + Vec3.from_deg_angle(end_angle) * radius

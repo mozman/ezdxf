@@ -38,13 +38,9 @@ def main():
         msp.add_line((-5, y), (-1, y))
         msp.add_line((5, y), (10, y))
         # left side |<- is the reverse orientation
-        cp1 = msp.add_arrow(
-            name, insert=(0, y), size=1, rotation=180, dxfattribs=white
-        )
+        cp1 = msp.add_arrow(name, insert=(0, y), size=1, rotation=180, dxfattribs=white)
         # right side ->| is the base orientation
-        cp2 = msp.add_arrow(
-            name, insert=(4, y), size=1, rotation=0, dxfattribs=white
-        )
+        cp2 = msp.add_arrow(name, insert=(4, y), size=1, rotation=0, dxfattribs=white)
         msp.add_line(cp1, cp2)
         add_connection_point(cp1)
         add_connection_point(cp2)
@@ -53,9 +49,7 @@ def main():
             msp.add_arrow_blockref(name, insert=(7, y), size=0.3, rotation=45)
         )
         add_connection_point(
-            msp.add_arrow_blockref(
-                name, insert=(7.5, y), size=0.3, rotation=135
-            )
+            msp.add_arrow_blockref(name, insert=(7.5, y), size=0.3, rotation=135)
         )
         add_connection_point(
             msp.add_arrow_blockref(name, insert=(8, y), size=0.5, rotation=-90)

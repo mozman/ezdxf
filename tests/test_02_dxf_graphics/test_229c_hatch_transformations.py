@@ -352,7 +352,9 @@ class TestNonUniformPatternScaling:
     @staticmethod
     def pattern_hatch(definition) -> Hatch:
         hatch = Hatch()
-        hatch.paths.add_polyline_path([(3, 2), (103, 2), (103, 102), (60, 70), (3, 102)])
+        hatch.paths.add_polyline_path(
+            [(3, 2), (103, 2), (103, 102), (60, 70), (3, 102)]
+        )
         hatch.set_pattern_fill("TEST", definition=definition)
         return hatch
 

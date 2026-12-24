@@ -92,9 +92,7 @@ def test_set_values(entity, processor):
 
 def test_value_types(entity, processor):
     attribs = DXFNamespace(processor, entity)
-    attribs.handle = (
-        None  # None is always accepted, attribute is ignored at export
-    )
+    attribs.handle = None  # None is always accepted, attribute is ignored at export
     assert attribs.handle is None
     attribs.handle = "XYZ"
     assert attribs.handle == "XYZ", "handle is just a string"
@@ -226,9 +224,7 @@ class TestUpdateDXFAttributes:
         entity = dxf._entity
         dxf.update({"color": 1, "_entity": None}, exclude={"color"})
         assert dxf.color == 7
-        assert (
-            dxf._entity is entity
-        ), "entity back-link has to be protected from update"
+        assert dxf._entity is entity, "entity back-link has to be protected from update"
 
     def test_can_update_handle_and_owner_on_demand(self, dxf):
         entity = dxf._entity
@@ -325,9 +321,7 @@ def test_if_fast_load_handles_unprocessed_duplicate_group_codes(cls, subclass):
             DXFTag(0, "ENTITY"),  # First subclass tag should be ignored
             DXFTag(1, "1"),  # duplicate group code
             DXFTag(1, "3"),  # duplicate group code
-            DXFTag(
-                1, "5"
-            ),  # duplicate group code, but without an attribute definition
+            DXFTag(1, "5"),  # duplicate group code, but without an attribute definition
         ]
     )
     ns, unprocessed_tags = load_tags_fast(cls, subclass, data)
@@ -351,9 +345,7 @@ def test_detect_implementation_version_returns_stored_version():
 
 
 def test_detect_implementation_version_returns_default():
-    processor = SubclassProcessor(
-        ExtendedTags.from_text(TEST_1), dxfversion="AC1015"
-    )
+    processor = SubclassProcessor(ExtendedTags.from_text(TEST_1), dxfversion="AC1015")
     assert (
         processor.detect_implementation_version(
             subclass_index=1, group_code=90, default=2

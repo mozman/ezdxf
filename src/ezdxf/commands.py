@@ -390,7 +390,10 @@ class Draw(Command):
         out = file_output.backend()
 
         if args.all_layers_visible:
-            def override_layer_properties(layer_properties: Sequence[LayerProperties]) -> None:
+
+            def override_layer_properties(
+                layer_properties: Sequence[LayerProperties],
+            ) -> None:
                 for properties in layer_properties:
                     properties.is_visible = True
 
@@ -399,8 +402,12 @@ class Draw(Command):
         frontend = Frontend(ctx, out, config=config)
 
         if args.all_entities_visible:
-            def override_entity_properties(entity: DXFGraphic, properties: Properties) -> None:
+
+            def override_entity_properties(
+                entity: DXFGraphic, properties: Properties
+            ) -> None:
                 properties.is_visible = True
+
             frontend.push_property_override_function(override_entity_properties)
 
         t0 = time.perf_counter()

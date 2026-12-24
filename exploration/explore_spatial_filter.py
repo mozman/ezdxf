@@ -23,7 +23,7 @@ DEFAULT_FILES = [
 
 def make_base_block():
     doc = ezdxf.new()
-    # The HEADER variable `$XCLIPFRAME` ultimately determines whether the 
+    # The HEADER variable `$XCLIPFRAME` ultimately determines whether the
     # clipping path is displayed or plotted:
     # 0= not displayed, not plotted
     # 1= displayed, not plotted
@@ -62,7 +62,6 @@ def copy_clipped_block_defs():
     msp.add_entity(copy_insert(insert, 10, 10, 45))
     msp.add_entity(copy_insert(insert, 0, 10, 0, 2))
     doc.saveas(OUTBOX / "transformed_clipped_blocks.dxf")
-
 
 
 def get_boundary_vertices(insert: Insert) -> tuple[Vec2, ...]:

@@ -10,9 +10,7 @@ def test_cube_with_ccw_vertex_orientation():
     mesh = forms.cube()
     faces = list(mesh.faces_as_vertices())
     for index, face in enumerate(faces):
-        assert (
-            is_face_normal_pointing_outwards(faces, face) is True
-        ), f"index = {index}"
+        assert is_face_normal_pointing_outwards(faces, face) is True, f"index = {index}"
 
 
 def test_cube_with_clockwise_vertex_orientation():
@@ -32,9 +30,7 @@ def test_torus_with_ccw_vertex_orientation():
     mesh = forms.torus(minor_count=COUNT)
     faces = list(mesh.faces_as_vertices())
     for index, face in enumerate(faces):
-        assert (
-            is_face_normal_pointing_outwards(faces, face) is True
-        ), f"index = {index}"
+        assert is_face_normal_pointing_outwards(faces, face) is True, f"index = {index}"
 
 
 def test_torus_with_clockwise_vertex_orientation():

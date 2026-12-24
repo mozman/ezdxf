@@ -109,16 +109,12 @@ def test_default_entity_settings(modelspace):
 def test_clone_dxfattribs(modelspace):
     line = modelspace.add_line((0, 0), (1, 1))
     attribs = line.dxfattribs()
-    assert (
-        "extrusion" not in attribs
-    ), "Don't clone unset attribs with default values."
+    assert "extrusion" not in attribs, "Don't clone unset attribs with default values."
 
 
 def test_invalid_layer_name(modelspace):
     with pytest.raises(ezdxf.DXFValueError):
-        modelspace.add_line(
-            (0, 0), (1, 1), dxfattribs={"layer": "InvalidName*"}
-        )
+        modelspace.add_line((0, 0), (1, 1), dxfattribs={"layer": "InvalidName*"})
 
 
 def test_create_layout(doc):

@@ -69,11 +69,7 @@ class Shape2d:
         m = Matrix44.z_rotate(angle)
         if center is not None:
             p = Vec2(center)
-            m = (
-                Matrix44.translate(-p.x, -p.y, 0)
-                @ m
-                @ Matrix44.translate(p.x, p.y, 0)
-            )
+            m = Matrix44.translate(-p.x, -p.y, 0) @ m @ Matrix44.translate(p.x, p.y, 0)
         self.np_vertices.transform_inplace(m)
 
     def offset(self, offset: float, closed: bool = False) -> Shape2d:
@@ -110,7 +106,7 @@ class Shape2d:
     def __getitem__(self, item: int) -> Vec2: ...
     @overload
     def __getitem__(self, item: slice) -> list[Vec2]: ...
-    def __getitem__(self, item: int | slice) -> Vec2|list[Vec2]:
+    def __getitem__(self, item: int | slice) -> Vec2 | list[Vec2]:
         """Get vertex by index `item`, supports ``list`` like slicing."""
         np_vertices = self.np_vertices.np_vertices()
         if isinstance(item, int):

@@ -252,10 +252,13 @@ def test_tournament_selection():
 class TestRouletteSelection:
     SELECTOR = ga.RouletteSelection
 
-    @pytest.mark.parametrize("low, high", [
-        (1, 10000),
-        (-10000, -1),
-    ])
+    @pytest.mark.parametrize(
+        "low, high",
+        [
+            (1, 10000),
+            (-10000, -1),
+        ],
+    )
     def test_weights(self, low, high):
         dna_max, dna_min = ga.BitDNA.n_random(2, 10)
         dna_max.fitness = high

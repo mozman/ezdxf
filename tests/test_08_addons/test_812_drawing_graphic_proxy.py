@@ -8,6 +8,7 @@ from ezdxf.lldxf.extendedtags import ExtendedTags
 from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 from ezdxf.entities.copy import CopyNotSupported
 
+
 class FakeObject(DXFObject):
     # does not support any graphical DXF attributes like layer, linetype ...
     DXFTYPE = "FAKE_OBJECT"

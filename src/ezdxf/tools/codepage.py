@@ -71,9 +71,7 @@ codepage_to_encoding = {
     "1258": "cp1258",  # Vietnam
 }
 
-encoding_to_codepage = {
-    codec: ansi for ansi, codec in codepage_to_encoding.items()
-}
+encoding_to_codepage = {codec: ansi for ansi, codec in codepage_to_encoding.items()}
 
 
 def is_supported_encoding(encoding: str = "cp1252") -> bool:

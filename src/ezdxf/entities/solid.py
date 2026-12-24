@@ -270,9 +270,7 @@ class Face3d(_Base):
         dxf = self.dxf
         vertices: list[Vec3] = [dxf.vtx0, dxf.vtx1, dxf.vtx2]
         vtx3 = dxf.get("vtx3")
-        if (
-            isinstance(vtx3, Vec3) and vtx3 != dxf.vtx2
-        ):  # face is not a triangle
+        if isinstance(vtx3, Vec3) and vtx3 != dxf.vtx2:  # face is not a triangle
             vertices.append(vtx3)
         if close:
             vertices.append(vertices[0])

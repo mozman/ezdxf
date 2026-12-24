@@ -84,6 +84,7 @@ def profile_LU_decomposition_inverse(count):
     for _ in range(count):
         LUDecomposition(RANDOM_GAUSS_MATRIX_1).inverse()
 
+
 def profile_numpy_inverse(count):
     for _ in range(count):
         RANDOM_GAUSS_MATRIX_1.inverse()
@@ -95,7 +96,8 @@ def profile(text, func, *args):
     t1 = time.perf_counter()
     print(f"{text} {t1 - t0:.3f}s")
 
-line = "-" *79
+
+line = "-" * 79
 print(line)
 print(f"Profiling a random {SIZE}x{SIZE} Matrix, 5x each task:")
 print(line)

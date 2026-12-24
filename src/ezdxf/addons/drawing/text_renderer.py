@@ -17,8 +17,7 @@ class TextRenderer(abc.ABC):
     @abc.abstractmethod
     def get_font_measurements(
         self, font_face: fonts.FontFace, cap_height: float = 1.0
-    ) -> fonts.FontMeasurements:
-        ...
+    ) -> fonts.FontMeasurements: ...
 
     @abc.abstractmethod
     def get_text_line_width(
@@ -26,21 +25,17 @@ class TextRenderer(abc.ABC):
         text: str,
         font_face: fonts.FontFace,
         cap_height: float = 1.0,
-    ) -> float:
-        ...
+    ) -> float: ...
 
     @abc.abstractmethod
     def get_text_path(
         self, text: str, font_face: fonts.FontFace, cap_height: float = 1.0
-    ) -> NumpyPath2d:
-        ...
+    ) -> NumpyPath2d: ...
 
     @abc.abstractmethod
     def get_text_glyph_paths(
         self, text: str, font_face: fonts.FontFace, cap_height: float = 1.0
-    ) -> list[NumpyPath2d]:
-        ...
+    ) -> list[NumpyPath2d]: ...
 
     @abc.abstractmethod
-    def is_stroke_font(self, font_face: fonts.FontFace) -> bool:
-        ...
+    def is_stroke_font(self, font_face: fonts.FontFace) -> bool: ...

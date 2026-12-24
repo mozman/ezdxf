@@ -19,9 +19,7 @@ def main():
     doc = ezdxf.new("R2010", units=units.M)
     msp = doc.modelspace()
     geodata = msp.new_geodata()
-    geodata.setup_local_grid(
-        design_point=(0, 0), reference_point=(1718030, 5921664)
-    )
+    geodata.setup_local_grid(design_point=(0, 0), reference_point=(1718030, 5921664))
     msp.add_line((0, 0), (100, 0))
     doc.set_modelspace_vport(50, center=(50, 0))
     doc.saveas(CWD / "geodata_local_grid.dxf")

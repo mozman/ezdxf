@@ -21,12 +21,8 @@ def test_create_new_layout(doc):
         doc.new_layout(NAME), "Same name for another layout is invalid."
 
     assert NAME == new_layout.name, "Has incorrect name"
-    assert (
-        new_layout.dxf_layout in doc.objects
-    ), "Is not stored in OBJECTS section"
-    assert (
-        new_layout.name in doc.rootdict["ACAD_LAYOUT"]
-    ), "Not stored in LAYOUT dict"
+    assert new_layout.dxf_layout in doc.objects, "Is not stored in OBJECTS section"
+    assert new_layout.name in doc.rootdict["ACAD_LAYOUT"], "Not stored in LAYOUT dict"
     assert (
         new_layout.block_record.dxf.name in doc.block_records
     ), "Missing required BLOCK_RECORD"
@@ -42,13 +38,9 @@ def test_reserved_model_space_name(doc, name):
     with pytest.raises(ezdxf.DXFValueError):
         doc.layouts.delete(name), f'Deleting "{name}" is not allowed'
     with pytest.raises(ezdxf.DXFValueError):
-        doc.layouts.rename(
-            name, "XXX"
-        ), f'Renaming layout "{name}" is not allowed'
+        doc.layouts.rename(name, "XXX"), f'Renaming layout "{name}" is not allowed'
     with pytest.raises(ezdxf.DXFValueError):
-        doc.layouts.rename(
-            "XXX", name
-        ), f'Renaming a layout to "{name}" is not allowed'
+        doc.layouts.rename("XXX", name), f'Renaming a layout to "{name}" is not allowed'
 
 
 def test_case_insensitive_layout_names(doc):
@@ -58,14 +50,10 @@ def test_case_insensitive_layout_names(doc):
     assert (
         NAME.upper() in doc.layouts
     ), "Test for containment should be case insensitive"
-    assert layout is doc.layouts.get(
-        NAME.upper()
-    ), "get() should be case insensitive"
+    assert layout is doc.layouts.get(NAME.upper()), "get() should be case insensitive"
 
     with pytest.raises(ezdxf.DXFValueError):
-        doc.layouts.new(
-            NAME.upper()
-        ), "Can not create layout with existing name"
+        doc.layouts.new(NAME.upper()), "Can not create layout with existing name"
 
     NEW_NAME = "CaseInSensitiveNewName"
     doc.layouts.rename(NAME.upper(), NEW_NAME)
@@ -74,9 +62,7 @@ def test_case_insensitive_layout_names(doc):
     assert NEW_NAME in doc.layouts, "New name not stored in layouts table"
 
     doc.layouts.delete(NEW_NAME.upper())
-    assert (
-        NEW_NAME not in doc.layouts
-    ), "Deleted layout still stored in layouts table."
+    assert NEW_NAME not in doc.layouts, "Deleted layout still stored in layouts table."
 
 
 def test_create_and_delete_new_layout(doc):
@@ -103,10 +89,7 @@ def test_set_active_layout(doc):
     new_layout = doc.new_layout(NAME)
     doc.layouts.set_active_layout(NAME)
     assert "*Paper_Space" == new_layout.block_record_name
-    assert (
-        new_layout.layout_key
-        == doc.block_records.get("*Paper_Space").dxf.handle
-    )
+    assert new_layout.layout_key == doc.block_records.get("*Paper_Space").dxf.handle
 
 
 def test_rename_layout(doc):

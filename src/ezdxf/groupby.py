@@ -68,9 +68,7 @@ def groupby(
 
     """
     if all((dxfattrib, key)):
-        raise DXFValueError(
-            "Specify a dxfattrib or a key function, but not both."
-        )
+        raise DXFValueError("Specify a dxfattrib or a key function, but not both.")
     if dxfattrib != "":
         key = lambda entity: entity.dxf.get_default(dxfattrib)
     if key is None:

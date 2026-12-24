@@ -433,6 +433,7 @@ def test_layer_name_contains_single_quote():
     layer = doc.layers.get("Test'Test")
     assert layer.dxf.color == 3
 
+
 def test_ltype_entry():
     from ezdxf.entities.ltype import Linetype
 

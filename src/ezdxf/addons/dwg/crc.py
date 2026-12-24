@@ -17,9 +17,7 @@ def crc8(data: Bytes, seed: int = 0) -> int:
 def crc32(data: Bytes, seed: int = 0) -> int:
     inverted_crc = ~seed
     for byte in data:
-        inverted_crc = (inverted_crc >> 8) ^ CRC32_TABLE[
-            (inverted_crc ^ byte) & 0xFF
-        ]
+        inverted_crc = (inverted_crc >> 8) ^ CRC32_TABLE[(inverted_crc ^ byte) & 0xFF]
     return ~inverted_crc
 
 

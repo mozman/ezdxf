@@ -411,8 +411,7 @@ def test_interpreting_geodata(georeferenced_test_file_path):
     transformation, epsg = geodata.get_crs_transformation()
     assert epsg == 27700
     assert all(
-        math.isclose(x1, x2)
-        for x1, x2 in zip(transformation, expected_transformation)
+        math.isclose(x1, x2) for x1, x2 in zip(transformation, expected_transformation)
     )
 
     entity = list(doc.modelspace().query("LWPOLYLINE"))[0]

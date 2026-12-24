@@ -50,12 +50,8 @@ def count_entities(msp):
 
 
 def print_bbox(box):
-    print(
-        f"  EXTMIN = {box.extmin.x:.3f}, {box.extmin.y:.3f}, {box.extmin.z:.3f}"
-    )
-    print(
-        f"  EXTMAX = {box.extmax.x:.3f}, {box.extmax.y:.3f}, {box.extmax.z:.3f}"
-    )
+    print(f"  EXTMIN = {box.extmin.x:.3f}, {box.extmin.y:.3f}, {box.extmin.z:.3f}")
+    print(f"  EXTMAX = {box.extmax.x:.3f}, {box.extmax.y:.3f}, {box.extmax.z:.3f}")
 
 
 worse = 0

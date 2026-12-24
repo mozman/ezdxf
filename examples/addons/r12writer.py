@@ -55,9 +55,7 @@ def polyface_sphere(filename):
 def polylines(filename):
     with r12writer(filename) as r12:
         r12.add_polyline_2d(circle(8), color=1, closed=False)
-        r12.add_polyline_2d(
-            translate(circle(8), vec=(3, 0)), color=3, closed=True
-        )
+        r12.add_polyline_2d(translate(circle(8), vec=(3, 0)), color=3, closed=True)
         r12.add_polyline_2d(
             [(0, 4), (4, 4, 1), (8, 4, 0, 0.2, 0.000001), (12, 4)],
             format="xybse",

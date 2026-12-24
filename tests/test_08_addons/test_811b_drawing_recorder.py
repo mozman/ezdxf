@@ -7,7 +7,12 @@ import ezdxf.path
 from ezdxf.npshapes import NumpyPath2d
 from ezdxf.math import Vec2
 from ezdxf.addons.drawing import RenderContext, Frontend
-from ezdxf.addons.drawing.recorder import Recorder, BackendProperties, Override, FilledPathsRecord
+from ezdxf.addons.drawing.recorder import (
+    Recorder,
+    BackendProperties,
+    Override,
+    FilledPathsRecord,
+)
 from ezdxf.addons.drawing.debug_backend import PathBackend
 
 
@@ -222,12 +227,12 @@ class TestCroppingRecords:
 
         player = recorder.player()
         record0 = player.records[0]
-        assert isinstance(record0, FilledPathsRecord) 
+        assert isinstance(record0, FilledPathsRecord)
         paths0 = record0.paths
 
         player.crop_rect((0, 0), (100, 100), 1)
         record1 = player.records[0]
-        assert isinstance(record1, FilledPathsRecord) 
+        assert isinstance(record1, FilledPathsRecord)
         assert record1.paths is not paths0, "should be new record data"
 
         paths = record1.paths
@@ -245,14 +250,14 @@ class TestCroppingRecords:
 
         player = recorder.player()
         record0 = player.records[0]
-        assert isinstance(record0, FilledPathsRecord) 
+        assert isinstance(record0, FilledPathsRecord)
 
         paths0 = record0.paths
         hole0 = paths0[1]
         player.crop_rect((0, 0), (100, 100), 1)
 
         record1 = player.records[0]
-        assert isinstance(record1, FilledPathsRecord) 
+        assert isinstance(record1, FilledPathsRecord)
 
         paths = record1.paths
         assert paths[1] is hole0, "should be identical to original hole"
@@ -271,6 +276,6 @@ class TestCroppingRecords:
         player.crop_rect((0, 0), (100, 100), 1)
 
         record0 = player.records[0]
-        assert isinstance(record0, FilledPathsRecord) 
+        assert isinstance(record0, FilledPathsRecord)
 
         assert len(record0.paths) == 1, "hole should be removed"

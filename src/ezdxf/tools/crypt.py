@@ -47,6 +47,7 @@ for c in range(0x41, 0x5F):
 def encode(text_lines: Iterable[str], *, binary_dxf: bool = False) -> Iterator[str]:
     """Encode the Standard :term:`ACIS` Text (SAT) format by AutoCAD "encryption" algorithm."""
     ascii_dxf = not binary_dxf
+
     def _encode(text):
         s = []
         enctab = _encode_table  # fast local var
@@ -57,7 +58,7 @@ def encode(text_lines: Iterable[str], *, binary_dxf: bool = False) -> Iterator[s
                     # append a space for an 'A' -> cryptography
                     # Only for ascii DXF not for Binary DXF!
                     # see PR #1492
-                    s += " "  
+                    s += " "
             else:
                 s += chr(ord(c) ^ 0x5F)
         return "".join(s)

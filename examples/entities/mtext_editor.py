@@ -63,9 +63,7 @@ def using_colors(msp, location):
 def changing_text_height_absolute(msp, location):
     attribs = dict(ATTRIBS)
     attribs["width"] = 40.0  # need mor space to avoid text wrapping
-    editor = MTextEditor(
-        "changing text height absolute: default height is 0.7" + NP
-    )
+    editor = MTextEditor("changing text height absolute: default height is 0.7" + NP)
     # doubling the default height = 1.4
     editor.height(1.4)
     editor.append("text height: 1.4" + NP)
@@ -77,9 +75,7 @@ def changing_text_height_absolute(msp, location):
 def changing_text_height_relative(msp, location):
     attribs = dict(ATTRIBS)
     attribs["width"] = 40.0  # need mor space to avoid text wrapping
-    editor = MTextEditor(
-        "changing text height relative: default height is 0.7" + NP
-    )
+    editor = MTextEditor("changing text height relative: default height is 0.7" + NP)
     # this is the default text height in the beginning:
     current_height = attribs["char_height"]
     # The text height can only be changed by a factor:
@@ -93,9 +89,7 @@ def changing_text_height_relative(msp, location):
     editor.scale_height(factor).append("text height: 3.5" + NP)
     current_height = desired_height
     # and back to 0.7
-    editor.scale_height(0.7 / current_height).append(
-        "back to default height: 0.7" + NP
-    )
+    editor.scale_height(0.7 / current_height).append("back to default height: 0.7" + NP)
     msp.add_mtext(str(editor), attribs).set_location(insert=location)
 
 

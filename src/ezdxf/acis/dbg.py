@@ -64,9 +64,7 @@ class AcisDebugger:
             entity = self._root
         yield from filter(func, self.walk(entity))
 
-    def filter_type(
-        self, name: str, entity: AcisEntity = NONE_REF
-    ) -> Iterator[Any]:
+    def filter_type(self, name: str, entity: AcisEntity = NONE_REF) -> Iterator[Any]:
         if entity.is_none:
             entity = self._root
         yield from filter(lambda x: x.type == name, self.walk(entity))
@@ -159,9 +157,7 @@ class AcisDebugger:
                 break
 
     def vertex_to_edge_relation(self) -> Iterator[str]:
-        for vertex in (
-            e for e in self.entities.values() if isinstance(e, Vertex)
-        ):
+        for vertex in (e for e in self.entities.values() if isinstance(e, Vertex)):
             edge = vertex.edge
             sv = edge.start_vertex
             ev = edge.end_vertex

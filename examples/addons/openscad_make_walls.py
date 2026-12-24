@@ -18,14 +18,10 @@ if not CWD.exists():
 # ------------------------------------------------------------------------------
 
 
-def make_rect_room(
-    length: float, width: float, height: float, wall_thickness: float
-):
+def make_rect_room(length: float, width: float, height: float, wall_thickness: float):
     wall_thickness2 = 2 * wall_thickness
     outer_polygon = forms.box(length, width)
-    inner_polygon = forms.box(
-        length - wall_thickness2, width - wall_thickness2
-    )
+    inner_polygon = forms.box(length - wall_thickness2, width - wall_thickness2)
     outer_box = make_polyhedron(outer_polygon, height)
     inner_box = make_polyhedron(inner_polygon, height)
     inner_box.translate(wall_thickness, wall_thickness, 0)

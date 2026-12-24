@@ -197,9 +197,7 @@ class TestVertexAt:
         assert cp.vertex_at(1.0).isclose((1.0, 0.0))
 
     def test_interpolation_for_coincident_vertices_between(self):
-        cp = ConstructionPolyline(
-            [(0, 0), (0.5, 0), (0.5, 0), (0.5, 0), (1, 0)]
-        )
+        cp = ConstructionPolyline([(0, 0), (0.5, 0), (0.5, 0), (0.5, 0), (1, 0)])
         assert cp.vertex_at(0.0).isclose((0.0, 0.0))
         assert cp.vertex_at(0.1).isclose((0.1, 0.0))
         assert cp.vertex_at(0.5).isclose((0.5, 0.0))
@@ -260,9 +258,7 @@ class TestDivide:
         assert vertices[-1].isclose(poly1.vertex_at(2.8))
 
     def test_divide_by_length_force_last_vertex(self, poly1):
-        vertices: List[Vec3] = list(
-            poly1.divide_by_length(0.7, force_last=True)
-        )
+        vertices: List[Vec3] = list(poly1.divide_by_length(0.7, force_last=True))
         assert len(vertices) == 6
         assert vertices[-1].isclose(poly1[-1])
 
@@ -272,9 +268,7 @@ class TestApproximationAccuracy:
         from ezdxf.entities import Circle
 
         # create unit circle
-        circle: Circle = Circle.new(
-            dxfattribs={"center": (0, 0), "radius": 1.0}
-        )
+        circle: Circle = Circle.new(dxfattribs={"center": (0, 0), "radius": 1.0})
         cp = ConstructionPolyline(circle.flattening(0.01))
         assert cp.is_closed is True
         assert len(cp) > 20

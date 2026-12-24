@@ -490,6 +490,7 @@ def test_property_override_method(msp: Modelspace, ctx: RenderContext, override)
 # INSERT clipping stack balance tests
 # =============================================================================
 
+
 def _make_block_with_line(doc, name: str, line_end: tuple) -> str:
     """Create a named block containing a single line."""
     blk = doc.blocks.new(name)
@@ -580,9 +581,7 @@ def test_insert_nested_clipping_stacks_balanced(doc, ctx):
 
     assert frontend.pipeline.push_count == 2
     assert frontend.pipeline.pop_count == 2
-    assert frontend.stack_depth == 0, (
-        f"stack leak: depth={frontend.stack_depth}"
-    )
+    assert frontend.stack_depth == 0, f"stack leak: depth={frontend.stack_depth}"
 
 
 if __name__ == "__main__":

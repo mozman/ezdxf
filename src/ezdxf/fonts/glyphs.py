@@ -15,14 +15,12 @@ class Glyphs(abc.ABC):
     space_width: float  # word spacing of the raw font
 
     @abc.abstractmethod
-    def get_scaling_factor(self, cap_height: float) -> float:
-        ...
+    def get_scaling_factor(self, cap_height: float) -> float: ...
 
     @abc.abstractmethod
     def get_text_length(
         self, text: str, cap_height: float, width_factor: float = 1.0
-    ) -> float:
-        ...
+    ) -> float: ...
 
     def get_text_path(
         self, text: str, cap_height: float, width_factor: float = 1.0
@@ -35,5 +33,4 @@ class Glyphs(abc.ABC):
     @abc.abstractmethod
     def get_text_glyph_paths(
         self, text: str, cap_height: float, width_factor: float = 1.0
-    ) -> list[GlyphPath]:
-        ...
+    ) -> list[GlyphPath]: ...

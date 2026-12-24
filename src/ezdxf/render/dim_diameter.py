@@ -41,9 +41,7 @@ class DiameterDimension(RadiusDimension):
         return RadiusMeasurement(self.dim_style, color, scale, PREFIX)
 
     def _center(self):
-        return Vec2(self.dimension.dxf.defpoint).lerp(
-            self.dimension.dxf.defpoint4
-        )
+        return Vec2(self.dimension.dxf.defpoint).lerp(self.dimension.dxf.defpoint4)
 
     def __init__(
         self,
@@ -56,9 +54,7 @@ class DiameterDimension(RadiusDimension):
         super().__init__(dimension, ucs, override)
         self.point_on_circle2 = Vec2(self.dimension.dxf.defpoint)
 
-    def add_text(
-        self, text: str, pos: Vec2, rotation: float, dxfattribs
-    ) -> None:
+    def add_text(self, text: str, pos: Vec2, rotation: float, dxfattribs) -> None:
         # escape diameter sign
         super().add_text(text.replace(PREFIX, "%%c"), pos, rotation, dxfattribs)
 
@@ -102,9 +98,7 @@ class DiameterDimension(RadiusDimension):
         if measurement.text_is_outside:
             connection_point1 = self._add_arrow_1(rotate=True)
             if self.outside_text_force_dimline:
-                self.add_diameter_dim_line(
-                    connection_point1, self._add_arrow_2()
-                )
+                self.add_diameter_dim_line(connection_point1, self._add_arrow_2())
             else:
                 add_center_mark(self)
             if measurement.text_outside_horizontal:
@@ -115,15 +109,11 @@ class DiameterDimension(RadiusDimension):
             connection_point1 = self._add_arrow_1(rotate=False)
             if measurement.text_movement_rule == 1:
                 # move text, add leader -> dimline from text to point on circle
-                self.add_radial_dim_line_from_text(
-                    self.center, connection_point1
-                )
+                self.add_radial_dim_line_from_text(self.center, connection_point1)
                 add_center_mark(self)
             else:
                 # dimline from center to point on circle
-                self.add_diameter_dim_line(
-                    connection_point1, self._add_arrow_2()
-                )
+                self.add_diameter_dim_line(connection_point1, self._add_arrow_2())
 
     def render_user_location(self) -> None:
         """Create dimension geometry at user defined dimension locations."""
@@ -134,9 +124,7 @@ class DiameterDimension(RadiusDimension):
             # render dimension line like text inside
             measurement.text_is_outside = False
         # add arrow symbol (block references)
-        connection_point1 = self._add_arrow_1(
-            rotate=measurement.text_is_outside
-        )
+        connection_point1 = self._add_arrow_1(rotate=measurement.text_is_outside)
 
         if measurement.text_is_outside:
             if self.outside_text_force_dimline:

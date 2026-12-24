@@ -212,9 +212,7 @@ def test_get_wcs_clipping_path_with_clip_boundary_transform(doc: Drawing):
     wcs_from_block = Vec2.list(
         insert.matrix44().transform_vertices(block_clipping_path.vertices)
     )
-    assert all(
-        a.isclose(b) for a, b in zip(clipping_path.vertices, wcs_from_block)
-    )
+    assert all(a.isclose(b) for a, b in zip(clipping_path.vertices, wcs_from_block))
 
 
 def test_rotated_clip_rectangle(clipper: xclip.XClip):
@@ -222,9 +220,7 @@ def test_rotated_clip_rectangle(clipper: xclip.XClip):
     assert not clipper.get_wcs_clipping_path().vertices
     diagonal = Vec2.tuple([(1, 2), (4, 7)])
     clipper.set_block_clipping_path(diagonal)
-    clipper._set_inverted_clipping_path(
-        diagonal, Vec2.tuple([(4, 7), (1, 2), (4, 2)])
-    )
+    clipper._set_inverted_clipping_path(diagonal, Vec2.tuple([(4, 7), (1, 2), (4, 2)]))
     spatial_filter = clipper.get_spatial_filter()
     spatial_filter.set_transform_matrix(Matrix44.z_rotate(-math.pi / 2))
     spatial_filter.set_inverse_insert_matrix(Matrix44.translate(8, 3, 0))

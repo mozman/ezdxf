@@ -74,9 +74,7 @@ class DwgDocument:
         pass
 
     def load_classes(self) -> None:
-        cls_section = load_classes_section(
-            self.specs, self.data, self.crc_check
-        )
+        cls_section = load_classes_section(self.specs, self.data, self.crc_check)
         for class_num, dxfclass in cls_section.load_classes():
             self.doc.classes.register(dxfclass)
             self.dxf_object_types[class_num] = dxfclass.dxf.name

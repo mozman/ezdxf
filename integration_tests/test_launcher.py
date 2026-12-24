@@ -31,9 +31,7 @@ def test_audit_existing_file():
 
 
 def test_audit_file_not_found():
-    result = subprocess.run(
-        ["ezdxf", "audit", "nofile.dxf"], capture_output=True
-    )
+    result = subprocess.run(["ezdxf", "audit", "nofile.dxf"], capture_output=True)
     assert result.returncode == 0
     assert result.stderr.rstrip(CRLF) == b"File(s) 'nofile.dxf' not found."
 

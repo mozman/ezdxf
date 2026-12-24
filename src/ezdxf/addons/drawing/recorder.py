@@ -30,12 +30,10 @@ class DataRecord(abc.ABC):
         self.handle: str = ""
 
     @abc.abstractmethod
-    def bbox(self) -> BoundingBox2d:
-        ...
+    def bbox(self) -> BoundingBox2d: ...
 
     @abc.abstractmethod
-    def transform_inplace(self, m: Matrix44) -> None:
-        ...
+    def transform_inplace(self, m: Matrix44) -> None: ...
 
 
 class PointsRecord(DataRecord):

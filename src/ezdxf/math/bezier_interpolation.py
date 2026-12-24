@@ -39,22 +39,16 @@ def cubic_bezier_interpolation(
 
     # setup right-hand side quantities
     points_vector = [pnts[0] + 2.0 * pnts[1]]
-    points_vector.extend(
-        2.0 * (2.0 * pnts[i] + pnts[i + 1]) for i in range(1, num - 1)
-    )
+    points_vector.extend(2.0 * (2.0 * pnts[i] + pnts[i + 1]) for i in range(1, num - 1))
     points_vector.append(8.0 * pnts[num - 1] + pnts[num])
 
     # solve tri-diagonal linear equation system
     solution = tridiagonal_matrix_solver([a, b, c], points_vector)
     control_points_1 = Vec3.list(solution.rows())
-    control_points_2 = [
-        p * 2.0 - cp for p, cp in zip(pnts[1:], control_points_1[1:])
-    ]
+    control_points_2 = [p * 2.0 - cp for p, cp in zip(pnts[1:], control_points_1[1:])]
     control_points_2.append((control_points_1[num - 1] + pnts[num]) / 2.0)
 
-    for defpoints in zip(
-        pnts, control_points_1, control_points_2, pnts[1:]
-    ):
+    for defpoints in zip(pnts, control_points_1, control_points_2, pnts[1:]):
         yield Bezier4P(defpoints)
 
 
@@ -65,9 +59,7 @@ def tangents_cubic_bezier_interpolation(
         raise ValueError("At least 3 points required")
 
     curves = list(cubic_bezier_interpolation(fit_points))
-    tangents = [
-        (curve.control_points[1] - curve.control_points[0]) for curve in curves
-    ]
+    tangents = [(curve.control_points[1] - curve.control_points[0]) for curve in curves]
 
     last_points = curves[-1].control_points
     tangents.append(last_points[3] - last_points[2])

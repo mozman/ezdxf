@@ -6,5 +6,5 @@ FONT_SYNONYMS = {
     "comic.ttf": "Comic Sans MS.ttf",
     "arialuni.ttf": "Arial Unicode.ttf",
     "times.ttf": "Times New Roman.ttf",
-    "trebuc.ttf": "Trebuchet MS.ttf",   
+    "trebuc.ttf": "Trebuchet MS.ttf",
 }

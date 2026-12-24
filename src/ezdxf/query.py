@@ -155,8 +155,7 @@ class EntityQuery(abc.Sequence):
         return self.entities.__getitem__(item)
 
     def __setitem__(self, key, value):
-        """Set the DXF attribute `key` for all supported DXF entities to `value`.
-        """
+        """Set the DXF attribute `key` for all supported DXF entities to `value`."""
         if not isinstance(key, str):
             raise TypeError("key has to be a string (DXF attribute name)")
         self._set_dxf_attribute_for_all(key, value)
@@ -172,9 +171,7 @@ class EntityQuery(abc.Sequence):
         self.entities = [e for e in self.entities if e.is_alive]
         return self  # fluent interface
 
-    def _get_entities_with_supported_attribute(
-        self, attribute: str
-    ) -> EntityQuery:
+    def _get_entities_with_supported_attribute(self, attribute: str) -> EntityQuery:
         query = self.__class__(
             e for e in self.entities if e.dxf.is_supported(attribute)
         )
@@ -327,9 +324,7 @@ class EntityQuery(abc.Sequence):
         self.ignore_case = False  # deactivate string manipulation
         re_flags = re.IGNORECASE if ignore_case else 0
 
-        result = self._select_by_operator(
-            re.compile(pattern, flags=re_flags), func
-        )
+        result = self._select_by_operator(re.compile(pattern, flags=re_flags), func)
         self.ignore_case = ignore_case  # restore state
         return result
 
@@ -366,9 +361,7 @@ class EntityQuery(abc.Sequence):
         additional query.
 
         """
-        self.entities = self.difference(
-            self.__class__(self.entities, query)
-        ).entities
+        self.entities = self.difference(self.__class__(self.entities, query)).entities
         return self  # fluent interface
 
     def query(self, query: str = "*") -> EntityQuery:
@@ -549,9 +542,7 @@ def _compile_tokens(
     if is_relation(tokens):
         return Relation(tokens, ignore_case)
     else:
-        return BoolExpression(
-            [_compile_tokens(token, ignore_case) for token in tokens]
-        )
+        return BoolExpression([_compile_tokens(token, ignore_case) for token in tokens])
 
 
 def build_entity_attributes_matcher(

@@ -158,4 +158,3 @@ POLYGON_DATA0 = [
 )
 def polygon_data0(request):
     return request.param
-

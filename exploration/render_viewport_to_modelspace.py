@@ -45,9 +45,9 @@ def create_viewports(paperspace: Paperspace):
     )
     # scale is calculated by:
     # height of model space (view_height=10) / height of viewport (height=5)
-    paperspace.add_text(
-        "Scale=1:2", height=0.18, dxfattribs=txt_attribs
-    ).set_placement((0, 5.2))
+    paperspace.add_text("Scale=1:2", height=0.18, dxfattribs=txt_attribs).set_placement(
+        (0, 5.2)
+    )
 
     psp = paperspace.add_viewport(
         center=(8.5, 2.5),
@@ -57,9 +57,9 @@ def create_viewports(paperspace: Paperspace):
         status=3,
     )
     psp.dxf.view_twist_angle = 45
-    paperspace.add_text(
-        "Scale=1:5", height=0.18, dxfattribs=txt_attribs
-    ).set_placement((6, 5.2))
+    paperspace.add_text("Scale=1:5", height=0.18, dxfattribs=txt_attribs).set_placement(
+        (6, 5.2)
+    )
 
     paperspace.add_viewport(
         center=(7.5, 10),

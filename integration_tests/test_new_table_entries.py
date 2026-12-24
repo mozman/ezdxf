@@ -29,8 +29,6 @@ def test_adding_table_entries(drawing, tmpdir):
         drawing.saveas(filename)
     except ezdxf.DXFError as e:
         pytest.fail(
-            "DXFError: {0} for DXF version {1}".format(
-                str(e), drawing.dxfversion
-            )
+            "DXFError: {0} for DXF version {1}".format(str(e), drawing.dxfversion)
         )
     assert os.path.exists(filename)

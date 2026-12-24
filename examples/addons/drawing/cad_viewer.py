@@ -30,7 +30,9 @@ def _main():
     parser.add_argument("-l", "--layout", default="Model")
     # disable lineweight at all by default:
     parser.add_argument("--lineweight_scaling", type=float, default=0)
-    parser.add_argument("--verbose", action='store_true', help='whether to print output when rendering')
+    parser.add_argument(
+        "--verbose", action="store_true", help="whether to print output when rendering"
+    )
     args = parser.parse_args()
 
     level = "DEBUG" if args.verbose else "INFO"

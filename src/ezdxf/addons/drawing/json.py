@@ -355,6 +355,7 @@ def make_world_mercator_to_gps_function(tol: float = 1e-6) -> TransformFunc:
     def _transform(location: Vec2) -> tuple[float, float]:
         """Transforms WGS84 World Mercator EPSG:3395 coordinates to WGS84 EPSG:4326."""
         return world_mercator_to_gps(location.x, location.y, tol)
+
     return _transform
 
 
@@ -377,7 +378,7 @@ class GeoJSONBackend(_JSONBackend):
     .. autofunction:: no_transform
 
     Factory function to make a transform function from WGS84 World Mercator
-    `EPSG:3395 <https://epsg.io/3395>`_  coordinates to WGS84 (GPS) 
+    `EPSG:3395 <https://epsg.io/3395>`_  coordinates to WGS84 (GPS)
     `EPSG:4326 <https://epsg.io/4326>`_.
 
     .. autofunction:: make_world_mercator_to_gps_function
@@ -404,7 +405,7 @@ class GeoJSONBackend(_JSONBackend):
     .. automethod:: get_string
 
     .. versionadded:: 1.3.0
-    
+
     .. _GeoJSON: https://geojson.org/
     """
 

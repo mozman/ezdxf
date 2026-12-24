@@ -28,8 +28,7 @@ dimstyle.dxf.dimtad = 0  # "vertical" centered measurement text
 # rotated about 30 degrees:
 origin = Vec3(2, 3)
 msp.add_lwpolyline(
-    forms.translate(forms.rotate(forms.box(4, 2.5), 30), origin),
-    close=True
+    forms.translate(forms.rotate(forms.box(4, 2.5), 30), origin), close=True
 )
 
 # Define the rotated local render UCS.

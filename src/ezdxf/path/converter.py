@@ -254,7 +254,7 @@ def _from_hatch(hatch: Hatch, **kwargs) -> Path:
             from_hatch_boundary_path(boundary, ocs, elevation, offset=offset)
             for boundary in hatch.paths
         ]
-    except const.DXFStructureError:  
+    except const.DXFStructureError:
         # TODO: fix problems beforehand in audit process? see issue #1081
         logger.warning(f"invalid data in {str(hatch)}")
         return Path()

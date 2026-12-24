@@ -26,20 +26,10 @@ def test_strtag_str():
 
 
 def test_strtag2_vector():
-    assert (
-        " 10\n1.0\n 20\n2.0\n 30\n3.0\n"
-        == DXFVertex(10, Vec3(1, 2, 3)).dxfstr()
-    )
-    assert (
-        " 10\n1.0\n 20\n2.0\n 30\n3.0\n"
-        == DXFVertex(10, Vec3((1, 2, 3))).dxfstr()
-    )
-    assert (
-        " 10\n1.0\n 20\n2.0\n 30\n0.0\n" == DXFVertex(10, Vec3(1, 2)).dxfstr()
-    )
-    assert (
-        " 10\n1.0\n 20\n2.0\n 30\n0.0\n" == DXFVertex(10, Vec3((1, 2))).dxfstr()
-    )
+    assert " 10\n1.0\n 20\n2.0\n 30\n3.0\n" == DXFVertex(10, Vec3(1, 2, 3)).dxfstr()
+    assert " 10\n1.0\n 20\n2.0\n 30\n3.0\n" == DXFVertex(10, Vec3((1, 2, 3))).dxfstr()
+    assert " 10\n1.0\n 20\n2.0\n 30\n0.0\n" == DXFVertex(10, Vec3(1, 2)).dxfstr()
+    assert " 10\n1.0\n 20\n2.0\n 30\n0.0\n" == DXFVertex(10, Vec3((1, 2))).dxfstr()
 
 
 def test_int_not_skip_comments():
@@ -98,9 +88,7 @@ def test_low_level_tagger_skip_comments():
 
 def test_low_level_tagger_not_skip_comments():
     tags = list(
-        ascii_tags_loader(
-            StringIO("999\ncomment\n0\nEOF\n"), skip_comments=False
-        )
+        ascii_tags_loader(StringIO("999\ncomment\n0\nEOF\n"), skip_comments=False)
     )
     assert (999, "comment") == tags[0]
     assert (0, "EOF") == tags[1]

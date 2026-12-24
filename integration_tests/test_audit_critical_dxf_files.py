@@ -11,9 +11,7 @@ COLDFIRE = os.path.join(
 )
 
 
-@pytest.mark.skipif(
-    not os.path.exists(COLDFIRE), reason="test data not present"
-)
+@pytest.mark.skipif(not os.path.exists(COLDFIRE), reason="test data not present")
 def test_kit_dev_coldfire():
     doc = ezdxf.readfile(COLDFIRE)
     auditor = doc.audit()

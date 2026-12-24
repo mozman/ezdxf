@@ -79,24 +79,18 @@ def test_uniform_knot_order_2():
     result = uniform_knot_vector(5, 2, normalize=False)
     assert len(result) == required_knot_values(5, 2)
     assert result == uniform_order2
-    assert uniform_knot_vector(5, 2, normalize=True) == _normalize(
-        uniform_order2, 6.0
-    )
+    assert uniform_knot_vector(5, 2, normalize=True) == _normalize(uniform_order2, 6.0)
 
 
 def test_uniform_knot_order_3():
     result = uniform_knot_vector(7, 3, normalize=False)
     assert len(result) == required_knot_values(7, 3)
     assert result == uniform_order3
-    assert uniform_knot_vector(7, 3, normalize=True) == _normalize(
-        uniform_order3, 9.0
-    )
+    assert uniform_knot_vector(7, 3, normalize=True) == _normalize(uniform_order3, 9.0)
 
 
 def test_uniform_knot_order_4():
     result = uniform_knot_vector(9, 4, normalize=False)
     assert len(result) == required_knot_values(9, 4)
     assert result == uniform_order4
-    assert uniform_knot_vector(9, 4, normalize=True) == _normalize(
-        uniform_order4, 12.0
-    )
+    assert uniform_knot_vector(9, 4, normalize=True) == _normalize(uniform_order4, 12.0)

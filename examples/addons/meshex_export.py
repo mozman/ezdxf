@@ -99,9 +99,7 @@ def main():
         CWD / f"{NAME}_polygon_face_set.ifc",
         meshex.IfcEntityType.POLYGON_FACE_SET,
     )
-    export_ifc4(
-        CWD / f"{NAME}_closed_shell.ifc", meshex.IfcEntityType.CLOSED_SHELL
-    )
+    export_ifc4(CWD / f"{NAME}_closed_shell.ifc", meshex.IfcEntityType.CLOSED_SHELL)
     export_ifc4ZIP(
         CWD / f"{NAME}_closed_shell.ifcZIP", meshex.IfcEntityType.CLOSED_SHELL
     )
@@ -109,7 +107,8 @@ def main():
         CWD / f"open_cylinder_open_shell.ifc", meshex.IfcEntityType.OPEN_SHELL
     )
     export_ifc4_open_cylinder(
-        CWD / f"open_cylinder_polygon_face_set.ifc", meshex.IfcEntityType.POLYGON_FACE_SET
+        CWD / f"open_cylinder_polygon_face_set.ifc",
+        meshex.IfcEntityType.POLYGON_FACE_SET,
     )
 
 

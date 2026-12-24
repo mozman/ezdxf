@@ -49,9 +49,7 @@ class XData:
 
     @classmethod
     def safe_init(cls, xdata: Iterable[Tags]):
-        return cls(
-            [Tags(filter_invalid_xdata_group_codes(tags)) for tags in xdata]
-        )
+        return cls([Tags(filter_invalid_xdata_group_codes(tags)) for tags in xdata])
 
     def __len__(self):
         return len(self.data)
@@ -75,9 +73,7 @@ class XData:
             else:
                 raise DXFValueError(f"found invalid XDATA group code in {tags}")
 
-    def add(
-        self, appid: str, tags: Iterable[Union[tuple[int, Any], DXFTag]]
-    ) -> None:
+    def add(self, appid: str, tags: Iterable[Union[tuple[int, Any], DXFTag]]) -> None:
         """Add a list of DXF tags for `appid`. The `tags` argument is an
         iterable of (group code, value) tuples, where the group code has to be
         an integer value. The mandatory XDATA marker (1001, appid) is added
@@ -156,9 +152,7 @@ class XData:
         try:
             return get_named_list_from_xdata(name, xdata)
         except NotFoundException:
-            raise DXFValueError(
-                f'No data list "{name}" not found for APPID "{appid}"'
-            )
+            raise DXFValueError(f'No data list "{name}" not found for APPID "{appid}"')
 
     def set_xlist(self, appid: str, name: str, tags: Iterable) -> None:
         """Create new list `name` of XDATA `appid` with `xdata_tags` and
@@ -391,9 +385,7 @@ class XDataUserList(MutableSequence):
                 if len(value) > 255:  # XDATA limit for group code 1000
                     raise DXFValueError("string too long, max. 255 characters")
                 if "\n" in value or "\r" in value:
-                    raise DXFValueError(
-                        "found invalid line break '\\n' or '\\r'"
-                    )
+                    raise DXFValueError("found invalid line break '\\n' or '\\r'")
             code = self.group_codes.get(type(value))
             if code:
                 data.append(dxftag(code, value))

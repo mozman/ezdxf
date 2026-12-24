@@ -22,7 +22,11 @@ def from_stream(stream: TextIO, codes: Optional[set[int]] = None) -> Iterable[DX
     """
     codes = codes or set()
     codes.add(999)
-    return (tag for tag in ascii_tags_loader(stream, skip_comments=False) if tag.code in codes)
+    return (
+        tag
+        for tag in ascii_tags_loader(stream, skip_comments=False)
+        if tag.code in codes
+    )
 
 
 def from_file(filename: str, codes: Optional[set[int]] = None) -> Iterable[DXFTag]:
@@ -37,7 +41,7 @@ def from_file(filename: str, codes: Optional[set[int]] = None) -> Iterable[DXFTa
     """
     if is_dxf_file(filename):
         info = dxf_file_info(filename)
-        with open(filename, mode='rt', encoding=info.encoding) as fp:
+        with open(filename, mode="rt", encoding=info.encoding) as fp:
             yield from from_stream(fp, codes=codes)
     else:
         raise IOError(f'File "{filename}" is not a DXF file.')

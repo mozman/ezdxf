@@ -51,8 +51,7 @@ def decode_dxf_unicode(s: str) -> str:
 
 
 def has_mif_encoding(s: str) -> bool:
-    """Returns ``True`` if string `s` contains MIF encoded (``\\M+cxxxx``) characters.
-    """
+    """Returns ``True`` if string `s` contains MIF encoded (``\\M+cxxxx``) characters."""
     return bool(re.search(MIF_ENCODED, s))
 
 

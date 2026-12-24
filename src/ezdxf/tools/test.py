@@ -10,9 +10,7 @@ if TYPE_CHECKING:
 
 
 def compile_tags_without_handles(text: str) -> Iterable[DXFTag]:
-    return (
-        tag for tag in internal_tag_compiler(text) if tag.code not in (5, 105)
-    )
+    return (tag for tag in internal_tag_compiler(text) if tag.code not in (5, 105))
 
 
 def normlines(text: str) -> Sequence[str]:
@@ -23,18 +21,14 @@ def normlines(text: str) -> Sequence[str]:
 def load_section(text: str, name: str) -> list[ExtendedTags]:
     from ezdxf.lldxf.loader import load_dxf_structure
 
-    dxf = load_dxf_structure(
-        internal_tag_compiler(text), ignore_missing_eof=True
-    )
+    dxf = load_dxf_structure(internal_tag_compiler(text), ignore_missing_eof=True)
     return dxf[name]  # type: ignore
 
 
 def load_entities(text: str, name: str):
     from ezdxf.lldxf.loader import load_dxf_structure, load_dxf_entities
 
-    dxf = load_dxf_structure(
-        internal_tag_compiler(text), ignore_missing_eof=True
-    )
+    dxf = load_dxf_structure(internal_tag_compiler(text), ignore_missing_eof=True)
     return load_dxf_entities(dxf[name])  # type: ignore
 
 

@@ -61,7 +61,7 @@ class TestInplaceMethod:
         # new in v1.3.0: ACIS entities support a temporary transformation
         #
         # This way a temporary transformation of ACIS entities is stored by ezdxf.
-        # This temp. transformation has to be applied before export otherwise a warning 
+        # This temp. transformation has to be applied before export otherwise a warning
         # will be logged.
 
         msp = VirtualLayout()

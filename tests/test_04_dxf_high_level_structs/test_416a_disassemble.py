@@ -268,9 +268,7 @@ def test_2d_polyline_including_width_to_primitive():
         p = disassemble.make_primitive(e)
         assert p.is_empty is False
         assert p.path is None
-        assert (
-            p.mesh is not None
-        ), "2D polylines including width should create a mesh"
+        assert p.mesh is not None, "2D polylines including width should create a mesh"
         vertices = list(p.vertices())
         assert len(vertices) == 4
 

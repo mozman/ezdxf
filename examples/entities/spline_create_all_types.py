@@ -155,9 +155,7 @@ save(CWD / "open_spline_from_fit_points_with_end_tangents.dxf")
 # looks always the same, no matter which CAD application renders the SPLINE.
 # ------------------------------------------------------------------------------
 doc, msp = new_doc()
-spline = msp.add_spline_control_frame(
-    fit_points=points, dxfattribs={"layer": "SPLINE"}
-)
+spline = msp.add_spline_control_frame(fit_points=points, dxfattribs={"layer": "SPLINE"})
 add_fit_points(points)
 add_control_frame(spline)
 add_control_polyline(spline)
@@ -172,9 +170,7 @@ save(CWD / "open_spline_by_add_spline_control_frame.dxf")
 # which means the curve has no smooth transition at the connection point.
 # ------------------------------------------------------------------------------
 doc, msp = new_doc()
-spline = msp.add_cad_spline_control_frame(
-    closed_points, dxfattribs={"layer": "EZDXF"}
-)
+spline = msp.add_cad_spline_control_frame(closed_points, dxfattribs={"layer": "EZDXF"})
 add_control_frame(spline)
 add_control_polyline(spline)
 add_fit_points(points)

@@ -46,9 +46,7 @@ class AppID(DXFEntity):
     ) -> DXFNamespace:
         dxf = super().load_dxf_attribs(processor)
         if processor:
-            processor.fast_load_dxfattribs(
-                dxf, acdb_appid_group_codes, subclass=2
-            )
+            processor.fast_load_dxfattribs(dxf, acdb_appid_group_codes, subclass=2)
         return dxf
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:

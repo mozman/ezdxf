@@ -52,15 +52,11 @@ def test_rotated_block(drawing, tmpdir):
     create_block(drawing)
     insert_block(drawing.modelspace())
 
-    filename = str(
-        tmpdir.join("rotated_block_reference_%s.dxf" % drawing.dxfversion)
-    )
+    filename = str(tmpdir.join("rotated_block_reference_%s.dxf" % drawing.dxfversion))
     try:
         drawing.saveas(filename)
     except ezdxf.DXFError as e:
         pytest.fail(
-            "DXFError: {0} for DXF version {1}".format(
-                str(e), drawing.dxfversion
-            )
+            "DXFError: {0} for DXF version {1}".format(str(e), drawing.dxfversion)
         )
     assert os.path.exists(filename)

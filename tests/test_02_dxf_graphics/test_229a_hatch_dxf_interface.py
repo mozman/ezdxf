@@ -138,4 +138,3 @@ def test_hatch_boundary_default_state():
     assert state.textbox is False
     assert state.outermost is False
     assert state.default is True
-

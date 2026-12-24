@@ -22,9 +22,7 @@ def main():
     closed_torus.render_mesh(msp, dxfattribs={"layer": "form"})
     closed_torus.render_normals(msp, dxfattribs={"layer": "normals"})
 
-    open_torus = torus(
-        major_count=16, minor_count=16, end_angle=math.pi, caps=True
-    )
+    open_torus = torus(major_count=16, minor_count=16, end_angle=math.pi, caps=True)
     open_torus.translate(5)
     open_torus.render_mesh(msp, dxfattribs={"layer": "form"})
     open_torus.render_normals(msp, dxfattribs={"layer": "normals"})
@@ -34,9 +32,7 @@ def main():
     closed_tri_torus.render_mesh(msp, dxfattribs={"layer": "form"})
     closed_tri_torus.render_normals(msp, dxfattribs={"layer": "normals"})
 
-    open_tri_torus = torus(
-        major_count=16, minor_count=16, end_angle=math.pi, caps=True
-    )
+    open_tri_torus = torus(major_count=16, minor_count=16, end_angle=math.pi, caps=True)
     open_tri_torus.translate(5, 5)
     open_tri_torus.render_mesh(msp, dxfattribs={"layer": "form"})
     open_tri_torus.render_normals(msp, dxfattribs={"layer": "normals"})

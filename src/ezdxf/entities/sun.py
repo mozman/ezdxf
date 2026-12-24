@@ -117,12 +117,8 @@ acdb_sunstudy = DefSubclass(
         "name": DXFAttr(1),
         "description": DXFAttr(2),
         "output_type": DXFAttr(70),
-        "sheet_set_name": DXFAttr(
-            3
-        ),  # Included only if Output type is Sheet Set.
-        "use_subset": DXFAttr(
-            290
-        ),  # Included only if Output type is Sheet Set.
+        "sheet_set_name": DXFAttr(3),  # Included only if Output type is Sheet Set.
+        "use_subset": DXFAttr(290),  # Included only if Output type is Sheet Set.
         "sheet_subset_name": DXFAttr(4),
         # Included only if Output type is Sheet Set.
         "dates_from_calender": DXFAttr(291),
@@ -136,9 +132,7 @@ acdb_sunstudy = DefSubclass(
         # 95 Interval in seconds. If range of dates flag is true.
         "hours_count": DXFAttr(73),
         # 290 Hour. One entry for every hour as specified by the number of hours entry above.
-        "page_setup_wizard_handle": DXFAttr(
-            340
-        ),  # Page setup wizard hard pointer ID
+        "page_setup_wizard_handle": DXFAttr(340),  # Page setup wizard hard pointer ID
         "view_handle": DXFAttr(341),  # View hard pointer ID
         "visual_style_handle": DXFAttr(342),  # Visual Style ID
         "shade_plot_type": DXFAttr(74),

@@ -29,9 +29,7 @@ def main():
     # build solid union
     union = CSG(cube1) + CSG(cylinder1)
     # convert to mesh and render mesh to modelspace
-    union.mesh().merge_coplanar_faces().render_mesh(
-        msp, dxfattribs={"color": 1}
-    )
+    union.mesh().merge_coplanar_faces().render_mesh(msp, dxfattribs={"color": 1})
 
     # build solid difference
     difference = CSG(cube1) - CSG(cylinder1)
@@ -43,9 +41,7 @@ def main():
     # build solid intersection
     intersection = CSG(cube1) * CSG(cylinder1)
     # convert to mesh, translate mesh and render mesh to modelspace
-    intersection.mesh().translate(2.75).render_mesh(
-        msp, dxfattribs={"color": 5}
-    )
+    intersection.mesh().translate(2.75).render_mesh(msp, dxfattribs={"color": 5})
 
     doc.saveas(CWD / "pycsg01.dxf")
 

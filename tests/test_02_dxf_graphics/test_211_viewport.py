@@ -333,9 +333,7 @@ class TestFrozenLayers:
     def test_is_a_specific_layer_frozen(self, vp):
         vp.freeze("MyLayer")
         assert vp.is_frozen("MyLayer") is True
-        assert (
-            vp.is_frozen("MYLAYER") is True
-        ), "layer names are case insensitive!"
+        assert vp.is_frozen("MYLAYER") is True, "layer names are case insensitive!"
         assert vp.is_frozen("OTHER_LAYER") is False
 
     def test_thaw_a_specific_layer(self, vp):
@@ -397,12 +395,14 @@ def test_invalid_aspect_ratio():
 
 
 def test_modelspace_limits():
-    vp: Viewport = Viewport.new(dxfattribs={
-        "width": 3.0,
-        "height": 2.0,
-        "view_center_point": (5, 7),
-        "view_height": 6.0,
-    })
+    vp: Viewport = Viewport.new(
+        dxfattribs={
+            "width": 3.0,
+            "height": 2.0,
+            "view_center_point": (5, 7),
+            "view_height": 6.0,
+        }
+    )
     # view_width = 4.0
     x0, y0, x1, y1 = vp.get_modelspace_limits()
     assert x0 == pytest.approx(0.5)
@@ -412,13 +412,15 @@ def test_modelspace_limits():
 
 
 def test_modelspace_limits_rotated():
-    vp: Viewport = Viewport.new(dxfattribs={
-        "width": 2.0,
-        "height": 1.0,
-        "view_center_point": (2, 2),
-        "view_height": 2.0,
-        "view_twist_angle": 90
-    })
+    vp: Viewport = Viewport.new(
+        dxfattribs={
+            "width": 2.0,
+            "height": 1.0,
+            "view_center_point": (2, 2),
+            "view_height": 2.0,
+            "view_twist_angle": 90,
+        }
+    )
     # view_width = 4.0
     x0, y0, x1, y1 = vp.get_modelspace_limits()
     assert x0 == pytest.approx(1.0)

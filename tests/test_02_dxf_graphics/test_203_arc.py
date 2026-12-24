@@ -140,9 +140,7 @@ def test_load_from_text(entity):
     assert entity.dxf.end_angle == 360
 
 
-@pytest.mark.parametrize(
-    "txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)]
-)
+@pytest.mark.parametrize("txt,ver", [(ENTITY_R2000, DXF2000), (ENTITY_R12, DXF12)])
 def test_write_dxf(txt, ver):
     expected = basic_tags_from_text(txt)
     arc = TEST_CLASS.from_text(txt)
@@ -310,9 +308,9 @@ def test_30_deg_arc_reflexion(reflexion, angle):
     )
     x, y, z = reflexion
     arc.transform(Matrix44.scale(x, y, z))
-    assert arc_angle_span_deg(
-        arc.dxf.start_angle, arc.dxf.end_angle
-    ) == pytest.approx(angle)
+    assert arc_angle_span_deg(arc.dxf.start_angle, arc.dxf.end_angle) == pytest.approx(
+        angle
+    )
 
 
 MALFORMED_ARC = """0

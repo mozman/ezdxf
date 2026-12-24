@@ -67,9 +67,7 @@ class XLine(DXFGraphic):
     def transform(self, m: Matrix44) -> XLine:
         """Transform the XLINE/RAY entity by transformation matrix `m` inplace."""
         self.dxf.start = m.transform(self.dxf.start)
-        self.dxf.unit_vector = m.transform_direction(
-            self.dxf.unit_vector
-        ).normalize()
+        self.dxf.unit_vector = m.transform_direction(self.dxf.unit_vector).normalize()
         self.post_transform(m)
         return self
 

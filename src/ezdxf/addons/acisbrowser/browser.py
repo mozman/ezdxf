@@ -113,9 +113,7 @@ class AcisStructureBrowser(QtWidgets.QMainWindow):
             self.export_raw_entity,
             shortcut="Ctrl+W",
         )
-        self._quit_action = self.make_action(
-            "&Quit", self.close, shortcut="Ctrl+Q"
-        )
+        self._quit_action = self.make_action("&Quit", self.close, shortcut="Ctrl+Q")
 
     def make_action(
         self,
@@ -180,8 +178,10 @@ class AcisStructureBrowser(QtWidgets.QMainWindow):
         assert self.doc is not None
         dxfversion = self.doc.dxfversion
         acis_type = "SAB" if dxfversion >= "AC1027" else "SAT"
-        return f"Loaded DXF file has version {self.doc.acad_release}/{dxfversion}" \
-               f" and contains {acis_type} data"
+        return (
+            f"Loaded DXF file has version {self.doc.acad_release}/{dxfversion}"
+            f" and contains {acis_type} data"
+        )
 
     def set_acis_entities(self, entities: list[AcisData]):
         self.acis_entities = entities
@@ -294,4 +294,3 @@ def write_data(entity: AcisData, path: str):
             fp.write("\n".join(entity.lines))
     except IOError:
         pass
-

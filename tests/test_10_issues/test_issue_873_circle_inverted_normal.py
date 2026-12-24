@@ -7,6 +7,7 @@ from ezdxf.lldxf.tags import Tags
 from ezdxf.proxygraphic import ProxyGraphic
 from ezdxf.query import EntityQuery
 
+
 @pytest.fixture(scope="module")
 def proxy_graphic() -> bytes:
     data = Tags.from_text(TAGS)
@@ -18,7 +19,7 @@ def test_loaded_data(proxy_graphic: bytes):
 
 
 def test_circle_with_inverted_normal(proxy_graphic: bytes):
-    """ The circle has a normal vector but center is in WCS.
+    """The circle has a normal vector but center is in WCS.
 
     It's not clear if all coordinates in proxy graphics are WCS coordinates even for OCS
     entities - the ODA documentation about proxy graphic has no information about that
@@ -114,6 +115,5 @@ C3540000002000000002000000A631C74F48A060407CD8175C8281734000000000000000005D1249
 """
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])
-

@@ -66,7 +66,7 @@ class TestCustomJSONBackend:
 
     def test_draw_filled_polygon(
         self, backend: json.CustomJSONBackend, properties: BackendProperties
-    ):  
+    ):
         polygon = BkPoints2d(Vec2.list([(0, 0), (2, 0), (1, 1)]))
         backend.draw_filled_polygon(polygon, properties)
         result = backend.get_json_data()
@@ -79,7 +79,9 @@ class TestCustomJSONBackend:
     ):
         backend.draw_point(Vec2(13, 17), properties)
         result = backend.get_string(indent=4)
-        assert result == """[
+        assert (
+            result
+            == """[
     {
         "type": "point",
         "properties": {
@@ -93,6 +95,8 @@ class TestCustomJSONBackend:
         ]
     }
 ]"""
+        )
+
 
 if __name__ == "__main__":
     pytest.main([__file__])

@@ -22,8 +22,8 @@ def test_duplicate_handle_loading_error(doc):
     block_record = doc.block_records.get("*Model_Space")
     block_record.audit(auditor)
     assert len(auditor.fixes) == 1
-    assert len(msp) == count-1
+    assert len(msp) == count - 1
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     pytest.main([__file__])

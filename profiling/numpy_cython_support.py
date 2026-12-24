@@ -31,8 +31,6 @@ def profile(text, func, runs):
 RUNS = 100_000
 
 print(f"Profiling Cython support module for numpy arrays:")
-print(
-    f"Test array has {len(VEC2_LIST)} vertices."
-)
+print(f"Test array has {len(VEC2_LIST)} vertices.")
 profile(f"has_clockwise_orientation() Vec2 {RUNS}:", has_cw_vec2, RUNS)
 profile(f"np_support.has_clockwise_orientation() {RUNS}:", has_cw_numpy, RUNS)

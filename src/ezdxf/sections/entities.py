@@ -54,8 +54,7 @@ class EntitySection:
             yield entity
 
     def __len__(self) -> int:
-        """Returns the count of all entities in the modelspace and the active paperspace.
-        """
+        """Returns the count of all entities in the modelspace and the active paperspace."""
         assert self.doc is not None
         layouts = self.doc.layouts
         return len(layouts.modelspace()) + len(layouts.active_layout())
@@ -65,9 +64,10 @@ class EntitySection:
     def _build(self, entities: Iterator[DXFEntity]) -> None:
         assert self.doc is not None
         section_head = cast("DXFTagStorage", next(entities))
-        if section_head.dxftype() != "SECTION" or section_head.base_class[
-            1
-        ] != (2, "ENTITIES"):
+        if section_head.dxftype() != "SECTION" or section_head.base_class[1] != (
+            2,
+            "ENTITIES",
+        ):
             raise const.DXFStructureError(
                 "Critical structure error in ENTITIES section."
             )
@@ -80,9 +80,7 @@ class EntitySection:
                 paperspace = 0
             elif handle == psp_layout_key:
                 paperspace = 1
-            elif entity.dxf.hasattr(
-                "paperspace"
-            ):  # paperspace flag as fallback
+            elif entity.dxf.hasattr("paperspace"):  # paperspace flag as fallback
                 paperspace = entity.dxf.paperspace
 
             if paperspace:

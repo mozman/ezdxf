@@ -36,13 +36,13 @@ def circle3p(a: Vec3, b: Vec3, c: Vec3) -> CircleOCS | None:
     # transform vertices from WCS to OCS
     o0, o1, o2 = ocs.points_from_wcs([a, b, c])
     elevation = o0.z
-    # All three points have the same elevation! 
-    # That's the basic concept of the OCS, all points in the xy-plane of the OCS have 
-    # the same z-distance from the origin. The xy-plane of the OCS is the construction 
+    # All three points have the same elevation!
+    # That's the basic concept of the OCS, all points in the xy-plane of the OCS have
+    # the same z-distance from the origin. The xy-plane of the OCS is the construction
     # plane for 2D entities.
     circle2d = ConstructionCircle.from_3p(o0, o1, o2)
 
-    # The entity coordinates (center for CIRCLE) are stored as OCS coordinates and the 
+    # The entity coordinates (center for CIRCLE) are stored as OCS coordinates and the
     # extrusion vector defines the OCS.
     center = Vec3(circle2d.center.x, circle2d.center.y, elevation)
     return CircleOCS(center, circle2d.radius, extrusion)

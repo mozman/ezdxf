@@ -133,9 +133,7 @@ def radius_default_inside(dxfversion=DXFVERSION, delta=10, dimtmove=0):
         add_dim(x + 6 * delta, y, dimtad=4)  # below
 
     doc.set_modelspace_vport(height=3 * delta)
-    doc.saveas(
-        CWD / f"dim_radius_{dxfversion}_default_inside_dimtmove_{dimtmove}.dxf"
-    )
+    doc.saveas(CWD / f"dim_radius_{dxfversion}_default_inside_dimtmove_{dimtmove}.dxf")
 
 
 def radius_default_outside_horizontal(dxfversion=DXFVERSION, delta=10):
@@ -246,9 +244,7 @@ def radius_user_defined_outside_horizontal(dxfversion=DXFVERSION, delta=15):
         add_dim(x + 6 * delta, y, 5, dimtad=4)  # below
 
     doc.set_modelspace_vport(height=3 * delta, center=(4.5 * delta, 0))
-    doc.saveas(
-        CWD / f"dim_radius_{dxfversion}_user_defined_outside_horizontal.dxf"
-    )
+    doc.saveas(CWD / f"dim_radius_{dxfversion}_user_defined_outside_horizontal.dxf")
 
 
 def radius_user_defined_inside(dxfversion=DXFVERSION, delta=10, dimtmove=0):
@@ -280,8 +276,7 @@ def radius_user_defined_inside(dxfversion=DXFVERSION, delta=10, dimtmove=0):
 
     doc.set_modelspace_vport(height=3 * delta, center=(4.5 * delta, 0))
     doc.saveas(
-        CWD
-        / f"dim_radius_{dxfversion}_user_defined_inside_dimtmove_{dimtmove}.dxf"
+        CWD / f"dim_radius_{dxfversion}_user_defined_inside_dimtmove_{dimtmove}.dxf"
     )
 
 
@@ -311,9 +306,7 @@ def radius_user_defined_inside_horizontal(dxfversion=DXFVERSION, delta=10):
         add_dim(x + 6 * delta, y, 1, dimtad=4)  # below
 
     doc.set_modelspace_vport(height=3 * delta, center=(4.5 * delta, 0))
-    doc.saveas(
-        CWD / f"dim_radius_{dxfversion}_user_defined_inside_horizontal.dxf"
-    )
+    doc.saveas(CWD / f"dim_radius_{dxfversion}_user_defined_inside_horizontal.dxf")
 
 
 def radius_3d(dxfversion=DXFVERSION, delta=10):

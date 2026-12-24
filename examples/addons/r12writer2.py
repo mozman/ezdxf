@@ -30,15 +30,11 @@ with r12writer(CWD / "quick_and_dirty_dxf_r12.dxf") as dxf:
 
 with r12writer(CWD / "many_circles.dxf") as dxf:
     for i in range(CIRCLE_COUNT):
-        dxf.add_circle(
-            (MAX_X_COORD * random(), MAX_Y_COORD * random()), radius=2
-        )
+        dxf.add_circle((MAX_X_COORD * random(), MAX_Y_COORD * random()), radius=2)
 
 with r12writer(CWD / "many_circles_bin.dxf", fmt="bin") as dxf:
     for i in range(CIRCLE_COUNT):
-        dxf.add_circle(
-            (MAX_X_COORD * random(), MAX_Y_COORD * random()), radius=2
-        )
+        dxf.add_circle((MAX_X_COORD * random(), MAX_Y_COORD * random()), radius=2)
 
 LINETYPES = [
     "CONTINUOUS",

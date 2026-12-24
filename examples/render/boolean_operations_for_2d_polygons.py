@@ -89,9 +89,7 @@ def this_does_not_work():
 def fixed_union_of_two_squares():
     # This example fixes the union problem of "this_does_not_work" by shifting
     # the second square just a little:
-    execute_all_operations(
-        SQUARE1, list(translate(SQUARE2, (-0.001, 0))), "ts2"
-    )
+    execute_all_operations(SQUARE1, list(translate(SQUARE2, (-0.001, 0))), "ts2")
 
 
 if __name__ == "__main__":
