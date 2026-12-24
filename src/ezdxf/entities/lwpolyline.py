@@ -14,6 +14,7 @@ from typing_extensions import TypeAlias, Self
 import array
 import copy
 from contextlib import contextmanager
+import numpy as np
 from ezdxf.math import Vec3, Matrix44, Z_AXIS
 from ezdxf.math.transformtools import OCSTransform, NonUniformScalingError
 from ezdxf.lldxf import validator
@@ -299,8 +300,26 @@ class LWPolyline(DXFGraphic):
             format: format string, default is "xyseb", see: `format codes`_
 
         """
-        for point in points:
-            self.lwpoints.append(point, format=format)
+        # A generator can read the previous vertex before it yields the next one.
+        if (
+            type(points) is not list
+            and type(points) is not tuple
+            and type(points) is not np.ndarray
+        ) or len(points) < 2:
+            for point in points:
+                self.lwpoints.append(point, format=format)
+            return
+
+        # Extend the NumPy array once instead of copying it for each vertex.
+        data = array.array("d")
+        try:
+            for point in points:
+                data.extend(compile_array(point, format=format))
+        finally:
+            # Keep the valid vertices if a later point raises an exception.
+            if data:
+                vertices = np.frombuffer(data, dtype=np.float64)
+                self.lwpoints.extend(vertices.reshape(-1, self.lwpoints.VERTEX_SIZE))
 
     @contextmanager
     def points(self, format: str = DEFAULT_FORMAT) -> Iterator[list[Sequence[float]]]:
