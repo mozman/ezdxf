@@ -96,6 +96,10 @@
 		- {{pr 1547}}
 	- BUGFIX: Fix `r12writer` for text outside of cp1252 and for format code v
 		- {{pr 1551}}
+	- BUGFIX: Keep the pitch of `path.helix()` for less than 4 segments
+		- {{pr 1555}}
+	- BUGFIX: Fix twisted and inverted profiles in `forms.sweep()`
+		- {{pr 1557}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
