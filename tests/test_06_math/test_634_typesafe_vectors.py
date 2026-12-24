@@ -217,6 +217,18 @@ class TestAsVec2Array:
         with pytest.raises(TypeError):
             as_vec2_array([(0, 0), "12"])
 
+    def test_read_only_non_contiguous_array_is_not_mutated(self):
+        data = np.arange(24, dtype=np.float64).reshape(4, 6)
+        view = data[:, ::2]
+        assert not view.flags.c_contiguous
+        expected = view.copy()
+        data.flags.writeable = False
+        result = as_vec2_array(view)
+        assert result.shape == (4, 2)
+        assert np.array_equal(result, view[:, :2])
+        assert np.array_equal(data, np.arange(24, dtype=np.float64).reshape(4, 6))
+        assert np.array_equal(view, expected)
+
 
 class TestAsVec3Array:
     def test_accepts_float_array_and_slices_extra_columns(self):
@@ -326,3 +338,15 @@ class TestAsVec3Array:
     def test_rejects_invalid_sequence_items(self):
         with pytest.raises(TypeError):
             as_vec3_array([(0, 0, 0), "12"])
+
+    def test_read_only_non_contiguous_array_is_not_mutated(self):
+        data = np.arange(24, dtype=np.float64).reshape(4, 6)
+        view = data[:, ::2]
+        assert not view.flags.c_contiguous
+        expected = view.copy()
+        data.flags.writeable = False
+        result = as_vec3_array(view)
+        assert result.shape == (4, 3)
+        assert np.array_equal(result, view)
+        assert np.array_equal(data, np.arange(24, dtype=np.float64).reshape(4, 6))
+        assert np.array_equal(view, expected)

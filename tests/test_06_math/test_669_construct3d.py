@@ -208,6 +208,10 @@ class TestBestFitNormal:
         with pytest.raises(TypeError):
             best_fit_normal(vertices)
 
+    def test_rejects_collinear_vertices(self):
+        with pytest.raises(ZeroDivisionError):
+            best_fit_normal([(0, 0, 0), (1, 0, 0), (2, 0, 0)])
+
 
 class TestDistancePointLine3d:
     def test_short_line_far_from_origin(self):
@@ -247,6 +251,20 @@ class TestSubdivide:
         assert len(result) == 4
         assert sum(_triangle_area(tri) for tri in result) == pytest.approx(3.0)
         assert all(_triangle_area(tri) > 0.0 for tri in result)
+
+    def test_subdivide_convex_ngon_uses_center_vertex(self):
+        shape = Vec3.list([(0, 0), (2, 0), (2, 2), (1, 3), (0, 2)])
+        center = Vec3.sum(shape) / len(shape)
+        result = list(subdivide_ngons([shape]))
+        assert len(result) == 5
+        assert all(any(vertex == center for vertex in tri) for tri in result)
+        assert sum(_triangle_area(tri) for tri in result) == pytest.approx(5.0)
+        assert all(_triangle_area(tri) > 0.0 for tri in result)
+
+    def test_subdivide_degenerate_ngon_raises_value_error(self):
+        shape = [(0, 0, 0), (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0)]
+        with pytest.raises(ValueError, match="degenerate face"):
+            list(subdivide_ngons([shape]))
 
     def test_subdivide_ngons_rejects_invalid_max_vertex_count(self):
         shape = Vec3.list([(0, 0), (2, 0), (2, 2), (0, 2)])
@@ -309,6 +327,16 @@ class TestSphericalEnvelope:
         assert center.isclose((0, 0, 0))
         assert radius == pytest.approx(1.0)
 
+    def test_large_coordinates_do_not_overflow(self):
+        center, radius = spherical_envelope([(0, 0, 0), (1e200, 0, 0)])
+        assert center.isclose((5e199, 0, 0))
+        assert radius == pytest.approx(5e199, rel=1e-12)
+
+    def test_huge_coordinates_do_not_overflow_centroid(self):
+        center, radius = spherical_envelope([(1e308, 0, 0)] * 3)
+        assert center.isclose((1e308, 0, 0))
+        assert radius == 0.0
+
 
 class TestInscribeCircleTangentLength:
     @pytest.mark.parametrize("radius", [math.nan, math.inf, -math.inf])
@@ -357,6 +385,18 @@ class TestHasMatrix3dStretchingValidation:
         with pytest.raises(ValueError, match="non-finite directions"):
             has_matrix_3d_stretching(m)
 
+    @pytest.mark.parametrize("scale", [(1, 1, 1), (2, 2, 2)])
+    def test_uniform_scaling_is_not_stretching(self, scale):
+        assert has_matrix_3d_stretching(Matrix44.scale(*scale)) is False
+
+    @pytest.mark.parametrize("scale", [(2, 1, 1), (1, 2, 1), (1, 1, 2)])
+    def test_non_uniform_scaling_is_stretching(self, scale):
+        assert has_matrix_3d_stretching(Matrix44.scale(*scale)) is True
+
+    def test_tolerance(self):
+        assert has_matrix_3d_stretching(Matrix44.scale(1.0, 1.0 + 1e-10, 1.0)) is False
+        assert has_matrix_3d_stretching(Matrix44.scale(1.0, 1.0 + 1e-8, 1.0)) is True
+
 
 class TestPlanarAndNormalValidation:
     def test_is_planar_face_validates_tolerance(self):
@@ -365,6 +405,8 @@ class TestPlanarAndNormalValidation:
             is_planar_face(face, abs_tol=-1.0)
         with pytest.raises(ValueError):
             is_planar_face(face, abs_tol=math.nan)
+        with pytest.raises(ValueError):
+            is_planar_face(face, abs_tol=math.inf)
         with pytest.raises(TypeError):
             is_planar_face(face, abs_tol="1e-9")
 
@@ -399,9 +441,15 @@ class TestPolygonIntersectionValidation:
         with pytest.raises(ValueError):
             intersection_line_line_3d(line1, line2, abs_tol=-1.0)
         with pytest.raises(ValueError):
+            intersection_line_line_3d(line1, line2, abs_tol=math.inf)
+        with pytest.raises(ValueError):
             intersection_line_line_3d(((math.nan, 0, 0), (2, 0, 0)), line2)
         with pytest.raises(ValueError):
             intersection_line_line_3d(line1, ((1, math.inf, 0), (1, 1, 0)))
+        with pytest.raises(ValueError, match="exactly 2 points"):
+            intersection_line_line_3d([(0, 0, 0)], line2)
+        with pytest.raises(ValueError, match="exactly 2 points"):
+            intersection_line_line_3d(line1, [(1, -1, 0), (1, 1, 0), (1, 2, 0)])
 
     def test_intersection_line_validates_inputs(self):
         with pytest.raises(ValueError):
@@ -412,6 +460,10 @@ class TestPolygonIntersectionValidation:
             intersection_line_polygon_3d(
                 (0, 0, 0), (0, 0, 5), self.polygon, abs_tol=-1.0
             )
+        with pytest.raises(ValueError):
+            intersection_line_polygon_3d(
+                (0, 0, 0), (0, 0, 5), self.polygon, abs_tol=math.inf
+            )
 
     def test_intersection_ray_validates_inputs(self):
         with pytest.raises(ValueError):
@@ -420,6 +472,10 @@ class TestPolygonIntersectionValidation:
             intersection_ray_polygon_3d((0, 0, 0), (0, math.inf, 0), self.polygon)
         with pytest.raises(ValueError):
             intersection_ray_polygon_3d((0, 0, 0), Z_AXIS, self.polygon, abs_tol=-1.0)
+        with pytest.raises(ValueError):
+            intersection_ray_polygon_3d(
+                (0, 0, 0), Z_AXIS, self.polygon, abs_tol=math.inf
+            )
 
     def test_rejects_short_polygon(self):
         with pytest.raises(ValueError, match="3 or more vertices required"):
@@ -435,6 +491,23 @@ class TestFrontFacesValidation:
         right = Vec3.list([(0, -1, 1), (1, -1, 1), (1, 1, 1), (0, 1, 1)])
         assert front_faces_intersect_face_normal([left, right], detector) == 1
 
+    def test_deduplicates_intersections_with_tolerance(self):
+        detector = Vec3.list([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)])
+        face1 = Vec3.list([(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)])
+        z = 1.0 + 1e-7
+        face2 = Vec3.list([(-1, -1, z), (1, -1, z), (1, 1, z), (-1, 1, z)])
+        assert front_faces_intersect_face_normal([face1, face2], detector) == 2
+        assert (
+            front_faces_intersect_face_normal([face1, face2], detector, abs_tol=1e-6)
+            == 1
+        )
+
+    def test_ignores_short_faces(self):
+        detector = Vec3.list([(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)])
+        face = Vec3.list([(-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1)])
+        short_face = [(-1, -1, 1), (1, -1, 1)]
+        assert front_faces_intersect_face_normal([short_face, face], detector) == 1
+
     def test_validates_tolerance(self):
         face = [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)]
         with pytest.raises(ValueError):
@@ -442,7 +515,11 @@ class TestFrontFacesValidation:
         with pytest.raises(ValueError):
             front_faces_intersect_face_normal([face], face, abs_tol=math.nan)
         with pytest.raises(ValueError):
+            front_faces_intersect_face_normal([face], face, abs_tol=math.inf)
+        with pytest.raises(ValueError):
             is_face_normal_pointing_outwards([face], face, abs_tol=-1.0)
+        with pytest.raises(ValueError):
+            is_face_normal_pointing_outwards([face], face, abs_tol=math.inf)
 
     def test_validates_face_vertices(self):
         face = [(0, 0, 0), (1, 0, 0), (math.nan, 1, 0), (0, 1, 0)]

@@ -657,7 +657,7 @@ Plane
 -----
 
 
-.. autoclass:: Plane(normal: Vec3, distance: float)
+.. autoclass:: Plane(normal: UVec, distance: float)
 
     .. autoattribute:: normal
 

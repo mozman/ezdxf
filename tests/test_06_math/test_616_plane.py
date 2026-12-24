@@ -232,6 +232,8 @@ class TestPlaneValidation:
         plane = Plane(Z_AXIS, 5)
         with pytest.raises(ValueError):
             plane.is_coplanar_vertex((0, 0, 5), -1e-9)
+        with pytest.raises(ValueError):
+            plane.is_coplanar_vertex((0, 0, 5), math.inf)
         with pytest.raises(TypeError):
             plane.is_coplanar_vertex((0, 0, 5), "1e-9")
 
@@ -255,6 +257,8 @@ class TestPlaneValidation:
             plane.intersect_line((0, 0, 0), (0, math.inf, 10))
         with pytest.raises(ValueError):
             plane.intersect_line((0, 0, 0), (0, 0, 10), abs_tol=-1.0)
+        with pytest.raises(ValueError):
+            plane.intersect_line((0, 0, 0), (0, 0, 10), abs_tol=math.inf)
         with pytest.raises(TypeError):
             plane.intersect_line((0, 0, 0), (0, 0, 10), abs_tol="1e-9")
 
@@ -275,6 +279,8 @@ class TestPlaneValidation:
             plane.vertex_location_state((math.nan, 0, 0))
         with pytest.raises(ValueError):
             plane.vertex_location_state((0, 0, 5), abs_tol=-1.0)
+        with pytest.raises(ValueError):
+            plane.vertex_location_state((0, 0, 5), abs_tol=math.inf)
 
 
 class TestSplitPolygonValidation:
@@ -287,6 +293,11 @@ class TestSplitPolygonValidation:
         polygon = [(0, 0, 0), (1, 0, 0), (math.nan, 1, 0)]
         with pytest.raises(ValueError):
             split_polygon_by_plane(polygon, Plane(Z_AXIS, 0))
+
+    def test_rejects_invalid_plane_type(self):
+        polygon = forms.square(center=True)
+        with pytest.raises(TypeError, match="Plane"):
+            split_polygon_by_plane(polygon, "invalid")
 
     @pytest.mark.parametrize("abs_tol", [-1.0, math.nan, math.inf])
     def test_rejects_invalid_tolerance(self, abs_tol):

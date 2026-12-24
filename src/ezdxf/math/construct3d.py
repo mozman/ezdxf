@@ -56,13 +56,13 @@ def _is_convex_face(vertices: Sequence[Vec3]) -> bool:
     try:
         normal = safe_normal_vector(vertices)
     except ZeroDivisionError:
-        return True
+        raise ValueError("cannot subdivide a degenerate face") from None
     ocs = OCS(normal)
     projected = [Vec2(point) for point in ocs.points_from_wcs(vertices)]
     return is_convex_polygon_2d(projected)
 
 
-def is_planar_face(face: Sequence[Vec3], abs_tol=1e-9) -> bool:
+def is_planar_face(face: Sequence[UVec], abs_tol=1e-9) -> bool:
     """Return ``True`` if the sequence of vertices is a planar face.
 
     Args:
@@ -100,7 +100,7 @@ def is_planar_face(face: Sequence[Vec3], abs_tol=1e-9) -> bool:
 
 
 def subdivide_face(
-    face: Sequence[Vec3], quads: bool = True
+    face: Sequence[UVec], quads: bool = True
 ) -> Iterator[Sequence[Vec3]]:
     """Subdivide a face by subdividing edges and adding a center vertex.
 
@@ -136,7 +136,7 @@ def subdivide_face(
 
 
 def subdivide_ngons(
-    faces: Iterable[Sequence[Vec3]],
+    faces: Iterable[Sequence[UVec]],
     max_vertex_count=4,
 ) -> Iterator[Sequence[Vec3]]:
     """Subdivide ngons into triangles.
@@ -156,8 +156,9 @@ def subdivide_ngons(
     Raises:
         TypeError: a vertex is not a point compatible object, or
             `max_vertex_count` cannot be compared to an integer
-        ValueError: a vertex has non-finite coordinates, or
-            `max_vertex_count` is less than 3
+        ValueError: a vertex has non-finite coordinates,
+            `max_vertex_count` is less than 3, or a face with more than
+            `max_vertex_count` vertices is degenerate
 
     """
     if max_vertex_count < 3:
@@ -176,7 +177,7 @@ def subdivide_ngons(
             yield from mapbox_earcut_3d(vertices)
 
 
-def normal_vector_3p(a: Vec3, b: Vec3, c: Vec3) -> Vec3:
+def normal_vector_3p(a: UVec, b: UVec, c: UVec) -> Vec3:
     """Return the normal vector for 3 points.
 
     The normal vector is the normalized cross product :code:`(b - a) x (c - a)`.
@@ -201,7 +202,7 @@ def normal_vector_3p(a: Vec3, b: Vec3, c: Vec3) -> Vec3:
     return (b - a).cross(c - a).normalize()
 
 
-def safe_normal_vector(vertices: Sequence[Vec3]) -> Vec3:
+def safe_normal_vector(vertices: Sequence[UVec]) -> Vec3:
     """Return the normal vector for a face or polygon defined by 3 or more
     vertices.
 
@@ -249,8 +250,8 @@ def best_fit_normal(vertices: Iterable[UVec]) -> Vec3:
     Raises:
         TypeError: a vertex is not a point compatible object, or a NumPy array
             does not contain real numbers
-        ValueError: fewer than 3 vertices are provided, a vertex has
-            non-finite coordinates, or the vertices do not define a plane
+        ValueError: fewer than 3 vertices are provided, or a vertex has
+            non-finite coordinates
         ZeroDivisionError: the vertices are collinear or coincident
 
     """
@@ -271,7 +272,7 @@ def best_fit_normal(vertices: Iterable[UVec]) -> Vec3:
     return Vec3(nx, ny, nz).normalize()
 
 
-def distance_point_line_3d(point: Vec3, start: Vec3, end: Vec3) -> float:
+def distance_point_line_3d(point: UVec, start: UVec, end: UVec) -> float:
     """Return the normal distance from `point` to a 3D line.
 
     Args:
@@ -299,8 +300,8 @@ def distance_point_line_3d(point: Vec3, start: Vec3, end: Vec3) -> float:
 
 
 def intersection_line_line_3d(
-    line1: Sequence[Vec3],
-    line2: Sequence[Vec3],
+    line1: Sequence[UVec],
+    line2: Sequence[UVec],
     virtual: bool = True,
     abs_tol: float = 1e-10,
 ) -> Optional[Vec3]:
@@ -320,14 +321,20 @@ def intersection_line_line_3d(
     Raises:
         TypeError: an input is not point compatible, or `abs_tol` is not a
             real number
-        ValueError: an input has non-finite coordinates, or `abs_tol` is
-            negative or non-finite
+        ValueError: an input has non-finite coordinates, a line has not
+            exactly two points, or `abs_tol` is negative or non-finite
         ZeroDivisionError: a line has zero length
 
     """
     from ezdxf.math import intersection_ray_ray_3d, BoundingBox
 
     tolerance = as_tolerance(abs_tol)
+    line1 = tuple(line1)
+    line2 = tuple(line2)
+    if len(line1) != 2:
+        raise ValueError("line1 must have exactly 2 points")
+    if len(line2) != 2:
+        raise ValueError("line2 must have exactly 2 points")
     line1 = tuple(as_vec3(point, "point") for point in line1)
     line2 = tuple(as_vec3(point, "point") for point in line2)
     res = intersection_ray_ray_3d(line1, line2, tolerance)
@@ -411,7 +418,7 @@ class Plane:
 
     __slots__ = ("_normal", "_distance_from_origin")
 
-    def __init__(self, normal: Vec3, distance: float):
+    def __init__(self, normal: UVec, distance: float):
         n = as_vec3(normal, "normal")
         if n.magnitude == 0.0:
             raise ValueError("invalid plane normal")
@@ -438,7 +445,7 @@ class Plane:
         return self._normal * self._distance_from_origin
 
     @classmethod
-    def from_3p(cls, a: Vec3, b: Vec3, c: Vec3) -> "Plane":
+    def from_3p(cls, a: UVec, b: UVec, c: UVec) -> "Plane":
         """Return a new plane from 3 points in space.
 
         Args:
@@ -502,7 +509,7 @@ class Plane:
             return NotImplemented
         return self.vector == other.vector
 
-    def signed_distance_to(self, v: Vec3) -> float:
+    def signed_distance_to(self, v: UVec) -> float:
         """Return the signed distance of vertex `v` to the plane.
 
         A positive distance places `v` in front of the plane in the direction
@@ -523,7 +530,7 @@ class Plane:
         vertex = as_vec3(v, "vertex")
         return self._normal.dot(vertex) - self._distance_from_origin
 
-    def distance_to(self, v: Vec3) -> float:
+    def distance_to(self, v: UVec) -> float:
         """Return the absolute distance of vertex `v` to the plane.
 
         Args:
@@ -539,7 +546,7 @@ class Plane:
         """
         return math.fabs(self.signed_distance_to(v))
 
-    def is_coplanar_vertex(self, v: Vec3, abs_tol=1e-9) -> bool:
+    def is_coplanar_vertex(self, v: UVec, abs_tol=1e-9) -> bool:
         """Return ``True`` if vertex `v` is coplanar with the plane.
 
         Args:
@@ -605,7 +612,7 @@ class Plane:
         return False
 
     def intersect_line(
-        self, start: Vec3, end: Vec3, *, coplanar=True, abs_tol=PLANE_EPSILON
+        self, start: UVec, end: UVec, *, coplanar=True, abs_tol=PLANE_EPSILON
     ) -> Optional[Vec3]:
         """Return the intersection point of the 3D line from `start` to `end`
         and the plane.
@@ -647,7 +654,7 @@ class Plane:
         weight = (self._distance_from_origin - n.dot(start)) / denominator
         return start.lerp(end, weight)
 
-    def intersect_ray(self, origin: Vec3, direction: Vec3) -> Optional[Vec3]:
+    def intersect_ray(self, origin: UVec, direction: UVec) -> Optional[Vec3]:
         """Return the intersection point of the infinite 3D ray defined by
         `origin` and `direction` and the plane.
 
@@ -677,7 +684,7 @@ class Plane:
         return origin + (direction * weight)
 
     def vertex_location_state(
-        self, vertex: Vec3, abs_tol=PLANE_EPSILON
+        self, vertex: UVec, abs_tol=PLANE_EPSILON
     ) -> PlaneLocationState:
         """Return the location state of `vertex` relative to the plane.
 
@@ -707,7 +714,7 @@ class Plane:
 
 
 def split_polygon_by_plane(
-    polygon: Iterable[Vec3],
+    polygon: Iterable[UVec],
     plane: Plane,
     *,
     coplanar=True,
@@ -727,12 +734,14 @@ def split_polygon_by_plane(
         :class:`Vec3` objects
 
     Raises:
-        TypeError: a vertex is not a point compatible object, or `abs_tol` is
-            not a real number
+        TypeError: `plane` is not a :class:`Plane` object, a vertex is not a
+            point compatible object, or `abs_tol` is not a real number
         ValueError: fewer than 3 vertices are provided, a vertex has non-finite
             coordinates, or `abs_tol` is negative or non-finite
 
     """
+    if not isinstance(plane, Plane):
+        raise TypeError("plane must be a Plane object")
     tolerance = as_tolerance(abs_tol)
     vertices = [as_vec3(vertex, "vertex") for vertex in polygon]
     if len(vertices) < 3:
@@ -792,7 +801,7 @@ def split_polygon_by_plane(
 
 
 def _polygon_plane(
-    polygon: Iterable[Vec3],
+    polygon: Iterable[UVec],
 ) -> Optional[tuple[list[Vec3], Vec3, Plane]]:
     vertices = [as_vec3(vertex, "vertex") for vertex in polygon]
     if len(vertices) < 3:
@@ -805,9 +814,9 @@ def _polygon_plane(
 
 
 def intersection_line_polygon_3d(
-    start: Vec3,
-    end: Vec3,
-    polygon: Iterable[Vec3],
+    start: UVec,
+    end: UVec,
+    polygon: Iterable[UVec],
     *,
     coplanar=True,
     boundary=True,
@@ -853,9 +862,9 @@ def intersection_line_polygon_3d(
 
 
 def intersection_ray_polygon_3d(
-    origin: Vec3,
-    direction: Vec3,
-    polygon: Iterable[Vec3],
+    origin: UVec,
+    direction: UVec,
+    polygon: Iterable[UVec],
     *,
     boundary=True,
     abs_tol=PLANE_EPSILON,
@@ -1010,7 +1019,7 @@ class BarycentricCoordinates:
         return self.a * b1 + self.b * b2 + self.c * b3
 
 
-def linear_vertex_spacing(start: Vec3, end: Vec3, count: int) -> list[Vec3]:
+def linear_vertex_spacing(start: UVec, end: UVec, count: int) -> list[Vec3]:
     """Return `count` evenly spaced vertices from `start` to `end`.
 
     Args:
@@ -1109,21 +1118,35 @@ def spherical_envelope(points: Sequence[UVec]) -> tuple[Vec3, float]:
         The result does not represent the minimal bounding sphere!
 
     """
-    vertices = as_vec3_array(points, "point")
+    vertices = as_vec3_array(points, "points")
     if len(vertices) == 0:
         raise ValueError("at least one point required")
-    centroid_array = np.mean(vertices, axis=0)
+    with np.errstate(over="ignore", invalid="ignore"):
+        centroid_array = np.mean(vertices, axis=0)
+    if not np.isfinite(centroid_array).all():
+        coordinate_scale = float(np.max(np.abs(vertices)))
+        if coordinate_scale == 0.0:
+            centroid_array = np.zeros(3, dtype=np.float64)
+        else:
+            centroid_array = coordinate_scale * np.mean(
+                vertices / coordinate_scale, axis=0
+            )
     delta = vertices - centroid_array
-    distances = np.sqrt(np.sum(delta * delta, axis=1))
+    scale = float(np.max(np.abs(delta)))
+    if scale == 0.0:
+        radius = 0.0
+    else:
+        scaled = delta / scale
+        radius = scale * float(np.max(np.sqrt(np.sum(scaled * scaled, axis=1))))
     centroid = Vec3(
         float(centroid_array[0]),
         float(centroid_array[1]),
         float(centroid_array[2]),
     )
-    return centroid, float(np.max(distances))
+    return centroid, radius
 
 
-def inscribe_circle_tangent_length(dir1: Vec3, dir2: Vec3, radius: float) -> float:
+def inscribe_circle_tangent_length(dir1: UVec, dir2: UVec, radius: float) -> float:
     """Return the tangent length of an inscribed circle of the given `radius`.
 
     The directions `dir1` and `dir2` define two intersection tangents. The
@@ -1155,7 +1178,7 @@ def inscribe_circle_tangent_length(dir1: Vec3, dir2: Vec3, radius: float) -> flo
     return abs(math.tan(beta) * r)
 
 
-def bending_angle(dir1: Vec3, dir2: Vec3, normal=Z_AXIS) -> float:
+def bending_angle(dir1: UVec, dir2: UVec, normal: UVec = Z_AXIS) -> float:
     """Return the bending angle from `dir1` to `dir2` in radians.
 
     The normal vector detects the bending orientation. An angle greater than 0
@@ -1212,8 +1235,8 @@ def any_vertex_inside_face(vertices: Sequence[Vec3]) -> Vec3:
 
 
 def front_faces_intersect_face_normal(
-    faces: Sequence[Sequence[Vec3]],
-    face: Sequence[Vec3],
+    faces: Sequence[Sequence[UVec]],
+    face: Sequence[UVec],
     *,
     abs_tol=PLANE_EPSILON,
 ) -> int:
@@ -1224,7 +1247,7 @@ def front_faces_intersect_face_normal(
 
     Args:
         faces: sequence of faces as sequences of :class:`Vec3` compatible
-            objects
+            objects; faces with fewer than 3 vertices are ignored
         face: reference face as sequence of :class:`Vec3` compatible objects
         abs_tol: absolute tolerance for distance and intersection comparisons
 
@@ -1235,7 +1258,8 @@ def front_faces_intersect_face_normal(
         TypeError: an input is not point compatible, or `abs_tol` is not a
             real number
         ValueError: an input has non-finite coordinates, fewer than 3 vertices
-            are provided for a face, or `abs_tol` is negative or non-finite
+            are provided for the reference `face`, or `abs_tol` is negative or
+            non-finite
 
     """
     tolerance = as_tolerance(abs_tol)
@@ -1278,8 +1302,8 @@ def front_faces_intersect_face_normal(
 
 
 def is_face_normal_pointing_outwards(
-    faces: Sequence[Sequence[Vec3]],
-    face: Sequence[Vec3],
+    faces: Sequence[Sequence[UVec]],
+    face: Sequence[UVec],
     *,
     abs_tol=PLANE_EPSILON,
 ) -> bool:
@@ -1292,7 +1316,7 @@ def is_face_normal_pointing_outwards(
 
     Args:
         faces: sequence of faces as sequences of :class:`Vec3` compatible
-            objects
+            objects; faces with fewer than 3 vertices are ignored
         face: reference face as sequence of :class:`Vec3` compatible objects
         abs_tol: absolute tolerance for distance and intersection comparisons
 
@@ -1303,14 +1327,15 @@ def is_face_normal_pointing_outwards(
         TypeError: an input is not point compatible, or `abs_tol` is not a
             real number
         ValueError: an input has non-finite coordinates, fewer than 3 vertices
-            are provided for a face, or `abs_tol` is negative or non-finite
+            are provided for the reference `face`, or `abs_tol` is negative or
+            non-finite
 
     """
     tolerance = as_tolerance(abs_tol)
     return front_faces_intersect_face_normal(faces, face, abs_tol=tolerance) % 2 == 0
 
 
-def is_vertex_order_ccw_3d(vertices: list[Vec3], normal: Vec3) -> bool:
+def is_vertex_order_ccw_3d(vertices: Iterable[UVec], normal: UVec) -> bool:
     """Return ``True`` if the given 3D vertices have a counter-clockwise order
     around the given normal vector.
 
