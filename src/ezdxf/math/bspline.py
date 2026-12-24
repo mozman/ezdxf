@@ -2044,8 +2044,10 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
 
     # Clamp spline at parameter t, the knot vector can already contain this parameter
     u = np.full(order, t)
-    multiplicity = spline.knots().count(t)
-    spline = spline.knot_refinement(u[multiplicity:])
+    new_knots = u
+    if t > spline.knots()[order - 1]:
+        new_knots = u[spline.knots().count(t) :]
+    spline = spline.knot_refinement(new_knots)
 
     knots = np.array(spline.knots(), dtype=np.float64)
     # Determine the knot span

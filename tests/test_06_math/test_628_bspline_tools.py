@@ -249,5 +249,16 @@ def test_split_spline_at_existing_knot(multiplicity, weights):
         assert sp2.point(u * sp2.max_t).isclose(spline.point(t + u * (1.0 - t)))
 
 
+def test_split_unclamped_spline_at_the_start_of_its_domain():
+    points = Vec3.list([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)])
+    spline = BSpline(points, order=4, knots=range(9))
+
+    _, sp2 = spline.split(3.0)
+
+    # the domain of the source spline is 3 to 5, its last knot is 8
+    for t in (3.0, 3.5, 4.0, 5.0):
+        assert sp2.point((t - 3.0) / 5.0).isclose(spline.point(t))
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
