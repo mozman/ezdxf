@@ -282,6 +282,20 @@ def test_split_spline_close_to_a_knot(t, scale):
     assert sp2.point(0).isclose(spline.point(t), abs_tol=1e-8)
 
 
+def test_split_spline_at_a_float32_parameter():
+    points = Vec3.list([(0, 0), (1, 2), (3, 3), (5, 1), (7, 2), (8, 0), (9, 1)])
+    knots = [0, 0, 0, 0, 500, 1000.00001, 1500, 2000, 2000, 2000, 2000]
+    spline = BSpline(points, order=4, knots=knots)
+
+    sp1, sp2 = spline.split(np.float32(1000))
+
+    # 1000 is not an existing knot
+    expected1, expected2 = spline.split(1000.0)
+    assert sp1.knots() == expected1.knots()
+    assert sp2.knots() == expected2.knots()
+    assert (sp1.count, sp2.count) == (expected1.count, expected2.count)
+
+
 @pytest.mark.parametrize("t", [3.5, 4.0, 4.5])
 def test_split_unclamped_spline(t):
     points = Vec3.list([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)])

@@ -2048,6 +2048,7 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
     tol = 1e-12
     order = spline.order
     source_knots = spline.knots()
+    t = float(t)  # numpy compares np.float32 values with reduced precision
 
     # Use the existing knot if t is nearly equal, this avoids tiny knot intervals
     nearest = min(source_knots, key=lambda k: abs(k - t))
