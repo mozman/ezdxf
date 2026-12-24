@@ -528,6 +528,12 @@ class TestEstimateMTextContentExtents:
         assert width == 8.0
         reset_estimation_safety_factor()
 
+    @pytest.mark.parametrize("content", ["XXX\n\nZ", "\nXXX\nZ", "XXX\nZ\n\\P"])
+    def test_column_width_preserves_the_height_of_empty_lines(self, font, content):
+        _, expected = estimate_mtext_content_extents(content, font)
+        _, height = estimate_mtext_content_extents(content, font, column_width=8.0)
+        assert height == pytest.approx(expected)
+
     def test_estimation_safety_factor(self, font):
         set_estimation_safety_factor(1.01)
         width, height = estimate_mtext_content_extents("XXX", font)

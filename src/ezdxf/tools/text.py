@@ -1829,7 +1829,8 @@ def estimate_mtext_content_extents(
                 line_width = len(line) * font.space_width()
             if has_column_width:
                 # naive line wrapping, does not care about line content
-                line_count += math.ceil(line_width / column_width)
+                # an empty line has the width 0 but still occupies one line
+                line_count += max(math.ceil(line_width / column_width), 1)
                 line_width = min(line_width, column_width)
             else:
                 line_count += 1
