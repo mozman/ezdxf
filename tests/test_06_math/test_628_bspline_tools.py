@@ -249,15 +249,46 @@ def test_split_spline_at_existing_knot(multiplicity, weights):
         assert sp2.point(u * sp2.max_t).isclose(spline.point(t + u * (1.0 - t)))
 
 
-def test_split_unclamped_spline_at_the_start_of_its_domain():
+def test_split_spline_at_a_nearly_existing_knot():
+    points = Vec3.list([(0, 0), (1, 2), (3, 3), (5, 1), (7, 2), (8, 0), (9, 1)])
+    knots = [0, 0, 0, 0, 0.3, 0.6, 0.8, 1, 1, 1, 1]
+    spline = BSpline(points, order=4, knots=knots)
+    t = 0.1 * 6
+    assert t != 0.6
+
+    sp1, sp2 = spline.split(t)
+
+    # same count of control points as for a split at the existing knot
+    expected1, expected2 = spline.split(0.6)
+    assert (sp1.count, sp2.count) == (expected1.count, expected2.count)
+    assert sp1.point(sp1.max_t).isclose(spline.point(0.6))
+    assert sp2.point(0).isclose(spline.point(0.6))
+
+
+@pytest.mark.parametrize("t", [3.5, 4.0, 4.5])
+def test_split_unclamped_spline(t):
     points = Vec3.list([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)])
     spline = BSpline(points, order=4, knots=range(9))
 
-    _, sp2 = spline.split(3.0)
+    sp1, sp2 = spline.split(t)
 
-    # the domain of the source spline is 3 to 5, its last knot is 8
-    for t in (3.0, 3.5, 4.0, 5.0):
-        assert sp2.point((t - 3.0) / 5.0).isclose(spline.point(t))
+    # the domain of the source spline is 3 to 5
+    start = sp1.knots()[3]
+    for u in (0.0, 0.25, 0.5, 0.75, 1.0):
+        v1 = sp1.point(start + u * (sp1.max_t - start))
+        assert v1.isclose(spline.point(3.0 + u * (t - 3.0)))
+    end = sp2.knots()[sp2.count]
+    for u in (0.0, 0.25, 0.5, 0.75, 1.0):
+        assert sp2.point(u * end).isclose(spline.point(t + u * (5.0 - t)))
+
+
+@pytest.mark.parametrize("t", [-1.0, 0.0, 1.0, 3.0, 5.0, 6.0, 8.0, 9.0])
+def test_split_unclamped_spline_outside_of_its_domain(t):
+    points = Vec3.list([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)])
+    spline = BSpline(points, order=4, knots=range(9))
+
+    with pytest.raises(ValueError, match="inside the spline domain"):
+        spline.split(t)
 
 
 if __name__ == "__main__":
