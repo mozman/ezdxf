@@ -293,6 +293,7 @@ class LWPolyline(DXFGraphic):
         point format.
 
         All coordinates in :ref:`OCS`.
+        If conversion fails, the polyline keeps the points added before the error.
 
         Args:
             points: iterable of point, point is (x, y, [start_width, [end_width,
@@ -300,7 +301,8 @@ class LWPolyline(DXFGraphic):
             format: format string, default is "xyseb", see: `format codes`_
 
         """
-        # A generator can read the previous vertex before it yields the next one.
+        # Check exact types because subclasses can override __iter__.
+        # Like generators, they can read the polyline between yields.
         if (
             type(points) is not list
             and type(points) is not tuple
