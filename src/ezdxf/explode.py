@@ -250,7 +250,7 @@ def virtual_block_reference_entities(
 
     """
     assert block_ref.dxftype() == "INSERT"
-    from ezdxf.entities import Ellipse
+    from ezdxf.entities import Dimension, Ellipse, MultiLeader
 
     skipped_entity_callback = skipped_entity_callback or default_logging_callback
 
@@ -287,6 +287,10 @@ def virtual_block_reference_entities(
                             entity, f"Invalid radius in entity {str(entity)}."
                         )
                 elif dxftype in {"LWPOLYLINE", "POLYLINE"}:  # has arcs
+                    yield from transform(entity.virtual_entities())
+                elif isinstance(entity, (Dimension, MultiLeader)):
+                    # The entity can not represent the scaling, yield the graphical
+                    # representation instead.
                     yield from transform(entity.virtual_entities())
                 else:
                     skipped_entity_callback(entity, "unsupported non-uniform scaling")
