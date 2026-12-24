@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import Union, Tuple, Iterable, Optional, Callable
 from typing_extensions import TypeAlias
 import enum
-from math import radians
+from math import radians, tan, atan
 
 import ezdxf.lldxf.const as DXFConstants
 from ezdxf.enums import (
@@ -194,10 +194,11 @@ def _get_extra_transform(text: AnyText, line_width: float) -> Matrix44:
         # Calculate text stretching for FIT and ALIGNED:
         alignment = text.get_align_enum()
         line_width = abs(line_width)
-        if (
+        is_stretched = (
             alignment in (TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED)
             and line_width > 1e-9
-        ):
+        )
+        if is_stretched:
             defined_length = (text.dxf.align_point - text.dxf.insert).magnitude
             stretch_factor = defined_length / line_width
             scale_x = stretch_factor
@@ -215,6 +216,12 @@ def _get_extra_transform(text: AnyText, line_width: float) -> Matrix44:
 
         if scale_x != 1.0 or scale_y != 1.0:
             extra_transform = Matrix44.scale(scale_x, scale_y)
+
+        if text.dxf.oblique:
+            slant = radians(text.dxf.oblique)
+            if is_stretched and scale_x != 0.0:  # keep the angle of the stretched text
+                slant = atan(tan(slant) * abs(scale_y / scale_x))
+            extra_transform = Matrix44.shear_xy(angle_x=slant) @ extra_transform
 
     elif isinstance(text, MText):
         # Not sure about the rationale behind this but it does match AutoCAD

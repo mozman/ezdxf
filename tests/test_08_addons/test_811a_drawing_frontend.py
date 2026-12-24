@@ -584,5 +584,22 @@ def test_insert_nested_clipping_stacks_balanced(doc, ctx):
     assert frontend.stack_depth == 0, f"stack leak: depth={frontend.stack_depth}"
 
 
+def test_oblique_angle_of_text_entity():
+    from ezdxf.addons.drawing import recorder
+
+    def extents(oblique: float):
+        doc = ezdxf.new()
+        msp = doc.modelspace()
+        msp.add_text("HHH", height=2.0, dxfattribs={"oblique": oblique})
+        backend = recorder.Recorder()
+        Frontend(RenderContext(doc), backend).draw_layout(msp)
+        return backend.player().bbox()
+
+    upright, slanted = extents(0.0), extents(45.0)
+    # the top of the text moves by cap_height * tan(45 deg) = 2
+    assert slanted.extmax.x - upright.extmax.x == pytest.approx(2.0, abs=0.05)
+    assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
