@@ -41,7 +41,8 @@ def dbscan(
         max_node_size: max node size for internally created RTree
 
     Returns:
-        list of clusters, each cluster is a list of points
+        list of clusters, each cluster is a list of points, a noise point is
+        a cluster with a single entry
 
     """
     if min_points < 2:
@@ -50,21 +51,29 @@ def dbscan(
         rtree = RTree(points, max_node_size)
 
     clusters: list[set[AnyVec]] = []
-    point_set = set(points)
-    while len(point_set):
-        point = point_set.pop()
+    unassigned = set(points)
+    for point in set(points):
+        if point not in unassigned:
+            continue
+        cluster: set[AnyVec] = set()
         todo = {point}
-        cluster = {point}  # the cluster has only a single entry if noise
-        clusters.append(cluster)
         while len(todo):
             chk_point = todo.pop()
             neighbors = set(rtree.points_in_sphere(chk_point, radius))
             if len(neighbors) < min_points:
-                continue
-            cluster.add(chk_point)
-            point_set.discard(chk_point)
-            todo |= neighbors.intersection(point_set)
+                continue  # border point or noise, does not extend the cluster
+            # all points in range of a core point belong to the cluster, this
+            # includes the border points
+            reachable = neighbors.intersection(unassigned)
+            cluster |= reachable
+            unassigned -= reachable
+            reachable.discard(chk_point)
+            todo |= reachable
+        if cluster:
+            clusters.append(cluster)
 
+    # the remaining points are noise, each one is a cluster with a single entry
+    clusters.extend({point} for point in unassigned)
     return [list(cluster) for cluster in clusters]
 
 
