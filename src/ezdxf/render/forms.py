@@ -1327,16 +1327,24 @@ def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
         origin: origin of the following reference frame
 
     """
+    heading = heading.normalize()
+    # The expected y-axis is the y-axis of the current frame after the bend from the
+    # current heading to the next heading, without a twist around the heading:
+    expected_uy = frame.uy
+    cos_bend = frame.uz.dot(heading)
+    if not math.isclose(cos_bend, -1.0):  # is not a U-turn
+        factor = expected_uy.dot(heading) / (1.0 + cos_bend)
+        expected_uy -= (frame.uz + heading) * factor
     try:
         next_frame = reference_frame_z(heading, origin)
-        # reverse y-axis if the next frame y-axis has opposite orientation to
-        # the previous frame y-axis:
-        if next_frame.uy.dot(frame.uy) < 0:
-            next_frame = UCS(origin=origin, uz=next_frame.uz, uy=-next_frame.uy)
-        return next_frame
     except ZeroDivisionError:
         # heading vector is parallel to the Z_AXIS
-        return reference_frame_ext(frame, origin)
+        return UCS(origin=origin, uy=expected_uy, uz=heading)
+    # reverse y-axis if the next frame y-axis has opposite orientation to the
+    # expected y-axis:
+    if next_frame.uy.dot(expected_uy) < 0:
+        next_frame = UCS(origin=origin, uz=next_frame.uz, uy=-next_frame.uy)
+    return next_frame
 
 
 def _make_sweep_start_and_end_profiles(
