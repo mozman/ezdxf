@@ -78,7 +78,9 @@ def r12writer(
 
     if fmt.startswith("asc"):
         if isinstance(stream, (str, Path)):
-            _stream = open(stream, "wt", encoding="cp1252")
+            _stream = open(
+                stream, "wt", encoding="cp1252", errors="dxfreplace"
+            )
             stream = _stream
     elif fmt.startswith("bin"):
         if isinstance(stream, (str, Path)):
@@ -406,7 +408,7 @@ class R12FastStreamWriter:
         for point in points:
             self.stream.write(vertex_template)
             attribs = vertex_attribs(point)
-            for format_code in format:
+            for format_code in format.replace("v", "xy"):
                 value = attribs.get(format_code, 0)
                 if value == 0 and format_code in "seb":
                     continue  # do not write default values

@@ -113,3 +113,32 @@ def test_write_and_read_binary_dxf(tmpdir_factory):
 
     if os.path.exists(filename):
         os.remove(filename)
+
+
+@pytest.mark.parametrize("fmt", ["asc", "bin"])
+def test_write_characters_missing_in_cp1252(tmp_path, fmt):
+    filename = tmp_path / "unicode.dxf"
+    with r12writer(filename, fmt=fmt) as dxf:
+        dxf.add_text("10 Ω 中文")
+        dxf.add_line((0, 0), (17, 23), layer="Größe Ω")
+
+    text, line = ezdxf.readfile(filename).modelspace()
+    assert ezdxf.decode_dxf_unicode(text.dxf.text) == "10 Ω 中文"
+    assert ezdxf.decode_dxf_unicode(line.dxf.layer) == "Größe Ω"
+
+
+def test_polyline_2d_format_code_v(tmp_path):
+    filename = tmp_path / "polyline.dxf"
+    with r12writer(filename) as dxf:
+        dxf.add_polyline_2d(
+            [((5, 5), 0), ((7, 3, 9), 0.5), ((7, 6), 0)], format="vb"
+        )
+
+    polyline = ezdxf.readfile(filename).modelspace()[0]
+    # the z-axis is ignored
+    assert [v.dxf.location for v in polyline.vertices] == [
+        (5, 5, 0),
+        (7, 3, 0),
+        (7, 6, 0),
+    ]
+    assert [v.dxf.bulge for v in polyline.vertices] == [0, 0.5, 0]
