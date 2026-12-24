@@ -265,6 +265,23 @@ def test_split_spline_at_a_nearly_existing_knot():
     assert sp2.point(0).isclose(spline.point(0.6))
 
 
+@pytest.mark.parametrize("scale", [1.0, 1e9])
+@pytest.mark.parametrize("t", [5e-10, 0.5 - 5e-10, 0.5 + 5e-10, 1.0 - 5e-10])
+def test_split_spline_close_to_a_knot(t, scale):
+    # the tolerance to snap to an existing knot is absolute
+    points = Vec3.list([(0, 0), (1, 2), (3, 3), (5, 1), (7, 2), (8, 0), (9, 1)])
+    knots = [k * scale for k in (0, 0, 0, 0, 0.25, 0.5, 0.75, 1, 1, 1, 1)]
+    spline = BSpline(points, order=4, knots=knots)
+    t *= scale
+
+    sp1, sp2 = spline.split(t)
+
+    assert sp1.max_t == t
+    # BSpline.point() snaps to the end point close to max_t
+    assert sp1.point(sp1.max_t).isclose(spline.point(t), abs_tol=1e-8)
+    assert sp2.point(0).isclose(spline.point(t), abs_tol=1e-8)
+
+
 @pytest.mark.parametrize("t", [3.5, 4.0, 4.5])
 def test_split_unclamped_spline(t):
     points = Vec3.list([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)])

@@ -1399,7 +1399,8 @@ class BSpline:
 
         The parameter `t` has to be inside the domain of the B-spline, which is
         0 < t < max_t for clamped B-splines and
-        knots[order-1] < t < knots[count] for unclamped B-splines.
+        knots[order-1] < t < knots[count] for unclamped B-splines. An existing knot
+        replaces a nearly equal `t`, the split point can differ from `t` by 1e-12.
 
         Raises:
             ValueError: t is not inside the domain of the B-spline
@@ -2035,7 +2036,8 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
 
     The parameter t has to be inside the domain of the B-spline, which is
     0 < t < max_t for clamped B-splines and knots[order-1] < t < knots[count] for
-    unclamped B-splines.
+    unclamped B-splines. An existing knot replaces a nearly equal t, the split point
+    can differ from t by 1e-12.
 
     Raises:
         ValueError: t is not inside the domain of the B-spline
@@ -2049,7 +2051,7 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
 
     # Use the existing knot if t is nearly equal, this avoids tiny knot intervals
     nearest = min(source_knots, key=lambda k: abs(k - t))
-    if math.isclose(nearest, t, abs_tol=tol):
+    if math.isclose(nearest, t, rel_tol=0.0, abs_tol=tol):
         t = nearest
 
     start = source_knots[order - 1]
