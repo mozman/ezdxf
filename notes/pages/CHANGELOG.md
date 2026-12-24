@@ -102,6 +102,8 @@
 		- {{pr 1554}}
 	- BUGFIX: Keep the pitch of `path.helix()` for less than 4 segments
 		- {{pr 1555}}
+	- BUGFIX: Split B-splines at existing knots
+		- {{pr 1556}}
 	- BUGFIX: Fix twisted and inverted profiles in `forms.sweep()`
 		- {{pr 1557}}
 - ## Version 1.4.5 - 2026-10-16
