@@ -640,5 +640,26 @@ def test_from_dxf_entities_given_arc_returns_linestring(radius: float) -> None:
     assert proxy.__geo_interface__["type"] == "LineString"
 
 
+@pytest.mark.parametrize(
+    "dms, dd",
+    [
+        ((33, 51, 36), 33.86),
+        ((-33, 51, 36), -33.86),
+        ((-33, -51, -36), -33.86),
+        ((0, -30, 0), -0.5),
+        ((-0.0, 30, 0), -0.5),
+    ],
+)
+def test_dms_to_decimal_degrees(dms, dd):
+    assert geo.dms2dd(*dms) == pytest.approx(dd)
+
+
+@pytest.mark.parametrize("dd, degrees", [(33.86, 33), (-33.86, -33), (-0.86, -0.0)])
+def test_decimal_degrees_to_dms(dd, degrees):
+    d, m, s = geo.dd2dms(dd)
+    assert (d, m, s) == pytest.approx((degrees, 51, 36))
+    assert geo.dms2dd(d, m, s) == pytest.approx(dd)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

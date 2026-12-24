@@ -1035,16 +1035,25 @@ def wgs84_3395_to_4326(location: Vec3, tol: float = 1e-6) -> Vec3:
 
 
 def dms2dd(d: float, m: float = 0, s: float = 0) -> float:
-    """Convert degree, minutes, seconds into decimal degrees."""
-    dd = d + float(m) / 60 + float(s) / 3600
+    """Convert degree, minutes, seconds into decimal degrees.
+
+    The result is negative if any argument is negative, e.g. for locations in the
+    west or in the south.
+    """
+    dd = abs(d) + abs(m) / 60 + abs(s) / 3600
+    if any(math.copysign(1, v) < 0 for v in (d, m, s)):
+        return -dd
     return dd
 
 
 def dd2dms(dd: float) -> tuple[float, float, float]:
-    """Convert decimal degrees into degree, minutes, seconds."""
-    m, s = divmod(dd * 3600, 60)
+    """Convert decimal degrees into degree, minutes, seconds.
+
+    Only the degrees have a sign, this is -0.0 for values between -1 and 0.
+    """
+    m, s = divmod(abs(dd) * 3600, 60)
     d, m = divmod(m, 60)
-    return d, m, s
+    return math.copysign(d, dd), m, s
 
 
 def assign_layers(entity: DXFGraphic, mapping: GeoMapping) -> None:
