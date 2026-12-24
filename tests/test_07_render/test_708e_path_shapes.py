@@ -137,6 +137,17 @@ def test_helix_negative_pitch_goes_down(ccw):
     assert h.end.isclose((2, 0, -10))
 
 
+@pytest.mark.parametrize("segments", [1, 2, 3, 4, 5])
+def test_helix_pitch_does_not_depend_on_segment_count(segments):
+    h = shapes.helix(radius=2.0, pitch=1.0, turns=2.5, segments=segments)
+    assert h.end.isclose((-2, 0, 2.5))
+    for v in h.flattening(0.01):
+        # z-axis is proportional to the turning angle
+        turns = v.angle / math.tau
+        delta = (v.z - turns + 0.5) % 1.0 - 0.5
+        assert abs(delta) < 0.01
+
+
 def test_triangulate_doughnut():
     circle0 = shapes.unit_circle(segments=8)
     circle1 = circle0.transform(Matrix44.scale(3))
