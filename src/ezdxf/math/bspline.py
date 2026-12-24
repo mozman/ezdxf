@@ -1397,8 +1397,13 @@ class BSpline:
     def split(self, t: float) -> tuple[BSpline, BSpline]:
         """Splits the B-spline at parameter `t` and returns two new B-splines.
 
+        The parameter `t` has to be inside the domain of the B-spline, which is
+        0 < t < max_t for clamped B-splines and
+        knots[order-1] < t < knots[count] for unclamped B-splines. An existing knot
+        replaces a nearly equal `t`, the split point can differ from `t` by 1e-12.
+
         Raises:
-            ValuerError: t out of range 0 < t < max_t
+            ValueError: t is not inside the domain of the B-spline
 
         .. versionadded:: 1.4
 
@@ -2029,22 +2034,36 @@ class Measurement:
 def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
     """Splits a B-spline at a parameter t.
 
+    The parameter t has to be inside the domain of the B-spline, which is
+    0 < t < max_t for clamped B-splines and knots[order-1] < t < knots[count] for
+    unclamped B-splines. An existing knot replaces a nearly equal t, the split point
+    can differ from t by 1e-12.
+
     Raises:
-        ValuerError: t out of range 0 < t < max_t
+        ValueError: t is not inside the domain of the B-spline
 
     .. versionadded:: 1.4
 
     """
     tol = 1e-12
-    if t < tol:
-        raise ValueError("t must be greater than 0")
-    if t > spline.max_t - tol:
-        raise ValueError("t must be smaller than max_t")
     order = spline.order
+    source_knots = spline.knots()
+    t = float(t)  # numpy compares np.float32 values with reduced precision
 
-    # Clamp spline at parameter t
+    # Use the existing knot if t is nearly equal, this avoids tiny knot intervals
+    nearest = min(source_knots, key=lambda k: abs(k - t))
+    if math.isclose(nearest, t, rel_tol=0.0, abs_tol=tol):
+        t = nearest
+
+    start = source_knots[order - 1]
+    end = source_knots[spline.count]
+    if t <= start + tol or t >= end - tol:
+        raise ValueError(f"t must be inside the spline domain: {start} < t < {end}")
+
+    # Clamp spline at parameter t. Insert only the missing knots; existing knots
+    # count toward the order.
     u = np.full(order, t)
-    spline = spline.knot_refinement(u)
+    spline = spline.knot_refinement(u[source_knots.count(t) :])
 
     knots = np.array(spline.knots(), dtype=np.float64)
     # Determine the knot span
