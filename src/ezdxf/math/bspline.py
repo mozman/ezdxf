@@ -2042,9 +2042,10 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
         raise ValueError("t must be smaller than max_t")
     order = spline.order
 
-    # Clamp spline at parameter t
+    # Clamp spline at parameter t, the knot vector can already contain this parameter
     u = np.full(order, t)
-    spline = spline.knot_refinement(u)
+    multiplicity = spline.knots().count(t)
+    spline = spline.knot_refinement(u[multiplicity:])
 
     knots = np.array(spline.knots(), dtype=np.float64)
     # Determine the knot span

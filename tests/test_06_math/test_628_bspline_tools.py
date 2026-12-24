@@ -3,7 +3,7 @@
 import pytest
 
 import math
-from ezdxf.math import BSpline
+from ezdxf.math import BSpline, Vec3
 from ezdxf.math.bspline import to_homogeneous_points, from_homogeneous_points
 import numpy as np
 
@@ -231,6 +231,22 @@ def test_split_spline():
     l1 = sp1.measure().length
     l2 = sp2.measure().length
     assert abs(l1 - l2) < 0.01
+
+
+@pytest.mark.parametrize("weights", [None, [1, 2, 1, 3, 1, 2, 1]])
+@pytest.mark.parametrize("multiplicity", [1, 2, 3, 4])
+def test_split_spline_at_existing_knot(multiplicity, weights):
+    points = Vec3.list([(0, 0), (1, 2), (3, 3), (5, 1), (7, 2), (8, 0), (9, 1)])
+    spline = BSpline(points, order=4, weights=weights)
+    t = 0.5
+    assert spline.knots().count(t) == 1
+    spline = spline.knot_refinement([t] * (multiplicity - 1))
+
+    sp1, sp2 = spline.split(t)
+
+    for u in (0.0, 0.25, 0.5, 0.75, 1.0):
+        assert sp1.point(u * sp1.max_t).isclose(spline.point(u * t))
+        assert sp2.point(u * sp2.max_t).isclose(spline.point(t + u * (1.0 - t)))
 
 
 if __name__ == "__main__":
