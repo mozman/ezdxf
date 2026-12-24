@@ -364,23 +364,29 @@ _MIN_CHAIN_CANDIDATES = 128
 
 
 class _ChainedBoxes:
-    """Test the remaining boxes in input order."""
+    """Track the active candidate boxes in input order."""
 
     def __init__(
         self, candidates: dict[DXFEntity, tuple[list[int], BoundingBox2d]]
     ) -> None:
         self.entities = list(candidates)
         self.bounds = np.empty((4, len(candidates)))
+        self.active = np.empty(len(candidates), dtype=bool)
         for i, (_, box) in enumerate(candidates.values()):
             lo, hi = box.extmin, box.extmax
             self.bounds[:, i] = lo.x, lo.y, hi.x, hi.y
-        # Same test as BoundingBox2d.has_data().
-        self.active = np.isfinite(self.bounds[0])
+            self.active[i] = box.has_data
 
     def pop_overlapping(self, box: BoundingBox2d) -> list[DXFEntity]:
+        """Mark the overlapping boxes as inactive.
+
+        Returns:
+            The matching entities in input order.
+        """
+        if not box.has_data:
+            return []
         left, bottom, right, top = self.bounds
         lo, hi = box.extmin, box.extmax
-        # Only the start box can be empty. The first scan uses has_overlap().
         # Strict comparisons include boxes that touch.
         separated = (left > hi.x) | (right < lo.x) | (bottom > hi.y) | (top < lo.y)
         hits = np.flatnonzero(self.active & ~separated)
@@ -423,12 +429,13 @@ def bbox_chained(
     # tested once. The (scan, input position) priority preserves the previous
     # scan algorithm's discovery order, including repeated input entities.
     queue = [(0, -1, start, get_bbox_2d(start))]
-    boxes = None
+    boxes: _ChainedBoxes | None = None
     selected = []
     while queue:
         scan, source_index, entity, source_box = heappop(queue)
         selected.append(entity)
         if len(selected) < _MIN_CHAIN_LENGTH or len(candidates) < _MIN_CHAIN_CANDIDATES:
+            boxes = None
             matches = [
                 candidate
                 for candidate, (_, box) in candidates.items()
