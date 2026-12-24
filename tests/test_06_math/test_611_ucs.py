@@ -291,6 +291,22 @@ def test_ucs_init_validates_inputs_before_axis_count():
         UCS(origin=(math.nan, 0, 0), ux=X_AXIS)
 
 
+@pytest.mark.parametrize(
+    "vec",
+    [
+        Vec3(math.nan, 0, 0),
+        Vec3(0, math.nan, 0),
+        Vec3(0, 0, math.nan),
+        Vec3(0, math.inf, 0),
+    ],
+)
+def test_unit_vector_rejects_non_finite_components(vec):
+    from ezdxf.math.ucs import _unit_vector
+
+    with pytest.raises(ValueError, match="^x must have finite coordinates$"):
+        _unit_vector(vec, "x")
+
+
 def test_two_axis_cross_product_uses_normalized_vectors():
     for scale in (1e200, 1e-200, 1e-320, 1e-308, 1e308):
         ucs = UCS(ux=(scale, 0, 0), uy=(0, scale, 0))
@@ -331,6 +347,12 @@ def test_ucs_normalizes_extreme_magnitudes(scale):
         assert ucs.ux.isclose(X_AXIS)
         assert ucs.uy.isclose(Y_AXIS)
         assert ucs.uz.isclose(Z_AXIS)
+
+    diagonal = UCS(ux=(scale, scale, 0), uy=(-scale, scale, 0))
+    assert all(math.isfinite(value) for value in diagonal.matrix)
+    assert diagonal.ux.isclose(Vec3(1, 1, 0).normalize())
+    assert diagonal.uy.isclose(Vec3(-1, 1, 0).normalize())
+    assert diagonal.uz.isclose(Z_AXIS)
 
 
 def test_copy_preserves_transformation_matrix():
@@ -384,6 +406,16 @@ def test_rotation_methods_validate_inputs():
         degenerate.rotate_local_x(1)
 
 
+@pytest.mark.parametrize("scale", [1e-320, 1e-308, 1e308])
+def test_rotate_extreme_axis_scales(scale):
+    reference = UCS().rotate((1, 0, 0), 1.0)
+    ucs = UCS().rotate((scale, 0, 0), 1.0)
+    assert ucs.origin == reference.origin
+    assert ucs.ux.isclose(reference.ux)
+    assert ucs.uy.isclose(reference.uy)
+    assert ucs.uz.isclose(reference.uz)
+
+
 def test_angle_methods_validate_inputs():
     ucs = UCS()
     for method in (ucs.to_ocs_angle_deg, ucs.to_ocs_angle_rad):
@@ -407,6 +439,24 @@ def test_transform_rejects_non_finite_matrix():
         with pytest.raises(ValueError, match="^matrix must have finite values$"):
             ucs.transform(m)
         assert tuple(ucs.matrix) == tuple(Matrix44())
+
+
+def test_transform_rejects_non_finite_result():
+    ucs = UCS()
+    ucs.transform(Matrix44.scale(1e308, 1e308, 1e308))
+    expected = tuple(ucs.matrix)
+    with pytest.raises(ValueError, match="^transformed matrix has non-finite values$"):
+        ucs.transform(Matrix44.scale(1e308, 1e308, 1e308))
+    assert tuple(ucs.matrix) == expected
+
+
+def test_transform_rejects_non_finite_translation_result():
+    ucs = UCS()
+    ucs.transform(Matrix44.translate(1e308, 0, 0))
+    expected = tuple(ucs.matrix)
+    with pytest.raises(ValueError, match="^transformed matrix has non-finite values$"):
+        ucs.transform(Matrix44.translate(1e308, 0, 0))
+    assert tuple(ucs.matrix) == expected
 
 
 def test_transform_rejects_invalid_matrix_type():

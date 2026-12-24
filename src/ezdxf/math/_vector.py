@@ -475,18 +475,20 @@ class Vec3:
         """Returns normalized vector, optional scaled by `length`."""
         length = _as_float(length)
         x, y, z = self._x, self._y, self._z
+        if x == 0.0 and y == 0.0 and z == 0.0:
+            raise ZeroDivisionError("float division")
         magnitude = _hypot3(x, y, z)
-        if (
-            math.isinf(magnitude)
-            and math.isfinite(x)
-            and math.isfinite(y)
-            and math.isfinite(z)
+        # Rescale huge finite vectors and subnormal magnitudes where
+        # length / magnitude overflows:
+        if not math.isfinite(magnitude) or (
+            magnitude > 0.0 and math.isinf(length / magnitude)
         ):
-            scale = max(math.fabs(x), math.fabs(y), math.fabs(z))
-            x /= scale
-            y /= scale
-            z /= scale
-            magnitude = _hypot3(x, y, z)
+            scale = max(abs(x), abs(y), abs(z))
+            if math.isfinite(scale) and scale > 0.0:
+                x /= scale
+                y /= scale
+                z /= scale
+                magnitude = _hypot3(x, y, z)
         factor = length / magnitude
         return Vec3(x * factor, y * factor, z * factor)
 
@@ -948,12 +950,19 @@ class Vec2:
         """Returns normalized vector, optional scaled by `length`."""
         length = _as_float(length)
         x, y = self._x, self._y
+        if x == 0.0 and y == 0.0:
+            raise ZeroDivisionError("float division")
         magnitude = _hypot2(x, y)
-        if math.isinf(magnitude) and math.isfinite(x) and math.isfinite(y):
-            scale = max(math.fabs(x), math.fabs(y))
-            x /= scale
-            y /= scale
-            magnitude = _hypot2(x, y)
+        # Rescale huge finite vectors and subnormal magnitudes where
+        # length / magnitude overflows:
+        if not math.isfinite(magnitude) or (
+            magnitude > 0.0 and math.isinf(length / magnitude)
+        ):
+            scale = max(abs(x), abs(y))
+            if math.isfinite(scale) and scale > 0.0:
+                x /= scale
+                y /= scale
+                magnitude = _hypot2(x, y)
         factor = length / magnitude
         return Vec2(x * factor, y * factor)
 

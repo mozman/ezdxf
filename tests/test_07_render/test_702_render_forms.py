@@ -284,6 +284,45 @@ class TestReferenceFrame:
         with pytest.raises(ValueError):
             forms.reference_frame_z(heading)
 
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            Vec3(math.nan, 0, 0),
+            Vec3(0, math.inf, 0),
+            Vec3(0, 0, -math.inf),
+        ],
+    )
+    def test_ref_z_invalid_origin_raises_value_error(self, origin):
+        with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
+            forms.reference_frame_z(Vec3(1, 0, 0), origin)
+
+    def test_make_next_reference_frame_subnormal_heading(self):
+        frame = forms.make_next_reference_frame(
+            UCS(), Vec3(1e-320, 0, 0), Vec3(0, 0, 0)
+        )
+        assert all(math.isfinite(value) for value in frame.matrix)
+        assert frame.ux.isclose((0, 0, -1))
+        assert frame.uy.isclose((0, 1, 0))
+        assert frame.uz.isclose((1, 0, 0))
+
+    @pytest.mark.parametrize(
+        "heading, message",
+        [
+            (Vec3(0, 0, 0), "^heading must not be a null vector$"),
+            (Vec3(math.nan, 0, 0), "^heading must have finite coordinates$"),
+            (Vec3(0, math.inf, 0), "^heading must have finite coordinates$"),
+        ],
+    )
+    def test_make_next_reference_frame_invalid_heading(self, heading, message):
+        with pytest.raises(ValueError, match=message):
+            forms.make_next_reference_frame(UCS(), heading, Vec3(0, 0, 0))
+
+    def test_make_next_reference_frame_invalid_origin(self):
+        with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
+            forms.make_next_reference_frame(
+                UCS(), Vec3(1, 0, 0), Vec3(math.nan, 0, 0)
+            )
+
     def test_ref_ext_preserve_x(self):
         frame = UCS()
         ucs = forms.reference_frame_ext(frame)

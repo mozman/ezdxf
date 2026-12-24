@@ -30,12 +30,13 @@ _Z_AXIS_ABS_TOL = 1e-12
 
 
 def _unit_vector(vec: Vec3, name: str) -> Vec3:
-    scale = max(abs(vec.x), abs(vec.y), abs(vec.z))
+    x, y, z = vec.x, vec.y, vec.z
+    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+        raise ValueError(f"{name} must have finite coordinates")
+    scale = max(abs(x), abs(y), abs(z))
     if scale == 0.0:
         raise ValueError(f"{name} must not be a null vector")
-    if not math.isfinite(scale):
-        raise ValueError(f"{name} must have finite coordinates")
-    scaled = Vec3(vec.x / scale, vec.y / scale, vec.z / scale)
+    scaled = Vec3(x / scale, y / scale, z / scale)
     unit = scaled.normalize()
     if not (math.isfinite(unit.x) and math.isfinite(unit.y) and math.isfinite(unit.z)):
         raise ValueError(f"{name} cannot be normalized to a finite unit vector")
@@ -43,7 +44,8 @@ def _unit_vector(vec: Vec3, name: str) -> Vec3:
 
 
 def _derived_axis(first: Vec3, second: Vec3, first_name: str, second_name: str) -> Vec3:
-    axis = _unit_vector(first, first_name).cross(_unit_vector(second, second_name))
+    """Return the normalized cross product of two unit vectors."""
+    axis = first.cross(second)
     if axis.magnitude == 0.0:
         raise ValueError(f"{first_name} and {second_name} must not be parallel")
     return _unit_vector(axis, f"{first_name}/{second_name} cross product")
@@ -749,14 +751,18 @@ class UCS:
 
         Raises:
             TypeError: `m` is not a :class:`Matrix44` object
-            ValueError: `m` has non-finite matrix entries
+            ValueError: `m` or the transformed matrix has non-finite entries
 
         """
         if not isinstance(m, Matrix44):
             raise TypeError("m must be a Matrix44 object")
         if not all(math.isfinite(value) for value in m):
             raise ValueError("matrix must have finite values")
-        self.matrix *= m
+        with np.errstate(over="ignore", invalid="ignore"):
+            new_matrix = self.matrix * m
+        if not all(math.isfinite(value) for value in new_matrix):
+            raise ValueError("transformed matrix has non-finite values")
+        self.matrix = new_matrix
         return self
 
     @property

@@ -18,6 +18,7 @@ from ezdxf.math import (
     UCS,
     intersection_ray_ray_3d,
 )
+from ezdxf.math.typesafe_vectors import as_non_null_vec3, as_vec3
 from ezdxf.render.mesh import MeshVertexMerger, MeshTransformer
 
 
@@ -1266,16 +1267,17 @@ def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
         origin: new UCS origin
 
     Raises:
-        ValueError: heading is a null vector, has non-finite coordinates, or
-            is parallel to WCS Z_AXIS
+        TypeError: heading or origin is not a point compatible object
+        ValueError: heading is a null vector, heading or origin has non-finite
+            coordinates, or heading is parallel to the WCS z-axis
 
     """
-    uy = Z_AXIS.cross(heading)
+    heading_vec = as_non_null_vec3(heading, "heading")
+    origin_vec = as_vec3(origin, "origin")
+    uy = Z_AXIS.cross(heading_vec)
     if uy.magnitude == 0.0:
-        raise ValueError(
-            "heading must not be a null vector or parallel to the WCS z-axis"
-        )
-    return UCS(uy=uy, uz=heading, origin=origin)
+        raise ValueError("heading must not be parallel to the WCS z-axis")
+    return UCS(uy=uy, uz=heading_vec, origin=origin_vec)
 
 
 def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
@@ -1331,24 +1333,29 @@ def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
         heading: z-axis direction of the following frame in WCS
         origin: origin of the following reference frame
 
+    Raises:
+        TypeError: heading or origin is not a point compatible object
+        ValueError: heading is a null vector, or heading or origin has
+            non-finite coordinates
+
     """
-    heading = heading.normalize()
+    heading_vec = as_non_null_vec3(heading, "heading").normalize()
+    origin_vec = as_vec3(origin, "origin")
     # The expected y-axis is the y-axis of the current frame after the bend from the
     # current heading to the next heading, without a twist around the heading:
     expected_uy = frame.uy
-    cos_bend = frame.uz.dot(heading)
+    cos_bend = frame.uz.dot(heading_vec)
     if not math.isclose(cos_bend, -1.0):  # is not a U-turn
-        factor = expected_uy.dot(heading) / (1.0 + cos_bend)
-        expected_uy -= (frame.uz + heading) * factor
-    try:
-        next_frame = reference_frame_z(heading, origin)
-    except ValueError:
-        # heading vector is parallel to the Z_AXIS
-        return UCS(origin=origin, uy=expected_uy, uz=heading)
+        factor = expected_uy.dot(heading_vec) / (1.0 + cos_bend)
+        expected_uy -= (frame.uz + heading_vec) * factor
+    if Z_AXIS.cross(heading_vec).magnitude == 0.0:
+        # heading vector is parallel to the WCS z-axis
+        return UCS(origin=origin_vec, uy=expected_uy, uz=heading_vec)
+    next_frame = reference_frame_z(heading_vec, origin_vec)
     # reverse y-axis if the next frame y-axis has opposite orientation to the
     # expected y-axis:
     if next_frame.uy.dot(expected_uy) < 0:
-        next_frame = UCS(origin=origin, uz=next_frame.uz, uy=-next_frame.uy)
+        next_frame = UCS(origin=origin_vec, uz=next_frame.uz, uy=-next_frame.uy)
     return next_frame
 
 

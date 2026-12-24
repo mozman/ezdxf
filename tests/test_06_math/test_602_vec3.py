@@ -407,6 +407,18 @@ def test_normalize_extreme_scale(vec3):
     assert not v.is_null
 
 
+def test_normalize_subnormal_scale(vec3):
+    for value, expected in (
+        (vec3(1e-320, 0, 0), vec3(1, 0, 0)),
+        (vec3(1e-320, 1e-320, 0), vec3(1, 1, 0).normalize()),
+        (vec3(1e-320, 1e-320, 1e-320), vec3(1, 1, 1).normalize()),
+    ):
+        unit = value.normalize()
+        assert all(math.isfinite(c) for c in (unit.x, unit.y, unit.z))
+        assert unit.isclose(expected)
+        assert not unit.is_null
+
+
 def test_rotate_extreme_scale(vec3):
     v = vec3(1e-300, 0, 0).rotate(0.5)
     assert v.x != 0.0
