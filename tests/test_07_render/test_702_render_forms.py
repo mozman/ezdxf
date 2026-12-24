@@ -288,6 +288,36 @@ class TestReferenceFrame:
         assert ucs.uz.isclose((0, 0, 1))
 
 
+class TestSweep:
+    @pytest.mark.parametrize(
+        "path",
+        [
+            # straight down
+            [(0, 0, 5), (0, 0, 0)],
+            # down and up between horizontal segments
+            [(0, 0, 0), (5, 0, 0), (5, 0, -5), (10, 0, -5)],
+            [(0, 0, 0), (5, 0, 0), (5, 0, 5), (10, 0, 5)],
+            # bend by 90 degrees in the xy-plane, all start directions
+            [(0, 0, 0), (5, 0, 0), (5, 5, 0)],
+            [(0, 0, 0), (-5, 0, 0), (-5, -5, 0)],
+            [(0, 0, 0), (0, 5, 0), (5, 5, 0)],
+            [(0, 0, 0), (0, -5, 0), (5, -5, 0)],
+            # bend by 135 degrees in the xy-plane
+            [(0, 0, 0), (5, 0, 0), (0, 5, 0)],
+        ],
+    )
+    @pytest.mark.parametrize("quads", [True, False])
+    def test_volume_is_path_length_times_profile_area(self, path, quads):
+        # The profile is centered at the path: the bends do not change the volume.
+        profile = forms.box(1.0, 0.5, center=True)
+        path = Vec3.list(path)
+        length = sum(a.distance(b) for a, b in zip(path, path[1:]))
+
+        mesh = forms.sweep(profile, path, quads=quads)
+
+        assert mesh.diagnose().volume() == pytest.approx(length * 0.5)
+
+
 class TestExtrude2:
     def test_divide_path_count(self):
         p = [Vec3(), Vec3(3, 0)]
