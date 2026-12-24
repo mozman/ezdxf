@@ -85,6 +85,30 @@ def test_invalid_constructs_are_preserved(text):
     assert scale_mtext_inline_commands(text, 2.0) == text
 
 
+@pytest.mark.parametrize(
+    "text, factor, expected",
+    [
+        (r"\H250;", 10, r"\H2500;"),
+        (r"\H1234;", 1, r"\H1234;"),
+        (r"\H1234.5;", 2, r"\H2469;"),
+        (r"\H2.54;", 1.5, r"\H3.81;"),
+        (r"\H0.1;", 3, r"\H0.3;"),
+        (r"\H2.5e+03;", 2, r"\H5000;"),
+    ],
+)
+def test_scaled_height_preserves_precision(text, factor, expected):
+    assert scale_mtext_inline_commands(text, factor) == expected
+
+
+def test_does_not_scale_text_after_an_escaped_backslash():
+    assert scale_mtext_inline_commands(r"\\H100", 2.0) == r"\\H100"
+    assert scale_mtext_inline_commands(r"\\\H100;", 2.0) == r"\\\H200;"
+
+
+def test_preserves_height_if_the_result_is_not_finite():
+    assert scale_mtext_inline_commands(r"\H1e308;word", 100.0) == r"\H1e308;word"
+
+
 def test_negative_factor():
     assert scale_mtext_inline_commands(r"\H100; word", -2.0) == r"\H200; word"
 
