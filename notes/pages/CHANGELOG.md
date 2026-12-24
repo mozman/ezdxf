@@ -96,6 +96,8 @@
 		- {{pr 1547}}
 	- BUGFIX: Fix `r12writer` for text outside of cp1252 and for format code v
 		- {{pr 1551}}
+	- BUGFIX: Fix `dms2dd()` and `dd2dms()` for negative degrees
+		- {{pr 1554}}
 	- BUGFIX: Keep the pitch of `path.helix()` for less than 4 segments
 		- {{pr 1555}}
 	- BUGFIX: Fix twisted and inverted profiles in `forms.sweep()`
