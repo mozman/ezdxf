@@ -12,7 +12,8 @@ SAB = b"INVALID_DUMMY_SAB_DATA"
 
 class TestCopySAT:
     @pytest.fixture(scope="module")
-    def msp(self):
+    @classmethod
+    def msp(cls):
         doc = ezdxf.new("R2007")  # SAT
         return doc.modelspace()
 
@@ -104,7 +105,8 @@ class TestCopySAT:
 
 class TestCopySAB:
     @pytest.fixture(scope="module")
-    def msp(self):
+    @classmethod
+    def msp(cls):
         doc = ezdxf.new("R2013")  # SAT
         return doc.modelspace()
 
