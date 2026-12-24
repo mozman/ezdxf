@@ -246,7 +246,7 @@ class Importer:
     def _duplicate_table_entry(self, entry: DXFEntity) -> DXFEntity:
         # duplicate table entry
         new_entry = new_clean_entity(entry)
-        self._set_table_entry_dxf_attribs(entry)
+        self._set_table_entry_dxf_attribs(new_entry)
 
         # create a new handle and add entity to target entity database
         self.target.entitydb.add(new_entry)

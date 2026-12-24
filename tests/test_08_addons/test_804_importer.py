@@ -214,3 +214,17 @@ def test_import_insert_with_attribs():
     assert len(tinsert.attribs) == 2
     assert tinsert.seqend is not None
     assert tinsert.seqend.dxf.layer == tinsert.dxf.layer
+
+
+def test_import_table_does_not_modify_source_entry():
+    source = ezdxf.new()
+    target = ezdxf.new()
+    layer = source.layers.add("Test")
+    material_handle = source.materials.new("Brick").dxf.handle
+    layer.dxf.material_handle = material_handle
+    Importer(source, target).import_table("layers")
+
+    assert layer.doc is source
+    assert layer.dxf.material_handle == material_handle
+    new_layer = target.layers.get("Test")
+    assert new_layer.dxf.material_handle == target.materials.get("Global").dxf.handle
