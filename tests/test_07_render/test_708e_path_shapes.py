@@ -148,6 +148,18 @@ def test_helix_pitch_does_not_depend_on_segment_count(segments):
         assert abs(delta) < 0.01
 
 
+@pytest.mark.parametrize(
+    "turns, count", [(0.25, 4), (0.5, 8), (0.7, 12), (1.0, 16), (2.5, 40)]
+)
+def test_partial_turn_of_helix_has_the_requested_segment_density(turns, count):
+    h = shapes.helix(radius=100.0, pitch=1.0, turns=turns, segments=16)
+
+    assert len(h) == count
+    assert h.end.z == pytest.approx(turns)
+    for v in h.flattening(1e-4, segments=8):
+        assert math.hypot(v.x, v.y) == pytest.approx(100.0, abs=1e-4)
+
+
 def test_triangulate_doughnut():
     circle0 = shapes.unit_circle(segments=8)
     circle1 = circle0.transform(Matrix44.scale(3))
