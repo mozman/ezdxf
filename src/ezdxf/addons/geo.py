@@ -1040,6 +1040,7 @@ def dms2dd(d: float, m: float = 0, s: float = 0) -> float:
     The result is negative if any argument is negative, e.g. for locations in the
     west or in the south.
     """
+    d, m, s = float(d), float(m), float(s)
     dd = abs(d) + abs(m) / 60 + abs(s) / 3600
     if any(math.copysign(1, v) < 0 for v in (d, m, s)):
         return -dd
@@ -1049,7 +1050,7 @@ def dms2dd(d: float, m: float = 0, s: float = 0) -> float:
 def dd2dms(dd: float) -> tuple[float, float, float]:
     """Convert decimal degrees into degree, minutes, seconds.
 
-    Only the degrees have a sign, this is -0.0 for values between -1 and 0.
+    Only the degrees have a sign. The degrees are -0.0 for values between -1 and 0.
     """
     m, s = divmod(abs(dd) * 3600, 60)
     d, m = divmod(m, 60)
