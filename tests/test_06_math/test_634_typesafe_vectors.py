@@ -7,7 +7,12 @@ import numpy as np
 import pytest
 
 from ezdxf.math import Vec2, Vec3
-from ezdxf.math.typesafe_vectors import as_vec2, as_vec3, as_vertex_array
+from ezdxf.math.typesafe_vectors import (
+    as_vec2,
+    as_vec3,
+    as_vec2_array,
+    as_vec3_array,
+)
 
 
 class TestAsVec2:
@@ -93,13 +98,13 @@ class TestAsVec3:
             as_vec3(point)
 
 
-class TestAsVertexArray:
+class TestAsVec2Array:
     def test_accepts_float_array_and_slices_extra_columns(self):
         data = np.array(
             [(0.0, 1.0, 9.0), (2.0, 3.0, 8.0), (4.0, 5.0, 7.0)],
             dtype=np.float32,
         )
-        result = as_vertex_array(data)
+        result = as_vec2_array(data)
         assert result.dtype == np.float64
         assert result.shape == (3, 2)
         assert np.array_equal(
@@ -108,7 +113,7 @@ class TestAsVertexArray:
 
     def test_accepts_integer_array(self):
         data = np.array([(0, 1), (2, 3), (4, 5)], dtype=np.int32)
-        result = as_vertex_array(data)
+        result = as_vec2_array(data)
         assert result.dtype == np.float64
         assert np.array_equal(
             result, np.array([(0, 1), (2, 3), (4, 5)], dtype=np.float64)
@@ -126,14 +131,14 @@ class TestAsVertexArray:
         )
         view = data[:, ::2]
         assert not view.flags.c_contiguous
-        result = as_vertex_array(view)
+        result = as_vec2_array(view)
         assert result.dtype == np.float64
         assert result.shape == (4, 2)
         assert np.array_equal(result, data[:, [0, 2]])
 
     def test_accepts_generator_and_ignores_z_axis(self):
         vertices = [(0, 0, 5), (1, 0, 4), (1, 1, 3), (0, 1, 2)]
-        result = as_vertex_array(Vec3(vertex) for vertex in vertices)
+        result = as_vec2_array(Vec3(vertex) for vertex in vertices)
         assert result.dtype == np.float64
         assert result.shape == (4, 2)
         assert np.array_equal(
@@ -142,18 +147,18 @@ class TestAsVertexArray:
 
     def test_accepts_sequence_and_iterator_input(self):
         vertices = [(0, 0), (1, 0), (1, 1)]
-        result = as_vertex_array(iter(vertices))
+        result = as_vec2_array(iter(vertices))
         assert result.dtype == np.float64
         assert np.array_equal(result, np.array(vertices, dtype=np.float64))
 
     @pytest.mark.parametrize("vertices", [[], iter(())])
     def test_empty_iterable_returns_empty_array(self, vertices):
-        result = as_vertex_array(vertices)
+        result = as_vec2_array(vertices)
         assert result.dtype == np.float64
         assert result.shape == (0, 2)
 
     def test_numpy_array_can_be_empty_2d(self):
-        result = as_vertex_array(np.empty((0, 2), dtype=np.float64))
+        result = as_vec2_array(np.empty((0, 2), dtype=np.float64))
         assert result.dtype == np.float64
         assert result.shape == (0, 2)
 
@@ -167,7 +172,7 @@ class TestAsVertexArray:
     )
     def test_rejects_1d_arrays(self, vertices):
         with pytest.raises(ValueError, match="^vertices must be a 2D array$"):
-            as_vertex_array(vertices)
+            as_vec2_array(vertices)
 
     @pytest.mark.parametrize(
         "vertices",
@@ -178,7 +183,7 @@ class TestAsVertexArray:
     )
     def test_rejects_arrays_with_one_column(self, vertices):
         with pytest.raises(ValueError, match="^vertices must have at least 2 columns$"):
-            as_vertex_array(vertices)
+            as_vec2_array(vertices)
 
     @pytest.mark.parametrize(
         "dtype",
@@ -187,7 +192,7 @@ class TestAsVertexArray:
     def test_rejects_arrays_with_invalid_dtype(self, dtype):
         vertices = np.array([["0", "0"], ["1", "0"], ["1", "1"]], dtype=dtype)
         with pytest.raises(TypeError, match="^vertices must contain real numbers$"):
-            as_vertex_array(vertices)
+            as_vec2_array(vertices)
 
     @pytest.mark.parametrize(
         "vertices",
@@ -200,8 +205,124 @@ class TestAsVertexArray:
     )
     def test_rejects_non_finite_coordinates(self, vertices):
         with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
-            as_vertex_array(vertices)
+            as_vec2_array(vertices)
+
+    def test_uses_custom_argument_name(self):
+        with pytest.raises(ValueError, match="^point must have finite coordinates$"):
+            as_vec2_array([(math.nan, 0)], "point")
+        with pytest.raises(ValueError, match="^points must have finite coordinates$"):
+            as_vec2_array(np.array([(math.nan, 0)]), "points")
 
     def test_rejects_invalid_sequence_items(self):
         with pytest.raises(TypeError):
-            as_vertex_array([(0, 0), "12"])
+            as_vec2_array([(0, 0), "12"])
+
+
+class TestAsVec3Array:
+    def test_accepts_float_array_and_slices_extra_columns(self):
+        data = np.array(
+            [(0.0, 1.0, 2.0, 9.0), (2.0, 3.0, 4.0, 8.0)],
+            dtype=np.float32,
+        )
+        result = as_vec3_array(data)
+        assert result.dtype == np.float64
+        assert result.shape == (2, 3)
+        assert np.array_equal(
+            result, np.array([(0, 1, 2), (2, 3, 4)], dtype=np.float64)
+        )
+
+    def test_accepts_integer_array(self):
+        data = np.array([(0, 1, 2), (3, 4, 5)], dtype=np.int32)
+        result = as_vec3_array(data)
+        assert result.dtype == np.float64
+        assert np.array_equal(
+            result, np.array([(0, 1, 2), (3, 4, 5)], dtype=np.float64)
+        )
+
+    def test_two_column_array_pads_z_axis(self):
+        data = np.array([(0, 1), (2, 3)], dtype=np.float64)
+        result = as_vec3_array(data)
+        assert result.shape == (2, 3)
+        assert np.array_equal(
+            result, np.array([(0, 1, 0), (2, 3, 0)], dtype=np.float64)
+        )
+
+    def test_accepts_generator_and_preserves_z_axis(self):
+        vertices = [(0, 0, 5), (1, 0, 4), (1, 1, 3), (0, 1, 2)]
+        result = as_vec3_array(Vec3(vertex) for vertex in vertices)
+        assert result.dtype == np.float64
+        assert result.shape == (4, 3)
+        assert np.array_equal(result, np.array(vertices, dtype=np.float64))
+
+    def test_accepts_sequence_and_iterator_input(self):
+        vertices = [(0, 0), (1, 0), (1, 1)]
+        result = as_vec3_array(iter(vertices))
+        assert result.dtype == np.float64
+        assert np.array_equal(
+            result, np.array([(0, 0, 0), (1, 0, 0), (1, 1, 0)], dtype=np.float64)
+        )
+
+    @pytest.mark.parametrize("vertices", [[], iter(())])
+    def test_empty_iterable_returns_empty_array(self, vertices):
+        result = as_vec3_array(vertices)
+        assert result.dtype == np.float64
+        assert result.shape == (0, 3)
+
+    @pytest.mark.parametrize(
+        "shape",
+        [(0, 3), (0, 2)],
+    )
+    def test_empty_numpy_array_returns_empty_array(self, shape):
+        result = as_vec3_array(np.empty(shape, dtype=np.float64))
+        assert result.dtype == np.float64
+        assert result.shape == (0, 3)
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            np.array([0.0, 1.0, 2.0]),
+            np.array([]),
+            np.empty((0,), dtype=np.float64),
+        ],
+    )
+    def test_rejects_1d_arrays(self, vertices):
+        with pytest.raises(ValueError, match="^vertices must be a 2D array$"):
+            as_vec3_array(vertices)
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            np.array([[0.0], [1.0], [2.0]]),
+            np.empty((0, 1), dtype=np.float64),
+        ],
+    )
+    def test_rejects_arrays_with_one_column(self, vertices):
+        with pytest.raises(ValueError, match="^vertices must have at least 2 columns$"):
+            as_vec3_array(vertices)
+
+    @pytest.mark.parametrize("dtype", [object, "U4"])
+    def test_rejects_arrays_with_invalid_dtype(self, dtype):
+        vertices = np.array([["0", "0"], ["1", "0"], ["1", "1"]], dtype=dtype)
+        with pytest.raises(TypeError, match="^vertices must contain real numbers$"):
+            as_vec3_array(vertices)
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            np.array([(0, 0, 0), (1, 0, 0), (math.nan, 1, 0)], dtype=np.float64),
+            np.array([(0, 0, 0), (1, 0, 0), (math.inf, 1, 0)], dtype=np.float64),
+            [(0, 0, 0), (1, 0, 0), (math.nan, 1, 0)],
+            [(0, 0, 0), (1, 0, 0), (math.inf, 1, 0)],
+        ],
+    )
+    def test_rejects_non_finite_coordinates(self, vertices):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            as_vec3_array(vertices)
+
+    def test_uses_custom_argument_name(self):
+        with pytest.raises(ValueError, match="^point must have finite coordinates$"):
+            as_vec3_array([(math.nan, 0, 0)], "point")
+
+    def test_rejects_invalid_sequence_items(self):
+        with pytest.raises(TypeError):
+            as_vec3_array([(0, 0, 0), "12"])

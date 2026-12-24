@@ -15,7 +15,7 @@ import numpy.typing as npt
 
 from ._ctypes import Vec2, Vec3, UVec
 
-__all__ = ["as_vec2", "as_vec3", "as_vertex_array"]
+__all__ = ["as_vec2", "as_vec3", "as_vec2_array", "as_vec3_array"]
 
 
 def as_vec2(point: UVec, name: str = "point") -> Vec2:
@@ -62,7 +62,9 @@ def as_vec3(point: UVec, name: str = "point") -> Vec3:
     return result
 
 
-def as_vertex_array(vertices: Iterable[UVec]) -> npt.NDArray[np.float64]:
+def as_vec2_array(
+    vertices: Iterable[UVec], name: str = "vertices"
+) -> npt.NDArray[np.float64]:
     """Return finite xy vertices as a ``float64`` array with shape (n, 2).
 
     A NumPy array input must have a floating or integer dtype and shape (n, m)
@@ -73,6 +75,7 @@ def as_vertex_array(vertices: Iterable[UVec]) -> npt.NDArray[np.float64]:
     Args:
         vertices: iterable of vertices as :class:`Vec2` or :class:`Vec3`
             compatible objects, or a 2D NumPy array
+        name: argument name for error messages
 
     Returns:
         finite ``float64`` array with shape (n, 2)
@@ -90,22 +93,75 @@ def as_vertex_array(vertices: Iterable[UVec]) -> npt.NDArray[np.float64]:
             np.issubdtype(vertices.dtype, np.floating)
             or np.issubdtype(vertices.dtype, np.integer)
         ):
-            raise TypeError("vertices must contain real numbers")
+            raise TypeError(f"{name} must contain real numbers")
         array = np.asarray(vertices, dtype=np.float64)
         if array.ndim != 2:
-            raise ValueError("vertices must be a 2D array")
+            raise ValueError(f"{name} must be a 2D array")
         if array.shape[1] < 2:
-            raise ValueError("vertices must have at least 2 columns")
+            raise ValueError(f"{name} must have at least 2 columns")
         array = array[:, :2]
     else:
         rows: list[tuple[float, float]] = []
         for vertex in vertices:
-            point = Vec2(vertex)
+            point = as_vec2(vertex, name)
             rows.append((point.x, point.y))
         if rows:
             array = np.array(rows, dtype=np.float64)
         else:
             array = np.empty((0, 2), dtype=np.float64)
     if not np.isfinite(array).all():
-        raise ValueError("vertices must have finite coordinates")
+        raise ValueError(f"{name} must have finite coordinates")
     return array
+
+
+def as_vec3_array(
+    vertices: Iterable[UVec], name: str = "vertices"
+) -> npt.NDArray[np.float64]:
+    """Return finite xyz vertices as a ``float64`` array with shape (n, 3).
+
+    A NumPy array input must have a floating or integer dtype and shape (n, m)
+    with at least two columns. Two-column arrays are padded with a zero z-axis.
+    The function ignores columns after the third column. Other iterables are
+    converted item by item to :class:`Vec3` objects.
+
+    Args:
+        vertices: iterable of vertices as :class:`Vec2` or :class:`Vec3`
+            compatible objects, or a 2D NumPy array
+        name: argument name for error messages
+
+    Returns:
+        finite ``float64`` array with shape (n, 3)
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array is not a
+            2D array with at least 2 columns
+
+    """
+    if isinstance(vertices, np.ndarray):
+        if not (
+            np.issubdtype(vertices.dtype, np.floating)
+            or np.issubdtype(vertices.dtype, np.integer)
+        ):
+            raise TypeError(f"{name} must contain real numbers")
+        array = np.asarray(vertices, dtype=np.float64)
+        if array.ndim != 2:
+            raise ValueError(f"{name} must be a 2D array")
+        columns = array.shape[1]
+        if columns < 2:
+            raise ValueError(f"{name} must have at least 2 columns")
+        if columns == 2:
+            array = np.column_stack((array, np.zeros(len(array), dtype=np.float64)))
+        elif columns > 3:
+            array = array[:, :3]
+        if not np.isfinite(array).all():
+            raise ValueError(f"{name} must have finite coordinates")
+        return array
+    rows: list[tuple[float, float, float]] = []
+    for vertex in vertices:
+        point = as_vec3(vertex, name)
+        rows.append((point.x, point.y, point.z))
+    if rows:
+        return np.array(rows, dtype=np.float64)
+    return np.empty((0, 3), dtype=np.float64)

@@ -23,7 +23,7 @@ from ezdxf.math import (
     arc_angle_span_rad,
 )
 from .typesafe import as_float, as_tolerance
-from .typesafe_vectors import as_vec2, as_vec3, as_vertex_array
+from .typesafe_vectors import as_vec2, as_vec3, as_vec2_array
 
 TOLERANCE = 1e-10
 RADIANS_90 = math.pi / 2.0
@@ -193,7 +193,7 @@ def convex_hull_2d(points: Iterable[UVec]) -> list[Vec2]:
             2D points are provided
 
     """
-    array = as_vertex_array(points)
+    array = as_vec2_array(points)
     vertices = np.unique(array, axis=0)
     if len(vertices) < 3:
         raise ValueError("Convex hull calculation requires 3 or more unique points.")
@@ -463,7 +463,7 @@ def area(vertices: Iterable[UVec]) -> float:
             does not have a 2D shape with at least 2 columns
 
     """
-    return _polygon_area(as_vertex_array(vertices))
+    return _polygon_area(as_vec2_array(vertices))
 
 
 def np_area(vertices: npt.NDArray) -> float:
@@ -485,7 +485,7 @@ def np_area(vertices: npt.NDArray) -> float:
             contains non-finite values
 
     """
-    return _polygon_area(as_vertex_array(vertices))
+    return _polygon_area(as_vec2_array(vertices))
 
 
 def has_matrix_2d_stretching(m: Matrix44) -> bool:
@@ -545,7 +545,7 @@ def is_convex_polygon_2d(
     """
     # TODO: Cython implementation
     tolerance = as_tolerance(epsilon, "epsilon")
-    array = as_vertex_array(polygon)
+    array = as_vec2_array(polygon)
     if len(array) < 3:
         return False
 

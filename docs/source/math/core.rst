@@ -178,7 +178,9 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
 .. autosummary::
     :nosignatures:
 
+    BarycentricCoordinates
     basic_transformation
+    bending_angle
     best_fit_normal
     bezier_to_bspline
     closed_uniform_bspline
@@ -195,11 +197,13 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
     fit_points_to_cubic_bezier
     global_bspline_interpolation
     have_bezier_curves_g1_continuity
+    inscribe_circle_tangent_length
     intersect_polylines_3d
     intersection_line_line_3d
     intersection_line_polygon_3d
     intersection_ray_polygon_3d
     intersection_ray_ray_3d
+    is_face_normal_pointing_outwards
     is_planar_face
     is_vertex_order_ccw_3d
     linear_vertex_spacing
@@ -224,7 +228,11 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
     is a very good resource for learning vector math and other graphic related topics,
     it is easy to read for beginners and especially targeted to programmers.
 
+.. autoclass:: BarycentricCoordinates
+
 .. autofunction:: basic_transformation
+
+.. autofunction:: bending_angle
 
 .. autofunction:: best_fit_normal
 
@@ -258,6 +266,8 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
 
 .. autofunction:: have_bezier_curves_g1_continuity
 
+.. autofunction:: inscribe_circle_tangent_length
+
 .. autofunction:: intersect_polylines_3d
 
 .. autofunction:: intersection_line_line_3d
@@ -267,6 +277,8 @@ Example for a closed collinear shape, which creates 2 additional vertices and th
 .. autofunction:: intersection_ray_polygon_3d
 
 .. autofunction:: intersection_ray_ray_3d
+
+.. autofunction:: is_face_normal_pointing_outwards
 
 .. autofunction:: is_planar_face
 
@@ -670,6 +682,8 @@ Plane
     .. automethod:: intersect_line
 
     .. automethod:: intersect_ray
+
+.. autoclass:: PlaneLocationState
 
 
 BoundingBox

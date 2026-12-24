@@ -383,12 +383,12 @@ class TestIsVertexOrderCCW:
         assert is_vertex_order_ccw_3d(I_BEAM, Vec3(0, 0, -1)) is False
 
     def test_yz_plane_up(self):
-        m = Matrix44.x_rotate(math.pi / 2)
+        m = Matrix44.x_rotate(-math.pi / 2)
         vertices = list(m.transform_vertices(I_BEAM))
         assert is_vertex_order_ccw_3d(vertices, Vec3(0, 1, 0)) is True
 
     def test_yz_plane_inv(self):
-        m = Matrix44.x_rotate(math.pi / 2)
+        m = Matrix44.x_rotate(-math.pi / 2)
         vertices = list(m.transform_vertices(I_BEAM))
         assert is_vertex_order_ccw_3d(vertices, Vec3(0, -1, 0)) is False
 
