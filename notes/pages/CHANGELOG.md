@@ -6,6 +6,7 @@
 			- Handling of tolerances as well as edge or special cases
 			- Unification of Cython and pure Python implementations
 		- These refactorings are not mentioned in the changelog, but they are documented in the entries under `notes/journals` for the year 2026 and subsequent years.
+	- REMOVE: `ezdxf.math.clustering` module
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
 	- BUGFIX: xclip: apply the clip boundary transform to the clipping path
