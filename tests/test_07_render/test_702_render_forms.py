@@ -269,8 +269,20 @@ class TestReferenceFrame:
 
     @pytest.mark.parametrize("n", [Vec3(0, 0, 1), Vec3(0, 0, -1)])
     def test_ref_z_in_z_axis_raise_exception(self, n):
-        with pytest.raises(ZeroDivisionError):
+        with pytest.raises(ValueError):
             forms.reference_frame_z(n)
+
+    @pytest.mark.parametrize(
+        "heading",
+        [
+            Vec3(0, 0, 0),
+            Vec3(math.nan, 0, 0),
+            Vec3(0, math.inf, 0),
+        ],
+    )
+    def test_ref_z_invalid_heading_raises_value_error(self, heading):
+        with pytest.raises(ValueError):
+            forms.reference_frame_z(heading)
 
     def test_ref_ext_preserve_x(self):
         frame = UCS()

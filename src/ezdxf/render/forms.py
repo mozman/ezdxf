@@ -805,6 +805,13 @@ def cylinder(
     )
 
 
+def _ucs_from_heading(origin: Vec3, heading: Vec3) -> UCS:
+    uy = Z_AXIS.cross(heading)
+    if uy.magnitude == 0.0:
+        return UCS(origin=origin, ux=X_AXIS, uz=heading)
+    return UCS(origin=origin, uy=uy, uz=heading)
+
+
 def cylinder_2p(
     count: int = 16,
     radius: float = 1,
@@ -836,11 +843,7 @@ def cylinder_2p(
             "cylinder orientation cannot be detected (base center == top center)"
         )
     mesh = cylinder(count, radius, top_center=(0, 0, heading.magnitude), caps=caps)
-    try:
-        ucs = UCS(origin=origin, uy=Z_AXIS.cross(heading), uz=heading)
-    except (ValueError, ZeroDivisionError):
-        # heading vector is parallel to the z-axis
-        ucs = UCS(origin=origin, ux=X_AXIS, uz=heading)
+    ucs = _ucs_from_heading(origin, heading)
     mesh.transform(ucs.matrix)
     return mesh
 
@@ -1023,11 +1026,7 @@ def cone_2p(
         )
 
     mesh = cone(count, radius, apex=(0, 0, heading.magnitude), caps=caps)
-    try:
-        ucs = UCS(origin=origin, uy=Z_AXIS.cross(heading), uz=heading)
-    except (ValueError, ZeroDivisionError):
-        # heading vector is parallel to the z-axis
-        ucs = UCS(origin=origin, ux=X_AXIS, uz=heading)
+    ucs = _ucs_from_heading(origin, heading)
     mesh.transform(ucs.matrix)
     return mesh
 
@@ -1267,13 +1266,15 @@ def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
         origin: new UCS origin
 
     Raises:
-        ZeroDivisionError: heading is parallel to WCS Z_AXIS
+        ValueError: heading is a null vector, has non-finite coordinates, or
+            is parallel to WCS Z_AXIS
 
     """
     uy = Z_AXIS.cross(heading)
     if uy.magnitude == 0.0:
-        # Preserve the documented exception for a heading parallel to the z-axis.
-        raise ZeroDivisionError("float division")
+        raise ValueError(
+            "heading must not be a null vector or parallel to the WCS z-axis"
+        )
     return UCS(uy=uy, uz=heading, origin=origin)
 
 
@@ -1286,10 +1287,10 @@ def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
         origin: new UCS origin
 
     """
-    try:  # preserve x-axis
-        return UCS(uy=Z_AXIS.cross(frame.ux), uz=Z_AXIS, origin=origin)
-    except (ValueError, ZeroDivisionError):  # preserve y-axis
-        return UCS(ux=frame.uy.cross(Z_AXIS), uz=Z_AXIS, origin=origin)
+    uy = Z_AXIS.cross(frame.ux)
+    if uy.magnitude != 0.0:  # preserve x-axis
+        return UCS(uy=uy, uz=Z_AXIS, origin=origin)
+    return UCS(ux=frame.uy.cross(Z_AXIS), uz=Z_AXIS, origin=origin)  # preserve y-axis
 
 
 def _intersect_rays(
@@ -1341,7 +1342,7 @@ def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
         expected_uy -= (frame.uz + heading) * factor
     try:
         next_frame = reference_frame_z(heading, origin)
-    except ZeroDivisionError:
+    except ValueError:
         # heading vector is parallel to the Z_AXIS
         return UCS(origin=origin, uy=expected_uy, uz=heading)
     # reverse y-axis if the next frame y-axis has opposite orientation to the

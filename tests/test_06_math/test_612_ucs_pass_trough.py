@@ -77,6 +77,9 @@ def test_pass_through_returns_same_objects():
     assert ucs.to_wcs(point) is point
     assert ucs.to_ocs(point) is point
     assert ucs.from_wcs(point) is point
+    assert ucs.direction_to_wcs(point) is point
+    assert ucs.direction_from_wcs(point) is point
+    assert ucs.ucs_direction_to_ocs_direction(point) is point
     points = [point]
     assert list(ucs.points_to_wcs(points))[0] is point
     assert list(ucs.points_to_ocs(points))[0] is point
@@ -91,6 +94,8 @@ def test_mutation_is_blocked():
         ucs.moveto((1, 0, 0))
     with pytest.raises(NotImplementedError):
         ucs.transform(Matrix44())
+    with pytest.raises(NotImplementedError):
+        ucs.transform(Matrix44.translate(math.nan, 0, 0))
     with pytest.raises(NotImplementedError):
         ucs.origin = (1, 0, 0)
     assert ucs.origin == (0, 0, 0)

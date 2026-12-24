@@ -215,7 +215,7 @@ def test_arbitrary_axis_algorithm_threshold():
     assert not OCS(above).ux.isclose(expected_below)
 
 
-def test_extrusion_tolerance_uses_default_vec3_isclose_tolerance():
+def test_extrusion_tolerance_uses_explicit_module_constants():
     near_wcs = OCS((1e-13, 0, 1))
     assert near_wcs.transform is False
     assert tuple(near_wcs.matrix) == tuple(Matrix44())
@@ -223,6 +223,17 @@ def test_extrusion_tolerance_uses_default_vec3_isclose_tolerance():
     near_wcs_outside = OCS((1e-11, 0, 1))
     assert near_wcs_outside.transform is True
     assert tuple(near_wcs_outside.matrix) != tuple(Matrix44())
+
+
+@pytest.mark.parametrize("scale", [1e-320, 1e-308, 1e308])
+@pytest.mark.parametrize("direction", [X_AXIS, Y_AXIS, Z_AXIS, -Z_AXIS, Vec3(1, 1, 0)])
+def test_extreme_extrusion_magnitudes(scale, direction):
+    reference = OCS(direction)
+    ocs = OCS(direction * scale)
+    assert all(math.isfinite(value) for value in ocs.matrix)
+    assert ocs.ux.isclose(reference.ux)
+    assert ocs.uy.isclose(reference.uy)
+    assert ocs.uz.isclose(reference.uz)
 
 
 def test_render_axis():

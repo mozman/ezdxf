@@ -107,6 +107,9 @@ class TestAsNonNullVec3:
             ((1, 2), Vec3(1, 2)),
             (Vec3(3, 4, 5), Vec3(3, 4, 5)),
             ((1e-200, 0, 0), Vec3(1e-200, 0, 0)),
+            ((1e-308, 0, 0), Vec3(1e-308, 0, 0)),
+            ((1e-320, 0, 0), Vec3(1e-320, 0, 0)),
+            ((1e308, 0, 0), Vec3(1e308, 0, 0)),
         ],
     )
     def test_accepts_non_null_point_compatible_objects(self, point, expected):

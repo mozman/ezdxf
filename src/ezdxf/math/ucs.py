@@ -29,22 +29,31 @@ _Z_AXIS_REL_TOL = 1e-9
 _Z_AXIS_ABS_TOL = 1e-12
 
 
+def _unit_vector(vec: Vec3, name: str) -> Vec3:
+    scale = max(abs(vec.x), abs(vec.y), abs(vec.z))
+    if scale == 0.0:
+        raise ValueError(f"{name} must not be a null vector")
+    if not math.isfinite(scale):
+        raise ValueError(f"{name} must have finite coordinates")
+    scaled = Vec3(vec.x / scale, vec.y / scale, vec.z / scale)
+    unit = scaled.normalize()
+    if not (math.isfinite(unit.x) and math.isfinite(unit.y) and math.isfinite(unit.z)):
+        raise ValueError(f"{name} cannot be normalized to a finite unit vector")
+    return unit
+
+
 def _derived_axis(first: Vec3, second: Vec3, first_name: str, second_name: str) -> Vec3:
-    axis = first.cross(second)
+    axis = _unit_vector(first, first_name).cross(_unit_vector(second, second_name))
     if axis.magnitude == 0.0:
         raise ValueError(f"{first_name} and {second_name} must not be parallel")
-    return axis.normalize()
+    return _unit_vector(axis, f"{first_name}/{second_name} cross product")
 
 
 def _cross_axis(axis: Vec3, direction: Vec3) -> Vec3:
-    cross = axis.cross(direction)
-    if cross.magnitude == 0.0 or not (
-        math.isfinite(cross.x) and math.isfinite(cross.y) and math.isfinite(cross.z)
-    ):
-        cross = axis.normalize().cross(direction.normalize())
+    cross = _unit_vector(axis, "axis").cross(_unit_vector(direction, "point"))
     if cross.magnitude == 0.0:
         raise ValueError("point must not be collinear with the axis")
-    return cross
+    return _unit_vector(cross, "point")
 
 
 def _matrix_array(matrix: Matrix44) -> npt.NDArray[np.float64]:
@@ -88,7 +97,7 @@ def render_axis(
     layout: BaseLayout,
     start: UVec,
     points: Sequence[UVec],
-    colors: RGB = RGB(1, 3, 5),
+    colors: Sequence[int] = RGB(1, 3, 5),
 ) -> None:
     """Render lines from `start` to each point in `points`.
 
@@ -130,7 +139,7 @@ class OCS:
 
     def __init__(self, extrusion: UVec = Z_AXIS):
         extrusion_vec = as_non_null_vec3(extrusion, "extrusion")
-        Az = extrusion_vec.normalize()
+        Az = _unit_vector(extrusion_vec, "extrusion")
         self.matrix = Matrix44()
         self.transform = not Az.isclose(
             Z_AXIS, rel_tol=_Z_AXIS_REL_TOL, abs_tol=_Z_AXIS_ABS_TOL
@@ -140,8 +149,8 @@ class OCS:
                 Ax = Y_AXIS.cross(Az)
             else:
                 Ax = Z_AXIS.cross(Az)
-            Ax = Ax.normalize()
-            Ay = Az.cross(Ax).normalize()
+            Ax = _unit_vector(Ax, "extrusion")
+            Ay = _unit_vector(Az.cross(Ax), "extrusion")
             self.matrix = Matrix44.ucs(Ax, Ay, Az)
 
     @property
@@ -181,6 +190,8 @@ class OCS:
 
     def points_from_wcs(self, points: Iterable[UVec]) -> Iterator[Vec3]:
         """Yield OCS vectors for the WCS `points`.
+
+        The method validates all points before it yields the first OCS vector.
 
         Args:
             points: iterable of WCS points as :class:`Vec3` compatible objects
@@ -224,6 +235,8 @@ class OCS:
     def points_to_wcs(self, points: Iterable[UVec]) -> Iterator[Vec3]:
         """Yield WCS vectors for the OCS `points`.
 
+        The method validates all points before it yields the first WCS vector.
+
         Args:
             points: iterable of OCS points as :class:`Vec3` compatible objects
                 or a 2D NumPy array
@@ -247,7 +260,7 @@ class OCS:
         self,
         layout: BaseLayout,
         length: float = 1,
-        colors: RGB = RGB(1, 3, 5),
+        colors: Sequence[int] = RGB(1, 3, 5),
     ) -> None:
         """Render the OCS axes as 3D lines in `layout`.
 
@@ -306,37 +319,35 @@ class UCS:
         uy: Optional[UVec] = None,
         uz: Optional[UVec] = None,
     ):
-        provided = [
-            (name, value)
+        origin_vec = as_vec3(origin, "origin")
+        axes = {
+            name: as_non_null_vec3(value, name)
             for name, value in (("ux", ux), ("uy", uy), ("uz", uz))
             if value is not None
-        ]
-        if len(provided) == 1:
+        }
+        if len(axes) == 1:
             raise ValueError("UCS requires 0, 2 or 3 axis vectors")
-        origin_vec = as_vec3(origin, "origin")
-        if not provided:
+        if not axes:
             _ux: Vec3 = X_AXIS
             _uy: Vec3 = Y_AXIS
             _uz: Vec3 = Z_AXIS
-        else:
-            axes = {name: as_non_null_vec3(value, name) for name, value in provided}
-            if len(axes) == 2:
-                if "ux" not in axes:
-                    _uy = axes["uy"].normalize()
-                    _uz = axes["uz"].normalize()
-                    _ux = _derived_axis(_uy, _uz, "uy", "uz")
-                elif "uy" not in axes:
-                    _ux = axes["ux"].normalize()
-                    _uz = axes["uz"].normalize()
-                    _uy = _derived_axis(_uz, _ux, "uz", "ux")
-                else:
-                    _ux = axes["ux"].normalize()
-                    _uy = axes["uy"].normalize()
-                    _uz = _derived_axis(_ux, _uy, "ux", "uy")
-            else:  # all axes are given
-                _ux = axes["ux"].normalize()
-                _uy = axes["uy"].normalize()
-                _uz = axes["uz"].normalize()
+        elif len(axes) == 2:
+            if "ux" not in axes:
+                _uy = _unit_vector(axes["uy"], "uy")
+                _uz = _unit_vector(axes["uz"], "uz")
+                _ux = _derived_axis(_uy, _uz, "uy", "uz")
+            elif "uy" not in axes:
+                _ux = _unit_vector(axes["ux"], "ux")
+                _uz = _unit_vector(axes["uz"], "uz")
+                _uy = _derived_axis(_uz, _ux, "uz", "ux")
+            else:
+                _ux = _unit_vector(axes["ux"], "ux")
+                _uy = _unit_vector(axes["uy"], "uy")
+                _uz = _derived_axis(_ux, _uy, "ux", "uy")
+        else:  # all axes are given
+            _ux = _unit_vector(axes["ux"], "ux")
+            _uy = _unit_vector(axes["uy"], "uy")
+            _uz = _unit_vector(axes["uz"], "uz")
 
         self.matrix: Matrix44 = Matrix44.ucs(_ux, _uy, _uz, origin_vec)
 
@@ -402,6 +413,8 @@ class UCS:
     def points_to_wcs(self, points: Iterable[UVec]) -> Iterator[Vec3]:
         """Yield WCS points for the UCS `points`.
 
+        The method validates all points before it yields the first WCS point.
+
         Args:
             points: iterable of UCS points as :class:`Vec3` compatible objects
                 or a 2D NumPy array
@@ -457,6 +470,8 @@ class UCS:
 
     def points_from_wcs(self, points: Iterable[UVec]) -> Iterator[Vec3]:
         """Yield UCS points for the WCS `points`.
+
+        The method validates all points before it yields the first UCS point.
 
         Args:
             points: iterable of WCS points as :class:`Vec3` compatible objects
@@ -516,7 +531,8 @@ class UCS:
     def points_to_ocs(self, points: Iterable[UVec]) -> Iterator[Vec3]:
         """Yield OCS vectors for the UCS `points`.
 
-        The :class:`OCS` is defined by the z-axis of the :class:`UCS`.
+        The :class:`OCS` is defined by the z-axis of the :class:`UCS`. The
+        method validates all points before it yields the first OCS vector.
 
         Args:
             points: iterable of UCS vertices as :class:`Vec3` compatible
@@ -553,7 +569,7 @@ class UCS:
 
         Raises:
             TypeError: `angle` is not a real number
-            ValueError: `angle` is non-finite or out of range
+            ValueError: `angle` is non-finite
 
         """
         angle_deg = as_float(angle, "angle")
@@ -573,7 +589,7 @@ class UCS:
 
         Raises:
             TypeError: `angle` is not a real number
-            ValueError: `angle` is non-finite or out of range
+            ValueError: `angle` is non-finite
 
         """
         angle_rad = as_float(angle, "angle")
@@ -733,8 +749,13 @@ class UCS:
 
         Raises:
             TypeError: `m` is not a :class:`Matrix44` object
+            ValueError: `m` has non-finite matrix entries
 
         """
+        if not isinstance(m, Matrix44):
+            raise TypeError("m must be a Matrix44 object")
+        if not all(math.isfinite(value) for value in m):
+            raise ValueError("matrix must have finite values")
         self.matrix *= m
         return self
 
@@ -915,8 +936,8 @@ class UCS:
         self,
         layout: BaseLayout,
         length: float = 1,
-        colors: RGB = RGB(1, 3, 5),
-    ):
+        colors: Sequence[int] = RGB(1, 3, 5),
+    ) -> None:
         """Render the UCS axes as 3D lines in `layout`.
 
         Args:
@@ -1002,6 +1023,18 @@ class PassTroughUCS(UCS):
     def points_from_wcs(self, points: Iterable[UVec]) -> Iterator[Vec3]:
         """Yield `points` unchanged. (internal API)"""
         return cast(Iterator[Vec3], iter(points))
+
+    def direction_to_wcs(self, vector: UVec) -> Vec3:
+        """Return `vector` unchanged. (internal API)"""
+        return cast(Vec3, vector)
+
+    def direction_from_wcs(self, vector: UVec) -> Vec3:
+        """Return `vector` unchanged. (internal API)"""
+        return cast(Vec3, vector)
+
+    def ucs_direction_to_ocs_direction(self, direction: UVec) -> Vec3:
+        """Return `direction` unchanged. (internal API)"""
+        return cast(Vec3, direction)
 
     def shift(self, delta: UVec) -> UCS:
         """Raise :class:`NotImplementedError`. (internal API)"""

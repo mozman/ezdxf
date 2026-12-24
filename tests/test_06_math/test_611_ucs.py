@@ -282,21 +282,55 @@ def test_ucs_init_validates_inputs():
         UCS(origin="not a vector")
 
 
+def test_ucs_init_validates_inputs_before_axis_count():
+    with pytest.raises(TypeError):
+        UCS(ux="not a vector")
+    with pytest.raises(ValueError, match="^ux must have finite coordinates$"):
+        UCS(ux=(math.nan, 0, 0))
+    with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
+        UCS(origin=(math.nan, 0, 0), ux=X_AXIS)
+
+
 def test_two_axis_cross_product_uses_normalized_vectors():
-    ucs = UCS(ux=(1e200, 0, 0), uy=(0, 1e200, 0))
+    for scale in (1e200, 1e-200, 1e-320, 1e-308, 1e308):
+        ucs = UCS(ux=(scale, 0, 0), uy=(0, scale, 0))
+        assert ucs.ux.isclose(X_AXIS)
+        assert ucs.uy.isclose(Y_AXIS)
+        assert ucs.uz.isclose(Z_AXIS)
+
+        ucs = UCS(uy=(0, scale, 0), uz=(0, 0, scale))
+        assert ucs.ux.isclose(X_AXIS)
+        assert ucs.uy.isclose(Y_AXIS)
+        assert ucs.uz.isclose(Z_AXIS)
+
+        ucs = UCS(ux=(scale, 0, 0), uz=(0, 0, scale))
+        assert ucs.ux.isclose(X_AXIS)
+        assert ucs.uy.isclose(Y_AXIS)
+        assert ucs.uz.isclose(Z_AXIS)
+
+
+@pytest.mark.parametrize("scale", [1e-320, 1e-308, 1e308])
+def test_ucs_normalizes_extreme_magnitudes(scale):
+    ucs = UCS(
+        ux=(scale, 0, 0),
+        uy=(0, scale, 0),
+        uz=(0, 0, scale),
+    )
+    assert all(math.isfinite(value) for value in ucs.matrix)
     assert ucs.ux.isclose(X_AXIS)
     assert ucs.uy.isclose(Y_AXIS)
     assert ucs.uz.isclose(Z_AXIS)
 
-    ucs = UCS(uy=(0, 1e200, 0), uz=(0, 0, 1e200))
-    assert ucs.ux.isclose(X_AXIS)
-    assert ucs.uy.isclose(Y_AXIS)
-    assert ucs.uz.isclose(Z_AXIS)
-
-    ucs = UCS(ux=(1e200, 0, 0), uz=(0, 0, 1e200))
-    assert ucs.ux.isclose(X_AXIS)
-    assert ucs.uy.isclose(Y_AXIS)
-    assert ucs.uz.isclose(Z_AXIS)
+    for axes in (
+        {"ux": (scale, 0, 0), "uy": (0, scale, 0)},
+        {"ux": (scale, 0, 0), "uz": (0, 0, scale)},
+        {"uy": (0, scale, 0), "uz": (0, 0, scale)},
+    ):
+        ucs = UCS(**axes)
+        assert all(math.isfinite(value) for value in ucs.matrix)
+        assert ucs.ux.isclose(X_AXIS)
+        assert ucs.uy.isclose(Y_AXIS)
+        assert ucs.uz.isclose(Z_AXIS)
 
 
 def test_copy_preserves_transformation_matrix():
@@ -361,6 +395,23 @@ def test_angle_methods_validate_inputs():
             method("not a number")
     with pytest.raises(ValueError):
         ucs.ucs_direction_to_ocs_direction((math.nan, 0, 0))
+
+
+def test_transform_rejects_non_finite_matrix():
+    for m in (
+        Matrix44.translate(math.nan, 0, 0),
+        Matrix44.translate(0, math.inf, 0),
+        Matrix44.scale(1, 1, -math.inf),
+    ):
+        ucs = UCS()
+        with pytest.raises(ValueError, match="^matrix must have finite values$"):
+            ucs.transform(m)
+        assert tuple(ucs.matrix) == tuple(Matrix44())
+
+
+def test_transform_rejects_invalid_matrix_type():
+    with pytest.raises(TypeError):
+        UCS().transform("not a matrix")
 
 
 def test_transformation_methods_validate_points():
@@ -478,7 +529,7 @@ class TestConstructorFunctionValidation:
 
 
 def test_constructor_functions_handle_extreme_magnitudes():
-    for scale in (1e200, 1e-200):
+    for scale in (1e200, 1e-200, 1e-320, 1e-308, 1e308):
         ucs = UCS.from_x_axis_and_point_in_xy((0, 0, 0), (scale, 0, 0), (0, scale, 0))
         assert ucs.ux.isclose(X_AXIS)
         assert ucs.uy.isclose(Y_AXIS)
