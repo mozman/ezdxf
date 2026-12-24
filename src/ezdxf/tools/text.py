@@ -1854,15 +1854,27 @@ def safe_string(s: Optional[str], max_len: int = MAX_STR_LEN) -> str:
 
 
 # An escaped backslash is matched first, because the "H" in "\\H100" is regular text.
-RE_HEIGHT_COMMAND = re.compile(r"\\\\|\\H(" + RE_FLOAT.pattern + r")(x?)")
+RE_HEIGHT_COMMAND = re.compile(
+    r"\\\\|\\H(?P<value>" + RE_FLOAT.pattern + r")(?P<relative>x?)"
+)
 
 
 def scale_mtext_inline_commands(content: str, factor: float) -> str:
-    """Scale all inline commands which define an absolute value by a `factor`."""
+    r"""Scale all inline commands which define an absolute value by a `factor`.
+
+    - The function scales only absolute heights: ``\H<value>``.
+    - Relative heights ``\H<value>x`` and escaped backslashes do not change.
+    - The function uses the absolute value of `factor`. The content does not change
+      if this value is 1.
+    - A scaled height has a maximum of 12 significant digits.
+    - A height does not change if the scaled height is not a finite number.
+    - The function does not validate the content: garbage in, garbage out.
+
+    """
 
     def _scale_height(match: re.Match) -> str:
-        value, relative = match.groups()
-        if value is None or relative:  # escaped backslash or relative factor
+        value = match["value"]
+        if value is None or match["relative"]:  # escaped backslash or relative factor
             return match[0]
         height = float(value) * factor
         if not math.isfinite(height):  # "inf" and "nan" are not valid heights
@@ -1875,4 +1887,6 @@ def scale_mtext_inline_commands(content: str, factor: float) -> str:
         return content
 
     factor = abs(factor)
+    if factor == 1.0:
+        return content
     return RE_HEIGHT_COMMAND.sub(_scale_height, content)
