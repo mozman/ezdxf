@@ -1,5 +1,11 @@
-# Copyright (c) 2011-2024, Manfred Moitzi
+# Copyright (c) 2011-2026, Manfred Moitzi
 # License: MIT License
+"""2D construction and geometric helper functions.
+
+A zero-length line is a point for :func:`is_point_on_line_2d` and raises
+:class:`ZeroDivisionError` for :func:`point_to_line_relation` and
+:func:`distance_point_line_2d`.
+"""
 from __future__ import annotations
 from typing import Any, Iterable
 
@@ -49,6 +55,8 @@ def _as_float(value: Any, name: str) -> float:
         raise TypeError(f"{name} must be a real number, not {type(value).__name__}")
     try:
         return float(value)
+    except OverflowError:
+        raise ValueError(f"{name} is out of range") from None
     except (TypeError, ValueError):
         raise TypeError(f"{name} must be a real number") from None
 
@@ -111,12 +119,18 @@ def _as_vertex_array(vertices: Iterable[UVec]) -> npt.NDArray[np.float64]:
     return array
 
 
+def _line_vector(start: Vec2, end: Vec2) -> tuple[float, float, float]:
+    dx = end.x - start.x
+    dy = end.y - start.y
+    return dx, dy, math.hypot(dx, dy)
+
+
 def _polygon_area(vertices: npt.NDArray[np.float64]) -> float:
     if len(vertices) < 3:
         return 0.0
     x = vertices[:, 0] - vertices[0, 0]
     y = vertices[:, 1] - vertices[0, 1]
-    area2 = np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+    area2 = np.sum(x[:-1] * y[1:] - x[1:] * y[:-1])
     return float(abs(area2) * 0.5)
 
 
@@ -133,7 +147,7 @@ def sign(f: float) -> float:
 
     Raises:
         TypeError: `f` is not a real number
-        ValueError: `f` is not finite
+        ValueError: `f` is not finite or out of range
 
     """
     value = _as_finite_float(f, "f")
@@ -151,7 +165,8 @@ def decdeg2dms(value: float) -> tuple[float, float, float]:
 
     Raises:
         TypeError: `value` is not a real number
-        ValueError: `value` or the converted seconds are not finite
+        ValueError: `value` is not finite or out of range, or the converted
+            seconds are not finite
 
     """
     degrees = _as_finite_float(value, "value")
@@ -187,6 +202,7 @@ def ellipse_param_span(start_param: float, end_param: float) -> float:
 
     Raises:
         TypeError: a parameter is not a real number
+        ValueError: a parameter is out of range
 
     """
     start = _as_float(start_param, "start_param")
@@ -245,11 +261,9 @@ def convex_hull_2d(points: Iterable[UVec]) -> list[Vec2]:
 
     """
     array = _as_vertex_array(points)
-    unique = np.unique(array, axis=0)
-    if len(unique) < 3:
+    vertices = np.unique(array, axis=0)
+    if len(vertices) < 3:
         raise ValueError("Convex hull calculation requires 3 or more unique points.")
-    order = np.lexsort((unique[:, 1], unique[:, 0]))
-    vertices = unique[order]
 
     def cross(o, a, b) -> float:
         return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
@@ -358,9 +372,7 @@ def is_point_on_line_2d(
     e = _as_vec2(end, "end")
     tol = _as_tolerance(abs_tol)
 
-    dx = e.x - s.x
-    dy = e.y - s.y
-    length = math.hypot(dx, dy)
+    dx, dy, length = _line_vector(s, e)
     if length == 0.0:
         return p.distance(s) <= tol
     cross = dx * (p.y - s.y) - dy * (p.x - s.x)
@@ -401,9 +413,7 @@ def point_to_line_relation(
     e = _as_vec2(end, "end")
     tol = _as_tolerance(abs_tol)
 
-    dx = e.x - s.x
-    dy = e.y - s.y
-    length = math.hypot(dx, dy)
+    dx, dy, length = _line_vector(s, e)
     if length == 0.0:
         raise ZeroDivisionError("Line has zero length.")
     rel = dx * (p.y - s.y) - dy * (p.x - s.x)
@@ -464,9 +474,7 @@ def distance_point_line_2d(point: Vec2, start: Vec2, end: Vec2) -> float:
     p = _as_vec2(point, "point")
     s = _as_vec2(start, "start")
     e = _as_vec2(end, "end")
-    dx = e.x - s.x
-    dy = e.y - s.y
-    length = math.hypot(dx, dy)
+    dx, dy, length = _line_vector(s, e)
     if length == 0.0:
         raise ZeroDivisionError("Line has zero length.")
     return math.fabs(dx * (p.y - s.y) - dy * (p.x - s.x)) / length
@@ -516,8 +524,10 @@ def area(vertices: Iterable[UVec]) -> float:
         area of the polygon or 0.0 for fewer than 3 vertices
 
     Raises:
-        TypeError: an input is not a point compatible object
-        ValueError: an input has non-finite coordinates
+        TypeError: an input is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: an input has non-finite coordinates, or a NumPy array
+            does not have a 2D shape with at least 2 columns
 
     """
     return _polygon_area(_as_vertex_array(vertices))
@@ -580,9 +590,10 @@ def is_convex_polygon_2d(
 
     The function supports open and closed polygons with clockwise or
     counter-clockwise vertex orientation. It ignores the z-axis of all
-    vertices. Coincident vertices are always skipped. If `strict` is ``True``,
-    polygons with collinear vertices are not convex. The function works only
-    for simple non-self-intersecting polygons.
+    vertices. Coincident vertices within ``TOLERANCE`` are skipped. The
+    `epsilon` argument only controls the normalized turn test. If `strict` is
+    ``True``, polygons with collinear vertices are not convex. The function
+    works only for simple non-self-intersecting polygons.
 
     Args:
         polygon: sequence of polygon vertices as :class:`Vec2` compatible

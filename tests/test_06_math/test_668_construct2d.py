@@ -56,6 +56,14 @@ class TestScalarValidation:
         with pytest.raises(TypeError):
             ellipse_param_span("0", "1")
 
+    def test_rejects_scalar_overflow(self):
+        with pytest.raises(ValueError):
+            sign(10**400)
+        with pytest.raises(ValueError):
+            decdeg2dms(10**400)
+        with pytest.raises(ValueError):
+            ellipse_param_span(10**400, 0.0)
+
 
 class TestClosestPoint:
     def test_rejects_non_finite_base(self):
@@ -140,6 +148,31 @@ class TestEnclosingAngles:
         with pytest.raises(TypeError):
             enclosing_angles("0", 0.0, 1.0)
 
+    @pytest.mark.parametrize(
+        "angle,expected",
+        [(0.0, False), (math.pi / 2.0, False), (math.pi, True)],
+    )
+    def test_ccw_false_boundaries(self, angle, expected):
+        assert enclosing_angles(angle, 0.0, math.pi / 2.0, ccw=False) is expected
+
+    def test_ccw_false_uses_tolerance_at_boundaries(self):
+        start = 0.0
+        end = math.pi / 2.0
+        assert enclosing_angles(math.tau - 5e-11, start, end, abs_tol=1e-10) is True
+        assert (
+            enclosing_angles(math.tau - 5e-11, start, end, ccw=False, abs_tol=1e-10)
+            is False
+        )
+        assert (
+            enclosing_angles(math.pi / 2.0 + 5e-11, start, end, abs_tol=1e-10) is True
+        )
+        assert (
+            enclosing_angles(
+                math.pi / 2.0 + 5e-11, start, end, ccw=False, abs_tol=1e-10
+            )
+            is False
+        )
+
 
 class TestLineFunctions:
     def test_point_on_zero_length_line(self):
@@ -172,6 +205,15 @@ class TestLineFunctions:
     def test_point_to_line_relation_rejects_zero_length_line(self):
         with pytest.raises(ZeroDivisionError):
             point_to_line_relation((1, 0), (0, 0), (0, 0))
+
+    def test_is_point_left_of_line_with_colinear_point(self):
+        assert is_point_left_of_line((0.5, 0), (0, 0), (1, 0)) is False
+        assert is_point_left_of_line((0.5, 0), (0, 0), (1, 0), colinear=True) is True
+        assert is_point_left_of_line((0.5, -1), (0, 0), (1, 0), colinear=True) is False
+
+    def test_is_point_left_of_line_rejects_zero_length_line(self):
+        with pytest.raises(ZeroDivisionError):
+            is_point_left_of_line((1, 0), (0, 0), (0, 0))
 
     def test_distance_point_line_short_line_at_large_coordinates(self):
         start = (1e9, 1e9)
@@ -221,7 +263,11 @@ class TestArea:
         with pytest.raises(ValueError):
             area([(0, 0), (1, 0), (math.nan, 1)])
         with pytest.raises(ValueError):
+            area([(0, 0), (1, 0), (math.inf, 1)])
+        with pytest.raises(ValueError):
             area(np.array([0.0, 1.0, 2.0]))
+        with pytest.raises(ValueError):
+            area(np.array([]))
         with pytest.raises(TypeError):
             area(np.array([["0", "0"], ["1", "0"], ["1", "1"]]))
 
@@ -234,6 +280,10 @@ class TestArea:
         square = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], dtype=np.float64)
         result = np_area(square)
         assert type(result) is float
+
+    def test_np_area_accepts_integer_array(self):
+        square = np.array([(0, 0), (1, 0), (1, 1), (0, 1)], dtype=np.int32)
+        assert np_area(square) == pytest.approx(1.0)
 
     def test_np_area_handles_non_contiguous_slices(self):
         data = np.array(
@@ -371,6 +421,14 @@ class TestAxesAlignedRectangle:
     )
     def test_degenerate_input_is_not_a_rectangle(self, points):
         assert is_axes_aligned_rectangle_2d(Vec2.list(points)) is False
+
+    def test_five_point_open_input_is_not_a_rectangle(self):
+        points = Vec2.list([(0, 0), (1, 0), (1, 1), (0, 1), (0, 2)])
+        assert is_axes_aligned_rectangle_2d(points) is False
+
+    def test_non_finite_point_is_not_a_rectangle(self):
+        points = [(0, 0), (1, 0), (1, 1), (math.nan, 0)]
+        assert is_axes_aligned_rectangle_2d(points) is False
 
     @pytest.mark.parametrize("closed", [False, True])
     def test_rectangle_at_large_coordinates(self, closed):
