@@ -299,7 +299,7 @@ def helix(
 
     reminder = turns - full_turns
     if reminder > 1e-6:
-        segments = math.ceil(reminder * 4)
+        segments = math.ceil(reminder * segments)
         b = param_b(reminder * math.pi / segments)
         z = Vec3(0, 0, path.end.z)
         for v1, v2, v3 in bezier_ctrl_points(b, math.tau * reminder, segments):
