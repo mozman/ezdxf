@@ -161,6 +161,40 @@ def test_from_profiles_splines():
     assert len(mesh.faces) == 146  # 12 (circle) * 12 + 2
 
 
+def signed_volume(mesh) -> float:
+    # The volume is positive if all face normals point outwards.
+    volume = 0.0
+    for face in mesh.faces_as_vertices():
+        first, *others = face
+        for a, b in zip(others, others[1:]):
+            volume += first.dot(a.cross(b)) / 6.0
+    return volume
+
+
+@pytest.mark.parametrize("caps", [True, False])
+@pytest.mark.parametrize("x, y", [(0, 0), (1, 2)])
+@pytest.mark.parametrize("top_radius", [None, 1, 0])
+def test_cylinder_normals_point_outwards(x, y, top_radius, caps):
+    up = forms.cylinder(12, 2, top_radius, top_center=(x, y, 3), caps=caps)
+    down = forms.cylinder(12, 2, top_radius, top_center=(x, y, -3), caps=caps)
+    assert signed_volume(up) > 0.0
+    assert signed_volume(down) == pytest.approx(signed_volume(up))
+
+
+@pytest.mark.parametrize("caps", [True, False])
+@pytest.mark.parametrize("x, y", [(0, 0), (1, 2)])
+def test_cone_normals_point_outwards(x, y, caps):
+    up = forms.cone(12, 2, apex=(x, y, 3), caps=caps)
+    down = forms.cone(12, 2, apex=(x, y, -3), caps=caps)
+    assert signed_volume(up) > 0.0
+    assert signed_volume(down) == pytest.approx(signed_volume(up))
+
+
+def test_cylinder_with_top_radius_0_supports_caps():
+    assert len(forms.cylinder(12, 2, top_radius=0).faces) == 13
+    assert len(forms.cylinder(12, 2, top_radius=0, caps=False).faces) == 12
+
+
 def test_cone():
     mesh = forms.cone(12, 2, apex=(0, 0, 3))
     assert len(mesh.vertices) == 13

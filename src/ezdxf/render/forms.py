@@ -793,10 +793,13 @@ def cylinder(
         top_radius = radius
 
     if math.isclose(top_radius, 0.0):  # pyramid/cone
-        return cone(count=count, radius=radius, apex=top_center)
+        return cone(count=count, radius=radius, apex=top_center, caps=caps)
 
     base_profile = list(circle(count, radius, close=True))
     top_profile = list(translate(circle(count, top_radius, close=True), top_center))
+    if Vec3(top_center).z < 0.0:  # reversed for correct outside pointing normals
+        base_profile.reverse()
+        top_profile.reverse()
     return from_profiles_linear(
         [base_profile, top_profile],
         close=False,
@@ -984,6 +987,8 @@ def cone(
     """
     mesh = MeshVertexMerger()
     base_circle = list(circle(count, radius, close=True))
+    if Vec3(apex).z < 0.0:  # reversed for correct outside pointing normals
+        base_circle.reverse()
     for p1, p2 in zip(base_circle, base_circle[1:]):
         mesh.add_face([p1, p2, apex])
     if caps:
