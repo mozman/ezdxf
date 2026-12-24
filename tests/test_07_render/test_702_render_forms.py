@@ -305,6 +305,16 @@ class TestReferenceFrame:
         assert frame.uy.isclose((0, 1, 0))
         assert frame.uz.isclose((1, 0, 0))
 
+    def test_make_next_reference_frame_huge_heading(self):
+        frame = forms.make_next_reference_frame(
+            UCS(), Vec3(1.5e308, 1.5e308, 0), Vec3(0, 0, 0)
+        )
+        expected = forms.make_next_reference_frame(UCS(), Vec3(1, 1, 0), Vec3(0, 0, 0))
+        assert all(math.isfinite(value) for value in frame.matrix)
+        assert frame.ux.isclose(expected.ux)
+        assert frame.uy.isclose(expected.uy)
+        assert frame.uz.isclose(expected.uz)
+
     @pytest.mark.parametrize(
         "heading, message",
         [
@@ -319,9 +329,7 @@ class TestReferenceFrame:
 
     def test_make_next_reference_frame_invalid_origin(self):
         with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
-            forms.make_next_reference_frame(
-                UCS(), Vec3(1, 0, 0), Vec3(math.nan, 0, 0)
-            )
+            forms.make_next_reference_frame(UCS(), Vec3(1, 0, 0), Vec3(math.nan, 0, 0))
 
     def test_ref_ext_preserve_x(self):
         frame = UCS()

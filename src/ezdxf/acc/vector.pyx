@@ -447,15 +447,18 @@ cdef Vec2 v2_normalize(Vec2 a, double length):
     cdef double y = a.y
     cdef double magnitude
     cdef double scale
-    cdef double factor
+    cdef double ratio
     cdef Vec2 res = Vec2()
     if x == 0.0 and y == 0.0:
         raise ZeroDivisionError("float division")
     magnitude = v2_hypot(x, y)
+    ratio = length / magnitude
     # Rescale huge finite vectors and subnormal magnitudes where
-    # length / magnitude overflows:
-    if (not isfinite(magnitude)) or (
-        magnitude > 0.0 and isinf(length / magnitude)
+    # length / magnitude overflows or underflows:
+    if (
+        (not isfinite(magnitude))
+        or isinf(ratio)
+        or (ratio == 0.0 and length != 0.0)
     ):
         scale = fabs(x)
         if fabs(y) > scale:
@@ -464,9 +467,9 @@ cdef Vec2 v2_normalize(Vec2 a, double length):
             x /= scale
             y /= scale
             magnitude = v2_hypot(x, y)
-    factor = length / magnitude
-    res.x = x * factor
-    res.y = y * factor
+            ratio = length / magnitude
+    res.x = x * ratio
+    res.y = y * ratio
     return res
 
 cdef Vec2 v2_lerp(Vec2 a, Vec2 b, double factor):
@@ -949,15 +952,18 @@ cdef Vec3 v3_normalize(Vec3 a, double length):
     cdef double z = a.z
     cdef double magnitude
     cdef double scale
-    cdef double factor
+    cdef double ratio
     cdef Vec3 res = Vec3()
     if x == 0.0 and y == 0.0 and z == 0.0:
         raise ZeroDivisionError("float division")
     magnitude = v3_hypot(x, y, z)
+    ratio = length / magnitude
     # Rescale huge finite vectors and subnormal magnitudes where
-    # length / magnitude overflows:
-    if (not isfinite(magnitude)) or (
-        magnitude > 0.0 and isinf(length / magnitude)
+    # length / magnitude overflows or underflows:
+    if (
+        (not isfinite(magnitude))
+        or isinf(ratio)
+        or (ratio == 0.0 and length != 0.0)
     ):
         scale = fabs(x)
         if fabs(y) > scale:
@@ -969,10 +975,10 @@ cdef Vec3 v3_normalize(Vec3 a, double length):
             y /= scale
             z /= scale
             magnitude = v3_hypot(x, y, z)
-    factor = length / magnitude
-    res.x = x * factor
-    res.y = y * factor
-    res.z = z * factor
+            ratio = length / magnitude
+    res.x = x * ratio
+    res.y = y * ratio
+    res.z = z * ratio
     return res
 
 

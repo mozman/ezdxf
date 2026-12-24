@@ -398,6 +398,23 @@ def test_normalize_subnormal_scale(vec2):
         assert not unit.is_null
 
 
+def test_normalize_tiny_length(vec2):
+    unit = vec2(1e200, 0).normalize(1e-200)
+    assert math.isclose(unit.x, 1e-200, rel_tol=1e-9, abs_tol=0.0)
+    assert unit.y == 0.0
+
+    expected = vec2(1, 1).normalize(1e-320)
+    diagonal = vec2(1e308, 1e308).normalize(1e-320)
+    assert diagonal.isclose(expected, rel_tol=1e-9, abs_tol=0.0)
+    huge = vec2(1.5e308, 1.5e308).normalize(1e-320)
+    assert huge.isclose(expected, rel_tol=1e-9, abs_tol=0.0)
+
+
+def test_normalize_zero_length(vec2):
+    assert vec2(1, 2).normalize(0) == vec2(0, 0)
+    assert vec2(1.5e308, 1.5e308).normalize(0) == vec2(0, 0)
+
+
 def test_rotate_extreme_scale(vec2):
     v = vec2(1e200, 1e200).rotate(0.5)
     assert math.isclose(v.magnitude, math.sqrt(2) * 1e200, rel_tol=1e-9)

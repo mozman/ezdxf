@@ -478,10 +478,13 @@ class Vec3:
         if x == 0.0 and y == 0.0 and z == 0.0:
             raise ZeroDivisionError("float division")
         magnitude = _hypot3(x, y, z)
+        ratio = length / magnitude
         # Rescale huge finite vectors and subnormal magnitudes where
-        # length / magnitude overflows:
-        if not math.isfinite(magnitude) or (
-            magnitude > 0.0 and math.isinf(length / magnitude)
+        # length / magnitude overflows or underflows:
+        if (
+            not math.isfinite(magnitude)
+            or math.isinf(ratio)
+            or (ratio == 0.0 and length != 0.0)
         ):
             scale = max(abs(x), abs(y), abs(z))
             if math.isfinite(scale) and scale > 0.0:
@@ -489,8 +492,8 @@ class Vec3:
                 y /= scale
                 z /= scale
                 magnitude = _hypot3(x, y, z)
-        factor = length / magnitude
-        return Vec3(x * factor, y * factor, z * factor)
+                ratio = length / magnitude
+        return Vec3(x * ratio, y * ratio, z * ratio)
 
     def reversed(self) -> Vec3:
         """Returns negated vector (-`self`)."""
@@ -953,18 +956,21 @@ class Vec2:
         if x == 0.0 and y == 0.0:
             raise ZeroDivisionError("float division")
         magnitude = _hypot2(x, y)
+        ratio = length / magnitude
         # Rescale huge finite vectors and subnormal magnitudes where
-        # length / magnitude overflows:
-        if not math.isfinite(magnitude) or (
-            magnitude > 0.0 and math.isinf(length / magnitude)
+        # length / magnitude overflows or underflows:
+        if (
+            not math.isfinite(magnitude)
+            or math.isinf(ratio)
+            or (ratio == 0.0 and length != 0.0)
         ):
             scale = max(abs(x), abs(y))
             if math.isfinite(scale) and scale > 0.0:
                 x /= scale
                 y /= scale
                 magnitude = _hypot2(x, y)
-        factor = length / magnitude
-        return Vec2(x * factor, y * factor)
+                ratio = length / magnitude
+        return Vec2(x * ratio, y * ratio)
 
     def reversed(self) -> Vec2:
         """Returns negated vector (-`self`)."""

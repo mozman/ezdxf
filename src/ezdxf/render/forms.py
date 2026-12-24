@@ -1250,7 +1250,11 @@ def _tri_connection_faces(
         v1_prev = v1
 
 
-def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
+def _reference_frame_z(heading_vec: Vec3, origin_vec: Vec3, uy: Vec3) -> UCS:
+    return UCS(uy=uy, uz=heading_vec, origin=origin_vec)
+
+
+def reference_frame_z(heading: UVec, origin: UVec = NULLVEC) -> UCS:
     """Returns a reference frame as UCS from the given heading and the
     WCS z-axis as reference "up" direction.
     The z-axis of the reference frame is pointing in heading direction, the
@@ -1277,7 +1281,7 @@ def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
     uy = Z_AXIS.cross(heading_vec)
     if uy.magnitude == 0.0:
         raise ValueError("heading must not be parallel to the WCS z-axis")
-    return UCS(uy=uy, uz=heading_vec, origin=origin_vec)
+    return _reference_frame_z(heading_vec, origin_vec, uy)
 
 
 def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
@@ -1324,7 +1328,7 @@ def _intersection_profiles(
     return profiles
 
 
-def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
+def make_next_reference_frame(frame: UCS, heading: UVec, origin: UVec) -> UCS:
     """Returns the following reference frame next to the current reference
     `frame`.
 
@@ -1348,10 +1352,11 @@ def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
     if not math.isclose(cos_bend, -1.0):  # is not a U-turn
         factor = expected_uy.dot(heading_vec) / (1.0 + cos_bend)
         expected_uy -= (frame.uz + heading_vec) * factor
-    if Z_AXIS.cross(heading_vec).magnitude == 0.0:
+    uy = Z_AXIS.cross(heading_vec)
+    if uy.magnitude == 0.0:
         # heading vector is parallel to the WCS z-axis
         return UCS(origin=origin_vec, uy=expected_uy, uz=heading_vec)
-    next_frame = reference_frame_z(heading_vec, origin_vec)
+    next_frame = _reference_frame_z(heading_vec, origin_vec, uy)
     # reverse y-axis if the next frame y-axis has opposite orientation to the
     # expected y-axis:
     if next_frame.uy.dot(expected_uy) < 0:

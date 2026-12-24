@@ -408,12 +408,13 @@ def test_rotation_methods_validate_inputs():
 
 @pytest.mark.parametrize("scale", [1e-320, 1e-308, 1e308])
 def test_rotate_extreme_axis_scales(scale):
-    reference = UCS().rotate((1, 0, 0), 1.0)
-    ucs = UCS().rotate((scale, 0, 0), 1.0)
-    assert ucs.origin == reference.origin
-    assert ucs.ux.isclose(reference.ux)
-    assert ucs.uy.isclose(reference.uy)
-    assert ucs.uz.isclose(reference.uz)
+    for axis in ((1, 0, 0), (1, 1, 0)):
+        reference = UCS().rotate(axis, 1.0)
+        ucs = UCS().rotate((axis[0] * scale, axis[1] * scale, 0), 1.0)
+        assert ucs.origin == reference.origin
+        assert ucs.ux.isclose(reference.ux)
+        assert ucs.uy.isclose(reference.uy)
+        assert ucs.uz.isclose(reference.uz)
 
 
 def test_angle_methods_validate_inputs():
