@@ -9,6 +9,8 @@
 	- REMOVE: `ezdxf.math.clustering` module
 	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
 	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
+	- BUGFIX: dimlines add-on: strip the trailing zeros of a dimension text
+		- {{pr 1565}}
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
 	- BUGFIX: xclip: apply the clip boundary transform to the clipping path
