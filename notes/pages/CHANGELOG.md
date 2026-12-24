@@ -9,6 +9,9 @@
 	- REMOVE: `ezdxf.math.clustering` module
 	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
 	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
+	- CHANGE: `OCS` and `UCS` validate inputs and reject degenerate vectors with `ValueError`
+	- CHANGE: `UCS.copy()` preserves transformations applied by `UCS.transform()`
+	- BUGFIX: Fix orientation of `UCS.from_y_axis_and_point_in_yz()`
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
 	- BUGFIX: xclip: apply the clip boundary transform to the clipping path

@@ -838,7 +838,7 @@ def cylinder_2p(
     mesh = cylinder(count, radius, top_center=(0, 0, heading.magnitude), caps=caps)
     try:
         ucs = UCS(origin=origin, uy=Z_AXIS.cross(heading), uz=heading)
-    except ZeroDivisionError:
+    except (ValueError, ZeroDivisionError):
         # heading vector is parallel to the z-axis
         ucs = UCS(origin=origin, ux=X_AXIS, uz=heading)
     mesh.transform(ucs.matrix)
@@ -1025,7 +1025,7 @@ def cone_2p(
     mesh = cone(count, radius, apex=(0, 0, heading.magnitude), caps=caps)
     try:
         ucs = UCS(origin=origin, uy=Z_AXIS.cross(heading), uz=heading)
-    except ZeroDivisionError:
+    except (ValueError, ZeroDivisionError):
         # heading vector is parallel to the z-axis
         ucs = UCS(origin=origin, ux=X_AXIS, uz=heading)
     mesh.transform(ucs.matrix)
@@ -1270,7 +1270,11 @@ def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
         ZeroDivisionError: heading is parallel to WCS Z_AXIS
 
     """
-    return UCS(uy=Z_AXIS.cross(heading), uz=heading, origin=origin)
+    uy = Z_AXIS.cross(heading)
+    if uy.magnitude == 0.0:
+        # Preserve the documented exception for a heading parallel to the z-axis.
+        raise ZeroDivisionError("float division")
+    return UCS(uy=uy, uz=heading, origin=origin)
 
 
 def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
@@ -1284,7 +1288,7 @@ def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
     """
     try:  # preserve x-axis
         return UCS(uy=Z_AXIS.cross(frame.ux), uz=Z_AXIS, origin=origin)
-    except ZeroDivisionError:  # preserve y-axis
+    except (ValueError, ZeroDivisionError):  # preserve y-axis
         return UCS(ux=frame.uy.cross(Z_AXIS), uz=Z_AXIS, origin=origin)
 
 

@@ -1,7 +1,20 @@
 # Copyright (c) 2018 Manfred Moitzi
 # License: MIT License
+import math
 from math import isclose, radians, pi
+
+import numpy as np
+import pytest
+
 from ezdxf.math import UCS, Vec3, X_AXIS, Y_AXIS, Z_AXIS, Matrix44
+
+
+class Layout:
+    def __init__(self):
+        self.lines = []
+
+    def add_line(self, start, end, dxfattribs):
+        self.lines.append((start, end, dxfattribs))
 
 
 def test_ucs_init():
@@ -243,3 +256,247 @@ def test_moveto():
     assert ucs.origin == (1, 2, 3)
     ucs.moveto((3, 2, 1))
     assert ucs.origin == (3, 2, 1)
+
+
+def test_ucs_requires_zero_two_or_three_axes():
+    for kwargs in ({"ux": X_AXIS}, {"uy": Y_AXIS}, {"uz": Z_AXIS}):
+        with pytest.raises(ValueError):
+            UCS(**kwargs)
+
+    ucs = UCS(ux=(2, 0, 0), uy=(0, 3, 0), uz=(0, 0, 4))
+    assert ucs.ux == X_AXIS
+    assert ucs.uy == Y_AXIS
+    assert ucs.uz == Z_AXIS
+
+
+def test_ucs_init_validates_inputs():
+    with pytest.raises(ValueError):
+        UCS(origin=(math.nan, 0, 0))
+    with pytest.raises(ValueError):
+        UCS(ux=(math.inf, 0, 0), uy=Y_AXIS)
+    with pytest.raises(ValueError):
+        UCS(ux=(0, 0, 0), uy=Y_AXIS)
+    with pytest.raises(ValueError):
+        UCS(ux=X_AXIS, uy=(-2, 0, 0))
+    with pytest.raises(TypeError):
+        UCS(origin="not a vector")
+
+
+def test_two_axis_cross_product_uses_normalized_vectors():
+    ucs = UCS(ux=(1e200, 0, 0), uy=(0, 1e200, 0))
+    assert ucs.ux.isclose(X_AXIS)
+    assert ucs.uy.isclose(Y_AXIS)
+    assert ucs.uz.isclose(Z_AXIS)
+
+    ucs = UCS(uy=(0, 1e200, 0), uz=(0, 0, 1e200))
+    assert ucs.ux.isclose(X_AXIS)
+    assert ucs.uy.isclose(Y_AXIS)
+    assert ucs.uz.isclose(Z_AXIS)
+
+    ucs = UCS(ux=(1e200, 0, 0), uz=(0, 0, 1e200))
+    assert ucs.ux.isclose(X_AXIS)
+    assert ucs.uy.isclose(Y_AXIS)
+    assert ucs.uz.isclose(Z_AXIS)
+
+
+def test_copy_preserves_transformation_matrix():
+    ucs = UCS(origin=(1, 2, 3))
+    ucs.transform(Matrix44.scale(2, 3, 4))
+    clone = ucs.copy()
+    assert clone is not ucs
+    assert tuple(clone.matrix) == tuple(ucs.matrix)
+    assert clone.to_wcs((1, 1, 1)) == ucs.to_wcs((1, 1, 1))
+    original_origin = ucs.origin
+    clone.shift((1, 0, 0))
+    assert clone.origin != ucs.origin
+    assert ucs.origin == original_origin
+
+
+def test_translation_methods_validate_inputs():
+    with pytest.raises(ValueError):
+        UCS().shift((math.nan, 0, 0))
+    with pytest.raises(ValueError):
+        UCS().shift((0, math.inf, 0))
+    with pytest.raises(ValueError):
+        UCS().moveto((0, 0, -math.inf))
+    ucs = UCS()
+    with pytest.raises(ValueError):
+        ucs.origin = (math.nan, 0, 0)
+    with pytest.raises(TypeError):
+        UCS().shift("not a vector")
+    with pytest.raises(ValueError):
+        UCS(origin=(1e308, 0, 0)).shift((1e308, 0, 0))
+
+
+def test_rotation_methods_validate_inputs():
+    ucs = UCS()
+    with pytest.raises(ValueError):
+        ucs.rotate((0, 0, 0), 1)
+    with pytest.raises(ValueError):
+        ucs.rotate((math.nan, 0, 0), 1)
+    with pytest.raises(ValueError):
+        ucs.rotate(X_AXIS, math.nan)
+    with pytest.raises(ValueError):
+        ucs.rotate(X_AXIS, math.inf)
+    for method in (ucs.rotate_local_x, ucs.rotate_local_y, ucs.rotate_local_z):
+        with pytest.raises(ValueError):
+            method(math.nan)
+        with pytest.raises(ValueError):
+            method(math.inf)
+        with pytest.raises(TypeError):
+            method("not a number")
+    degenerate = UCS().transform(Matrix44.scale(0, 1, 1))
+    with pytest.raises(ValueError):
+        degenerate.rotate_local_x(1)
+
+
+def test_angle_methods_validate_inputs():
+    ucs = UCS()
+    for method in (ucs.to_ocs_angle_deg, ucs.to_ocs_angle_rad):
+        with pytest.raises(ValueError):
+            method(math.nan)
+        with pytest.raises(ValueError):
+            method(math.inf)
+        with pytest.raises(TypeError):
+            method("not a number")
+    with pytest.raises(ValueError):
+        ucs.ucs_direction_to_ocs_direction((math.nan, 0, 0))
+
+
+def test_transformation_methods_validate_points():
+    ucs = UCS(origin=(1, 2, 3))
+    with pytest.raises(ValueError):
+        ucs.to_wcs((math.nan, 0, 0))
+    with pytest.raises(ValueError):
+        ucs.from_wcs((0, math.inf, 0))
+    with pytest.raises(ValueError):
+        ucs.direction_to_wcs((0, 0, -math.inf))
+    with pytest.raises(ValueError):
+        ucs.direction_from_wcs((math.nan, 0, 0))
+    with pytest.raises(ValueError):
+        ucs.to_ocs((math.inf, 0, 0))
+    with pytest.raises(ValueError):
+        list(ucs.points_to_wcs([(0, 0, 0), (math.nan, 0, 0)]))
+    with pytest.raises(ValueError):
+        list(ucs.points_from_wcs([(0, 0, 0), (0, math.inf, 0)]))
+    with pytest.raises(ValueError):
+        list(ucs.points_to_ocs([(0, 0, 0), (0, 0, -math.inf)]))
+
+
+def test_batch_point_transformations():
+    ucs = UCS(origin=(1, 2, 3), ux=(1, 2, 0), uy=(-2, 1, 0))
+    points = [(1, 2, 3), (4, 5, 6), (9, 8, 7)]
+
+    wcs_points = list(ucs.points_to_wcs(points))
+    expected = [ucs.to_wcs(point) for point in points]
+    assert all(a.isclose(b) for a, b in zip(wcs_points, expected))
+
+    ucs_points = list(ucs.points_from_wcs(points))
+    expected = [ucs.from_wcs(point) for point in points]
+    assert all(a.isclose(b) for a, b in zip(ucs_points, expected))
+
+    ocs_points = list(ucs.points_to_ocs(points))
+    expected = [ucs.to_ocs(point) for point in points]
+    assert all(a.isclose(b) for a, b in zip(ocs_points, expected))
+
+
+def test_batch_point_transformations_accept_numpy_arrays():
+    ucs = UCS(origin=(1, 2, 3), ux=(1, 2, 0), uy=(-2, 1, 0))
+    data = np.array([(1.0, 2.0, 3.0, 99.0), (4.0, 5.0, 6.0, 98.0)], dtype=np.float64)
+    view = data[:, :3]
+    assert not view.flags.c_contiguous
+    expected = view.copy()
+    result = list(ucs.points_to_wcs(view))
+    assert len(result) == 2
+    assert np.array_equal(view, expected)
+
+    two_columns = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float64)
+    result = list(ucs.points_from_wcs(two_columns))
+    expected = [ucs.from_wcs((1, 2, 0)), ucs.from_wcs((3, 4, 0))]
+    assert all(a.isclose(b) for a, b in zip(result, expected))
+
+
+@pytest.mark.parametrize(
+    "constructor, axis, point",
+    [
+        (UCS.from_x_axis_and_point_in_xy, X_AXIS, Y_AXIS),
+        (UCS.from_x_axis_and_point_in_xz, X_AXIS, Z_AXIS),
+        (UCS.from_y_axis_and_point_in_xy, Y_AXIS, X_AXIS),
+        (UCS.from_y_axis_and_point_in_yz, Y_AXIS, Z_AXIS),
+        (UCS.from_z_axis_and_point_in_xz, Z_AXIS, X_AXIS),
+        (UCS.from_z_axis_and_point_in_yz, Z_AXIS, Y_AXIS),
+    ],
+)
+def test_constructor_functions_orientation(constructor, axis, point):
+    ucs = constructor(origin=(1, 2, 3), axis=axis, point=Vec3(1, 2, 3) + point)
+    assert ucs.is_cartesian
+    assert ucs.origin == (1, 2, 3)
+    assert ucs.ux.isclose(X_AXIS)
+    assert ucs.uy.isclose(Y_AXIS)
+    assert ucs.uz.isclose(Z_AXIS)
+
+
+@pytest.mark.parametrize(
+    "constructor",
+    [
+        UCS.from_x_axis_and_point_in_xy,
+        UCS.from_x_axis_and_point_in_xz,
+        UCS.from_y_axis_and_point_in_xy,
+        UCS.from_y_axis_and_point_in_yz,
+        UCS.from_z_axis_and_point_in_xz,
+        UCS.from_z_axis_and_point_in_yz,
+    ],
+)
+class TestConstructorFunctionValidation:
+    def test_rejects_null_axis(self, constructor):
+        with pytest.raises(ValueError):
+            constructor((0, 0, 0), (0, 0, 0), (1, 0, 0))
+
+    def test_rejects_coincident_point_and_origin(self, constructor):
+        with pytest.raises(ValueError):
+            constructor((1, 2, 3), (1, 0, 0), (1, 2, 3))
+
+    def test_rejects_point_collinear_with_axis(self, constructor):
+        with pytest.raises(ValueError):
+            constructor((0, 0, 0), (1, 0, 0), (2, 0, 0))
+
+    @pytest.mark.parametrize(
+        "origin, axis, point",
+        [
+            ((math.nan, 0, 0), (1, 0, 0), (0, 1, 0)),
+            ((0, 0, 0), (math.inf, 0, 0), (0, 1, 0)),
+            ((0, 0, 0), (1, 0, 0), (0, -math.inf, 0)),
+        ],
+    )
+    def test_rejects_non_finite_inputs(self, constructor, origin, axis, point):
+        with pytest.raises(ValueError):
+            constructor(origin, axis, point)
+
+    def test_rejects_invalid_types(self, constructor):
+        with pytest.raises(TypeError):
+            constructor((0, 0, 0), "not a vector", (0, 1, 0))
+
+
+def test_constructor_functions_handle_extreme_magnitudes():
+    for scale in (1e200, 1e-200):
+        ucs = UCS.from_x_axis_and_point_in_xy((0, 0, 0), (scale, 0, 0), (0, scale, 0))
+        assert ucs.ux.isclose(X_AXIS)
+        assert ucs.uy.isclose(Y_AXIS)
+        assert ucs.uz.isclose(Z_AXIS)
+
+
+def test_render_axis():
+    layout = Layout()
+    ucs = UCS(origin=(1, 2, 3))
+    ucs.render_axis(layout, length=2)
+    assert len(layout.lines) == 3
+    assert [line[2]["color"] for line in layout.lines] == [1, 3, 5]
+
+
+def test_render_axis_validates_length_and_colors():
+    layout = Layout()
+    ucs = UCS()
+    with pytest.raises(ValueError):
+        ucs.render_axis(layout, length=math.inf)
+    with pytest.raises(ValueError):
+        ucs.render_axis(layout, colors=(1, 3))

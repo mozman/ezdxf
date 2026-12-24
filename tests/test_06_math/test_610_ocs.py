@@ -20,9 +20,22 @@ center point, (-5.53851623, 8.87677359, 5.87096886)
 Extrusion direction relative to UCS: X=0.70819791  Y=0.07548520  Z=0.70196702
 
 """
-from ezdxf.math import OCS, Matrix44, Vec3
+import math
+
+import numpy as np
+import pytest
+
+from ezdxf.math import OCS, Matrix44, Vec3, X_AXIS, Y_AXIS, Z_AXIS
 
 EXTRUSION = (0.7081979129501316, 0.0754851955385861, 0.7019670229772758)
+
+
+class Layout:
+    def __init__(self):
+        self.lines = []
+
+    def add_line(self, start, end, dxfattribs):
+        self.lines.append((start, end, dxfattribs))
 
 
 def is_close_points(p1, p2, places=6):
@@ -101,3 +114,129 @@ def test_matrix44_to_wcs():
         (-9.56460754, 8.44764172, 9.97894327),
         places=6,
     )
+
+
+def test_wcs_aligned_ocs_has_identity_matrix():
+    ocs = OCS()
+    assert ocs.transform is False
+    assert tuple(ocs.matrix) == tuple(Matrix44())
+    assert ocs.ux == X_AXIS
+    assert ocs.uy == Y_AXIS
+    assert ocs.uz == Z_AXIS
+
+
+@pytest.mark.parametrize(
+    "extrusion",
+    [
+        (0, 0, 0),
+        (math.nan, 0, 0),
+        (0, math.inf, 0),
+        (0, 0, -math.inf),
+    ],
+)
+def test_rejects_invalid_extrusion(extrusion):
+    with pytest.raises(ValueError):
+        OCS(extrusion)
+
+
+def test_rejects_invalid_extrusion_type():
+    with pytest.raises(TypeError):
+        OCS("not a vector")
+
+
+def test_rejects_non_finite_points():
+    ocs = OCS(EXTRUSION)
+    with pytest.raises(ValueError):
+        ocs.from_wcs((math.nan, 0, 0))
+    with pytest.raises(ValueError):
+        ocs.to_wcs((0, math.inf, 0))
+    with pytest.raises(ValueError):
+        list(ocs.points_from_wcs([(0, 0, 0), (math.nan, 0, 0)]))
+    with pytest.raises(ValueError):
+        list(ocs.points_to_wcs([(0, 0, 0), (0, 0, -math.inf)]))
+
+
+def test_batch_point_transformations():
+    ocs = OCS(EXTRUSION)
+    points = [
+        (-9.56460754, 8.44764172, 9.97894327),
+        (-1.60085321, 9.29648008, 1.85322122),
+        (-3.56027455, 9.08762984, 3.85249348),
+    ]
+    ocs_points = list(ocs.points_from_wcs(points))
+    expected = [ocs.from_wcs(point) for point in points]
+    assert all(a.isclose(b) for a, b in zip(ocs_points, expected))
+
+    wcs_points = list(ocs.points_to_wcs(ocs_points))
+    assert all(a.isclose(b, abs_tol=1e-9) for a, b in zip(wcs_points, points))
+
+
+def test_batch_point_transformations_accept_numpy_arrays():
+    ocs = OCS(EXTRUSION)
+    data = np.array(
+        [
+            [-9.56460754, 8.44764172, 9.97894327, 99.0],
+            [-1.60085321, 9.29648008, 1.85322122, 98.0],
+        ],
+        dtype=np.float64,
+    )
+    expected = [ocs.from_wcs(row[:3]) for row in data]
+    result = list(ocs.points_from_wcs(data))
+    assert all(a.isclose(b) for a, b in zip(result, expected))
+
+    two_columns = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float64)
+    result = list(ocs.points_to_wcs(two_columns))
+    expected = [ocs.to_wcs((1, 2, 0)), ocs.to_wcs((3, 4, 0))]
+    assert all(a.isclose(b) for a, b in zip(result, expected))
+
+
+def test_batch_point_transformations_do_not_mutate_input():
+    ocs = OCS(EXTRUSION)
+    data = np.array([(1.0, 2.0, 3.0, 99.0), (4.0, 5.0, 6.0, 98.0)], dtype=np.float64)
+    view = data[:, :3]
+    assert not view.flags.c_contiguous
+    expected = view.copy()
+    result = list(ocs.points_from_wcs(view))
+    assert len(result) == 2
+    assert np.array_equal(view, expected)
+
+
+def test_arbitrary_axis_algorithm_threshold():
+    below = Vec3(1.0 / 64.0 - 1e-4, 0, 1).normalize()
+    above = Vec3(1.0 / 64.0 + 1e-4, 0, 1).normalize()
+    assert abs(below.x) < 1.0 / 64.0
+    assert abs(above.x) > 1.0 / 64.0
+
+    expected_below = Y_AXIS.cross(below).normalize()
+    expected_above = Z_AXIS.cross(above).normalize()
+    assert OCS(below).ux.isclose(expected_below)
+    assert OCS(above).ux.isclose(expected_above)
+    assert not OCS(below).ux.isclose(expected_above)
+    assert not OCS(above).ux.isclose(expected_below)
+
+
+def test_extrusion_tolerance_uses_default_vec3_isclose_tolerance():
+    near_wcs = OCS((1e-13, 0, 1))
+    assert near_wcs.transform is False
+    assert tuple(near_wcs.matrix) == tuple(Matrix44())
+
+    near_wcs_outside = OCS((1e-11, 0, 1))
+    assert near_wcs_outside.transform is True
+    assert tuple(near_wcs_outside.matrix) != tuple(Matrix44())
+
+
+def test_render_axis():
+    layout = Layout()
+    ocs = OCS(EXTRUSION)
+    ocs.render_axis(layout, length=2)
+    assert len(layout.lines) == 3
+    assert [line[2]["color"] for line in layout.lines] == [1, 3, 5]
+
+
+def test_render_axis_validates_length_and_colors():
+    layout = Layout()
+    ocs = OCS()
+    with pytest.raises(ValueError):
+        ocs.render_axis(layout, length=math.nan)
+    with pytest.raises(ValueError):
+        ocs.render_axis(layout, colors=(1, 3))

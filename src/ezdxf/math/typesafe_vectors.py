@@ -15,7 +15,13 @@ import numpy.typing as npt
 
 from ._ctypes import Vec2, Vec3, UVec
 
-__all__ = ["as_vec2", "as_vec3", "as_vec2_array", "as_vec3_array"]
+__all__ = [
+    "as_vec2",
+    "as_vec3",
+    "as_non_null_vec3",
+    "as_vec2_array",
+    "as_vec3_array",
+]
 
 
 def as_vec2(point: UVec, name: str = "point") -> Vec2:
@@ -59,6 +65,28 @@ def as_vec3(point: UVec, name: str = "point") -> Vec3:
         math.isfinite(result.x) and math.isfinite(result.y) and math.isfinite(result.z)
     ):
         raise ValueError(f"{name} must have finite coordinates")
+    return result
+
+
+def as_non_null_vec3(point: UVec, name: str = "point") -> Vec3:
+    """Return a finite, non-null :class:`Vec3` from a :class:`Vec3` compatible
+    object.
+
+    Args:
+        point: 3D point or direction compatible object
+        name: argument name for error messages
+
+    Returns:
+        finite, non-null :class:`Vec3` object
+
+    Raises:
+        TypeError: if `point` is not a point compatible object
+        ValueError: if `point` has non-finite coordinates or is a null vector
+
+    """
+    result = as_vec3(point, name)
+    if result.magnitude == 0.0:
+        raise ValueError(f"{name} must not be a null vector")
     return result
 
 

@@ -1005,6 +1005,8 @@ class BaseDimensionRenderer:
     def init_geometry(self, dimension: Dimension, ucs: Optional[UCS] = None):
         from ezdxf.layouts import VirtualLayout
 
+        # (internal API) PassTroughUCS is safe here because the UCS does not
+        # change later.
         return Geometry(dimension, ucs or PassTroughUCS(), VirtualLayout())
 
     def init_tolerance(self, scale: float, measurement: Measurement) -> Tolerance:
