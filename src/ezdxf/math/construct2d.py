@@ -7,7 +7,7 @@ A zero-length line is a point for :func:`is_point_on_line_2d` and raises
 :func:`distance_point_line_2d`.
 """
 from __future__ import annotations
-from typing import Any, Iterable
+from typing import Iterable
 
 import math
 import numpy as np
@@ -22,6 +22,8 @@ from ezdxf.math import (
     Y_AXIS,
     arc_angle_span_rad,
 )
+from .typesafe import as_float, as_tolerance
+from .typesafe_vectors import as_vec2, as_vec3, as_vertex_array
 
 TOLERANCE = 1e-10
 RADIANS_90 = math.pi / 2.0
@@ -48,75 +50,6 @@ __all__ = [
     "decdeg2dms",
     "ellipse_param_span",
 ]
-
-
-def _as_float(value: Any, name: str) -> float:
-    if isinstance(value, (str, bytes, bytearray)):
-        raise TypeError(f"{name} must be a real number, not {type(value).__name__}")
-    try:
-        return float(value)
-    except OverflowError:
-        raise ValueError(f"{name} is out of range") from None
-    except (TypeError, ValueError):
-        raise TypeError(f"{name} must be a real number") from None
-
-
-def _as_finite_float(value: Any, name: str) -> float:
-    number = _as_float(value, name)
-    if not math.isfinite(number):
-        raise ValueError(f"{name} must be finite")
-    return number
-
-
-def _as_tolerance(value: Any, name: str = "abs_tol") -> float:
-    tolerance = _as_finite_float(value, name)
-    if tolerance < 0.0:
-        raise ValueError(f"{name} must be non-negative")
-    return tolerance
-
-
-def _as_vec2(point: UVec, name: str) -> Vec2:
-    result = Vec2(point)
-    if not (math.isfinite(result.x) and math.isfinite(result.y)):
-        raise ValueError(f"{name} must have finite coordinates")
-    return result
-
-
-def _as_vec3(point: UVec, name: str) -> Vec3:
-    result = Vec3(point)
-    if not (
-        math.isfinite(result.x) and math.isfinite(result.y) and math.isfinite(result.z)
-    ):
-        raise ValueError(f"{name} must have finite coordinates")
-    return result
-
-
-def _as_vertex_array(vertices: Iterable[UVec]) -> npt.NDArray[np.float64]:
-    array: npt.NDArray[np.float64]
-    if isinstance(vertices, np.ndarray):
-        if not (
-            np.issubdtype(vertices.dtype, np.floating)
-            or np.issubdtype(vertices.dtype, np.integer)
-        ):
-            raise TypeError("vertices must contain real numbers")
-        array = np.asarray(vertices, dtype=np.float64)
-        if array.ndim != 2:
-            raise ValueError("vertices must be a 2D array")
-        if array.shape[1] < 2:
-            raise ValueError("vertices must have at least 2 columns")
-        array = array[:, :2]
-    else:
-        rows: list[tuple[float, float]] = []
-        for vertex in vertices:
-            point = Vec2(vertex)
-            rows.append((point.x, point.y))
-        if rows:
-            array = np.array(rows, dtype=np.float64)
-        else:
-            array = np.empty((0, 2), dtype=np.float64)
-    if not np.isfinite(array).all():
-        raise ValueError("vertices must have finite coordinates")
-    return array
 
 
 def _line_vector(start: Vec2, end: Vec2) -> tuple[float, float, float]:
@@ -150,7 +83,7 @@ def sign(f: float) -> float:
         ValueError: `f` is not finite or out of range
 
     """
-    value = _as_finite_float(f, "f")
+    value = as_float(f, "f")
     return -1.0 if value < 0.0 else +1.0
 
 
@@ -169,7 +102,7 @@ def decdeg2dms(value: float) -> tuple[float, float, float]:
             seconds are not finite
 
     """
-    degrees = _as_finite_float(value, "value")
+    degrees = as_float(value, "value")
     seconds = degrees * 3600.0
     if not math.isfinite(seconds):
         raise ValueError("value is too large")
@@ -202,11 +135,11 @@ def ellipse_param_span(start_param: float, end_param: float) -> float:
 
     Raises:
         TypeError: a parameter is not a real number
-        ValueError: a parameter is out of range
+        ValueError: a parameter is NaN, infinite or out of range
 
     """
-    start = _as_float(start_param, "start_param")
-    end = _as_float(end_param, "end_param")
+    start = as_float(start_param, "start_param")
+    end = as_float(end_param, "end_param")
     return arc_angle_span_rad(start, end)
 
 
@@ -226,11 +159,11 @@ def closest_point(base: UVec, points: Iterable[UVec]) -> Vec3 | None:
         ValueError: an input has non-finite coordinates
 
     """
-    base_point = _as_vec3(base, "base")
+    base_point = as_vec3(base, "base")
     min_dist_sq: float | None = None
     found: Vec3 | None = None
     for point in points:
-        p = _as_vec3(point, "point")
+        p = as_vec3(point, "point")
         dx = p.x - base_point.x
         dy = p.y - base_point.y
         dz = p.z - base_point.z
@@ -260,7 +193,7 @@ def convex_hull_2d(points: Iterable[UVec]) -> list[Vec2]:
             2D points are provided
 
     """
-    array = _as_vertex_array(points)
+    array = as_vertex_array(points)
     vertices = np.unique(array, axis=0)
     if len(vertices) < 3:
         raise ValueError("Convex hull calculation requires 3 or more unique points.")
@@ -319,10 +252,10 @@ def enclosing_angles(
             negative
 
     """
-    a = _as_finite_float(angle, "angle") % math.tau
-    s = _as_finite_float(start_angle, "start_angle") % math.tau
-    e = _as_finite_float(end_angle, "end_angle") % math.tau
-    tol = _as_tolerance(abs_tol)
+    a = as_float(angle, "angle") % math.tau
+    s = as_float(start_angle, "start_angle") % math.tau
+    e = as_float(end_angle, "end_angle") % math.tau
+    tol = as_tolerance(abs_tol)
 
     if math.isclose(s, e, rel_tol=0.0, abs_tol=tol):
         delta = math.fabs(a - s)
@@ -367,10 +300,10 @@ def is_point_on_line_2d(
             finite or negative
 
     """
-    p = _as_vec2(point, "point")
-    s = _as_vec2(start, "start")
-    e = _as_vec2(end, "end")
-    tol = _as_tolerance(abs_tol)
+    p = as_vec2(point, "point")
+    s = as_vec2(start, "start")
+    e = as_vec2(end, "end")
+    tol = as_tolerance(abs_tol)
 
     dx, dy, length = _line_vector(s, e)
     if length == 0.0:
@@ -408,10 +341,10 @@ def point_to_line_relation(
         ZeroDivisionError: the line has zero length
 
     """
-    p = _as_vec2(point, "point")
-    s = _as_vec2(start, "start")
-    e = _as_vec2(end, "end")
-    tol = _as_tolerance(abs_tol)
+    p = as_vec2(point, "point")
+    s = as_vec2(start, "start")
+    e = as_vec2(end, "end")
+    tol = as_tolerance(abs_tol)
 
     dx, dy, length = _line_vector(s, e)
     if length == 0.0:
@@ -471,9 +404,9 @@ def distance_point_line_2d(point: Vec2, start: Vec2, end: Vec2) -> float:
         ZeroDivisionError: the line has zero length
 
     """
-    p = _as_vec2(point, "point")
-    s = _as_vec2(start, "start")
-    e = _as_vec2(end, "end")
+    p = as_vec2(point, "point")
+    s = as_vec2(start, "start")
+    e = as_vec2(end, "end")
     dx, dy, length = _line_vector(s, e)
     if length == 0.0:
         raise ZeroDivisionError("Line has zero length.")
@@ -497,9 +430,9 @@ def circle_radius_3p(a: Vec3, b: Vec3, c: Vec3) -> float:
         ZeroDivisionError: the points are collinear or coincident
 
     """
-    a = _as_vec3(a, "a")
-    b = _as_vec3(b, "b")
-    c = _as_vec3(c, "c")
+    a = as_vec3(a, "a")
+    b = as_vec3(b, "b")
+    c = as_vec3(c, "c")
     ba = b - a
     ca = c - a
     cb = c - b
@@ -530,7 +463,7 @@ def area(vertices: Iterable[UVec]) -> float:
             does not have a 2D shape with at least 2 columns
 
     """
-    return _polygon_area(_as_vertex_array(vertices))
+    return _polygon_area(as_vertex_array(vertices))
 
 
 def np_area(vertices: npt.NDArray) -> float:
@@ -552,7 +485,7 @@ def np_area(vertices: npt.NDArray) -> float:
             contains non-finite values
 
     """
-    return _polygon_area(_as_vertex_array(vertices))
+    return _polygon_area(as_vertex_array(vertices))
 
 
 def has_matrix_2d_stretching(m: Matrix44) -> bool:
@@ -611,8 +544,8 @@ def is_convex_polygon_2d(
 
     """
     # TODO: Cython implementation
-    tolerance = _as_tolerance(epsilon, "epsilon")
-    array = _as_vertex_array(polygon)
+    tolerance = as_tolerance(epsilon, "epsilon")
+    array = as_vertex_array(polygon)
     if len(array) < 3:
         return False
 

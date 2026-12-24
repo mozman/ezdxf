@@ -56,6 +56,13 @@ class TestScalarValidation:
         with pytest.raises(TypeError):
             ellipse_param_span("0", "1")
 
+    @pytest.mark.parametrize("value", [math.inf, -math.inf, math.nan])
+    def test_ellipse_param_span_rejects_non_finite(self, value):
+        with pytest.raises(ValueError):
+            ellipse_param_span(value, 0.0)
+        with pytest.raises(ValueError):
+            ellipse_param_span(0.0, value)
+
     def test_rejects_scalar_overflow(self):
         with pytest.raises(ValueError):
             sign(10**400)

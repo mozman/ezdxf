@@ -7,7 +7,12 @@ from fractions import Fraction
 
 import pytest
 
-from ezdxf.math.typesafe import as_float, as_float_list, as_float_tuple
+from ezdxf.math.typesafe import (
+    as_float,
+    as_float_list,
+    as_float_tuple,
+    as_tolerance,
+)
 
 
 class IndexOnly:
@@ -121,6 +126,69 @@ class TestAsFloat:
     def test_rejects_invalid_float_protocol_result(self):
         with pytest.raises(TypeError):
             as_float(BadFloat())
+
+    @pytest.mark.parametrize(
+        "value, message",
+        [
+            ("1.5", "value must be real number, not str"),
+            (None, "value must be real number, not NoneType"),
+            (math.nan, "value must be real number, not NaN"),
+            (math.inf, "value must be real number, not infinite value"),
+            (10**400, "value must be real number, not infinite value"),
+        ],
+    )
+    def test_named_error_messages(self, value, message):
+        with pytest.raises((TypeError, ValueError), match=message):
+            as_float(value, "value")
+
+    def test_none_name_uses_unnamed_error_messages(self):
+        with pytest.raises(TypeError, match="^must be real number, not str$"):
+            as_float("1.5", None)
+        with pytest.raises(ValueError, match="^must be real number, not NaN$"):
+            as_float(math.nan, None)
+
+
+class TestAsTolerance:
+    @pytest.mark.parametrize(
+        "value, expected", [(0, 0.0), (0.0, 0.0), (1, 1.0), (1.5, 1.5), (10, 10.0)]
+    )
+    def test_accepts_non_negative_values(self, value, expected):
+        result = as_tolerance(value)
+        assert type(result) is float
+        assert result == expected
+
+    @pytest.mark.parametrize("value", [-1, -0.1, -math.inf])
+    def test_rejects_negative_values(self, value):
+        with pytest.raises(ValueError):
+            as_tolerance(value)
+
+    @pytest.mark.parametrize("value", [math.nan, math.inf, "1.0", None])
+    def test_rejects_invalid_values(self, value):
+        error_type = (
+            TypeError if isinstance(value, str) or value is None else ValueError
+        )
+        with pytest.raises(error_type):
+            as_tolerance(value)
+
+    def test_uses_default_argument_name(self):
+        with pytest.raises(ValueError, match="^abs_tol must be non-negative$"):
+            as_tolerance(-1.0)
+        with pytest.raises(ValueError, match="^abs_tol must be real number, not NaN$"):
+            as_tolerance(math.nan)
+        with pytest.raises(TypeError, match="^abs_tol must be real number, not str$"):
+            as_tolerance("1.0")
+
+    def test_uses_custom_argument_name(self):
+        with pytest.raises(ValueError, match="^epsilon must be non-negative$"):
+            as_tolerance(-1.0, "epsilon")
+        with pytest.raises(
+            ValueError, match="^epsilon must be real number, not infinite value$"
+        ):
+            as_tolerance(math.inf, "epsilon")
+        with pytest.raises(
+            TypeError, match="^epsilon must be real number, not NoneType$"
+        ):
+            as_tolerance(None, "epsilon")
 
 
 SEQUENCE_CONVERTERS = [

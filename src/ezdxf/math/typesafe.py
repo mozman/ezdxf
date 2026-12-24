@@ -10,10 +10,15 @@ from typing import Iterable, Any
 
 import math
 
-__all__ = ["as_float", "as_float_list", "as_float_tuple"]
+__all__ = [
+    "as_float",
+    "as_float_list",
+    "as_float_tuple",
+    "as_tolerance",
+]
 
 
-def as_float(value: Any) -> float:
+def as_float(value: Any, name: str | None = None) -> float:
     """Returns `value` as a finite ``float`` value.
 
     The function rejects ``str``, ``bytes`` and ``bytearray`` values. It
@@ -22,6 +27,7 @@ def as_float(value: Any) -> float:
     Args:
         value: real number or object that implements ``__float__()`` or
             ``__index__()``
+        name: optional argument name for error messages
 
     Returns:
         `value` as a finite ``float`` value
@@ -33,20 +39,23 @@ def as_float(value: Any) -> float:
 
     """
 
+    prefix = "" if name is None else f"{name} "
     value_type = type(value)
     if value_type is float:
         result = value
     else:
         if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
-            raise TypeError(f"must be real number, not {value_type.__name__}")
+            raise TypeError(f"{prefix}must be real number, not {value_type.__name__}")
         try:
             result = float(value)
         except OverflowError:
-            raise ValueError("must be real number, not infinite value") from None
+            raise ValueError(
+                f"{prefix}must be real number, not infinite value"
+            ) from None
     if not math.isfinite(result):
         if math.isnan(result):
-            raise ValueError("must be real number, not NaN")
-        raise ValueError("must be real number, not infinite value")
+            raise ValueError(f"{prefix}must be real number, not NaN")
+        raise ValueError(f"{prefix}must be real number, not infinite value")
     return result
 
 
@@ -82,3 +91,24 @@ def as_float_tuple(values: Iterable[Any]) -> tuple[float, ...]:
 
     """
     return tuple(as_float(value) for value in values)
+
+
+def as_tolerance(value: Any, name: str = "abs_tol") -> float:
+    """Returns `value` as a finite, non-negative tolerance value.
+
+    Args:
+        value: tolerance as real number
+        name: argument name for error messages
+
+    Returns:
+        `value` as a finite, non-negative ``float`` value
+
+    Raises:
+        TypeError: if `value` is not a real number
+        ValueError: if `value` is NaN, infinite or negative
+
+    """
+    tolerance = as_float(value, name)
+    if tolerance < 0.0:
+        raise ValueError(f"{name} must be non-negative")
+    return tolerance
