@@ -13,6 +13,7 @@ from typing import (
     Any,
 )
 import os
+import math
 from abc import abstractmethod
 from io import StringIO
 from array import array
@@ -303,11 +304,11 @@ class PlotStyleTable:
         """Get index of `lineweight` in the lineweight table or append
         `lineweight` to lineweight table.
         """
-        try:
-            return self.lineweights.index(lineweight)
-        except ValueError:
-            self.lineweights.append(lineweight)
-            return len(self.lineweights) - 1
+        for index, value in enumerate(self.lineweights):
+            if math.isclose(value, lineweight, abs_tol=1e-6):
+                return index
+        self.lineweights.append(lineweight)
+        return len(self.lineweights) - 1
 
     def set_table_lineweight(self, index: int, lineweight: float) -> int:
         """Argument `index` is the lineweight table index, not the :ref:`ACI`.
