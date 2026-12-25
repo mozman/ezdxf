@@ -530,6 +530,30 @@ def test_batch_point_transformations_accept_numpy_arrays():
     assert all(a.isclose(b) for a, b in zip(result, expected))
 
 
+def test_batch_point_transformations_ndarray_matches_list_input():
+    ucs = UCS(origin=(1, 2, 3), ux=(1, 2, 0), uy=(-2, 1, 0))
+    points = [(1, 2, 3), (4, 5, 6), (9, 8, 7)]
+    array = np.array(points, dtype=np.float64)
+    for method_name in ("points_to_wcs", "points_from_wcs", "points_to_ocs"):
+        method = getattr(ucs, method_name)
+        expected = list(method(points))
+        result = list(method(array))
+        assert all(a.isclose(b) for a, b in zip(result, expected))
+
+
+@pytest.mark.parametrize(
+    "method_name", ["points_to_wcs", "points_from_wcs", "points_to_ocs"]
+)
+def test_batch_point_transformations_validate_before_yield(method_name):
+    ucs = UCS(origin=(1, 2, 3), ux=(1, 2, 0), uy=(-2, 1, 0))
+    method = getattr(ucs, method_name)
+    with pytest.raises(ValueError):
+        next(method([(1, 2, 3), (math.nan, 2, 3)]))
+    bad_array = np.array([(1.0, 2.0, 3.0), (math.inf, 2.0, 3.0)])
+    with pytest.raises(ValueError):
+        next(method(bad_array))
+
+
 @pytest.mark.parametrize(
     "constructor, axis, point",
     [

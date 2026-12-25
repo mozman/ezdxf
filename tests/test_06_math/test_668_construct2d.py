@@ -340,6 +340,43 @@ class TestArea:
         with pytest.raises(TypeError):
             np_area(square)
 
+    def test_area_does_not_warn_for_very_large_coordinates(self):
+        size = 1e300
+        square = [(-size, -size), (size, -size), (size, size), (-size, size)]
+        array = np.array(square, dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            assert math.isinf(area(square))
+            assert math.isinf(area(array))
+            assert math.isinf(np_area(array))
+
+    def test_area_handles_large_finite_result(self):
+        size = 1e150
+        square = [(size, size), (2 * size, size), (2 * size, 2 * size), (size, 2 * size)]
+        array = np.array(square, dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            assert area(square) == pytest.approx(1e300, rel=1e-12)
+            assert area(array) == pytest.approx(1e300, rel=1e-12)
+            assert np_area(array) == pytest.approx(1e300, rel=1e-12)
+
+    def test_area_ndarray_threshold_path_handles_translated_polygon(self):
+        base = 1e12
+        square = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        points = []
+        for i in range(4):
+            ax, ay = square[i]
+            bx, by = square[(i + 1) % 4]
+            for j in range(5):
+                t = j / 5.0
+                points.append(
+                    (base + ax + (bx - ax) * t, base + ay + (by - ay) * t)
+                )
+        array = np.array(points, dtype=np.float64)
+        assert len(array) > 16
+        assert area(array) == pytest.approx(1.0)
+        assert np_area(array) == pytest.approx(1.0)
+
 
 class TestCircleRadius3P:
     def test_radius_of_right_triangle(self):
@@ -427,6 +464,28 @@ class TestConvexPolygon:
             polygon.reverse()
             assert is_convex_polygon_2d(polygon) is True
             assert is_convex_polygon_2d(polygon, strict=True) is True
+
+    def test_far_from_origin_convex_polygon(self):
+        polygon = [
+            (999999999999.9885, 1000000000000.0101),
+            (999999999999.9854, 1000000000000.0045),
+            (999999999999.9817, 999999999999.9978),
+            (999999999999.9885, 999999999999.9984),
+        ]
+        assert is_convex_polygon_2d(polygon) is True
+        assert is_convex_polygon_2d(polygon, strict=True) is True
+
+    @pytest.mark.parametrize("extent", [1e-1, 1e-2])
+    def test_translated_convex_polygon_small_extent(self, extent):
+        base = 1e12
+        polygon = [
+            (base, base),
+            (base + extent, base),
+            (base + extent, base + extent),
+            (base, base + extent),
+        ]
+        assert is_convex_polygon_2d(polygon) is True
+        assert is_convex_polygon_2d(polygon, strict=True) is True
 
 
 class TestAxesAlignedRectangle:

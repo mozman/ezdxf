@@ -201,6 +201,32 @@ def test_batch_point_transformations_do_not_mutate_input():
     assert np.array_equal(view, expected)
 
 
+def test_batch_point_transformations_ndarray_matches_list_input():
+    ocs = OCS(EXTRUSION)
+    points = [
+        (-9.56460754, 8.44764172, 9.97894327),
+        (-1.60085321, 9.29648008, 1.85322122),
+        (-3.56027455, 9.08762984, 3.85249348),
+    ]
+    array = np.array(points, dtype=np.float64)
+    for method_name in ("points_from_wcs", "points_to_wcs"):
+        method = getattr(ocs, method_name)
+        expected = list(method(points))
+        result = list(method(array))
+        assert all(a.isclose(b) for a, b in zip(result, expected))
+
+
+@pytest.mark.parametrize("method_name", ["points_from_wcs", "points_to_wcs"])
+def test_batch_point_transformations_validate_before_yield(method_name):
+    ocs = OCS(EXTRUSION)
+    method = getattr(ocs, method_name)
+    with pytest.raises(ValueError):
+        next(method([(0, 0, 0), (math.nan, 0, 0)]))
+    bad_array = np.array([(0.0, 0.0, 0.0), (math.inf, 0.0, 0.0)])
+    with pytest.raises(ValueError):
+        next(method(bad_array))
+
+
 def test_arbitrary_axis_algorithm_threshold():
     below = Vec3(1.0 / 64.0 - 1e-4, 0, 1).normalize()
     above = Vec3(1.0 / 64.0 + 1e-4, 0, 1).normalize()

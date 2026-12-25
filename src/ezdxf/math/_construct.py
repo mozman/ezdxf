@@ -333,8 +333,8 @@ def is_convex_polygon_2d(
     works only for simple non-self-intersecting polygons.
 
     Args:
-        polygon: sequence of polygon vertices as :class:`Vec2` compatible
-            objects
+        polygon: iterable of polygon vertices as :class:`Vec2` compatible
+            objects or a 2D NumPy array
         strict: reject polygons with collinear vertices if ``True``
         epsilon: non-negative tolerance for the normalized turn-angle test
 
@@ -361,7 +361,26 @@ def is_convex_polygon_2d(
     if len(filtered) < 3:
         return False
 
-    coordinate_scale = max(max(abs(vertex.x), abs(vertex.y)) for vertex in filtered)
+    # Translate to relative coordinates before scaling to preserve precision
+    # for polygons far from the origin. Fall back to absolute pre-scaling only
+    # when subtraction from the origin overflows:
+    origin_x = filtered[0].x
+    origin_y = filtered[0].y
+    coordinate_scale = 0.0
+    relative_ok = True
+    for vertex in filtered:
+        dx = vertex.x - origin_x
+        dy = vertex.y - origin_y
+        if not (math.isfinite(dx) and math.isfinite(dy)):
+            relative_ok = False
+            break
+        coordinate_scale = max(coordinate_scale, abs(dx), abs(dy))
+    if not relative_ok:
+        origin_x = 0.0
+        origin_y = 0.0
+        coordinate_scale = max(
+            max(abs(vertex.x), abs(vertex.y)) for vertex in filtered
+        )
     if coordinate_scale == 0.0:
         return False
 
@@ -369,14 +388,14 @@ def is_convex_polygon_2d(
     size = len(filtered)
     prev_v = filtered[-1]
     curr_v = filtered[0]
-    px = prev_v.x / coordinate_scale
-    py = prev_v.y / coordinate_scale
-    cx = curr_v.x / coordinate_scale
-    cy = curr_v.y / coordinate_scale
+    px = (prev_v.x - origin_x) / coordinate_scale
+    py = (prev_v.y - origin_y) / coordinate_scale
+    cx = (curr_v.x - origin_x) / coordinate_scale
+    cy = (curr_v.y - origin_y) / coordinate_scale
     for index in range(size):
         next_v = filtered[index + 1 if index + 1 < size else 0]
-        nx = next_v.x / coordinate_scale
-        ny = next_v.y / coordinate_scale
+        nx = (next_v.x - origin_x) / coordinate_scale
+        ny = (next_v.y - origin_y) / coordinate_scale
         e1x = cx - px
         e1y = cy - py
         e2x = nx - cx

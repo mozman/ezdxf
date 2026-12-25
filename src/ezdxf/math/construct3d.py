@@ -47,6 +47,7 @@ PI2 = math.pi / 2.0
 _DEGENERATE_TRIANGLE_TOLERANCE = 1e-12
 _COLLINEAR_DIRECTION_TOLERANCE = 1e-12
 _NORMAL_DIRECTION_TOLERANCE = 1e-9
+# Use NumPy algorithms only for arrays with at least this many rows.
 _ARRAY_THRESHOLD = 64
 
 

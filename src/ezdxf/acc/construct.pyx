@@ -406,8 +406,8 @@ def is_convex_polygon_2d(
     works only for simple non-self-intersecting polygons.
 
     Args:
-        polygon: sequence of polygon vertices as :class:`Vec2` compatible
-            objects
+        polygon: iterable of polygon vertices as :class:`Vec2` compatible
+            objects or a 2D NumPy array
         strict: reject polygons with collinear vertices if ``True``
         epsilon: non-negative tolerance for the normalized turn-angle test
 
@@ -427,9 +427,11 @@ def is_convex_polygon_2d(
     cdef Py_ssize_t index, size
     cdef Vec2 vertex, previous, prev_v, curr_v, next_v
     cdef double coordinate_scale = 0.0
+    cdef double ox, oy, dx, dy
     cdef double ax, ay, px, py, cx, cy, nx, ny
     cdef double e1x, e1y, e2x, e2y, lengths, normalized
     cdef int global_sign = 0, current_sign
+    cdef bint relative_ok = True
 
     size = len(vertices)
     if size < 3:
@@ -444,30 +446,53 @@ def is_convex_polygon_2d(
     if size < 3:
         return False
 
+    # Translate to relative coordinates before scaling to preserve precision
+    # for polygons far from the origin. Fall back to absolute pre-scaling only
+    # when subtraction from the origin overflows:
+    prev_v = <Vec2> filtered[0]
+    ox = prev_v.x
+    oy = prev_v.y
     for index in range(size):
         vertex = <Vec2> filtered[index]
-        ax = fabs(vertex.x)
-        ay = fabs(vertex.y)
-        if ax > coordinate_scale:
-            coordinate_scale = ax
-        if ay > coordinate_scale:
-            coordinate_scale = ay
+        dx = vertex.x - ox
+        dy = vertex.y - oy
+        if not (isfinite(dx) and isfinite(dy)):
+            relative_ok = False
+            break
+        dx = fabs(dx)
+        dy = fabs(dy)
+        if dx > coordinate_scale:
+            coordinate_scale = dx
+        if dy > coordinate_scale:
+            coordinate_scale = dy
+    if not relative_ok:
+        ox = 0.0
+        oy = 0.0
+        coordinate_scale = 0.0
+        for index in range(size):
+            vertex = <Vec2> filtered[index]
+            ax = fabs(vertex.x)
+            ay = fabs(vertex.y)
+            if ax > coordinate_scale:
+                coordinate_scale = ax
+            if ay > coordinate_scale:
+                coordinate_scale = ay
     if coordinate_scale == 0.0:
         return False
 
     prev_v = <Vec2> filtered[size - 1]
     curr_v = <Vec2> filtered[0]
-    px = prev_v.x / coordinate_scale
-    py = prev_v.y / coordinate_scale
-    cx = curr_v.x / coordinate_scale
-    cy = curr_v.y / coordinate_scale
+    px = (prev_v.x - ox) / coordinate_scale
+    py = (prev_v.y - oy) / coordinate_scale
+    cx = (curr_v.x - ox) / coordinate_scale
+    cy = (curr_v.y - oy) / coordinate_scale
     for index in range(size):
         if index + 1 < size:
             next_v = <Vec2> filtered[index + 1]
         else:
             next_v = <Vec2> filtered[0]
-        nx = next_v.x / coordinate_scale
-        ny = next_v.y / coordinate_scale
+        nx = (next_v.x - ox) / coordinate_scale
+        ny = (next_v.y - oy) / coordinate_scale
         e1x = cx - px
         e1y = cy - py
         e2x = nx - cx

@@ -9,10 +9,17 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Sequence, Iterable, Optional, Iterator, cast
 import math
 
+import numpy as np
+
 from ezdxf.math import Vec3, UVec, X_AXIS, Y_AXIS, Z_AXIS, Matrix44
 from ezdxf.colors import RGB
 from .typesafe import as_float
-from .typesafe_vectors import as_non_null_vec3, as_vec3, as_vec3_list
+from .typesafe_vectors import (
+    as_non_null_vec3,
+    as_vec3,
+    as_vec3_array,
+    as_vec3_list,
+)
 
 if TYPE_CHECKING:
     from ezdxf.layouts import BaseLayout
@@ -169,6 +176,15 @@ class OCS:
                 has an invalid shape
 
         """
+        if isinstance(points, np.ndarray):
+            array = as_vec3_array(points, "points")
+            if self.transform:
+                ocs_from_wcs = self.matrix.ocs_from_wcs
+                for row in array:
+                    yield ocs_from_wcs(row)
+            else:
+                yield from (Vec3(x, y, z) for x, y, z in array)
+            return
         vertices = as_vec3_list(points, "points")
         if self.transform:
             ocs_from_wcs = self.matrix.ocs_from_wcs
@@ -216,6 +232,13 @@ class OCS:
                 has an invalid shape
 
         """
+        if isinstance(points, np.ndarray):
+            array = as_vec3_array(points, "points")
+            if self.transform:
+                yield from self.matrix.transform_directions(array)
+            else:
+                yield from (Vec3(x, y, z) for x, y, z in array)
+            return
         vertices = as_vec3_list(points, "points")
         if self.transform:
             ocs_to_wcs = self.matrix.ocs_to_wcs
@@ -397,6 +420,10 @@ class UCS:
                 has an invalid shape
 
         """
+        if isinstance(points, np.ndarray):
+            array = as_vec3_array(points, "points")
+            yield from self.matrix.transform_vertices(array)
+            return
         vertices = as_vec3_list(points, "points")
         yield from self.matrix.transform_vertices(vertices)
 
@@ -454,8 +481,13 @@ class UCS:
                 has an invalid shape
 
         """
-        vertices = as_vec3_list(points, "points")
         ucs_vertex_from_wcs = self.matrix.ucs_vertex_from_wcs
+        if isinstance(points, np.ndarray):
+            array = as_vec3_array(points, "points")
+            for row in array:
+                yield ucs_vertex_from_wcs(Vec3(row))
+            return
+        vertices = as_vec3_list(points, "points")
         for vertex in vertices:
             yield ucs_vertex_from_wcs(vertex)
 
@@ -516,12 +548,16 @@ class UCS:
                 has an invalid shape
 
         """
-        vertices = as_vec3_list(points, "points")
         ocs = OCS(self.uz)
         ocs_inverse = ocs.matrix.copy()
         ocs_inverse.transpose()
         combined = self.matrix * ocs_inverse
-        yield from combined.transform_vertices(vertices)
+        if isinstance(points, np.ndarray):
+            array = as_vec3_array(points, "points")
+            yield from combined.transform_vertices(array)
+        else:
+            vertices = as_vec3_list(points, "points")
+            yield from combined.transform_vertices(vertices)
 
     def to_ocs_angle_deg(self, angle: float) -> float:
         """Transform `angle` from the current UCS to the parent coordinate

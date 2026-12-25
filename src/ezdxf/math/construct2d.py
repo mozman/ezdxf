@@ -27,6 +27,7 @@ from .typesafe import as_float, as_tolerance
 from .typesafe_vectors import as_vec2, as_vec2_list, as_vec3, as_vec2_array
 
 TOLERANCE = 1e-10
+# The NumPy shoelace path is faster than the Vec2 loop above this vertex count.
 _AREA_NUMPY_THRESHOLD = 16
 RADIANS_90 = math.pi / 2.0
 RADIANS_180 = math.pi
@@ -63,26 +64,80 @@ def _line_vector(start: Vec2, end: Vec2) -> tuple[float, float, float]:
 def _polygon_area(vertices: npt.NDArray[np.float64]) -> float:
     if len(vertices) < 3:
         return 0.0
-    x = vertices[:, 0] - vertices[0, 0]
-    y = vertices[:, 1] - vertices[0, 1]
-    area2 = np.sum(x[:-1] * y[1:] - x[1:] * y[:-1])
-    return float(abs(area2) * 0.5)
+    origin = vertices[0]
+    max_abs = max(
+        float(np.max(np.abs(vertices[:, 0]))),
+        float(np.max(np.abs(vertices[:, 1]))),
+    )
+    if max_abs > 0.0 and not math.isfinite(max_abs * 2.0):
+        scaled_x = vertices[:, 0] / max_abs
+        scaled_y = vertices[:, 1] / max_abs
+        x = scaled_x - scaled_x[0]
+        y = scaled_y - scaled_y[0]
+    else:
+        x = vertices[:, 0] - origin[0]
+        y = vertices[:, 1] - origin[1]
+    coordinate_scale = max(
+        float(np.max(np.abs(x))),
+        float(np.max(np.abs(y))),
+    )
+    if coordinate_scale == 0.0:
+        return 0.0
+    x = x / coordinate_scale
+    y = y / coordinate_scale
+    area2 = float(np.dot(x[:-1], y[1:]) - np.dot(y[:-1], x[1:]))
+    return abs(area2) * 0.5 * coordinate_scale * coordinate_scale
+
+
+def _polygon_area_vec2_scaled(vertices: list[Vec2]) -> float:
+    coordinate_scale = max(max(abs(v.x), abs(v.y)) for v in vertices)
+    if coordinate_scale == 0.0:
+        return 0.0
+    origin = vertices[0]
+    ox = origin.x / coordinate_scale
+    oy = origin.y / coordinate_scale
+    x1 = 0.0
+    y1 = 0.0
+    area2 = 0.0
+    for vertex in vertices[1:]:
+        x2 = vertex.x / coordinate_scale - ox
+        y2 = vertex.y / coordinate_scale - oy
+        area2 += x1 * y2 - y1 * x2
+        x1 = x2
+        y1 = y2
+    return abs(area2) * 0.5 * coordinate_scale * coordinate_scale
 
 
 def _polygon_area_vec2(vertices: list[Vec2]) -> float:
     if len(vertices) < 3:
         return 0.0
     origin = vertices[0]
+    ox = origin.x
+    oy = origin.y
+    coordinate_scale = 0.0
+    for vertex in vertices:
+        dx = vertex.x - ox
+        dy = vertex.y - oy
+        if not (math.isfinite(dx) and math.isfinite(dy)):
+            return _polygon_area_vec2_scaled(vertices)
+        adx = abs(dx)
+        ady = abs(dy)
+        if adx > coordinate_scale:
+            coordinate_scale = adx
+        if ady > coordinate_scale:
+            coordinate_scale = ady
+    if coordinate_scale == 0.0:
+        return 0.0
     x1 = 0.0
     y1 = 0.0
     area2 = 0.0
     for vertex in vertices[1:]:
-        x2 = vertex.x - origin.x
-        y2 = vertex.y - origin.y
-        area2 += x1 * y2 - x2 * y1
+        x2 = (vertex.x - ox) / coordinate_scale
+        y2 = (vertex.y - oy) / coordinate_scale
+        area2 += x1 * y2 - y1 * x2
         x1 = x2
         y1 = y2
-    return abs(area2) * 0.5
+    return abs(area2) * 0.5 * coordinate_scale * coordinate_scale
 
 
 def sign(f: float) -> float:
