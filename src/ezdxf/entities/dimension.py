@@ -463,6 +463,11 @@ def _has_own_ocs(e: DXFGraphic) -> bool:
     return not (extrusion.is_null or extrusion.normalize().isclose(Z_AXIS))
 
 
+def _dimension_elevation(dxf: DXFNamespace) -> float:
+    text_midpoint = dxf.get("text_midpoint", None)
+    return Vec3(text_midpoint).z if text_midpoint is not None else 0.0
+
+
 def _wcs_to_ocs_matrix(ocs: OCS) -> Optional[Matrix44]:
     """Returns the transformation matrix from WCS into `ocs` or ``None``."""
     if not ocs.transform:
@@ -804,12 +809,13 @@ class Dimension(DXFGraphic, OverrideMixin):
         """
 
         def transform_if_exist(name: str, func):
-            if dxf.hasattr(name):
-                dxf.set(name, func(dxf.get(name)))
+            value = dxf.get(name, None)
+            if value is not None:
+                dxf.set(name, func(value))
 
         dxf = self.dxf
         old_ocs = self.ocs()
-        old_elevation = Vec3(dxf.get("text_midpoint", NULLVEC)).z
+        old_elevation = _dimension_elevation(dxf)
         ocs = OCSTransform(self.dxf.extrusion, m)
         if not ocs.scale_uniform:
             # check before any change of the DIMENSION entity or the geometry block
@@ -877,7 +883,7 @@ class Dimension(DXFGraphic, OverrideMixin):
         """Implements the SupportsVirtualEntities protocol."""
 
         ocs = self.ocs()
-        dim_elevation = self.dxf.text_midpoint.z
+        dim_elevation = _dimension_elevation(self.dxf)
         m: Matrix44 | None = None
         insert = self.dxf.get("insert", None)
         if insert:

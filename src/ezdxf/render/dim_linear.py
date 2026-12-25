@@ -20,6 +20,33 @@ if TYPE_CHECKING:
     from ezdxf.eztypes import GenericLayoutType
 
 
+def _resolve_oblique_angle(
+    dim_line_ray: ConstructionRay,
+    dim_line_angle: float,
+    oblique_angle: Optional[float],
+) -> float:
+    """Returns a valid extension line angle relative to the dimension line.
+
+    DXF group code 52 uses 0.0 as the default for orthogonal extension lines.
+    ``None``, non-finite values, 0.0, and other angles parallel to the
+    dimension line silently fall back to 90.0 degrees.
+
+    Args:
+        dim_line_ray: dimension line ray
+        dim_line_angle: dimension line angle in degrees
+        oblique_angle: raw DXF oblique angle in degrees or ``None``
+
+    """
+    if oblique_angle is None or not math.isfinite(oblique_angle):
+        return 90.0
+    ext_ray = ConstructionRay(
+        (0, 0), angle=math.radians(dim_line_angle + oblique_angle)
+    )
+    if dim_line_ray.is_parallel(ext_ray):
+        return 90.0
+    return float(oblique_angle)
+
+
 class LinearDimension(BaseDimensionRenderer):
     """Linear dimension line renderer, used for horizontal, vertical, rotated
     and aligned DIMENSION entities.
@@ -44,9 +71,17 @@ class LinearDimension(BaseDimensionRenderer):
             # for ezdxf (just set `base` argument)
             measurement.text_movement_rule = 2
 
-        self.oblique_angle: float = self.dimension.get_dxf_attrib("oblique_angle", 90)
         self.dim_line_angle: float = self.dimension.get_dxf_attrib("angle", 0)
         self.dim_line_angle_rad: float = math.radians(self.dim_line_angle)
+        dim_line_ray = ConstructionRay(
+            self.dimension.dxf.defpoint, angle=self.dim_line_angle_rad
+        )
+        # DXF group code 52 = 0.0 means no oblique angle (orthogonal).
+        self.oblique_angle: float = _resolve_oblique_angle(
+            dim_line_ray,
+            self.dim_line_angle,
+            self.dimension.get_dxf_attrib("oblique_angle", 90.0),
+        )
         self.ext_line_angle: float = self.dim_line_angle + self.oblique_angle
         self.ext_line_angle_rad: float = math.radians(self.ext_line_angle)
 
@@ -61,9 +96,6 @@ class LinearDimension(BaseDimensionRenderer):
 
         ext1_ray = ConstructionRay(self.ext1_line_start, angle=self.ext_line_angle_rad)
         ext2_ray = ConstructionRay(self.ext2_line_start, angle=self.ext_line_angle_rad)
-        dim_line_ray = ConstructionRay(
-            self.dimension.dxf.defpoint, angle=self.dim_line_angle_rad
-        )
 
         self.dim_line_start: Vec2 = dim_line_ray.intersect(ext1_ray)
         self.dim_line_end: Vec2 = dim_line_ray.intersect(ext2_ray)
