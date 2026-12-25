@@ -560,7 +560,7 @@ class NamedPlotStyles(PlotStyleTable):
                 end_style, join_style, fill_style
 
         """
-        if name.lower() == "Normal":
+        if name.lower() == "normal":
             raise ValueError("Can't replace or modify plot style 'Normal'. ")
         data = data or {}
         data["name"] = name
