@@ -235,9 +235,9 @@ class _DimensionBase:
         dimtext = dimtextfmt % dimvalue
         if DIMENSIONS_FLOATINGPOINT in dimtext:
             # remove successional zeros
-            dimtext.rstrip("0")
+            dimtext = dimtext.rstrip("0")
             # remove floating point as last char
-            dimtext.rstrip(DIMENSIONS_FLOATINGPOINT)
+            dimtext = dimtext.rstrip(DIMENSIONS_FLOATINGPOINT)
         return self.prop("prefix") + dimtext + self.prop("suffix")
 
     @abstractmethod
