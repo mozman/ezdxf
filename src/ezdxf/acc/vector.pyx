@@ -261,6 +261,10 @@ cdef class Vec2:
         return fabs(self.x) <= ABS_TOL and fabs(self.y) <= ABS_TOL
 
     @property
+    def is_finite(self) -> bool:
+        return isfinite(self.x) and isfinite(self.y)
+
+    @property
     def angle(self) -> float:
         return atan2(self.y, self.x)
 
@@ -693,6 +697,10 @@ cdef class Vec3:
     def is_null(self) -> bool:
         return fabs(self.x) <= ABS_TOL and fabs(self.y) <= ABS_TOL and \
                fabs(self.z) <= ABS_TOL
+
+    @property
+    def is_finite(self) -> bool:
+        return isfinite(self.x) and isfinite(self.y) and isfinite(self.z)
 
     def is_parallel(self, other: UVec, *, double rel_tol=REL_TOL,
                     double abs_tol = ABS_TOL) -> bool:

@@ -5,6 +5,7 @@
 # is located in test suite 602.
 
 import pytest
+import math
 import pickle
 
 cyvec = pytest.importorskip("ezdxf.acc.vector")
@@ -84,6 +85,36 @@ def test_init_type_error():
 
 def test_is_null():
     assert Vec3().is_null is True
+
+
+def test_is_finite():
+    assert Vec3(0, 0, 0).is_finite is True
+    assert Vec3(1.5, -2.5, 3.5).is_finite is True
+    for coordinates in (
+        (math.nan, 2.0, 3.0),
+        (1.0, math.nan, 3.0),
+        (1.0, 2.0, math.nan),
+        (math.inf, 2.0, 3.0),
+        (1.0, math.inf, 3.0),
+        (1.0, 2.0, math.inf),
+        (-math.inf, 2.0, 3.0),
+        (1.0, -math.inf, 3.0),
+        (1.0, 2.0, -math.inf),
+    ):
+        assert Vec3(*coordinates).is_finite is False
+
+
+def test_non_finite_vec3_construction():
+    v = Vec3(math.nan, math.inf, -math.inf)
+    assert math.isnan(v.x)
+    assert v.y == math.inf
+    assert v.z == -math.inf
+
+
+def test_is_finite_is_read_only():
+    v = Vec3(1, 2, 3)
+    with pytest.raises(AttributeError):
+        v.is_finite = False
 
 
 def test_bool():

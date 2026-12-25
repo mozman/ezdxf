@@ -7,7 +7,7 @@ import abc
 from bisect import bisect_right
 from heapq import heappop, heappush
 from itertools import pairwise
-from math import isfinite, isqrt
+from math import isqrt
 
 import numpy as np
 
@@ -316,7 +316,7 @@ def bbox_crosses_fence(
     # Keep the original bounds for non-finite coordinates because min() and
     # max() can ignore NaN values.
     fence: BoundingBox2d | None = None
-    if not all(isfinite(v.x) and isfinite(v.y) for v in points):
+    if not all(v.is_finite for v in points):
         fence = BoundingBox2d(points)
         sections = [(*fence.extmin, *fence.extmax, points)]
     else:

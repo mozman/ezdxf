@@ -342,6 +342,36 @@ def test_is_not_null_default_abs_tol(vec3):
     assert vec3(1e-11, 0, 0).is_null is False
 
 
+def test_is_finite(vec3):
+    assert vec3(0, 0, 0).is_finite is True
+    assert vec3(1.5, -2.5, 3.5).is_finite is True
+    for coordinates in (
+        (math.nan, 2.0, 3.0),
+        (1.0, math.nan, 3.0),
+        (1.0, 2.0, math.nan),
+        (math.inf, 2.0, 3.0),
+        (1.0, math.inf, 3.0),
+        (1.0, 2.0, math.inf),
+        (-math.inf, 2.0, 3.0),
+        (1.0, -math.inf, 3.0),
+        (1.0, 2.0, -math.inf),
+    ):
+        assert vec3(*coordinates).is_finite is False
+
+
+def test_non_finite_vec3_construction(vec3):
+    v = vec3(math.nan, math.inf, -math.inf)
+    assert math.isnan(v.x)
+    assert v.y == math.inf
+    assert v.z == -math.inf
+
+
+def test_is_finite_is_read_only(vec3):
+    v = vec3(1, 2, 3)
+    with pytest.raises(AttributeError):
+        v.is_finite = False
+
+
 def test_is_null_default_abs_tol(vec3):
     assert vec3(1e-12, 0, 0).is_null is True
 

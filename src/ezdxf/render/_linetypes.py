@@ -79,9 +79,7 @@ def _normalize_dashes(dashes: Iterable[float]) -> tuple[float, ...]:
 
 
 def _validate_finite(vector: Vec3) -> None:
-    if not (
-        math.isfinite(vector.x) and math.isfinite(vector.y) and math.isfinite(vector.z)
-    ):
+    if not vector.is_finite:
         raise ValueError("coordinates must be finite")
 
 

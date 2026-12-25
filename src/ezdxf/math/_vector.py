@@ -398,6 +398,15 @@ class Vec3:
             and abs(self._z) <= ABS_TOL
         )
 
+    @property
+    def is_finite(self) -> bool:
+        """Returns ``True`` if all coordinates are finite."""
+        return (
+            math.isfinite(self._x)
+            and math.isfinite(self._y)
+            and math.isfinite(self._z)
+        )
+
     def is_parallel(
         self, other: UVec, *, rel_tol: float = REL_TOL, abs_tol: float = ABS_TOL
     ) -> bool:
@@ -906,6 +915,11 @@ class Vec2:
         Has a fixed absolute testing tolerance of 1e-12!
         """
         return abs(self._x) <= ABS_TOL and abs(self._y) <= ABS_TOL
+
+    @property
+    def is_finite(self) -> bool:
+        """Returns ``True`` if all coordinates are finite."""
+        return math.isfinite(self._x) and math.isfinite(self._y)
 
     @property
     def angle(self) -> float:

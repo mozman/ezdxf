@@ -24,7 +24,7 @@ cdef enum:
 
 
 cdef inline void _validate_finite(Vec3 vector) except *:
-    if not isfinite(vector.x) or not isfinite(vector.y) or not isfinite(vector.z):
+    if not vector.is_finite:
         raise ValueError("coordinates must be finite")
 
 

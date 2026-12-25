@@ -35,14 +35,14 @@ _Z_AXIS_ABS_TOL = 1e-12
 
 def _unit_vector(vec: Vec3, name: str) -> Vec3:
     x, y, z = vec.x, vec.y, vec.z
-    if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
+    if not vec.is_finite:
         raise ValueError(f"{name} must have finite coordinates")
     scale = max(abs(x), abs(y), abs(z))
     if scale == 0.0:
         raise ValueError(f"{name} must not be a null vector")
     scaled = Vec3(x / scale, y / scale, z / scale)
     unit = scaled.normalize()
-    if not (math.isfinite(unit.x) and math.isfinite(unit.y) and math.isfinite(unit.z)):
+    if not unit.is_finite:
         raise ValueError(f"{name} cannot be normalized to a finite unit vector")
     return unit
 

@@ -325,6 +325,32 @@ def test_is_not_null_default_abs_tol(vcls):
     assert vcls(1e-11, 0).is_null is False
 
 
+def test_is_finite(vec2):
+    assert vec2(0, 0).is_finite is True
+    assert vec2(1.5, -2.5).is_finite is True
+    for coordinates in (
+        (math.nan, 2.0),
+        (1.0, math.nan),
+        (math.inf, 2.0),
+        (1.0, math.inf),
+        (-math.inf, 2.0),
+        (1.0, -math.inf),
+    ):
+        assert vec2(*coordinates).is_finite is False
+
+
+def test_non_finite_vec2_construction(vec2):
+    v = vec2(math.nan, -math.inf)
+    assert math.isnan(v.x)
+    assert v.y == -math.inf
+
+
+def test_is_finite_is_read_only(vec2):
+    v = vec2(1, 2)
+    with pytest.raises(AttributeError):
+        v.is_finite = False
+
+
 def test_is_null_default_abs_tol(vcls):
     assert vcls(1e-12, 0).is_null is True
 

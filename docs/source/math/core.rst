@@ -616,6 +616,8 @@ Vec3
 
     .. autoattribute:: is_null
 
+    .. autoattribute:: is_finite
+
     .. autoattribute:: angle
 
     .. autoattribute:: angle_deg
@@ -728,6 +730,8 @@ Vec2
 ----
 
 .. autoclass:: Vec2
+
+    .. autoattribute:: is_finite
 
 
 Plane

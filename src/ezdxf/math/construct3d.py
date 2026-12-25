@@ -519,7 +519,7 @@ class Plane:
         if n.magnitude == 0.0:
             raise ValueError("invalid plane normal")
         unit_normal = n.normalize()
-        if not all(math.isfinite(value) for value in unit_normal.xyz):
+        if not unit_normal.is_finite:
             raise ValueError("invalid plane normal")
         self._normal = unit_normal
         # the (perpendicular) distance of the plane from (0, 0, 0)
@@ -564,7 +564,7 @@ class Plane:
         cross = (b - a).cross(c - a)
         if cross.magnitude == 0.0:
             raise ValueError("undefined plane: colinear vertices")
-        if not all(math.isfinite(value) for value in cross.xyz):
+        if not cross.is_finite:
             raise ValueError("undefined plane: non-finite normal vector")
         n = cross.normalize()
         return cls(n, n.dot(a))
@@ -1171,11 +1171,7 @@ def has_matrix_3d_stretching(m: Matrix44) -> bool:
         m.transform_direction(Y_AXIS),
         m.transform_direction(Z_AXIS),
     )
-    if not all(
-        math.isfinite(value)
-        for direction in directions
-        for value in (direction.x, direction.y, direction.z)
-    ):
+    if not all(direction.is_finite for direction in directions):
         raise ValueError("matrix transformation produces non-finite directions")
     ux, uy, uz = directions
     ux_mag_sqr = ux.magnitude_square

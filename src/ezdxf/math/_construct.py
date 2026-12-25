@@ -314,7 +314,7 @@ def _as_vec2_polygon(polygon: Iterable[Vec2]) -> list[Vec2]:
     vertices: list[Vec2] = []
     for item in polygon:
         vertex = Vec2(item)
-        if not (math.isfinite(vertex.x) and math.isfinite(vertex.y)):
+        if not vertex.is_finite:
             raise ValueError("vertices must have finite coordinates")
         vertices.append(vertex)
     return vertices

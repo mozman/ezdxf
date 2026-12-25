@@ -588,7 +588,7 @@ def has_matrix_2d_stretching(m: Matrix44) -> bool:
     """
     ux = m.transform_direction(X_AXIS)
     uy = m.transform_direction(Y_AXIS)
-    if not all(math.isfinite(value) for value in (ux.x, ux.y, ux.z, uy.x, uy.y, uy.z)):
+    if not (ux.is_finite and uy.is_finite):
         raise ValueError("matrix transformation produces non-finite directions")
     return not math.isclose(
         ux.magnitude_square, uy.magnitude_square, rel_tol=1e-9, abs_tol=0.0
@@ -622,7 +622,7 @@ def is_axes_aligned_rectangle_2d(points: list[Vec2]) -> bool:
             vertex = Vec2(point)
         except (TypeError, ValueError):
             return False
-        if not (math.isfinite(vertex.x) and math.isfinite(vertex.y)):
+        if not vertex.is_finite:
             return False
         vertices.append(vertex)
 

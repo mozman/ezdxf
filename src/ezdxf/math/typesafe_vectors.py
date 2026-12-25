@@ -12,7 +12,6 @@ consumers that require a NumPy array.
 from __future__ import annotations
 from typing import Iterable
 
-import math
 import numpy as np
 import numpy.typing as npt
 
@@ -45,7 +44,7 @@ def as_vec2(point: UVec, name: str = "point") -> Vec2:
 
     """
     result = Vec2(point)
-    if not (math.isfinite(result.x) and math.isfinite(result.y)):
+    if not result.is_finite:
         raise ValueError(f"{name} must have finite coordinates")
     return result
 
@@ -66,9 +65,7 @@ def as_vec3(point: UVec, name: str = "point") -> Vec3:
 
     """
     result = Vec3(point)
-    if not (
-        math.isfinite(result.x) and math.isfinite(result.y) and math.isfinite(result.z)
-    ):
+    if not result.is_finite:
         raise ValueError(f"{name} must have finite coordinates")
     return result
 

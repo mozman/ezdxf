@@ -362,7 +362,7 @@ cdef list _as_vec2_polygon(object polygon):
         return vertices
     for item in polygon:
         point = _as_vec2(item)
-        if not (isfinite(point.x) and isfinite(point.y)):
+        if not point.is_finite:
             raise ValueError("vertices must have finite coordinates")
         vertices.append(point)
     return vertices

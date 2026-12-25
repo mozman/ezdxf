@@ -122,6 +122,32 @@ def test_is_null():
     assert Vec2().is_null is True
 
 
+def test_is_finite():
+    assert Vec2(0, 0).is_finite is True
+    assert Vec2(1.5, -2.5).is_finite is True
+    for coordinates in (
+        (math.nan, 2.0),
+        (1.0, math.nan),
+        (math.inf, 2.0),
+        (1.0, math.inf),
+        (-math.inf, 2.0),
+        (1.0, -math.inf),
+    ):
+        assert Vec2(*coordinates).is_finite is False
+
+
+def test_non_finite_vec2_construction():
+    v = Vec2(math.nan, -math.inf)
+    assert math.isnan(v.x)
+    assert v.y == -math.inf
+
+
+def test_is_finite_is_read_only():
+    v = Vec2(1, 2)
+    with pytest.raises(AttributeError):
+        v.is_finite = False
+
+
 def test_bool():
     assert bool(Vec2()) is False
 

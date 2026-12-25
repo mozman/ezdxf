@@ -80,10 +80,6 @@ def _validate_matrix(matrix: Matrix44, name: str = "m") -> None:
         raise ValueError(f"{name} must have finite entries")
 
 
-def _is_finite_vec3(vec: Vec3) -> bool:
-    return math.isfinite(vec.x) and math.isfinite(vec.y) and math.isfinite(vec.z)
-
-
 def _magnitudes_close(a: float, b: float) -> bool:
     scale = max(a, b)
     return math.isclose(a, b, rel_tol=_SCALE_REL_TOL, abs_tol=_SCALE_ABS_TOL * scale)
@@ -157,7 +153,7 @@ def transform_thickness_and_extrusion_without_ocs(
         if thickness:
             reflection = 1.0 if thickness > 0.0 else -1.0
             thickness_vec = m.transform_direction(extrusion * thickness)
-            if not _is_finite_vec3(thickness_vec):
+            if not thickness_vec.is_finite:
                 raise TransformError(
                     "transformed thickness direction has non-finite coordinates"
                 )
@@ -166,13 +162,13 @@ def transform_thickness_and_extrusion_without_ocs(
                 raise TransformError("transformed thickness is not finite")
 
     new_extrusion = m.transform_direction(extrusion)
-    if not _is_finite_vec3(new_extrusion):
+    if not new_extrusion.is_finite:
         raise TransformError("transformed extrusion has non-finite coordinates")
     if new_extrusion.magnitude == 0.0:
         final_extrusion = Z_AXIS
     else:
         final_extrusion = new_extrusion.normalize()
-        if not _is_finite_vec3(final_extrusion):
+        if not final_extrusion.is_finite:
             raise TransformError("transformed extrusion is not finite")
 
     if new_thickness is not None:
@@ -183,7 +179,7 @@ def transform_thickness_and_extrusion_without_ocs(
 def _transform_extrusion_axes(old_ocs: OCS, m: Matrix44) -> tuple[Vec3, bool]:
     x_axis = m.transform_direction(old_ocs.ux)
     y_axis = m.transform_direction(old_ocs.uy)
-    if not (_is_finite_vec3(x_axis) and _is_finite_vec3(y_axis)):
+    if not (x_axis.is_finite and y_axis.is_finite):
         raise TransformError("transformed extrusion axes are not finite")
     mag_x = x_axis.magnitude
     mag_y = y_axis.magnitude
@@ -201,7 +197,7 @@ def _transform_extrusion_axes(old_ocs: OCS, m: Matrix44) -> tuple[Vec3, bool]:
     if not math.isfinite(normal_magnitude) or _is_degenerate_cross(normal_magnitude):
         raise TransformError("transformed extrusion axes are degenerate")
     new_extrusion = normal.normalize()
-    if not _is_finite_vec3(new_extrusion):
+    if not new_extrusion.is_finite:
         raise TransformError("transformed extrusion is not finite")
     return new_extrusion, is_uniform
 
@@ -328,7 +324,7 @@ class OCSTransform:
 
     def _transform_direction(self, direction: Vec3, *, reject_null: bool) -> Vec3:
         result = self._matrix.transform_direction(direction)
-        if not _is_finite_vec3(result):
+        if not result.is_finite:
             raise TransformError("transformed direction has non-finite coordinates")
         if reject_null and result.x == 0.0 and result.y == 0.0 and result.z == 0.0:
             raise TransformError("transformed direction is a null vector")
@@ -359,7 +355,7 @@ class OCSTransform:
         reflection_value = as_float(reflection, "reflection")
         reflection_sign = -1.0 if reflection_value < 0.0 else 1.0
         result = self._world_transform.transform_direction(direction)
-        if not _is_finite_vec3(result):
+        if not result.is_finite:
             raise TransformError("transformed direction has non-finite coordinates")
         if (
             (direction.x != 0.0 or direction.y != 0.0 or direction.z != 0.0)
@@ -469,7 +465,7 @@ class OCSTransform:
         """
         point = as_vec3(vertex, "vertex")
         result = self._matrix.transform(point)
-        if not _is_finite_vec3(result):
+        if not result.is_finite:
             raise TransformError("transformed vertex has non-finite coordinates")
         return result
 
@@ -493,7 +489,7 @@ class OCSTransform:
         point = as_vec2(vertex, "vertex")
         elevation_value = as_float(elevation, "elevation")
         result = self._matrix.transform(Vec3(point.x, point.y, elevation_value))
-        if not _is_finite_vec3(result):
+        if not result.is_finite:
             raise TransformError("transformed vertex has non-finite coordinates")
         return Vec2(result.x, result.y)
 
@@ -644,7 +640,7 @@ class OCSTransform:
             return cached
         world = self._world_transform
         raw_axes = (world.ux, world.uy, world.uz)
-        if not all(_is_finite_vec3(axis) for axis in raw_axes):
+        if not all(axis.is_finite for axis in raw_axes):
             raise TransformError("transformed coordinate system has non-finite values")
         magnitudes = tuple(axis.magnitude for axis in raw_axes)
         if not all(math.isfinite(value) for value in magnitudes):
@@ -728,9 +724,7 @@ class WCSTransform:
         new_x = m.transform_direction(X_AXIS)
         new_y = m.transform_direction(Y_AXIS)
         new_z = m.transform_direction(Z_AXIS)
-        if not (
-            _is_finite_vec3(new_x) and _is_finite_vec3(new_y) and _is_finite_vec3(new_z)
-        ):
+        if not (new_x.is_finite and new_y.is_finite and new_z.is_finite):
             raise TransformError("transformed axes are not finite")
         magnitudes = (
             new_x.magnitude,
@@ -882,7 +876,7 @@ class InsertCoordinateSystem:
             m.transform_direction(uy),
             m.transform_direction(old_ocs.uz),
         )
-        if not all(_is_finite_vec3(axis) for axis in raw_axes):
+        if not all(axis.is_finite for axis in raw_axes):
             raise InsertTransformationError(
                 "target coordinate system has non-finite axes"
             )
