@@ -120,8 +120,9 @@ def as_vec2_list(vertices: Iterable[UVec], name: str = "vertices") -> list[Vec2]
     Raises:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
-        ValueError: if coordinates are non-finite, or a NumPy array is not a
-            2D array with at least 2 columns
+        ValueError: if coordinates are non-finite or cannot be represented as
+            a finite float, or a NumPy array is not a 2D array with at least
+            2 columns
 
     """
     if isinstance(vertices, np.ndarray):
@@ -150,8 +151,9 @@ def as_vec3_list(vertices: Iterable[UVec], name: str = "vertices") -> list[Vec3]
     Raises:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
-        ValueError: if coordinates are non-finite, or a NumPy array is not a
-            2D array with at least 2 columns
+        ValueError: if coordinates are non-finite or cannot be represented as
+            a finite float, or a NumPy array is not a 2D array with at least
+            2 columns
 
     """
     if isinstance(vertices, np.ndarray):
@@ -182,8 +184,9 @@ def as_vec2_array(
     Raises:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
-        ValueError: if coordinates are non-finite, or a NumPy array is not a
-            2D array with at least 2 columns
+        ValueError: if coordinates are non-finite or cannot be represented as
+            a finite float, or a NumPy array is not a 2D array with at least
+            2 columns
 
     """
     array: npt.NDArray[np.float64]
@@ -235,8 +238,9 @@ def as_vec3_array(
     Raises:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
-        ValueError: if coordinates are non-finite, or a NumPy array is not a
-            2D array with at least 2 columns
+        ValueError: if coordinates are non-finite or cannot be represented as
+            a finite float, or a NumPy array is not a 2D array with at least
+            2 columns
 
     """
     if isinstance(vertices, np.ndarray):
