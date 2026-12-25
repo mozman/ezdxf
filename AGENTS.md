@@ -46,6 +46,12 @@ of another change.
 - These rules never override accuracy or Sphinx markup. Identifiers, DXF names
   and type names are not dictionary words.
 
+## Vector operations
+
+Use `Vec2`/`Vec3` operators, methods and properties (`a + b`, `a - b`, `a * s`,
+`v.is_finite`) instead of rebuilding vectors from `.x`, `.y` and `.z`
+components. Component arithmetic bypasses the Cython fast paths.
+
 ## Docstrings
 
 - Google style parsed by `sphinx.ext.napoleon`. Sections in use: `Args:`,
