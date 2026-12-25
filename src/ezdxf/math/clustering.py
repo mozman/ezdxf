@@ -51,20 +51,31 @@ def dbscan(
 
     clusters: list[set[AnyVec]] = []
     point_set = set(points)
+    noise: set[AnyVec] = set()  # visited points which are not core points
     while len(point_set):
         point = point_set.pop()
-        todo = {point}
-        cluster = {point}  # the cluster has only a single entry if noise
+        neighbors = set(rtree.points_in_sphere(point, radius))
+        if len(neighbors) < min_points:
+            noise.add(point)  # can become a border point of a later cluster
+            continue
+        cluster: set[AnyVec] = set()
         clusters.append(cluster)
+        todo = {point}
         while len(todo):
             chk_point = todo.pop()
+            cluster.add(chk_point)
             neighbors = set(rtree.points_in_sphere(chk_point, radius))
             if len(neighbors) < min_points:
-                continue
-            cluster.add(chk_point)
-            point_set.discard(chk_point)
-            todo |= neighbors.intersection(point_set)
+                continue  # border point: belongs to the cluster, but no expansion
+            border_points = neighbors & noise
+            noise -= border_points
+            cluster |= border_points
+            new_points = neighbors & point_set
+            point_set -= new_points
+            todo |= new_points
 
+    # each noise point is returned as a cluster with a single point
+    clusters.extend({point} for point in noise)
     return [list(cluster) for cluster in clusters]
 
 

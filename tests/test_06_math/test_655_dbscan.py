@@ -2,6 +2,7 @@
 #  License: MIT License
 
 import pytest
+from ezdxf.math import Vec2
 from ezdxf.math.clustering import dbscan
 from ezdxf.render import forms
 
@@ -25,6 +26,14 @@ def test_two_simple_cluster():
 def test_cluster_noise():
     cluster = dbscan(make_cluster(10, 0, 0, 0), radius=2)
     assert len(cluster) == 8  # all noise
+
+
+def test_border_points_belong_to_the_cluster():
+    # the end points 0 and 7 have only 2 points in range and are border points
+    points = [Vec2(x, 0) for x in range(8)]
+    cluster = dbscan(points, radius=1, min_points=3)
+    assert len(cluster) == 1
+    assert set(cluster[0]) == set(points)
 
 
 if __name__ == "__main__":
