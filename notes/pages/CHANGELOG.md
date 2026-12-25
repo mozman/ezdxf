@@ -10,6 +10,7 @@
 	- CHANGE: `ezdxf.math.offset_vertices_2d()` validates vertices and offset, skips exact duplicate vertices, and rejects non-finite results and non-zero offsets that underflow to zero
 	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct at large coordinates
 	- REMOVE: `ezdxf.math.clustering` module
+	- REMOVE: `ezdxf.math.cspline` module
 	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
 	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
 	- CHANGE: `OCS` and `UCS` validate inputs and reject degenerate vectors with `ValueError`
