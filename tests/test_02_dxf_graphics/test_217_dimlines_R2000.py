@@ -321,6 +321,14 @@ def test_unrendered_dimension_virtual_entities_raises_structure_error():
         list(dimline.dimension.virtual_entities())
 
 
+def test_unrendered_dimension_transform_raises_structure_error():
+    doc = ezdxf.new("R2000", setup=True)
+    dimline = doc.modelspace().add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
+    assert dimline.dimension.dxf.hasattr("text_midpoint") is False
+    with pytest.raises(ezdxf.DXFStructureError, match="not rendered"):
+        dimline.dimension.transform(Matrix44.translate(1, 2, 3))
+
+
 @pytest.mark.parametrize(
     "m",
     [

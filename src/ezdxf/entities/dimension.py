@@ -464,6 +464,15 @@ def _has_own_ocs(e: DXFGraphic) -> bool:
     return not (extrusion.is_null or extrusion.normalize().isclose(Z_AXIS))
 
 
+def _get_text_midpoint(dxf: DXFNamespace) -> Vec3:
+    text_midpoint = dxf.get("text_midpoint")
+    if text_midpoint is None:
+        raise DXFStructureError(
+            "DIMENSION entity is not rendered; call render() first."
+        )
+    return Vec3(text_midpoint)
+
+
 def _wcs_to_ocs_matrix(ocs: OCS) -> Optional[Matrix44]:
     """Returns the transformation matrix from WCS into `ocs` or ``None``."""
     if not ocs.transform:
@@ -810,13 +819,16 @@ class Dimension(DXFGraphic, OverrideMixin):
 
         dxf = self.dxf
         old_ocs = self.ocs()
-        old_elevation = Vec3(dxf.get("text_midpoint", NULLVEC)).z
         ocs = OCSTransform(self.dxf.extrusion, m)
         if not ocs.scale_uniform:
             # check before any change of the DIMENSION entity or the geometry block
             raise NonUniformScalingError(
                 "DIMENSION does not support non uniform scaling"
             )
+        transform_block_content = not dxf.hasattr("insert")
+        old_elevation = (
+            _get_text_midpoint(dxf).z if transform_block_content else 0.0
+        )
 
         for vertex_name in ("text_midpoint", "defpoint5", "insert"):
             transform_if_exist(vertex_name, ocs.transform_vertex)
@@ -831,7 +843,7 @@ class Dimension(DXFGraphic, OverrideMixin):
 
         # ignore cloned geometry, this would transform the block content
         # multiple times:
-        if not dxf.hasattr("insert"):
+        if transform_block_content:
             self._transform_block_content(m, old_ocs, old_elevation)
         self.post_transform(m)
         return self
@@ -878,12 +890,7 @@ class Dimension(DXFGraphic, OverrideMixin):
         """Implements the SupportsVirtualEntities protocol."""
 
         ocs = self.ocs()
-        text_midpoint = self.dxf.get("text_midpoint")
-        if text_midpoint is None:
-            raise DXFStructureError(
-                "DIMENSION entity is not rendered; call render() first."
-            )
-        dim_elevation = text_midpoint.z
+        dim_elevation = _get_text_midpoint(self.dxf).z
         m: Matrix44 | None = None
         insert = self.dxf.get("insert", None)
         if insert:
