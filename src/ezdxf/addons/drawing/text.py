@@ -218,8 +218,11 @@ def _get_extra_transform(text: AnyText, line_width: float) -> Matrix44:
             extra_transform = Matrix44.scale(scale_x, scale_y)
 
         if text.dxf.oblique:
+            # The shear must run before the scale, like in text_transformation_matrix().
             slant = radians(text.dxf.oblique)
-            if is_stretched and scale_x != 0.0:  # keep the angle of the stretched text
+            if is_stretched and scale_x != 0.0:
+                # The scale changes the slant angle, so pre-shear the text to keep the
+                # final angle. abs() keeps the mirroring sign in the scale.
                 slant = atan(tan(slant) * abs(scale_y / scale_x))
             extra_transform = Matrix44.shear_xy(angle_x=slant) @ extra_transform
 
