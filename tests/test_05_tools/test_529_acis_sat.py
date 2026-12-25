@@ -201,5 +201,12 @@ def test_build_str_records():
     assert s[2] == "test3 $-1 -1 $0 $1 #"
 
 
+def test_build_str_records_detects_missing_entities():
+    a = sat.new_entity("test1")
+    b = sat.new_entity("test2", data=[a])
+    with pytest.raises(sat.InvalidLinkStructure):
+        list(sat.build_str_records([b], 700))
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

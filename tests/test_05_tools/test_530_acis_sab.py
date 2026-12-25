@@ -72,5 +72,13 @@ class TestSabEntity:
         assert body.attributes.is_null_ptr is False
 
 
+def test_build_sab_records_detects_missing_entities():
+    a = sab.SabEntity("test1")
+    b = sab.SabEntity("test2")
+    b.attributes = a
+    with pytest.raises(sab.InvalidLinkStructure):
+        list(sab.build_sab_records([b]))
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

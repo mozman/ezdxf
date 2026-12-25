@@ -437,26 +437,27 @@ def encode_entity_type(name: str) -> list[Token]:
     return tokens
 
 
-def encode_entity_ptr(entity: SabEntity, entities: list[SabEntity]) -> Token:
+def encode_entity_ptr(entity: SabEntity, record_numbers: dict[SabEntity, int]) -> Token:
     if entity.is_null_ptr:
         return Token(Tags.POINTER, -1)
     try:
-        return Token(Tags.POINTER, entities.index(entity))
-    except ValueError:
+        return Token(Tags.POINTER, record_numbers[entity])
+    except KeyError:
         raise InvalidLinkStructure(f"entity {str(entity)} not in record storage")
 
 
 def build_sab_records(entities: list[SabEntity]) -> Iterator[SabRecord]:
+    record_numbers = {e: num for num, e in enumerate(entities)}
     for entity in entities:
         record: list[Token] = []
         record.extend(encode_entity_type(entity.name))
         # 1. attribute record pointer
-        record.append(encode_entity_ptr(entity.attributes, entities))
+        record.append(encode_entity_ptr(entity.attributes, record_numbers))
         # 2. int id
         record.append(Token(Tags.INT, entity.id))
         for token in entity.data:
             if token.tag == Tags.POINTER:
-                record.append(encode_entity_ptr(token.value, entities))
+                record.append(encode_entity_ptr(token.value, record_numbers))
             elif token.tag == Tags.ENTITY_TYPE:
                 record.extend(encode_entity_type(token.value))
             else:

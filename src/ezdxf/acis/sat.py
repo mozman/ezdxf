@@ -226,12 +226,14 @@ class SatExporter(EntityExporter[SatEntity]):
 
 
 def build_str_records(entities: list[SatEntity], version: int) -> Iterator[str]:
+    record_numbers = {e: num for num, e in enumerate(entities)}
+
     def ptr_str(e: SatEntity) -> str:
         if e is NULL_PTR:
             return "$-1"
         try:
-            return f"${entities.index(e)}"
-        except ValueError:
+            return f"${record_numbers[e]}"
+        except KeyError:
             raise InvalidLinkStructure(f"entity {str(e)} not in record storage")
 
     for entity in entities:
