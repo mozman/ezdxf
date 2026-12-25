@@ -1,10 +1,14 @@
 # Copyright (c) 2024, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
+import math
+
+import numpy as np
 import pytest
 
 import ezdxf
 from ezdxf.layouts import Modelspace
+from ezdxf.math import BoundingBox2d
 from ezdxf import bbox, select
 
 
@@ -268,11 +272,115 @@ class TestBoundingBoxVsPolygon:
         assert len(selection) == 0
 
 
+class TestSelectionShapeValidation:
+    @pytest.mark.parametrize(
+        "p1, p2",
+        [
+            ((math.nan, 0), (1, 1)),
+            ((0, 0), (math.inf, 1)),
+            ((10**400, 0), (1, 1)),
+        ],
+    )
+    def test_window_rejects_invalid_coordinates(self, p1, p2):
+        with pytest.raises(ValueError):
+            select.Window(p1, p2)
+
+    @pytest.mark.parametrize("point", [("a", "b"), (1,), None])
+    def test_window_rejects_invalid_point_type(self, point):
+        with pytest.raises(TypeError):
+            select.Window(point, (1, 1))
+
+    @pytest.mark.parametrize(
+        "center", [(math.nan, 0), (0, math.inf), (10**400, 0)]
+    )
+    def test_circle_rejects_invalid_center(self, center):
+        with pytest.raises(ValueError):
+            select.Circle(center, 1)
+
+    @pytest.mark.parametrize(
+        "radius", [math.nan, math.inf, -math.inf, -1.0, 10**400]
+    )
+    def test_circle_rejects_invalid_radius(self, radius):
+        with pytest.raises(ValueError):
+            select.Circle((0, 0), radius)
+
+    def test_circle_rejects_overflowing_box_corners(self):
+        with pytest.raises(ValueError):
+            select.Circle((1e308, 0), 1e308)
+
+    @pytest.mark.parametrize(
+        "center, radius",
+        [
+            (("a", "b"), 1),
+            ((0, 0), "1"),
+            ((0, 0), None),
+        ],
+    )
+    def test_circle_rejects_invalid_types(self, center, radius):
+        with pytest.raises(TypeError):
+            select.Circle(center, radius)
+
+    def test_circle_accepts_zero_radius(self):
+        circle = select.Circle((2, 3), 0)
+        assert circle.is_overlapping_bbox(BoundingBox2d([(1, 2), (10, 20)]))
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(0, 0), (1, 0), (math.nan, 1)],
+            [(0, 0), (1, 0), (math.inf, 1)],
+        ],
+    )
+    def test_polygon_rejects_non_finite_vertices(self, vertices):
+        with pytest.raises(ValueError):
+            select.Polygon(vertices)
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(0, 0), (1, 0), ("a", "b")],
+            [(0, 0), (1, 0), (1,)],
+        ],
+    )
+    def test_polygon_rejects_invalid_point_types(self, vertices):
+        with pytest.raises(TypeError):
+            select.Polygon(vertices)
+
+
 class TestBoundingBoxIntersectsFence:
     @pytest.mark.parametrize("vertices", [[], [(0, 0)]])
     def test_invalid_vertex_count(self, vertices, msp: Modelspace):
         with pytest.raises(ValueError):
             select.bbox_crosses_fence(vertices, msp)
+
+    def test_invalid_vertex_type(self, msp: Modelspace):
+        with pytest.raises(TypeError):
+            select.bbox_crosses_fence([(0, 0), ("a", "b")], msp)
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            np.zeros((2, 1)),
+            np.array([(0.0, 0.0), (np.nan, 0.0)]),
+        ],
+    )
+    def test_invalid_ndarray(self, msp: Modelspace, vertices):
+        with pytest.raises(ValueError):
+            select.bbox_crosses_fence(vertices, msp)
+
+    def test_valid_ndarray_matches_vertex_list(self, msp: Modelspace):
+        vertices = [(-5, 0), (5, 0)]
+        expected = select.bbox_crosses_fence(vertices, msp)
+        result = select.bbox_crosses_fence(np.array(vertices, dtype=np.float64), msp)
+        assert list(result) == list(expected)
+
+    def test_invalid_vertices_rejected_before_entities_consumed(self):
+        def entities():
+            raise AssertionError("entity iterable was consumed")
+            yield  # pragma: no cover
+
+        with pytest.raises(ValueError):
+            select.bbox_crosses_fence([(0, 0), (np.nan, 0)], entities())
 
     def test_overlap_all_except_point(self, msp: Modelspace):
         selection = select.bbox_crosses_fence([(-5, 0), (5, 0)], msp)
@@ -349,6 +457,29 @@ def test_point_selects_all(msp: Modelspace):
     assert len(selection) == 4
 
 
+@pytest.mark.parametrize(
+    "location", [(math.nan, 0), (0, math.inf), (10**400, 0)]
+)
+def test_point_in_bbox_rejects_invalid_location(location):
+    with pytest.raises(ValueError):
+        select.point_in_bbox(location, [])
+
+
+@pytest.mark.parametrize("location", [("a", "b"), (1,), None])
+def test_point_in_bbox_rejects_invalid_point_type(location):
+    with pytest.raises(TypeError):
+        select.point_in_bbox(location, [])
+
+
+def test_point_in_bbox_validates_before_consuming_entities():
+    def entities():
+        raise AssertionError("entity iterable was consumed")
+        yield  # pragma: no cover
+
+    with pytest.raises(ValueError):
+        select.point_in_bbox((math.nan, 0), entities())
+
+
 def test_all_entities_chained_by_bounding_boxes():
     doc = ezdxf.new()
     msp = doc.modelspace()
@@ -394,6 +525,63 @@ class TestPlanarSearchIndex:
         psi = select.PlanarSearchIndex(msp)
         result = psi.detection_point_in_rect((-5, -5), (5, 5))
         assert len(result) == 4
+
+    @pytest.mark.parametrize(
+        "center", [(math.nan, 0), (0, math.inf), (10**400, 0)]
+    )
+    def test_circle_query_rejects_invalid_center(self, msp: Modelspace, center):
+        psi = select.PlanarSearchIndex(msp)
+        with pytest.raises(ValueError):
+            psi.detection_point_in_circle(center, 1)
+
+    @pytest.mark.parametrize("radius", [math.nan, math.inf, -1.0, 10**400])
+    def test_circle_query_rejects_invalid_radius(self, msp: Modelspace, radius):
+        psi = select.PlanarSearchIndex(msp)
+        with pytest.raises(ValueError):
+            psi.detection_point_in_circle((0, 0), radius)
+
+    @pytest.mark.parametrize(
+        "center, radius",
+        [
+            (("a", "b"), 1),
+            ((0, 0), "1"),
+            ((0, 0), None),
+        ],
+    )
+    def test_circle_query_rejects_invalid_types(
+        self, msp: Modelspace, center, radius
+    ):
+        psi = select.PlanarSearchIndex(msp)
+        with pytest.raises(TypeError):
+            psi.detection_point_in_circle(center, radius)
+
+    def test_circle_query_accepts_zero_radius(self, msp: Modelspace):
+        psi = select.PlanarSearchIndex(msp)
+        result = psi.detection_point_in_circle((0, 1), 0)
+        assert [e.dxftype() for e in result] == ["POINT"]
+
+    @pytest.mark.parametrize(
+        "p1, p2",
+        [
+            ((math.nan, 0), (1, 1)),
+            ((0, 0), (1, math.inf)),
+            ((10**400, 0), (1, 1)),
+        ],
+    )
+    def test_rect_query_rejects_invalid_coordinates(
+        self, msp: Modelspace, p1, p2
+    ):
+        psi = select.PlanarSearchIndex(msp)
+        with pytest.raises(ValueError):
+            psi.detection_point_in_rect(p1, p2)
+
+    @pytest.mark.parametrize("corner", [("a", "b"), (1,), None])
+    def test_rect_query_rejects_invalid_point_type(
+        self, msp: Modelspace, corner
+    ):
+        psi = select.PlanarSearchIndex(msp)
+        with pytest.raises(TypeError):
+            psi.detection_point_in_rect(corner, (1, 1))
 
 
 if __name__ == "__main__":

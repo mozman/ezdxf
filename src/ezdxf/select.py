@@ -13,10 +13,17 @@ import numpy as np
 
 from ezdxf import bbox
 from ezdxf.entities import DXFEntity
-from ezdxf.math import UVec, Vec2, Vec3, BoundingBox2d, is_point_in_polygon_2d
+from ezdxf.math import (
+    BoundingBox,
+    BoundingBox2d,
+    UVec,
+    Vec2,
+    is_point_in_polygon_2d,
+    rtree,
+)
 from ezdxf.math.clipping import CohenSutherlandLineClipping2d
-from ezdxf.math.typesafe_vectors import as_vec2_list
-from ezdxf.math import rtree, BoundingBox
+from ezdxf.math.typesafe import as_float
+from ezdxf.math.typesafe_vectors import as_vec2, as_vec2_list
 from ezdxf.query import EntityQuery
 
 __all__ = [
@@ -56,9 +63,17 @@ class Window(SelectionShape):
     Args:
         p1: first corner of the window
         p2: second corner of the window
+
+    Raises:
+        TypeError: if a corner is not a point compatible object
+        ValueError: if a corner has non-finite coordinates or cannot be
+            represented as a finite float
+
     """
 
     def __init__(self, p1: UVec, p2: UVec):
+        p1 = as_vec2(p1, "p1")
+        p2 = as_vec2(p2, "p2")
         self._bbox = BoundingBox2d((p1, p2))
 
     @override
@@ -81,13 +96,29 @@ class Circle(SelectionShape):
     Args:
         center: center of the circle
         radius: radius of the circle
+
+    Raises:
+        TypeError: if `center` is not a point compatible object or `radius` is
+            not a real number
+        ValueError: if `center` has non-finite coordinates, `radius` is not
+            finite or is negative, or a corner of the bounding box is not
+            finite
+
     """
 
     def __init__(self, center: UVec, radius: float):
-        self._center = Vec2(center)
-        self._radius = float(radius)
-        r_vec = Vec2(self._radius, self._radius)
-        self._bbox = BoundingBox2d((self._center - r_vec, self._center + r_vec))
+        center = as_vec2(center, "center")
+        radius = as_float(radius, "radius")
+        if radius < 0.0:
+            raise ValueError("radius must not be negative")
+        r_vec = Vec2(radius, radius)
+        corners = (
+            as_vec2(center - r_vec, "center - radius"),
+            as_vec2(center + r_vec, "center + radius"),
+        )
+        self._center = center
+        self._radius = radius
+        self._bbox = BoundingBox2d(corners)
 
     def _is_vertex_inside(self, v: Vec2) -> bool:
         return self._center.distance(v) <= self._radius
@@ -116,10 +147,19 @@ class Polygon(SelectionShape):
     """This selection shape tests entities against an arbitrary closed polygon.
     All entities are projected on the xy-plane. Complex **concave** polygons may not
     work as expected.
+
+    Args:
+        vertices: vertices of the polygon
+
+    Raises:
+        TypeError: if a vertex is not a point compatible object
+        ValueError: if fewer than three vertices are given or a coordinate is
+            not finite
+
     """
 
     def __init__(self, vertices: Iterable[UVec]):
-        v = Vec2.list(vertices)
+        v = as_vec2_list(vertices, "vertices")
         if len(v) < 3:
             raise ValueError("3 or more vertices required")
         if v[0].isclose(v[-1]):
@@ -270,14 +310,17 @@ def bbox_crosses_fence(
     A fence selects a point only if a fence vertex coincides with the point.
 
     Args:
-        vertices: vertices of the selection polyline
+        vertices: vertices of the selection polyline as an iterable of
+            ``(x, y)`` compatible points or a 2D NumPy array with at least
+            2 columns
         entities: iterable of DXFEntities
         cache: optional :class:`ezdxf.bbox.Cache` instance
 
     Raises:
-        TypeError: if a vertex is not a point compatible object
-        ValueError: if fewer than two vertices are given or a coordinate is
-            not finite
+        TypeError: if a vertex is not a point compatible object or a NumPy
+            array does not contain real numbers
+        ValueError: if fewer than two vertices are given, a coordinate is
+            not finite, or a NumPy array has an invalid shape
 
     """
 
@@ -345,16 +388,21 @@ def point_in_bbox(
     All entities are projected on the xy-plane.
 
     Args:
-        point: selection point
+        location: selection point
         entities: iterable of DXFEntities
         cache: optional :class:`ezdxf.bbox.Cache` instance
+
+    Raises:
+        TypeError: if `location` is not a point compatible object
+        ValueError: if `location` has non-finite coordinates or cannot be
+            represented as a finite float
 
     """
 
     def is_crossing(entity_bbox: BoundingBox2d) -> bool:
         return entity_bbox.inside(point)
 
-    point = Vec2(location)
+    point = as_vec2(location, "location")
     return select_by_bbox(entities, is_crossing, cache)
 
 
@@ -548,17 +596,44 @@ class PlanarSearchIndex:
     ) -> Sequence[DXFEntity]:
         """Returns all DXF entities that have at least one detection point located
         around `center` with a max. distance of `radius`.
+
+        Args:
+            center: center of the circle
+            radius: radius of the circle
+
+        Raises:
+            TypeError: if `center` is not a point compatible object or `radius`
+                is not a real number
+            ValueError: if `center` has non-finite coordinates or `radius` is
+                not finite or is negative
+
         """
-        detection_vertices = self._search_tree.points_in_sphere(Vec2(center), radius)
+        center = as_vec2(center, "center")
+        radius = as_float(radius, "radius")
+        if radius < 0.0:
+            raise ValueError("radius must not be negative")
+        detection_vertices = self._search_tree.points_in_sphere(center, radius)
         entities = self._entities
         return [entities[uid] for uid in set(v.uid for v in detection_vertices)]
 
     def detection_point_in_rect(self, p1: UVec, p2: UVec) -> Sequence[DXFEntity]:
         """Returns all DXF entities that have at least one detection point located
         inside or at the border of the rectangle defined by the two given corner points.
+
+        Args:
+            p1: first corner of the rectangle
+            p2: second corner of the rectangle
+
+        Raises:
+            TypeError: if a corner is not a point compatible object
+            ValueError: if a corner has non-finite coordinates or cannot be
+                represented as a finite float
+
         """
+        p1 = as_vec2(p1, "p1")
+        p2 = as_vec2(p2, "p2")
         detection_vertices = self._search_tree.points_in_bbox(
-            BoundingBox([Vec2(p1), Vec2(p2)])
+            BoundingBox([p1, p2])
         )
         entities = self._entities
         return [entities[uid] for uid in set(v.uid for v in detection_vertices)]
