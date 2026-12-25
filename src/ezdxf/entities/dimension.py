@@ -1267,7 +1267,7 @@ def measure_angle_between_two_lines(dim: Dimension) -> float:
     p4 = Vec3(dxf.defpoint)  # 2. point of 2. extension line
     dir1 = p2 - p1  # direction of 1. extension line
     dir2 = p4 - p3  # direction of 2. extension line
-    return angle_between(dir1, dir2)
+    return _angle_between_in_ocs(dir1, dir2, dim.ocs())
 
 
 def measure_angle_between_three_points(dim: Dimension) -> float:
@@ -1277,7 +1277,12 @@ def measure_angle_between_three_points(dim: Dimension) -> float:
     p3 = Vec3(dxf.defpoint3)  # 2. extension line
     dir1 = p2 - p1  # direction of 1. extension line
     dir2 = p3 - p1  # direction of 2. extension line
-    return angle_between(dir1, dir2)
+    return _angle_between_in_ocs(dir1, dir2, dim.ocs())
+
+
+def _angle_between_in_ocs(v1: Vec3, v2: Vec3, ocs: OCS) -> float:
+    # The angle is counter-clockwise around the extrusion vector of the OCS
+    return angle_between(ocs.from_wcs(v1), ocs.from_wcs(v2))
 
 
 def get_feature_location(dim: Dimension) -> Vec3:
@@ -1298,15 +1303,11 @@ def linear_measurement(
     `angle`, `angle` in radians in the xy-plane.
 
     """
-    if ocs is not None and ocs.uz != (0, 0, 1):
-        p1 = ocs.to_wcs(p1)
-        p2 = ocs.to_wcs(p2)
-        # angle in OCS xy-plane
-        ocs_direction = Vec3.from_angle(angle)
-        measurement_direction = ocs.to_wcs(ocs_direction)
-    else:
-        # angle in WCS xy-plane
-        measurement_direction = Vec3.from_angle(angle)
+    if ocs is not None:
+        # p1 and p2 are WCS points, but the angle is located in the OCS
+        p1 = ocs.from_wcs(p1)
+        p2 = ocs.from_wcs(p2)
+    measurement_direction = Vec3.from_angle(angle)
 
     t1 = measurement_direction.project(p1)
     t2 = measurement_direction.project(p2)
