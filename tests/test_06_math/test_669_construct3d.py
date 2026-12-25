@@ -2,6 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -188,6 +189,20 @@ class TestBestFitNormal:
         )
         assert best_fit_normal(vertices).isclose(Z_AXIS)
 
+    def test_very_large_coordinates_do_not_overflow_or_warn(self):
+        size = 1e300
+        vertices = [
+            (-size, -size, -size),
+            (size, -size, -size),
+            (size, size, -size),
+            (-size, size, -size),
+        ]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            assert best_fit_normal(vertices).isclose(Z_AXIS)
+            array = np.array(vertices * 20, dtype=np.float64)
+            assert best_fit_normal(array).isclose(Z_AXIS)
+
     @pytest.mark.parametrize(
         "vertices",
         [
@@ -335,6 +350,14 @@ class TestSphericalEnvelope:
     def test_huge_coordinates_do_not_overflow_centroid(self):
         center, radius = spherical_envelope([(1e308, 0, 0)] * 3)
         assert center.isclose((1e308, 0, 0))
+        assert radius == 0.0
+
+    def test_large_ndarray_does_not_overflow_or_warn(self):
+        points = np.full((64, 3), 1e308, dtype=np.float64)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            center, radius = spherical_envelope(points)
+        assert center.isclose((1e308, 1e308, 1e308))
         assert radius == 0.0
 
 

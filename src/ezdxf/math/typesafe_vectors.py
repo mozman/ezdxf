@@ -2,9 +2,12 @@
 # License: MIT License
 """Type-safe conversion helpers for 2D and 3D points.
 
-The functions convert point compatible objects to finite vector types and
-finite vertex arrays. They reject invalid types, non-finite coordinates and
-NumPy arrays with an invalid shape or dtype.
+The functions convert point compatible objects to finite vector types, finite
+vector lists and finite vertex arrays. They reject invalid types, non-finite
+coordinates and NumPy arrays with an invalid shape or dtype. Use the list
+helpers to validate arbitrary point iterables for algorithms that operate on
+:class:`Vec2` or :class:`Vec3` objects. Use the array helpers only for
+consumers that require a NumPy array.
 """
 from __future__ import annotations
 from typing import Iterable
@@ -19,6 +22,8 @@ __all__ = [
     "as_vec2",
     "as_vec3",
     "as_non_null_vec3",
+    "as_vec2_list",
+    "as_vec3_list",
     "as_vec2_array",
     "as_vec3_array",
 ]
@@ -90,6 +95,66 @@ def as_non_null_vec3(point: UVec, name: str = "point") -> Vec3:
     return result
 
 
+def as_vec2_list(vertices: Iterable[UVec], name: str = "vertices") -> list[Vec2]:
+    """Return finite xy vertices as a list of :class:`Vec2` objects.
+
+    A NumPy array input must have a floating or integer dtype and shape (n, m)
+    with at least two columns. The function ignores columns after the second
+    column. Other iterables are converted item by item to :class:`Vec2`
+    objects and the z-axis is ignored. This helper validates point iterables
+    without constructing an intermediate NumPy array.
+
+    Args:
+        vertices: iterable of vertices as :class:`Vec2` or :class:`Vec3`
+            compatible objects, or a 2D NumPy array
+        name: argument name for error messages
+
+    Returns:
+        list of finite :class:`Vec2` objects
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array is not a
+            2D array with at least 2 columns
+
+    """
+    if isinstance(vertices, np.ndarray):
+        array = as_vec2_array(vertices, name)
+        return [Vec2(float(x), float(y)) for x, y in array]
+    return [as_vec2(vertex, name) for vertex in vertices]
+
+
+def as_vec3_list(vertices: Iterable[UVec], name: str = "vertices") -> list[Vec3]:
+    """Return finite xyz vertices as a list of :class:`Vec3` objects.
+
+    A NumPy array input must have a floating or integer dtype and shape (n, m)
+    with at least two columns. Two-column arrays are padded with a zero z-axis.
+    The function ignores columns after the third column. Other iterables are
+    converted item by item to :class:`Vec3` objects. This helper validates
+    point iterables without constructing an intermediate NumPy array.
+
+    Args:
+        vertices: iterable of vertices as :class:`Vec2` or :class:`Vec3`
+            compatible objects, or a 2D NumPy array
+        name: argument name for error messages
+
+    Returns:
+        list of finite :class:`Vec3` objects
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array is not a
+            2D array with at least 2 columns
+
+    """
+    if isinstance(vertices, np.ndarray):
+        array = as_vec3_array(vertices, name)
+        return [Vec3(float(x), float(y), float(z)) for x, y, z in array]
+    return [as_vec3(vertex, name) for vertex in vertices]
+
+
 def as_vec2_array(
     vertices: Iterable[UVec], name: str = "vertices"
 ) -> npt.NDArray[np.float64]:
@@ -98,7 +163,8 @@ def as_vec2_array(
     A NumPy array input must have a floating or integer dtype and shape (n, m)
     with at least two columns. The function ignores columns after the second
     column. Other iterables are converted item by item to :class:`Vec2`
-    objects and the z-axis is ignored.
+    objects and the z-axis is ignored. Use this helper only for consumers that
+    require a NumPy array.
 
     Args:
         vertices: iterable of vertices as :class:`Vec2` or :class:`Vec3`
@@ -150,7 +216,8 @@ def as_vec3_array(
     A NumPy array input must have a floating or integer dtype and shape (n, m)
     with at least two columns. Two-column arrays are padded with a zero z-axis.
     The function ignores columns after the third column. Other iterables are
-    converted item by item to :class:`Vec3` objects.
+    converted item by item to :class:`Vec3` objects. Use this helper only for
+    consumers that require a NumPy array.
 
     Args:
         vertices: iterable of vertices as :class:`Vec2` or :class:`Vec3`

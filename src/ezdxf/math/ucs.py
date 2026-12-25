@@ -9,13 +9,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Sequence, Iterable, Optional, Iterator, cast
 import math
 
-import numpy as np
-import numpy.typing as npt
-
 from ezdxf.math import Vec3, UVec, X_AXIS, Y_AXIS, Z_AXIS, Matrix44
 from ezdxf.colors import RGB
 from .typesafe import as_float
-from .typesafe_vectors import as_non_null_vec3, as_vec3, as_vec3_array
+from .typesafe_vectors import as_non_null_vec3, as_vec3, as_vec3_list
 
 if TYPE_CHECKING:
     from ezdxf.layouts import BaseLayout
@@ -56,43 +53,6 @@ def _cross_axis(axis: Vec3, direction: Vec3) -> Vec3:
     if cross.magnitude == 0.0:
         raise ValueError("point must not be collinear with the axis")
     return _unit_vector(cross, "point")
-
-
-def _matrix_array(matrix: Matrix44) -> npt.NDArray[np.float64]:
-    return np.array(tuple(matrix), dtype=np.float64).reshape((4, 4))
-
-
-def _transform_vertices_array(
-    matrix: Matrix44, vertices: npt.NDArray[np.float64]
-) -> npt.NDArray[np.float64]:
-    m = _matrix_array(matrix)
-    return vertices @ m[:3, :3] + m[3, :3]
-
-
-def _transform_directions_array(
-    matrix: Matrix44, vectors: npt.NDArray[np.float64]
-) -> npt.NDArray[np.float64]:
-    m = _matrix_array(matrix)
-    return vectors @ m[:3, :3]
-
-
-def _inverse_transform_vertices_array(
-    matrix: Matrix44, vertices: npt.NDArray[np.float64]
-) -> npt.NDArray[np.float64]:
-    m = _matrix_array(matrix)
-    return (vertices - m[3, :3]) @ m[:3, :3].T
-
-
-def _inverse_transform_directions_array(
-    matrix: Matrix44, vectors: npt.NDArray[np.float64]
-) -> npt.NDArray[np.float64]:
-    m = _matrix_array(matrix)
-    return vectors @ m[:3, :3].T
-
-
-def _yield_vec3(points: npt.NDArray[np.float64]) -> Iterator[Vec3]:
-    for x, y, z in points:
-        yield Vec3(float(x), float(y), float(z))
 
 
 def render_axis(
@@ -209,10 +169,13 @@ class OCS:
                 has an invalid shape
 
         """
-        array = as_vec3_array(points, "points")
+        vertices = as_vec3_list(points, "points")
         if self.transform:
-            array = _inverse_transform_directions_array(self.matrix, array)
-        yield from _yield_vec3(array)
+            ocs_from_wcs = self.matrix.ocs_from_wcs
+            for vertex in vertices:
+                yield ocs_from_wcs(vertex)
+        else:
+            yield from vertices
 
     def to_wcs(self, point: UVec) -> Vec3:
         """Return the WCS vector for the OCS `point`.
@@ -253,10 +216,13 @@ class OCS:
                 has an invalid shape
 
         """
-        array = as_vec3_array(points, "points")
+        vertices = as_vec3_list(points, "points")
         if self.transform:
-            array = _transform_directions_array(self.matrix, array)
-        yield from _yield_vec3(array)
+            ocs_to_wcs = self.matrix.ocs_to_wcs
+            for vertex in vertices:
+                yield ocs_to_wcs(vertex)
+        else:
+            yield from vertices
 
     def render_axis(
         self,
@@ -431,9 +397,8 @@ class UCS:
                 has an invalid shape
 
         """
-        array = as_vec3_array(points, "points")
-        points_array = _transform_vertices_array(self.matrix, array)
-        yield from _yield_vec3(points_array)
+        vertices = as_vec3_list(points, "points")
+        yield from self.matrix.transform_vertices(vertices)
 
     def direction_to_wcs(self, vector: UVec) -> Vec3:
         """Return the WCS direction for the UCS `vector` without origin
@@ -489,9 +454,10 @@ class UCS:
                 has an invalid shape
 
         """
-        array = as_vec3_array(points, "points")
-        points_array = _inverse_transform_vertices_array(self.matrix, array)
-        yield from _yield_vec3(points_array)
+        vertices = as_vec3_list(points, "points")
+        ucs_vertex_from_wcs = self.matrix.ucs_vertex_from_wcs
+        for vertex in vertices:
+            yield ucs_vertex_from_wcs(vertex)
 
     def direction_from_wcs(self, vector: UVec) -> Vec3:
         """Return the UCS direction for the WCS `vector` without origin
@@ -550,14 +516,12 @@ class UCS:
                 has an invalid shape
 
         """
-        array = as_vec3_array(points, "points")
+        vertices = as_vec3_list(points, "points")
         ocs = OCS(self.uz)
-        ucs_matrix = _matrix_array(self.matrix)
-        ocs_matrix = _matrix_array(ocs.matrix)
-        linear = ucs_matrix[:3, :3] @ ocs_matrix[:3, :3].T
-        translation = ucs_matrix[3, :3] @ ocs_matrix[:3, :3].T
-        ocs_points = array @ linear + translation
-        yield from _yield_vec3(ocs_points)
+        ocs_inverse = ocs.matrix.copy()
+        ocs_inverse.transpose()
+        combined = self.matrix * ocs_inverse
+        yield from combined.transform_vertices(vertices)
 
     def to_ocs_angle_deg(self, angle: float) -> float:
         """Transform `angle` from the current UCS to the parent coordinate
@@ -758,8 +722,7 @@ class UCS:
             raise TypeError("m must be a Matrix44 object")
         if not all(math.isfinite(value) for value in m):
             raise ValueError("matrix must have finite values")
-        with np.errstate(over="ignore", invalid="ignore"):
-            new_matrix = self.matrix * m
+        new_matrix = self.matrix * m
         if not all(math.isfinite(value) for value in new_matrix):
             raise ValueError("transformed matrix has non-finite values")
         self.matrix = new_matrix

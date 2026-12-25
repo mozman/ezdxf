@@ -2,6 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -413,6 +414,19 @@ class TestConvexPolygon:
         polygon = Vec2.list([(0, 0), (1, 0), (1, 1)])
         with pytest.raises(ValueError):
             is_convex_polygon_2d(polygon, epsilon=epsilon)
+
+    def test_very_large_coordinates_do_not_overflow_or_warn(self):
+        size = 1e300
+        polygon = Vec2.list(
+            [(-size, -size), (size, -size), (size, size), (-size, size)]
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            assert is_convex_polygon_2d(polygon) is True
+            assert is_convex_polygon_2d(polygon, strict=True) is True
+            polygon.reverse()
+            assert is_convex_polygon_2d(polygon) is True
+            assert is_convex_polygon_2d(polygon, strict=True) is True
 
 
 class TestAxesAlignedRectangle:

@@ -6,8 +6,11 @@ from __future__ import annotations
 from typing import Iterable, Sequence, Optional, TYPE_CHECKING
 import math
 
+import numpy as np
+
 # The pure Python implementation can't import from ._ctypes or ezdxf.math!
 from ._vector import Vec2, Vec3
+from .typesafe import as_tolerance
 
 if TYPE_CHECKING:
     from ezdxf.math import UVec
@@ -290,6 +293,111 @@ def arc_angle_span_rad(start: float, end: float) -> float:
     if end < start:
         end += tau
     return end - start
+
+
+def _as_vec2_polygon(polygon: Iterable[Vec2]) -> list[Vec2]:
+    if isinstance(polygon, np.ndarray):
+        if not (
+            np.issubdtype(polygon.dtype, np.floating)
+            or np.issubdtype(polygon.dtype, np.integer)
+        ):
+            raise TypeError("vertices must contain real numbers")
+        array = np.asarray(polygon, dtype=np.float64)
+        if array.ndim != 2:
+            raise ValueError("vertices must be a 2D array")
+        if array.shape[1] < 2:
+            raise ValueError("vertices must have at least 2 columns")
+        array = array[:, :2]
+        if not np.isfinite(array).all():
+            raise ValueError("vertices must have finite coordinates")
+        return [Vec2(float(x), float(y)) for x, y in array]
+    vertices: list[Vec2] = []
+    for item in polygon:
+        vertex = Vec2(item)
+        if not (math.isfinite(vertex.x) and math.isfinite(vertex.y)):
+            raise ValueError("vertices must have finite coordinates")
+        vertices.append(vertex)
+    return vertices
+
+
+def is_convex_polygon_2d(
+    polygon: Iterable[Vec2], *, strict: bool = False, epsilon: float = 1e-6
+) -> bool:
+    """Return ``True`` if the 2D `polygon` is convex.
+
+    The function supports open and closed polygons with clockwise or
+    counter-clockwise vertex orientation. It ignores the z-axis of all
+    vertices. Coincident vertices within ``TOLERANCE`` are skipped. The
+    `epsilon` argument only controls the normalized turn test. If `strict` is
+    ``True``, polygons with collinear vertices are not convex. The function
+    works only for simple non-self-intersecting polygons.
+
+    Args:
+        polygon: sequence of polygon vertices as :class:`Vec2` compatible
+            objects
+        strict: reject polygons with collinear vertices if ``True``
+        epsilon: non-negative tolerance for the normalized turn-angle test
+
+    Returns:
+        ``True`` if the polygon is convex, otherwise ``False``
+
+    Raises:
+        TypeError: `polygon` contains invalid vertices
+        ValueError: `polygon` contains non-finite coordinates, or `epsilon` is
+            not finite or negative
+
+    """
+    tolerance = as_tolerance(epsilon, "epsilon")
+    vertices = _as_vec2_polygon(polygon)
+    if len(vertices) < 3:
+        return False
+
+    filtered: list[Vec2] = []
+    previous = vertices[-1]
+    for vertex in vertices:
+        if math.hypot(vertex.x - previous.x, vertex.y - previous.y) > TOLERANCE:
+            filtered.append(vertex)
+        previous = vertex
+    if len(filtered) < 3:
+        return False
+
+    coordinate_scale = max(max(abs(vertex.x), abs(vertex.y)) for vertex in filtered)
+    if coordinate_scale == 0.0:
+        return False
+
+    global_sign = 0
+    size = len(filtered)
+    prev_v = filtered[-1]
+    curr_v = filtered[0]
+    px = prev_v.x / coordinate_scale
+    py = prev_v.y / coordinate_scale
+    cx = curr_v.x / coordinate_scale
+    cy = curr_v.y / coordinate_scale
+    for index in range(size):
+        next_v = filtered[index + 1 if index + 1 < size else 0]
+        nx = next_v.x / coordinate_scale
+        ny = next_v.y / coordinate_scale
+        e1x = cx - px
+        e1y = cy - py
+        e2x = nx - cx
+        e2y = ny - cy
+        lengths = math.hypot(e1x, e1y) * math.hypot(e2x, e2y)
+        if lengths > 0.0:
+            normalized = (e1x * e2y - e1y * e2x) / lengths
+        else:
+            normalized = 0.0
+        if abs(normalized) >= tolerance:
+            if normalized != 0.0:
+                current_sign = 1 if normalized > 0.0 else -1
+                if global_sign == 0:
+                    global_sign = current_sign
+                elif global_sign != current_sign:
+                    return False
+        elif strict:
+            return False
+        px, py = cx, cy
+        cx, cy = nx, ny
+    return global_sign != 0
 
 
 def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) -> int:

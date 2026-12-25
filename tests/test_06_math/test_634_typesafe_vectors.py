@@ -11,6 +11,8 @@ from ezdxf.math.typesafe_vectors import (
     as_vec2,
     as_vec3,
     as_non_null_vec3,
+    as_vec2_list,
+    as_vec3_list,
     as_vec2_array,
     as_vec3_array,
 )
@@ -141,6 +143,71 @@ class TestAsNonNullVec3:
     def test_rejects_invalid_point_types(self, point):
         with pytest.raises(TypeError):
             as_non_null_vec3(point)
+
+
+class TestAsVec2List:
+    def test_accepts_generator_and_ignores_z_axis(self):
+        vertices = [(0, 0, 5), (1, 0, 4), (1, 1, 3), (0, 1, 2)]
+        result = as_vec2_list(Vec3(vertex) for vertex in vertices)
+        assert result == [Vec2(0, 0), Vec2(1, 0), Vec2(1, 1), Vec2(0, 1)]
+        assert all(type(vertex) is Vec2 for vertex in result)
+
+    def test_accepts_ndarray_and_slices_extra_columns(self):
+        data = np.array(
+            [(0.0, 1.0, 9.0), (2.0, 3.0, 8.0), (4.0, 5.0, 7.0)],
+            dtype=np.float32,
+        )
+        assert as_vec2_list(data) == [Vec2(0, 1), Vec2(2, 3), Vec2(4, 5)]
+
+    @pytest.mark.parametrize("vertices", [[], iter(()), np.empty((0, 2))])
+    def test_empty_input_returns_empty_list(self, vertices):
+        assert as_vec2_list(vertices) == []
+
+    def test_rejects_non_finite_coordinates(self):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            as_vec2_list([(0, 0), (1, 0), (math.nan, 1)])
+        with pytest.raises(ValueError, match="^points must have finite coordinates$"):
+            as_vec2_list(np.array([(math.inf, 0)]), "points")
+
+    def test_rejects_invalid_items_and_arrays(self):
+        with pytest.raises(TypeError):
+            as_vec2_list([(0, 0), "12"])
+        with pytest.raises(ValueError):
+            as_vec2_list(np.array([0.0, 1.0, 2.0]))
+        with pytest.raises(TypeError):
+            as_vec2_list(np.array([["0", "0"], ["1", "0"]], dtype=object))
+
+
+class TestAsVec3List:
+    def test_accepts_generator_and_preserves_z_axis(self):
+        vertices = [(0, 0, 5), (1, 0, 4), (1, 1, 3), (0, 1, 2)]
+        result = as_vec3_list(Vec3(vertex) for vertex in vertices)
+        assert result == [Vec3(vertex) for vertex in vertices]
+        assert all(type(vertex) is Vec3 for vertex in result)
+
+    def test_accepts_two_column_ndarray_and_pads_z_axis(self):
+        data = np.array([(0.0, 1.0), (2.0, 3.0)], dtype=np.float64)
+        assert as_vec3_list(data) == [Vec3(0, 1, 0), Vec3(2, 3, 0)]
+
+    @pytest.mark.parametrize(
+        "vertices", [[], iter(()), np.empty((0, 3)), np.empty((0, 2))]
+    )
+    def test_empty_input_returns_empty_list(self, vertices):
+        assert as_vec3_list(vertices) == []
+
+    def test_rejects_non_finite_coordinates(self):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            as_vec3_list([(0, 0, 0), (1, 0, 0), (math.nan, 1, 0)])
+        with pytest.raises(ValueError, match="^points must have finite coordinates$"):
+            as_vec3_list(np.array([(0, 0, math.inf)]), "points")
+
+    def test_rejects_invalid_items_and_arrays(self):
+        with pytest.raises(TypeError):
+            as_vec3_list([(0, 0, 0), "12"])
+        with pytest.raises(ValueError):
+            as_vec3_list(np.array([[0.0], [1.0], [2.0]]))
+        with pytest.raises(TypeError):
+            as_vec3_list(np.array([["0", "0"], ["1", "0"]], dtype=object))
 
 
 class TestAsVec2Array:

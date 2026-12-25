@@ -1,6 +1,7 @@
 # Copyright (c) 2018 Manfred Moitzi
 # License: MIT License
 import math
+import warnings
 from math import isclose, radians, pi
 
 import numpy as np
@@ -458,6 +459,17 @@ def test_transform_rejects_non_finite_translation_result():
     with pytest.raises(ValueError, match="^transformed matrix has non-finite values$"):
         ucs.transform(Matrix44.translate(1e308, 0, 0))
     assert tuple(ucs.matrix) == expected
+
+
+def test_transform_overflow_does_not_emit_runtime_warning():
+    ucs = UCS()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        ucs.transform(Matrix44.scale(1e308, 1e308, 1e308))
+        with pytest.raises(
+            ValueError, match="^transformed matrix has non-finite values$"
+        ):
+            ucs.transform(Matrix44.scale(1e308, 1e308, 1e308))
 
 
 def test_transform_rejects_invalid_matrix_type():

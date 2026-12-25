@@ -22,10 +22,12 @@ from ezdxf.math import (
     Y_AXIS,
     arc_angle_span_rad,
 )
+from ._ctypes import is_convex_polygon_2d
 from .typesafe import as_float, as_tolerance
-from .typesafe_vectors import as_vec2, as_vec3, as_vec2_array
+from .typesafe_vectors import as_vec2, as_vec2_list, as_vec3, as_vec2_array
 
 TOLERANCE = 1e-10
+_AREA_NUMPY_THRESHOLD = 16
 RADIANS_90 = math.pi / 2.0
 RADIANS_180 = math.pi
 RADIANS_270 = RADIANS_90 * 3.0
@@ -65,6 +67,22 @@ def _polygon_area(vertices: npt.NDArray[np.float64]) -> float:
     y = vertices[:, 1] - vertices[0, 1]
     area2 = np.sum(x[:-1] * y[1:] - x[1:] * y[:-1])
     return float(abs(area2) * 0.5)
+
+
+def _polygon_area_vec2(vertices: list[Vec2]) -> float:
+    if len(vertices) < 3:
+        return 0.0
+    origin = vertices[0]
+    x1 = 0.0
+    y1 = 0.0
+    area2 = 0.0
+    for vertex in vertices[1:]:
+        x2 = vertex.x - origin.x
+        y2 = vertex.y - origin.y
+        area2 += x1 * y2 - x2 * y1
+        x1 = x2
+        y1 = y2
+    return abs(area2) * 0.5
 
 
 def sign(f: float) -> float:
@@ -193,31 +211,30 @@ def convex_hull_2d(points: Iterable[UVec]) -> list[Vec2]:
             2D points are provided
 
     """
-    array = as_vec2_array(points)
-    vertices = np.unique(array, axis=0)
+    vertices = sorted(set(as_vec2_list(points)))
     if len(vertices) < 3:
         raise ValueError("Convex hull calculation requires 3 or more unique points.")
 
-    def cross(o, a, b) -> float:
-        return (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0])
+    def cross(o: Vec2, a: Vec2, b: Vec2) -> float:
+        return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
 
     n = len(vertices)
-    hull: list[tuple[float, float]] = [(0.0, 0.0)] * (2 * n)
+    hull: list[Vec2] = [Vec2()] * (2 * n)
     k = 0
     for i in range(n):
-        point = (float(vertices[i, 0]), float(vertices[i, 1]))
+        point = vertices[i]
         while k >= 2 and cross(hull[k - 2], hull[k - 1], point) <= 0.0:
             k -= 1
         hull[k] = point
         k += 1
     t = k + 1
     for i in range(n - 2, -1, -1):
-        point = (float(vertices[i, 0]), float(vertices[i, 1]))
+        point = vertices[i]
         while k >= t and cross(hull[k - 2], hull[k - 1], point) <= 0.0:
             k -= 1
         hull[k] = point
         k += 1
-    return [Vec2(x, y) for x, y in hull[:k]]
+    return hull[:k]
 
 
 def enclosing_angles(
@@ -463,7 +480,14 @@ def area(vertices: Iterable[UVec]) -> float:
             does not have a 2D shape with at least 2 columns
 
     """
-    return _polygon_area(as_vec2_array(vertices))
+    if isinstance(vertices, np.ndarray):
+        array = as_vec2_array(vertices)
+        if len(array) > _AREA_NUMPY_THRESHOLD:
+            return _polygon_area(array)
+        points = [Vec2(float(x), float(y)) for x, y in array]
+    else:
+        points = as_vec2_list(vertices)
+    return _polygon_area_vec2(points)
 
 
 def np_area(vertices: npt.NDArray) -> float:
@@ -514,67 +538,6 @@ def has_matrix_2d_stretching(m: Matrix44) -> bool:
     return not math.isclose(
         ux.magnitude_square, uy.magnitude_square, rel_tol=1e-9, abs_tol=0.0
     )
-
-
-def is_convex_polygon_2d(
-    polygon: list[Vec2], *, strict: bool = False, epsilon: float = 1e-6
-) -> bool:
-    """Return ``True`` if the 2D `polygon` is convex.
-
-    The function supports open and closed polygons with clockwise or
-    counter-clockwise vertex orientation. It ignores the z-axis of all
-    vertices. Coincident vertices within ``TOLERANCE`` are skipped. The
-    `epsilon` argument only controls the normalized turn test. If `strict` is
-    ``True``, polygons with collinear vertices are not convex. The function
-    works only for simple non-self-intersecting polygons.
-
-    Args:
-        polygon: sequence of polygon vertices as :class:`Vec2` compatible
-            objects
-        strict: reject polygons with collinear vertices if ``True``
-        epsilon: non-negative tolerance for the normalized turn-angle test
-
-    Returns:
-        ``True`` if the polygon is convex, otherwise ``False``
-
-    Raises:
-        TypeError: `polygon` contains invalid vertices
-        ValueError: `polygon` contains non-finite coordinates, or `epsilon` is
-            not finite or negative
-
-    """
-    # TODO: Cython implementation
-    tolerance = as_tolerance(epsilon, "epsilon")
-    array = as_vec2_array(polygon)
-    if len(array) < 3:
-        return False
-
-    previous = np.roll(array, 1, axis=0)
-    duplicate = (
-        np.hypot(array[:, 0] - previous[:, 0], array[:, 1] - previous[:, 1])
-        <= TOLERANCE
-    )
-    array = array[~duplicate]
-    if len(array) < 3:
-        return False
-
-    edge1 = array - np.roll(array, 1, axis=0)
-    edge2 = np.roll(array, -1, axis=0) - array
-    cross = edge1[:, 0] * edge2[:, 1] - edge1[:, 1] * edge2[:, 0]
-    lengths = np.hypot(edge1[:, 0], edge1[:, 1]) * np.hypot(edge2[:, 0], edge2[:, 1])
-    normalized = np.divide(
-        cross, lengths, out=np.zeros_like(cross), where=lengths > 0.0
-    )
-    significant = np.abs(normalized) >= tolerance
-    if strict and not bool(np.all(significant)):
-        return False
-    if not bool(np.any(significant)):
-        return False
-    signs = np.sign(normalized[significant])
-    signs = signs[signs != 0.0]
-    if len(signs) == 0:
-        return False
-    return bool(np.all(signs == signs[0]))
 
 
 def is_axes_aligned_rectangle_2d(points: list[Vec2]) -> bool:

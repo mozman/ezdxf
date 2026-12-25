@@ -36,6 +36,12 @@ def test_intersection_ray_ray_3d_accepts_tuples_and_vec2():
     assert result[0].isclose((0, 0, 0))
 
 
+def test_is_convex_polygon_2d_accepts_tuples_and_large_coordinates():
+    polygon = [(-1e300, -1e300), (1e300, -1e300), (1e300, 1e300), (-1e300, 1e300)]
+    assert construct.is_convex_polygon_2d(polygon) is True
+    assert construct.is_convex_polygon_2d(polygon, strict=True) is True
+
+
 def test_is_point_in_polygon_2d_accepts_tuples():
     polygon = [(0, 0), (1, 0), (1, 1), (0, 1)]
     assert construct.is_point_in_polygon_2d(Vec2(0.5, 0.5), polygon) == 1

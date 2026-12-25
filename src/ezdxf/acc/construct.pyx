@@ -32,6 +32,7 @@ from .vector cimport (
 )
 
 import cython
+import numpy as np
 
 if TYPE_CHECKING:
     from ezdxf.math import UVec
@@ -336,6 +337,160 @@ def arc_angle_span_rad(double start, double end) -> float:
     if end < start:
         end += M_TAU
     return end - start
+
+
+cdef list _as_vec2_polygon(object polygon):
+    cdef list vertices = []
+    cdef object item
+    cdef Vec2 point
+    if isinstance(polygon, np.ndarray):
+        if not (
+            np.issubdtype(polygon.dtype, np.floating)
+            or np.issubdtype(polygon.dtype, np.integer)
+        ):
+            raise TypeError("vertices must contain real numbers")
+        array = np.asarray(polygon, dtype=np.float64)
+        if array.ndim != 2:
+            raise ValueError("vertices must be a 2D array")
+        if array.shape[1] < 2:
+            raise ValueError("vertices must have at least 2 columns")
+        array = array[:, :2]
+        if not np.isfinite(array).all():
+            raise ValueError("vertices must have finite coordinates")
+        for row in array:
+            vertices.append(Vec2(float(row[0]), float(row[1])))
+        return vertices
+    for item in polygon:
+        point = _as_vec2(item)
+        if not (isfinite(point.x) and isfinite(point.y)):
+            raise ValueError("vertices must have finite coordinates")
+        vertices.append(point)
+    return vertices
+
+
+cdef double _as_convex_tolerance(object value):
+    cdef double result
+    if isinstance(value, (str, bytes, bytearray)):
+        raise TypeError(
+            f"epsilon must be real number, not {type(value).__name__}"
+        )
+    try:
+        result = float(value)
+    except TypeError:
+        raise TypeError(
+            f"epsilon must be real number, not {type(value).__name__}"
+        ) from None
+    except OverflowError:
+        raise ValueError(
+            "epsilon must be real number, not infinite value"
+        ) from None
+    if not isfinite(result):
+        if result != result:
+            raise ValueError("epsilon must be real number, not NaN")
+        raise ValueError("epsilon must be real number, not infinite value")
+    if result < 0.0:
+        raise ValueError("epsilon must be non-negative")
+    return result
+
+
+def is_convex_polygon_2d(
+    polygon, *, strict=False, epsilon=1e-6
+) -> bool:
+    """Return ``True`` if the 2D `polygon` is convex.
+
+    The function supports open and closed polygons with clockwise or
+    counter-clockwise vertex orientation. It ignores the z-axis of all
+    vertices. Coincident vertices within ``TOLERANCE`` are skipped. The
+    `epsilon` argument only controls the normalized turn test. If `strict` is
+    ``True``, polygons with collinear vertices are not convex. The function
+    works only for simple non-self-intersecting polygons.
+
+    Args:
+        polygon: sequence of polygon vertices as :class:`Vec2` compatible
+            objects
+        strict: reject polygons with collinear vertices if ``True``
+        epsilon: non-negative tolerance for the normalized turn-angle test
+
+    Returns:
+        ``True`` if the polygon is convex, otherwise ``False``
+
+    Raises:
+        TypeError: `polygon` contains invalid vertices
+        ValueError: `polygon` contains non-finite coordinates, or `epsilon` is
+            not finite or negative
+
+    """
+    cdef double tolerance = _as_convex_tolerance(epsilon)
+    cdef bint _strict = bool(strict)
+    cdef list vertices = _as_vec2_polygon(polygon)
+    cdef list filtered = []
+    cdef Py_ssize_t index, size
+    cdef Vec2 vertex, previous, prev_v, curr_v, next_v
+    cdef double coordinate_scale = 0.0
+    cdef double ax, ay, px, py, cx, cy, nx, ny
+    cdef double e1x, e1y, e2x, e2y, lengths, normalized
+    cdef int global_sign = 0, current_sign
+
+    size = len(vertices)
+    if size < 3:
+        return False
+    previous = <Vec2> vertices[size - 1]
+    for index in range(size):
+        vertex = <Vec2> vertices[index]
+        if hypot(vertex.x - previous.x, vertex.y - previous.y) > TOLERANCE:
+            filtered.append(vertex)
+        previous = vertex
+    size = len(filtered)
+    if size < 3:
+        return False
+
+    for index in range(size):
+        vertex = <Vec2> filtered[index]
+        ax = fabs(vertex.x)
+        ay = fabs(vertex.y)
+        if ax > coordinate_scale:
+            coordinate_scale = ax
+        if ay > coordinate_scale:
+            coordinate_scale = ay
+    if coordinate_scale == 0.0:
+        return False
+
+    prev_v = <Vec2> filtered[size - 1]
+    curr_v = <Vec2> filtered[0]
+    px = prev_v.x / coordinate_scale
+    py = prev_v.y / coordinate_scale
+    cx = curr_v.x / coordinate_scale
+    cy = curr_v.y / coordinate_scale
+    for index in range(size):
+        if index + 1 < size:
+            next_v = <Vec2> filtered[index + 1]
+        else:
+            next_v = <Vec2> filtered[0]
+        nx = next_v.x / coordinate_scale
+        ny = next_v.y / coordinate_scale
+        e1x = cx - px
+        e1y = cy - py
+        e2x = nx - cx
+        e2y = ny - cy
+        lengths = hypot(e1x, e1y) * hypot(e2x, e2y)
+        if lengths > 0.0:
+            normalized = (e1x * e2y - e1y * e2x) / lengths
+        else:
+            normalized = 0.0
+        if fabs(normalized) >= tolerance:
+            if normalized != 0.0:
+                current_sign = 1 if normalized > 0.0 else -1
+                if global_sign == 0:
+                    global_sign = current_sign
+                elif global_sign != current_sign:
+                    return False
+        elif _strict:
+            return False
+        px = cx
+        py = cy
+        cx = nx
+        cy = ny
+    return global_sign != 0
 
 
 def is_point_in_polygon_2d(
