@@ -787,6 +787,25 @@ class TestSeparateMeshes:
         assert cubes.diagnose().is_edge_balance_broken is False
         assert len(cubes.separate_meshes()) == 2
 
+    def test_last_face_connects_all_other_faces(self):
+        mesh = MeshBuilder()
+        mesh.vertices = Vec3.list([(x, y) for x in range(4) for y in range(2)])
+        mesh.faces = [(0, 2, 3, 1), (4, 6, 7, 5), (2, 4, 5, 3)]
+        assert len(mesh.separate_meshes()) == 1
+
+    def test_separated_meshes_keep_the_face_order(self):
+        cubes = MeshBuilder()
+        parts = [forms.cube().translate(x * 3, 0, 0) for x in range(3)]
+        for part in parts:
+            cubes.add_mesh(mesh=part)
+        # mix the faces of all cubes
+        cubes.faces = [cubes.faces[i * 6 + k] for k in range(6) for i in range(3)]
+
+        result = cubes.separate_meshes()
+        assert len(result) == 3
+        for mesh, part in zip(result, parts):
+            assert list(mesh.faces_as_vertices()) == list(part.faces_as_vertices())
+
 
 class TestNormals:
     @pytest.fixture(scope="class")
