@@ -313,12 +313,10 @@ def bbox_crosses_fence(
     if segment_count < 1:
         raise ValueError("2 or more vertices required")
 
-    # Keep the original bounds for non-finite coordinates because min() and
-    # max() can ignore NaN values.
+    # Non-finite fence coordinates cannot define valid section bounds.
     fence: BoundingBox2d | None = None
     if not all(v.is_finite for v in points):
-        fence = BoundingBox2d(points)
-        sections = [(*fence.extmin, *fence.extmax, points)]
+        sections = []
     else:
         # Balance the section count and the number of segments per section.
         size = max(_MIN_FENCE_SECTION_SIZE, isqrt(segment_count))

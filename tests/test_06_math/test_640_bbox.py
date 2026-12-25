@@ -1,9 +1,13 @@
-# Copyright (c) 2019-2024, Manfred Moitzi
+# Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
+import math
+from itertools import permutations
+
+import numpy as np
 import pytest
 
 from ezdxf.math import BoundingBox, BoundingBox2d, Vec2, Vec3
-from itertools import permutations
+from ezdxf.math.bbox import extents2d, extents3d
 
 
 class TestBoundingBox:
@@ -281,6 +285,120 @@ class TestBoundingBox:
         with pytest.raises(ValueError):
             box.grow(-0.5)
 
+    def test_shrink_guard_does_not_use_overflowing_size(self):
+        box = BoundingBox([(-1e308, -1e308, -1e308), (1e308, 1e308, 1e308)])
+        with pytest.raises(ValueError, match="shrinking"):
+            box.grow(-1e308)
+        assert box.extmin == (-1e308, -1e308, -1e308)
+        assert box.extmax == (1e308, 1e308, 1e308)
+
+    def test_grow_rejects_non_finite_results(self):
+        box = BoundingBox([(0, 0, 0), (1e308, 1e308, 1e308)])
+        with pytest.raises(ValueError):
+            box.grow(1e308)
+        assert box.extmin == (0, 0, 0)
+        assert box.extmax == (1e308, 1e308, 1e308)
+
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    def test_grow_rejects_non_finite_value(self, value):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        with pytest.raises(ValueError):
+            box.grow(value)
+        assert box.extmin == (0, 0, 0)
+        assert box.extmax == (1, 1, 1)
+
+    def test_is_empty_does_not_underflow(self):
+        box = BoundingBox([(0, 0, 0), (1e-200, 1e-200, 1e-200)])
+        assert box.is_empty is False
+
+    def test_center_does_not_overflow(self):
+        box = BoundingBox([(-1e308, -1e308, -1e308), (1e308, 1e308, 1e308)])
+        assert box.center == (0, 0, 0)
+
+    def test_contains_empty_box_returns_false(self):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        assert box.contains(BoundingBox()) is False
+        assert BoundingBox().contains(box) is False
+
+    @pytest.mark.parametrize(
+        "point",
+        [(math.nan, 0, 0), (0, math.inf, 0), (0, 0, -math.inf)],
+    )
+    def test_inside_rejects_non_finite_coordinates(self, point):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        with pytest.raises(ValueError):
+            box.inside(point)
+
+    def test_inside_empty_box_validates_vertex(self):
+        with pytest.raises(ValueError):
+            BoundingBox().inside((math.nan, 0, 0))
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(0, 0, 0), (math.nan, 0, 0)],
+            [(0, 0, 0), (math.inf, 0, 0)],
+            np.array([(0, 0, 0), (np.nan, 0, 0)]),
+            np.array([(0, 0, 0), (np.inf, 0, 0)]),
+        ],
+    )
+    def test_extents3d_rejects_non_finite_coordinates(self, vertices):
+        with pytest.raises(ValueError):
+            extents3d(vertices)
+
+    def test_extents3d_accepts_valid_ndarray(self):
+        data = np.array([(0, 0, 0), (2, 3, 1)], dtype=np.float32)
+        assert extents3d(data) == (Vec3(0, 0, 0), Vec3(2, 3, 1))
+
+    def test_extents3d_rejects_invalid_ndarray(self):
+        with pytest.raises(ValueError):
+            extents3d(np.array([(0, 0, 0), (1, 1, 1)]).reshape(-1))
+        with pytest.raises(ValueError):
+            extents3d(np.zeros((2, 1)))
+        with pytest.raises(TypeError):
+            extents3d(np.array([("a", "b", "c")], dtype=object))
+
+    def test_extents3d_rejects_invalid_point_shape(self):
+        with pytest.raises(TypeError):
+            extents3d([(0, 0, 0, 0)])
+
+    def test_constructor_ignores_non_finite_vertices(self):
+        assert BoundingBox([(0, 0, 0), (math.inf, 0, 0)]).has_data is False
+
+    def test_constructor_propagates_type_error(self):
+        with pytest.raises(TypeError):
+            BoundingBox([(0, 0, 0, 0)])
+
+    def test_extend_rejects_non_finite_coordinates(self):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        with pytest.raises(ValueError):
+            box.extend([(2, 2, 2), (math.inf, 0, 0)])
+        assert box.extmin == (0, 0, 0)
+        assert box.extmax == (1, 1, 1)
+
+    def test_extend_generator_validation_before_mutation(self):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        vertices = (vertex for vertex in [(2, 2, 2), (math.nan, 0, 0)])
+        with pytest.raises(ValueError):
+            box.extend(vertices)
+        assert box.extmin == (0, 0, 0)
+        assert box.extmax == (1, 1, 1)
+
+    def test_extend_accepts_valid_ndarray(self):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        box.extend(np.array([(2, 3, 4)], dtype=np.int64))
+        assert box.extmin == (0, 0, 0)
+        assert box.extmax == (2, 3, 4)
+
+    def test_extend_rejects_invalid_ndarray(self):
+        box = BoundingBox([(0, 0, 0), (1, 1, 1)])
+        with pytest.raises(ValueError):
+            box.extend(np.zeros((2, 1)))
+        with pytest.raises(TypeError):
+            box.extend(np.array([("a", "b", "c")], dtype=object))
+        assert box.extmin == (0, 0, 0)
+        assert box.extmax == (1, 1, 1)
+
 
 class TestBoundingBox2d:
     def test_init(self):
@@ -402,6 +520,117 @@ class TestBoundingBox2d:
         bbox1 = BoundingBox([(0, 0, 10), (10, 10, 10)])  # z-axis are ignored
         bbox2 = BoundingBox2d([(1, 1), (9, 9)])
         assert bbox2.has_intersection(bbox1) is True
+
+    def test_shrink_guard_does_not_use_overflowing_size(self):
+        box = BoundingBox2d([(-1e308, -1e308), (1e308, 1e308)])
+        with pytest.raises(ValueError, match="shrinking"):
+            box.grow(-1e308)
+        assert box.extmin == (-1e308, -1e308)
+        assert box.extmax == (1e308, 1e308)
+
+    def test_grow_rejects_non_finite_results(self):
+        box = BoundingBox2d([(0, 0), (1e308, 1e308)])
+        with pytest.raises(ValueError):
+            box.grow(1e308)
+        assert box.extmin == (0, 0)
+        assert box.extmax == (1e308, 1e308)
+
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    def test_grow_rejects_non_finite_value(self, value):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        with pytest.raises(ValueError):
+            box.grow(value)
+        assert box.extmin == (0, 0)
+        assert box.extmax == (1, 1)
+
+    def test_is_empty_does_not_underflow(self):
+        box = BoundingBox2d([(0, 0), (1e-200, 1e-200)])
+        assert box.is_empty is False
+
+    def test_center_does_not_overflow(self):
+        box = BoundingBox2d([(-1e308, -1e308), (1e308, 1e308)])
+        assert box.center == (0, 0)
+
+    def test_contains_empty_box_returns_false(self):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        assert box.contains(BoundingBox2d()) is False
+        assert BoundingBox2d().contains(box) is False
+
+    @pytest.mark.parametrize("point", [(math.nan, 0), (0, math.inf)])
+    def test_inside_rejects_non_finite_coordinates(self, point):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        with pytest.raises(ValueError):
+            box.inside(point)
+
+    def test_inside_empty_box_validates_vertex(self):
+        with pytest.raises(ValueError):
+            BoundingBox2d().inside((math.nan, 0))
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(0, 0), (math.nan, 0)],
+            [(0, 0), (math.inf, 0)],
+            np.array([(0, 0), (np.nan, 0)]),
+            np.array([(0, 0), (np.inf, 0)]),
+        ],
+    )
+    def test_extents2d_rejects_non_finite_coordinates(self, vertices):
+        with pytest.raises(ValueError):
+            extents2d(vertices)
+
+    def test_extents2d_accepts_valid_ndarray(self):
+        data = np.array([(0, 0, 99), (2, 3, 88)], dtype=np.int64)
+        assert extents2d(data) == (Vec2(0, 0), Vec2(2, 3))
+
+    def test_extents2d_rejects_invalid_ndarray(self):
+        with pytest.raises(ValueError):
+            extents2d(np.array([(0, 0), (1, 1)]).reshape(-1))
+        with pytest.raises(ValueError):
+            extents2d(np.zeros((2, 1)))
+        with pytest.raises(TypeError):
+            extents2d(np.array([("a", "b")], dtype=object))
+
+    def test_extents2d_rejects_invalid_point_shape(self):
+        with pytest.raises(TypeError):
+            extents2d([(0,)])
+
+    def test_constructor_ignores_non_finite_vertices(self):
+        assert BoundingBox2d([(0, 0), (math.inf, 0)]).has_data is False
+
+    def test_constructor_propagates_type_error(self):
+        with pytest.raises(TypeError):
+            BoundingBox2d([(0,)])
+
+    def test_extend_rejects_non_finite_coordinates(self):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        with pytest.raises(ValueError):
+            box.extend([(2, 2), (math.inf, 0)])
+        assert box.extmin == (0, 0)
+        assert box.extmax == (1, 1)
+
+    def test_extend_generator_validation_before_mutation(self):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        vertices = (vertex for vertex in [(2, 2), (math.nan, 0)])
+        with pytest.raises(ValueError):
+            box.extend(vertices)
+        assert box.extmin == (0, 0)
+        assert box.extmax == (1, 1)
+
+    def test_extend_accepts_valid_ndarray(self):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        box.extend(np.array([(2, 3, 99)], dtype=np.int64))
+        assert box.extmin == (0, 0)
+        assert box.extmax == (2, 3)
+
+    def test_extend_rejects_invalid_ndarray(self):
+        box = BoundingBox2d([(0, 0), (1, 1)])
+        with pytest.raises(ValueError):
+            box.extend(np.zeros((2, 1)))
+        with pytest.raises(TypeError):
+            box.extend(np.array([("a", "b")], dtype=object))
+        assert box.extmin == (0, 0)
+        assert box.extmax == (1, 1)
 
 
 class Test2DIntersection:

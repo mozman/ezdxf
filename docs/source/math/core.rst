@@ -775,11 +775,11 @@ BoundingBox
 
     .. attribute:: extmin
 
-        "lower left" corner of bounding box
+        minimum corner of the bounding box as :class:`Vec3`
 
     .. attribute:: extmax
 
-        "upper right" corner of bounding box
+        maximum corner of the bounding box as :class:`Vec3`
 
     .. autoproperty:: is_empty
 
@@ -820,11 +820,11 @@ BoundingBox2d
 
     .. attribute:: extmin
 
-        "lower left" corner of bounding box
+        minimum corner of the bounding box as :class:`Vec2`
 
     .. attribute:: extmax
 
-        "upper right" corner of bounding box
+        maximum corner of the bounding box as :class:`Vec2`
 
     .. autoproperty:: is_empty
 

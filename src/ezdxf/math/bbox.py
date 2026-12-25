@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2024, Manfred Moitzi
+# Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import Iterable, Optional, Iterator, Sequence, TypeVar, Generic
@@ -7,6 +7,15 @@ import math
 import numpy as np
 
 from ezdxf.math import Vec3, Vec2, UVec
+from .typesafe import as_float
+from .typesafe_vectors import (
+    as_vec2,
+    as_vec3,
+    as_vec2_array,
+    as_vec3_array,
+    as_vec2_list,
+    as_vec3_list,
+)
 
 T = TypeVar("T", Vec2, Vec3)
 
@@ -61,25 +70,46 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
     def intersection(self, other: AbstractBoundingBox[T]) -> AbstractBoundingBox[T]: ...
 
     def contains(self, other: AbstractBoundingBox[T]) -> bool:
-        """Returns ``True`` if the `other` bounding box is completely inside
-        this bounding box.
+        """Return ``True`` if `other` is completely inside this bounding box.
+
+        Args:
+            other: bounding box to test
+
+        Returns:
+            ``True`` if `other` is completely inside this bounding box
 
         """
+        if not self.has_data or not other.has_data:
+            return False
         return self.inside(other.extmin) and self.inside(other.extmax)
 
     def any_inside(self, vertices: Iterable[UVec]) -> bool:
-        """Returns ``True`` if any vertex is inside this bounding box.
+        """Return ``True`` if any vertex is inside this bounding box.
 
-        Vertices at the box border are inside!
+        Vertices at the box border are inside.
+
+        Args:
+            vertices: iterable of vertices
+
+        Returns:
+            ``True`` if any vertex is inside this bounding box
+
         """
         if self.has_data:
             return any(self.inside(v) for v in vertices)
         return False
 
     def all_inside(self, vertices: Iterable[UVec]) -> bool:
-        """Returns ``True`` if all vertices are inside this bounding box.
+        """Return ``True`` if all vertices are inside this bounding box.
 
-        Vertices at the box border are inside!
+        Vertices at the box border are inside.
+
+        Args:
+            vertices: iterable of vertices
+
+        Returns:
+            ``True`` if all vertices are inside this bounding box
+
         """
         if self.has_data:
             # all() returns True for an empty set of vertices
@@ -93,22 +123,31 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
 
     @property
     def has_data(self) -> bool:
-        """Returns ``True`` if the bonding box has known limits."""
-        return math.isfinite(self.extmin.x)
+        """Return ``True`` if the bounding box has known limits."""
+        return self.extmin.is_finite
 
     @property
     def size(self) -> T:
-        """Returns size of bounding box."""
+        """Return the size of the bounding box."""
         return self.extmax - self.extmin
 
     @property
     def center(self) -> T:
-        """Returns center of bounding box."""
-        return self.extmin.lerp(self.extmax)
+        """Return the center of the bounding box."""
+        span = self.extmax - self.extmin
+        if span.is_finite:
+            return self.extmin + span * 0.5
+        return self.extmin * 0.5 + self.extmax * 0.5
 
     def union(self, other: AbstractBoundingBox[T]) -> AbstractBoundingBox[T]:
-        """Returns a new bounding box as union of this and `other` bounding
-        box.
+        """Return a new bounding box as the union of this box and `other`.
+
+        Args:
+            other: bounding box to merge with this box
+
+        Returns:
+            new bounding box containing both boxes
+
         """
         vertices: list[T] = []
         if self.has_data:
@@ -118,8 +157,14 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
         return self.__class__(vertices)
 
     def rect_vertices(self) -> Sequence[Vec2]:
-        """Returns the corners of the bounding box in the xy-plane as
-        :class:`Vec2` objects.
+        """Return the corners of the bounding box in the xy-plane.
+
+        Returns:
+            the corners as :class:`Vec2` objects in counter-clockwise order
+
+        Raises:
+            ValueError: if the bounding box is empty
+
         """
         if self.has_data:
             x0, y0, *_ = self.extmin
@@ -129,25 +174,47 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
             raise ValueError("empty bounding box")
 
     def grow(self, value: float) -> None:
-        """Grow or shrink the bounding box by an uniform value in x, y and
-        z-axis. A negative value shrinks the bounding box.
-        Raises :class:`ValueError` for shrinking the size of the bounding box to
-        zero or below in any dimension.
+        """Grow or shrink the bounding box by a uniform value.
+
+        The value changes all existing axes by the same amount. A negative
+        value shrinks the bounding box. The method rejects non-finite values
+        and non-finite result extents.
+
+        Args:
+            value: distance to grow the bounding box, or a negative distance
+                to shrink the bounding box
+
+        Raises:
+            TypeError: if `value` is not a real number
+            ValueError: if `value` is not finite, a result extent is not
+                finite, or shrinking reduces any dimension to zero or below
+
         """
-        if self.has_data:
-            if value < 0.0:
-                min_ext = min(self.size)
-                if -value >= min_ext / 2.0:
-                    raise ValueError("shrinking one or more dimensions <= 0")
-            self.extmax += Vec3(value, value, value)
-            self.extmin += Vec3(-value, -value, -value)
+        value = as_float(value, "value")
+        if not self.has_data:
+            return
+        delta = Vec3(value, value, value)
+        new_extmin = self.extmin - delta
+        new_extmax = self.extmax + delta
+        if not (new_extmin.is_finite and new_extmax.is_finite):
+            raise ValueError("growing bounding box creates non-finite extents")
+        if value < 0.0 and not all(
+            minimum < maximum for minimum, maximum in zip(new_extmin, new_extmax)
+        ):
+            raise ValueError("shrinking one or more dimensions <= 0")
+        self.extmin = new_extmin
+        self.extmax = new_extmax
 
 
 class BoundingBox(AbstractBoundingBox[Vec3]):
     """3D bounding box.
 
     Args:
-        vertices: iterable of ``(x, y, z)`` tuples or :class:`Vec3` objects
+        vertices: iterable of ``(x, y, z)`` compatible points or a NumPy array
+
+    Raises:
+        TypeError: if `vertices` contains an invalid point or a NumPy array
+            does not contain real numbers
 
     """
 
@@ -165,48 +232,89 @@ class BoundingBox(AbstractBoundingBox[Vec3]):
 
     @property
     def is_empty(self) -> bool:
-        """Returns ``True`` if the bounding box is empty or the bounding box
-        has a size of 0 in any or all dimensions or is undefined.
+        """Return ``True`` if the bounding box is empty.
+
+        The bounding box is empty if it is undefined or has a size of zero
+        along any axis.
 
         """
         if self.has_data:
             sx, sy, sz = self.size
-            return sx * sy * sz == 0.0
+            return sx == 0.0 or sy == 0.0 or sz == 0.0
         return True
 
     def extend(self, vertices: Iterable[UVec]) -> None:
-        """Extend bounds by `vertices`.
+        """Extend the bounding box by `vertices`.
+
+        The method validates all vertices before it changes the bounding box.
+        Invalid input leaves the bounding box unchanged.
 
         Args:
-            vertices: iterable of vertices
+            vertices: iterable of vertices or a NumPy array
+
+        Raises:
+            TypeError: if a vertex is not a point compatible object or a
+                NumPy array does not contain real numbers
+            ValueError: if a coordinate is not finite or a NumPy array has an
+                invalid shape
 
         """
-        v = list(vertices)
-        if not v:
+        extents = _extents3d(vertices)
+        if extents is None:
             return
+        extmin, extmax = extents
         if self.has_data:
-            v.extend([self.extmin, self.extmax])
-        self.extmin, self.extmax = extents3d(v)
+            extmin = Vec3(
+                min(extmin.x, self.extmin.x),
+                min(extmin.y, self.extmin.y),
+                min(extmin.z, self.extmin.z),
+            )
+            extmax = Vec3(
+                max(extmax.x, self.extmax.x),
+                max(extmax.y, self.extmax.y),
+                max(extmax.z, self.extmax.z),
+            )
+        self.extmin = extmin
+        self.extmax = extmax
 
     def inside(self, vertex: UVec) -> bool:
-        """Returns ``True`` if `vertex` is inside this bounding box.
+        """Return ``True`` if `vertex` is inside this bounding box.
 
-        Vertices at the box border are inside!
+        Vertices at the box border are inside.
+
+        Args:
+            vertex: point to test
+
+        Returns:
+            ``True`` if `vertex` is inside this bounding box
+
+        Raises:
+            TypeError: if `vertex` is not a point compatible object
+            ValueError: if `vertex` has non-finite coordinates
+
         """
+        x, y, z = as_vec3(vertex, "vertex").xyz
         if not self.has_data:
             return False
-        x, y, z = Vec3(vertex).xyz
         xmin, ymin, zmin = self.extmin.xyz
         xmax, ymax, zmax = self.extmax.xyz
         return (xmin <= x <= xmax) and (ymin <= y <= ymax) and (zmin <= z <= zmax)
 
     def has_intersection(self, other: AbstractBoundingBox[T]) -> bool:
-        """Returns ``True`` if this bounding box intersects with `other` but does
-        not include touching bounding boxes, see also :meth:`has_overlap`::
+        """Return ``True`` if this box intersects with `other`.
+
+        Touching bounding boxes do not count as intersection. See also
+        :meth:`has_overlap`::
 
             bbox1 = BoundingBox([(0, 0, 0), (1, 1, 1)])
             bbox2 = BoundingBox([(1, 1, 1), (2, 2, 2)])
             assert bbox1.has_intersection(bbox2) is False
+
+        Args:
+            other: bounding box to test
+
+        Returns:
+            ``True`` if both boxes intersect with a positive volume
 
         """
         # Source: https://gamemath.com/book/geomtests.html#intersection_two_aabbs
@@ -232,12 +340,20 @@ class BoundingBox(AbstractBoundingBox[Vec3]):
         return True
 
     def has_overlap(self, other: AbstractBoundingBox[T]) -> bool:
-        """Returns ``True`` if this bounding box intersects with `other` but
-        in contrast to :meth:`has_intersection` includes touching bounding boxes too::
+        """Return ``True`` if this box intersects with `other`.
+
+        In contrast to :meth:`has_intersection`, touching bounding boxes count
+        as overlap::
 
             bbox1 = BoundingBox([(0, 0, 0), (1, 1, 1)])
             bbox2 = BoundingBox([(1, 1, 1), (2, 2, 2)])
             assert bbox1.has_overlap(bbox2) is True
+
+        Args:
+            other: bounding box to test
+
+        Returns:
+            ``True`` if both boxes touch or intersect
 
         """
         # Source: https://gamemath.com/book/geomtests.html#intersection_two_aabbs
@@ -262,7 +378,15 @@ class BoundingBox(AbstractBoundingBox[Vec3]):
         return True
 
     def cube_vertices(self) -> Sequence[Vec3]:
-        """Returns the 3D corners of the bounding box as :class:`Vec3` objects."""
+        """Return the 3D corners of the bounding box.
+
+        Returns:
+            the corners as :class:`Vec3` objects
+
+        Raises:
+            ValueError: if the bounding box is empty
+
+        """
         if self.has_data:
             x0, y0, z0 = self.extmin
             x1, y1, z1 = self.extmax
@@ -280,9 +404,14 @@ class BoundingBox(AbstractBoundingBox[Vec3]):
             raise ValueError("empty bounding box")
 
     def intersection(self, other: AbstractBoundingBox[T]) -> BoundingBox:
-        """Returns the bounding box of the intersection cube of both
-        3D bounding boxes. Returns an empty bounding box if the intersection
-        volume is 0.
+        """Return the bounding box of the intersection volume.
+
+        Args:
+            other: bounding box to intersect with this box
+
+        Returns:
+            the intersection box, or an empty box if the intersection volume is
+            zero
 
         """
         new_bbox = self.__class__()
@@ -313,7 +442,12 @@ class BoundingBox2d(AbstractBoundingBox[Vec2]):
     """2D bounding box.
 
     Args:
-        vertices: iterable of ``(x, y[, z])`` tuples or :class:`Vec3` objects
+        vertices: iterable of ``(x, y[, z])`` compatible points or a NumPy
+            array
+
+    Raises:
+        TypeError: if `vertices` contains an invalid point or a NumPy array
+            does not contain real numbers
 
     """
 
@@ -331,47 +465,87 @@ class BoundingBox2d(AbstractBoundingBox[Vec2]):
 
     @property
     def is_empty(self) -> bool:
-        """Returns ``True`` if the bounding box is empty. The bounding box has a
-        size of 0 in any or all dimensions or is undefined.
+        """Return ``True`` if the bounding box is empty.
+
+        The bounding box is empty if it is undefined or has a size of zero
+        along any axis.
+
         """
         if self.has_data:
             sx, sy = self.size
-            return sx * sy == 0.0
+            return sx == 0.0 or sy == 0.0
         return True
 
     def extend(self, vertices: Iterable[UVec]) -> None:
-        """Extend bounds by `vertices`.
+        """Extend the bounding box by `vertices`.
+
+        The method validates all vertices before it changes the bounding box.
+        Invalid input leaves the bounding box unchanged.
 
         Args:
-            vertices: iterable of vertices
+            vertices: iterable of vertices or a NumPy array
+
+        Raises:
+            TypeError: if a vertex is not a point compatible object or a
+                NumPy array does not contain real numbers
+            ValueError: if a coordinate is not finite or a NumPy array has an
+                invalid shape
 
         """
-        v = list(vertices)
-        if not v:
+        extents = _extents2d(vertices)
+        if extents is None:
             return
+        extmin, extmax = extents
         if self.has_data:
-            v.extend([self.extmin, self.extmax])
-        self.extmin, self.extmax = extents2d(v)
+            extmin = Vec2(
+                min(extmin.x, self.extmin.x),
+                min(extmin.y, self.extmin.y),
+            )
+            extmax = Vec2(
+                max(extmax.x, self.extmax.x),
+                max(extmax.y, self.extmax.y),
+            )
+        self.extmin = extmin
+        self.extmax = extmax
 
     def inside(self, vertex: UVec) -> bool:
-        """Returns ``True`` if `vertex` is inside this bounding box.
+        """Return ``True`` if `vertex` is inside this bounding box.
 
-        Vertices at the box border are inside!
+        Vertices at the box border are inside.
+
+        Args:
+            vertex: point to test
+
+        Returns:
+            ``True`` if `vertex` is inside this bounding box
+
+        Raises:
+            TypeError: if `vertex` is not a point compatible object
+            ValueError: if `vertex` has non-finite coordinates
+
         """
+        v = as_vec2(vertex, "vertex")
         if not self.has_data:
             return False
-        v = Vec2(vertex)
         min_ = self.extmin
         max_ = self.extmax
         return (min_.x <= v.x <= max_.x) and (min_.y <= v.y <= max_.y)
 
     def has_intersection(self, other: AbstractBoundingBox[T]) -> bool:
-        """Returns ``True`` if this bounding box intersects with `other` but does
-        not include touching bounding boxes, see also :meth:`has_overlap`::
+        """Return ``True`` if this box intersects with `other`.
+
+        Touching bounding boxes do not count as intersection. See also
+        :meth:`has_overlap`::
 
             bbox1 = BoundingBox2d([(0, 0), (1, 1)])
             bbox2 = BoundingBox2d([(1, 1), (2, 2)])
             assert bbox1.has_intersection(bbox2) is False
+
+        Args:
+            other: bounding box to test
+
+        Returns:
+            ``True`` if both boxes intersect with a positive area
 
         """
         # Source: https://gamemath.com/book/geomtests.html#intersection_two_aabbs
@@ -389,9 +563,15 @@ class BoundingBox2d(AbstractBoundingBox[Vec2]):
         return True
 
     def intersection(self, other: AbstractBoundingBox[T]) -> BoundingBox2d:
-        """Returns the bounding box of the intersection rectangle of both
-        2D bounding boxes. Returns an empty bounding box if the intersection
-        area is 0.
+        """Return the bounding box of the intersection area.
+
+        Args:
+            other: bounding box to intersect with this box
+
+        Returns:
+            the intersection box, or an empty box if the intersection area is
+            zero
+
         """
         new_bbox = self.__class__()
         if not self.has_intersection(other):
@@ -409,12 +589,20 @@ class BoundingBox2d(AbstractBoundingBox[Vec2]):
         return new_bbox
 
     def has_overlap(self, other: AbstractBoundingBox[T]) -> bool:
-        """Returns ``True`` if this bounding box intersects with `other` but
-        in contrast to :meth:`has_intersection` includes touching bounding boxes too::
+        """Return ``True`` if this box intersects with `other`.
+
+        In contrast to :meth:`has_intersection`, touching bounding boxes count
+        as overlap::
 
             bbox1 = BoundingBox2d([(0, 0), (1, 1)])
             bbox2 = BoundingBox2d([(1, 1), (2, 2)])
             assert bbox1.has_overlap(bbox2) is True
+
+        Args:
+            other: bounding box to test
+
+        Returns:
+            ``True`` if both boxes touch or intersect
 
         """
         # Source: https://gamemath.com/book/geomtests.html#intersection_two_aabbs
@@ -432,19 +620,87 @@ class BoundingBox2d(AbstractBoundingBox[Vec2]):
         return True
 
 
+def _extents3d(vertices: Iterable[UVec]) -> tuple[Vec3, Vec3] | None:
+    if isinstance(vertices, np.ndarray):
+        array = as_vec3_array(vertices)
+        if len(array) == 0:
+            return None
+        return Vec3(array.min(axis=0)), Vec3(array.max(axis=0))
+    points = as_vec3_list(vertices)
+    if not points:
+        return None
+    xmin = ymin = zmin = math.inf
+    xmax = ymax = zmax = -math.inf
+    for point in points:
+        xmin = min(xmin, point.x)
+        ymin = min(ymin, point.y)
+        zmin = min(zmin, point.z)
+        xmax = max(xmax, point.x)
+        ymax = max(ymax, point.y)
+        zmax = max(zmax, point.z)
+    return Vec3(xmin, ymin, zmin), Vec3(xmax, ymax, zmax)
+
+
+def _extents2d(vertices: Iterable[UVec]) -> tuple[Vec2, Vec2] | None:
+    if isinstance(vertices, np.ndarray):
+        array = as_vec2_array(vertices)
+        if len(array) == 0:
+            return None
+        return Vec2(array.min(axis=0)), Vec2(array.max(axis=0))
+    points = as_vec2_list(vertices)
+    if not points:
+        return None
+    xmin = ymin = math.inf
+    xmax = ymax = -math.inf
+    for point in points:
+        xmin = min(xmin, point.x)
+        ymin = min(ymin, point.y)
+        xmax = max(xmax, point.x)
+        ymax = max(ymax, point.y)
+    return Vec2(xmin, ymin), Vec2(xmax, ymax)
+
+
 def extents3d(vertices: Iterable[UVec]) -> tuple[Vec3, Vec3]:
-    """Returns the extents of the bounding box as tuple (extmin, extmax)."""
-    vertices = np.array([Vec3(v).xyz for v in vertices], dtype=np.float64)
-    if len(vertices):
-        return Vec3(vertices.min(0)), Vec3(vertices.max(0))
-    else:
+    """Return the extents of the bounding box as an (extmin, extmax) tuple.
+
+    Args:
+        vertices: iterable of ``(x, y, z)`` compatible points or a 2D NumPy
+            array with at least 2 columns
+
+    Returns:
+        the minimum and maximum corners of the bounding box
+
+    Raises:
+        TypeError: if a vertex is not a point compatible object or a NumPy
+            array does not contain real numbers
+        ValueError: if a coordinate is not finite, a NumPy array has an
+            invalid shape, or no vertices are given
+
+    """
+    extents = _extents3d(vertices)
+    if extents is None:
         raise ValueError("no vertices given")
+    return extents
 
 
 def extents2d(vertices: Iterable[UVec]) -> tuple[Vec2, Vec2]:
-    """Returns the extents of the bounding box as tuple (extmin, extmax)."""
-    vertices = np.array([(x, y) for x, y, *_ in vertices], dtype=np.float64)
-    if len(vertices):
-        return Vec2(vertices.min(0)), Vec2(vertices.max(0))
-    else:
+    """Return the extents of the bounding box as an (extmin, extmax) tuple.
+
+    Args:
+        vertices: iterable of ``(x, y)`` compatible points or a 2D NumPy
+            array with at least 2 columns
+
+    Returns:
+        the minimum and maximum corners of the bounding box
+
+    Raises:
+        TypeError: if a vertex is not a point compatible object or a NumPy
+            array does not contain real numbers
+        ValueError: if a coordinate is not finite, a NumPy array has an
+            invalid shape, or no vertices are given
+
+    """
+    extents = _extents2d(vertices)
+    if extents is None:
         raise ValueError("no vertices given")
+    return extents
