@@ -8,6 +8,7 @@ from typing import (
     Iterator,
 )
 from contextlib import contextmanager
+from operator import indexOf
 from ezdxf.tools.handle import HandleGenerator
 from ezdxf.lldxf.types import is_valid_handle
 from ezdxf.entities.dxfentity import DXFEntity
@@ -323,6 +324,11 @@ class EntityDB:
         return EntityQuery((e for e in self._database.values() if e.is_alive), query)
 
 
+# Search range of EntitySpace.remove() near the last removed entity
+_SEARCH_BACK = 100
+_SEARCH_WINDOW = 500
+
+
 class EntitySpace:
     """
     An :class:`EntitySpace` is a collection of :class:`~ezdxf.entities.DXFEntity`
@@ -338,6 +344,8 @@ class EntitySpace:
         self.entities: list[DXFEntity] = (
             list(e for e in entities if e.is_alive) if entities else []
         )
+        # search hint for remove()
+        self._last_removed_index: int = 0
 
     def __iter__(self) -> Iterator[DXFEntity]:
         """Iterable of all entities, filters destroyed entities."""
@@ -367,6 +375,7 @@ class EntitySpace:
     def purge(self):
         """Remove all destroyed entities from entity space."""
         self.entities = list(self)
+        self._last_removed_index = 0
 
     def add(self, entity: DXFEntity) -> None:
         """Add `entity`."""
@@ -388,13 +397,31 @@ class EntitySpace:
             entity.export_dxf(tagwriter)
 
     def remove(self, entity: DXFEntity) -> None:
-        """Remove `entity`."""
-        self.entities.remove(entity)
+        """Remove `entity`. The `entity` must be stored only once in the entity space.
+
+        Raises:
+            ValueError: `entity` does not exist in the entity space
+
+        """
+        # Entities are often removed in the order in which they are stored. Search near
+        # the location of the last removed entity first, this avoids a search from the
+        # beginning for every entity. Do not use list.index(): its error message calls
+        # repr(), which fails for destroyed entities.
+        start = max(self._last_removed_index - _SEARCH_BACK, 0)
+        try:
+            index = start + indexOf(
+                self.entities[start : start + _SEARCH_WINDOW], entity
+            )
+        except ValueError:
+            index = indexOf(self.entities, entity)
+        del self.entities[index]
+        self._last_removed_index = index
 
     def clear(self) -> None:
         """Remove all entities."""
         # Do not destroy entities!
         self.entities = list()
+        self._last_removed_index = 0
 
     def pop(self, index: int = -1) -> DXFEntity:
         return self.entities.pop(index)
