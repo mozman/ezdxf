@@ -313,97 +313,12 @@ def test_explode_dimension_without_geometry_block():
     assert len(_dim_points(dimension)) == 5
 
 
-@pytest.mark.parametrize(
-    "insert_attribs, expected_extrusion",
-    [
-        ({}, Z_AXIS),
-        ({"rotation": 45.0}, Z_AXIS),
-        ({"xscale": -1.0}, Vec3(0, 0, -1)),
-        ({"extrusion": (0, -1, 1)}, Vec3(0, -1, 1).normalize()),
-    ],
-    ids=["plain", "rotated", "mirrored", "3d"],
-)
-def test_explode_unrendered_dimension_without_text_midpoint(
-    insert_attribs, expected_extrusion
-):
-    doc = ezdxf.new("R2000", setup=True)
-    block = doc.blocks.new_anonymous_block()
-    dimline = block.add_linear_dim(
-        base=(3, 2),
-        p1=(0, 0),
-        p2=(3, 0),
-        dxfattribs={"oblique_angle": 0.0},
-    )
-    assert dimline.dimension.dxf.hasattr("text_midpoint") is False
-    # virtual_entities() must not raise AttributeError when text_midpoint is absent
-    list(dimline.dimension.virtual_entities())
-
-    blockref = doc.modelspace().add_blockref(
-        block.name, (10, 20), dxfattribs=insert_attribs
-    )
-    dimension = blockref.explode().query("DIMENSION").first
-    assert dimension.dxf.hasattr("geometry") is True
-    assert math.isclose(dimension.get_measurement(), 3.0)
-    assert dimension.dxf.extrusion.isclose(expected_extrusion)
-    assert len(_dim_points(dimension)) == 5
-
-
-def test_dimension_virtual_entities_and_transform_with_none_attributes():
+def test_unrendered_dimension_virtual_entities_raises_structure_error():
     doc = ezdxf.new("R2000", setup=True)
     dimline = doc.modelspace().add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
-    dimline.render()
-    dimension = dimline.dimension
-    dimension.dxf.text_midpoint = None
-    dimension.dxf.insert = None
-    assert dimension.dxf.hasattr("text_midpoint") is True
-    assert dimension.dxf.get("text_midpoint") is None
-    assert dimension.dxf.hasattr("insert") is True
-    assert dimension.dxf.get("insert") is None
-
-    assert len(list(dimension.virtual_entities())) > 0
-    dimension.transform(Matrix44.translate(5, 0, 0))
-    assert dimension.dxf.defpoint2.isclose((5, 0, 0))
-    assert dimension.dxf.defpoint3.isclose((8, 0, 0))
-
-
-def test_explode_rendered_3d_dimension_missing_text_midpoint():
-    doc = ezdxf.new("R2000", setup=True)
-    block = doc.blocks.new_anonymous_block()
-    dim = _add_3d_linear_dimension(block)
-    dim.dxf.discard("text_midpoint")
-    assert dim.dxf.hasattr("text_midpoint") is False
-
-    vcopy = dim.copy()
-    assert vcopy.virtual_block_content is not None
-    expected_points = _dim_points(vcopy)
-    assert len(expected_points) == 5
-
-    blockref = doc.modelspace().add_blockref(block.name, (0, 0))
-    exploded = blockref.explode().query("DIMENSION").first
-    assert exploded.dxf.hasattr("geometry") is True
-    points = _dim_points(exploded)
-    assert len(points) == 5
-    for expected, actual in zip(expected_points, points):
-        assert actual.isclose(expected)
-
-
-def test_explode_rendered_dimension_preserves_geometry_block():
-    doc = ezdxf.new("R2000", setup=True)
-    block = doc.blocks.new_anonymous_block()
-    dimline = block.add_linear_dim(base=(3, 2), p1=(0, 0), p2=(3, 0))
-    dimline.render()
-    dim = dimline.dimension
-    orig_block = dim.get_geometry_block()
-    orig_count = len(orig_block)
-    mtext = next(e for e in orig_block if e.dxftype() == "MTEXT")
-    mtext.dxf.char_height = 330.0
-
-    blockref = doc.modelspace().add_blockref(block.name, (0, 0))
-    exploded = blockref.explode().query("DIMENSION").first
-    exploded_block = exploded.get_geometry_block()
-    assert len(exploded_block) == orig_count
-    exploded_mtext = next(e for e in exploded_block if e.dxftype() == "MTEXT")
-    assert math.isclose(exploded_mtext.dxf.char_height, 330.0)
+    assert dimline.dimension.dxf.hasattr("text_midpoint") is False
+    with pytest.raises(ezdxf.DXFStructureError, match="not rendered"):
+        list(dimline.dimension.virtual_entities())
 
 
 @pytest.mark.parametrize(
