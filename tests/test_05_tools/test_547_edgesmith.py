@@ -8,7 +8,7 @@ import math
 from ezdxf import edgesmith as es
 from ezdxf import edgeminer as em
 from ezdxf.entities import Circle, Arc, Ellipse, LWPolyline, Spline
-from ezdxf.math import fit_points_to_cad_cv
+from ezdxf.math import BSpline, Vec2, close_vectors, fit_points_to_cad_cv
 from ezdxf.layouts import VirtualLayout
 
 
@@ -227,6 +227,36 @@ class TestReversedPolylineWithBulges:
         edge = es.make_edge_2d(layout[0])
         pl = es.lwpolyline_from_chain([edge.reversed()])
         assert pl.get_points("xyb") == [(4, 3, 0.3), (4, 0, -0.5), (0, 0, 0)]
+
+
+class TestReversedSpline:
+    """A SPLINE drawn against the direction of the loop."""
+
+    CONTROL_POINTS = [(0, 0), (1, 6), (5, 8), (9, 4), (10, 0)]
+    KNOTS = [0, 0, 0, 0, 1, 4, 4, 4, 4]
+
+    def spline_edge(self, weights=None):
+        layout = VirtualLayout()
+        layout.add_line((0, 0), (10, 0))
+        spline = layout.add_open_spline(self.CONTROL_POINTS, knots=self.KNOTS)
+        if weights:
+            spline.weights = weights
+        edges = em.find_sequential_chain(list(es.edges_from_entities_2d(layout)))
+        assert edges[1].is_reverse is True
+        return es.edge_path_from_chain(edges).edges[1]
+
+    def test_knot_values_are_ascending(self):
+        edge = self.spline_edge()
+        assert edge.knot_values == pytest.approx([0, 0, 0, 0, 0.75, 1, 1, 1, 1])
+        assert edge.control_points == Vec2.list(reversed(self.CONTROL_POINTS))
+
+    def test_curve_is_the_same(self):
+        weights = [1, 2, 3, 4, 5]
+        edge = self.spline_edge(weights)
+        assert edge.weights == [5, 4, 3, 2, 1]
+        source = BSpline(self.CONTROL_POINTS, knots=self.KNOTS, weights=weights)
+        points = list(edge.construction_tool().approximate(10))
+        assert close_vectors(points, reversed(list(source.approximate(10))))
 
 
 class TestBoundingBox:
