@@ -40,10 +40,14 @@ def as_vec2(point: UVec, name: str = "point") -> Vec2:
 
     Raises:
         TypeError: if `point` is not a point compatible object
-        ValueError: if `point` has non-finite coordinates
+        ValueError: if `point` has non-finite coordinates or cannot be
+            represented as a finite float
 
     """
-    result = Vec2(point)
+    try:
+        result = Vec2(point)
+    except OverflowError:
+        raise ValueError(f"{name} must have finite coordinates") from None
     if not result.is_finite:
         raise ValueError(f"{name} must have finite coordinates")
     return result
@@ -61,10 +65,14 @@ def as_vec3(point: UVec, name: str = "point") -> Vec3:
 
     Raises:
         TypeError: if `point` is not a point compatible object
-        ValueError: if `point` has non-finite coordinates
+        ValueError: if `point` has non-finite coordinates or cannot be
+            represented as a finite float
 
     """
-    result = Vec3(point)
+    try:
+        result = Vec3(point)
+    except OverflowError:
+        raise ValueError(f"{name} must have finite coordinates") from None
     if not result.is_finite:
         raise ValueError(f"{name} must have finite coordinates")
     return result

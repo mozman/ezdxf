@@ -603,13 +603,13 @@ def test_mapbox_earcut_3d_validates_holes_for_short_exterior(exterior):
     ],
 )
 def test_mapbox_earcut_wrappers_reject_non_finite_coordinates(bad_value):
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         mapbox_earcut_2d([(0, 0), (bad_value, 0), (0, 1)])
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         mapbox_earcut_2d([(0, 0), (1, 0), (0, 1)], [[(0, 0), (bad_value, 0), (0, 1)]])
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         list(mapbox_earcut_3d([(0, 0, 0), (bad_value, 0, 0), (0, 1, 0)]))
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         list(
             mapbox_earcut_3d(
                 [(0, 0, 0), (1, 0, 0), (0, 1, 0)],
@@ -620,16 +620,16 @@ def test_mapbox_earcut_wrappers_reject_non_finite_coordinates(bad_value):
 
 @pytest.mark.parametrize("bad_value", [math.nan, math.inf, -math.inf])
 def test_mapbox_earcut_wrappers_reject_constructed_non_finite_vectors(bad_value):
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         mapbox_earcut_2d([Vec2(0, 0), Vec2(bad_value, 0), Vec2(0, 1)])
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         mapbox_earcut_2d(
             [Vec2(0, 0), Vec2(1, 0), Vec2(0, 1)],
             [[Vec2(0, 0), Vec2(bad_value, 0), Vec2(0, 1)]],
         )
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         list(mapbox_earcut_3d([Vec3(0, 0, 0), Vec3(bad_value, 0, 0), Vec3(0, 1, 0)]))
-    with pytest.raises(ValueError, match="must be real number"):
+    with pytest.raises(ValueError, match="must have finite coordinates"):
         list(
             mapbox_earcut_3d(
                 [Vec3(0, 0, 0), Vec3(1, 0, 0), Vec3(0, 1, 0)],

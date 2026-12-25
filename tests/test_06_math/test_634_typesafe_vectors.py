@@ -52,6 +52,10 @@ class TestAsVec2:
         with pytest.raises(ValueError, match="^point must have finite coordinates$"):
             as_vec2(point)
 
+    def test_rejects_coordinate_overflow(self):
+        with pytest.raises(ValueError, match="^point must have finite coordinates$"):
+            as_vec2((10**400, 0))
+
     def test_rejects_non_finite_coordinates_with_custom_name(self):
         with pytest.raises(ValueError, match="^start must have finite coordinates$"):
             as_vec2((0, math.inf), "start")
@@ -90,6 +94,10 @@ class TestAsVec3:
     def test_rejects_non_finite_coordinates(self, point):
         with pytest.raises(ValueError, match="^point must have finite coordinates$"):
             as_vec3(point)
+
+    def test_rejects_coordinate_overflow(self):
+        with pytest.raises(ValueError, match="^point must have finite coordinates$"):
+            as_vec3((10**400, 0, 0))
 
     def test_rejects_non_finite_coordinates_with_custom_name(self):
         with pytest.raises(ValueError, match="^base must have finite coordinates$"):
@@ -169,6 +177,10 @@ class TestAsVec2List:
         with pytest.raises(ValueError, match="^points must have finite coordinates$"):
             as_vec2_list(np.array([(math.inf, 0)]), "points")
 
+    def test_rejects_coordinate_overflow(self):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            as_vec2_list([(0, 0), (10**400, 1)])
+
     def test_rejects_invalid_items_and_arrays(self):
         with pytest.raises(TypeError):
             as_vec2_list([(0, 0), "12"])
@@ -200,6 +212,10 @@ class TestAsVec3List:
             as_vec3_list([(0, 0, 0), (1, 0, 0), (math.nan, 1, 0)])
         with pytest.raises(ValueError, match="^points must have finite coordinates$"):
             as_vec3_list(np.array([(0, 0, math.inf)]), "points")
+
+    def test_rejects_coordinate_overflow(self):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            as_vec3_list([(0, 0, 0), (10**400, 1, 0)])
 
     def test_rejects_invalid_items_and_arrays(self):
         with pytest.raises(TypeError):

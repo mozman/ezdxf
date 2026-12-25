@@ -6,7 +6,7 @@ import ezdxf
 from ezdxf.math import Vec2, UVec, Vec3, safe_normal_vector, OCS
 
 from ._mapbox_earcut import earcut
-from .typesafe import as_float
+from .typesafe_vectors import as_vec2_list, as_vec3_list
 
 if ezdxf.options.use_c_ext:
     try:
@@ -18,25 +18,6 @@ __all__ = [
     "mapbox_earcut_2d",
     "mapbox_earcut_3d",
 ]
-
-
-def _as_vec2_list(items: Iterable[UVec]) -> list[Vec2]:
-    try:
-        return Vec2.list(items)
-    except OverflowError:
-        raise ValueError("must be real number, not infinite value") from None
-
-
-def _as_vec3_list(items: Iterable[UVec]) -> list[Vec3]:
-    try:
-        points = Vec3.list(items)
-    except OverflowError:
-        raise ValueError("must be real number, not infinite value") from None
-    for point in points:
-        as_float(point.x)
-        as_float(point.y)
-        as_float(point.z)
-    return points
 
 
 def _validate_holes(holes: Iterable[Sequence[object]]) -> None:
@@ -78,10 +59,10 @@ def mapbox_earcut_2d(
     .. _Steiner point: https://en.wikipedia.org/wiki/Steiner_point_(computational_geometry)
 
     """
-    points = _as_vec2_list(exterior)
+    points = as_vec2_list(exterior, "exterior")
     holes_: list[list[Vec2]] = []
     if holes:
-        holes_ = [_as_vec2_list(hole) for hole in holes]
+        holes_ = [as_vec2_list(hole, "hole") for hole in holes]
     _validate_holes(holes_)
     return earcut(points, holes_)
 
@@ -119,12 +100,12 @@ def mapbox_earcut_3d(
     .. _Steiner point: https://en.wikipedia.org/wiki/Steiner_point_(computational_geometry)
 
     """
-    polygon = _as_vec3_list(exterior)
+    polygon = as_vec3_list(exterior, "exterior")
     if polygon and polygon[0].isclose(polygon[-1]):
         polygon.pop()
     holes_3d: list[list[Vec3]] = []
     if holes:
-        holes_3d = [_as_vec3_list(hole) for hole in holes]
+        holes_3d = [as_vec3_list(hole, "hole") for hole in holes]
     holes_3d = [hole for hole in holes_3d if hole]
     _validate_holes(holes_3d)
     count = len(polygon)
