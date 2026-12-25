@@ -1,5 +1,11 @@
-# Copyright (c) 2019, Manfred Moitzi
+# Copyright (c) 2019-2026, Manfred Moitzi
 # License: MIT License
+from __future__ import annotations
+import math
+import warnings
+
+import numpy as np
+import pytest
 
 from ezdxf.math import Vec2, offset_vertices_2d
 
@@ -104,3 +110,215 @@ def test_3_horiz_collinear_vertices_closed():
     # closing segment: (9, 2) -> (1, 2)
     assert result[3] == (9, 3)
     assert result[4] == (9, 1)
+
+
+def test_shallow_angle_intersection():
+    vertices = [(0, 0), (10, 0), (20, 1e-9)]
+    result = list(offset_vertices_2d(vertices, 1))
+    assert len(result) == 3
+    assert result[0].isclose(Vec2(0, 1), abs_tol=1e-12)
+    assert result[1].isclose(Vec2(9.9999999999, 1), abs_tol=1e-9)
+    assert result[2].isclose(Vec2(19.9999999999, 1.000000001), abs_tol=1e-9)
+
+
+class TestValidation:
+    def test_accepts_numpy_array_input(self):
+        vertices = np.array([[0, 0], [5, 0], [5, 5], [0, 5]], dtype=float)
+        result = list(offset_vertices_2d(vertices, 1, closed=True))
+        assert result == [Vec2(1, 1), Vec2(4, 1), Vec2(4, 4), Vec2(1, 4)]
+
+    @pytest.mark.parametrize("vertices", [[], [(0, 0)]])
+    def test_rejects_fewer_than_two_vertices(self, vertices):
+        with pytest.raises(ValueError, match="2 or more vertices required"):
+            list(offset_vertices_2d(vertices, 1))
+
+    @pytest.mark.parametrize(
+        "vertex",
+        [
+            (math.nan, 0),
+            (0, math.nan),
+            (math.inf, 0),
+            (0, -math.inf),
+        ],
+    )
+    def test_rejects_non_finite_vertices(self, vertex):
+        with pytest.raises(ValueError):
+            list(offset_vertices_2d([(0, 0), vertex], 1))
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [("a", "b"), (1, 0)],
+            [(0, 0), None],
+            [object(), (1, 0)],
+        ],
+    )
+    def test_rejects_invalid_vertex_types(self, vertices):
+        with pytest.raises(TypeError):
+            list(offset_vertices_2d(vertices, 1))
+
+    @pytest.mark.parametrize(
+        "offset",
+        [math.nan, math.inf, -math.inf, 10**400],
+    )
+    def test_rejects_non_finite_offset(self, offset):
+        with pytest.raises(ValueError):
+            list(offset_vertices_2d([(0, 0), (1, 0)], offset))
+
+    @pytest.mark.parametrize("offset", ["1", None, 1 + 2j])
+    def test_rejects_invalid_offset_types(self, offset):
+        with pytest.raises(TypeError):
+            list(offset_vertices_2d([(0, 0), (1, 0)], offset))
+
+    @pytest.mark.parametrize("dtype", [object, "U1", bool, complex])
+    def test_rejects_numpy_array_with_invalid_dtype(self, dtype):
+        vertices = np.zeros((2, 2), dtype=dtype)
+        with pytest.raises(TypeError):
+            list(offset_vertices_2d(vertices, 1))
+
+    @pytest.mark.parametrize(
+        "shape",
+        [(2,), (2, 2, 2), (2, 1), (0, 1)],
+    )
+    def test_rejects_numpy_array_with_invalid_shape(self, shape):
+        vertices = np.zeros(shape)
+        with pytest.raises(ValueError):
+            list(offset_vertices_2d(vertices, 1))
+
+    def test_rejects_numpy_array_with_non_finite_values(self):
+        vertices = np.array([[0.0, 0.0], [1.0, math.nan]])
+        with pytest.raises(ValueError):
+            list(offset_vertices_2d(vertices, 1))
+
+    @pytest.mark.parametrize(
+        "vertices, offset, error_type",
+        [
+            ([(0, 0), (math.nan, 0)], 1, ValueError),
+            ([(0, 0), (1, 0)], math.inf, ValueError),
+            ([(0, 0), (1, 0)], "1", TypeError),
+            ([("a", "b"), (1, 0)], 1, TypeError),
+            ([(0, 0)], 1, ValueError),
+            (np.zeros((2, 1)), 1, ValueError),
+        ],
+    )
+    def test_validates_before_first_yield(self, vertices, offset, error_type):
+        result = offset_vertices_2d(vertices, offset)
+        with pytest.raises(error_type):
+            next(result)
+
+
+class TestDuplicateVertices:
+    def test_skips_duplicate_open_vertices(self):
+        vertices = [(0, 0), (1, 0), (1, 0), (2, 0)]
+        result = list(offset_vertices_2d(vertices, 1))
+        assert result == [Vec2(0, 1), Vec2(1, 1), Vec2(2, 1)]
+
+    def test_skips_duplicate_closed_vertices(self):
+        vertices = [(0, 0), (5, 0), (5, 0), (5, 5), (0, 5)]
+        result = list(offset_vertices_2d(vertices, 1, closed=True))
+        assert result == [Vec2(1, 1), Vec2(4, 1), Vec2(4, 4), Vec2(1, 4)]
+
+    def test_skips_duplicate_closing_vertex(self):
+        vertices = [(0, 0), (5, 0), (5, 5), (0, 5), (0, 0)]
+        result = list(offset_vertices_2d(vertices, 1, closed=True))
+        assert result == [Vec2(1, 1), Vec2(4, 1), Vec2(4, 4), Vec2(1, 4)]
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(1, 1), (1, 1)],
+            [(1, 1), (1, 1), (1, 1)],
+        ],
+    )
+    @pytest.mark.parametrize("closed", [False, True])
+    def test_all_identical_vertices_raise(self, vertices, closed):
+        with pytest.raises(ValueError, match="distinct"):
+            list(offset_vertices_2d(vertices, 1, closed=closed))
+
+
+class TestLargeCoordinates:
+    @pytest.mark.parametrize("add_closing_vertex", [False, True])
+    def test_far_from_origin_rotated_closed_polygon(self, add_closing_vertex):
+        angle = math.radians(30)
+        cos_angle = math.cos(angle)
+        sin_angle = math.sin(angle)
+        base = Vec2(1e12, 1e12)
+        vertices = []
+        for x, y in [(0, 0), (10, 0), (10, 10), (0, 10)]:
+            vertices.append(
+                Vec2(
+                    base.x + x * cos_angle - y * sin_angle,
+                    base.y + x * sin_angle + y * cos_angle,
+                )
+            )
+        if add_closing_vertex:
+            vertices.append(vertices[0])
+
+        result = list(offset_vertices_2d(vertices, 1, closed=True))
+        assert len(result) == 4
+        assert all(point.is_finite for point in result)
+        assert all(point.distance(base) < 20 for point in result)
+
+    def test_u_turn_at_large_coordinates_keeps_extra_vertex(self):
+        base = 1e12
+        vertices = [(base, base), (base + 10, base), (base, base)]
+        result = list(offset_vertices_2d(vertices, 1))
+        assert len(result) == 4
+        assert result[0].isclose(Vec2(base, base + 1), abs_tol=1e-6)
+        assert result[1].isclose(Vec2(base + 10, base + 1), abs_tol=1e-6)
+        assert result[2].isclose(Vec2(base + 10, base - 1), abs_tol=1e-6)
+        assert result[3].isclose(Vec2(base, base - 1), abs_tol=1e-6)
+
+    @pytest.mark.parametrize(
+        "vertices, offset, closed",
+        [
+            ([(-1.5e308, 0), (1.5e308, 0), (0, 1.5e308)], 1.0, False),
+            ([(-1.5e308, 0), (1.5e308, 0), (0, 1.5e308)], 1.0, True),
+            (
+                [(-1.5e308, 0), (1.5e308, 0), (1.5e308, 1.5e308)],
+                1e300,
+                False,
+            ),
+            ([(0, 0), (1, 0)], 1.7e308, False),
+            ([(0, 0), (1, 0), (0, 1)], 1.7e308, True),
+            ([(0, 0), (5e-324, 0)], 1.0, False),
+            (
+                [(0, 0), (1e-320, 0), (1e-320, 1e-320), (0, 1e-320)],
+                1e-320,
+                True,
+            ),
+            (
+                [(0, 0), (1e-300, 0), (1e-300, 1e-300), (0, 1e-300)],
+                1e300,
+                False,
+            ),
+        ],
+    )
+    def test_extreme_geometry_is_finite_or_raises_value_error(
+        self, vertices, offset, closed
+    ):
+        try:
+            result = list(offset_vertices_2d(vertices, offset, closed=closed))
+        except ValueError:
+            return
+        assert len(result) > 0
+        assert all(point.is_finite for point in result)
+
+    def test_huge_offset_open_line(self):
+        result = list(offset_vertices_2d([(0, 0), (1, 0)], 1e308))
+        assert result == [Vec2(0, 1e308), Vec2(1, 1e308)]
+
+    def test_warning_clean_extreme_cases(self):
+        cases = [
+            ([(0, 0), (5, 0), (5, 5), (0, 5)], 1, True),
+            ([(-1.5e308, 0), (1.5e308, 0), (0, 1.5e308)], 1, False),
+            ([(0, 0), (5e-324, 0)], 1, False),
+            ([(0, 0), (1, 0)], 1.7e308, False),
+        ]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            for vertices, offset, closed in cases:
+                try:
+                    list(offset_vertices_2d(vertices, offset, closed=closed))
+                except ValueError:
+                    pass

@@ -73,14 +73,24 @@ class Shape2d:
         self.np_vertices.transform_inplace(m)
 
     def offset(self, offset: float, closed: bool = False) -> Shape2d:
-        """Returns a new offset shape, for more information see also
-        :func:`ezdxf.math.offset_vertices_2d` function.
+        """Return a new offset shape.
+
+        The function calculates the offset vertices with
+        :func:`ezdxf.math.offset_vertices_2d`.
 
         Args:
-            offset: line offset perpendicular to direction of shape segments
-                defined by vertices order, offset > ``0`` is 'left' of line
-                segment, offset < ``0`` is 'right' of line segment
-            closed: ``True`` to handle as closed shape
+            offset: line offset perpendicular to the direction of the shape
+                segments defined by the vertex order. A value > ``0`` is left
+                of the line segment, a value < ``0`` is right of the line
+                segment.
+            closed: ``True`` to handle the shape as a closed polygon
+
+        Raises:
+            TypeError: an input is not a point compatible object or has an
+                invalid type
+            ValueError: an input has non-finite coordinates, a NumPy array
+                has an invalid shape, no non-zero length segment remains, or
+                a result vertex is not finite
 
         """
         from ezdxf.math.offset2d import offset_vertices_2d

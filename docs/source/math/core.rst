@@ -159,7 +159,8 @@ Bulge Related Functions
 
 .. image:: gfx/offset_vertices_2d_1.png
 
-Example for a closed collinear shape, which creates 2 additional vertices and the first one has an unexpected location:
+The following example shows a closed collinear shape. The result contains two
+additional vertices, and the first vertex has an unexpected location:
 
 .. code-block:: Python
 
