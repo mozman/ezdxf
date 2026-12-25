@@ -7,7 +7,7 @@ import pytest
 
 import ezdxf
 from ezdxf import bbox, select
-from ezdxf.math import BoundingBox2d, Vec2
+from ezdxf.math import BoundingBox2d
 
 
 def reference_bbox_chained(start, entities):
@@ -101,10 +101,9 @@ def test_chained_discovery_order_with_many_disconnected_points():
     assert list(select.bbox_chained(lines[0], iter(entities))) == expected
 
 
-def test_empty_source_does_not_remove_an_unbounded_candidate():
+def test_empty_source_does_not_remove_a_candidate():
     line = ezdxf.new().modelspace().add_line((0, 0), (1, 1))
     bounds = BoundingBox2d([(0, 0), (1, 1)])
-    bounds.extmax = Vec2(float("inf"), float("inf"))
     boxes = select._ChainedBoxes({line: ([0], bounds)})
     assert boxes.pop_overlapping(BoundingBox2d()) == []
     assert boxes.pop_overlapping(BoundingBox2d([(0, 0)])) == [line]

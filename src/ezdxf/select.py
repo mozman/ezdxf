@@ -15,6 +15,7 @@ from ezdxf import bbox
 from ezdxf.entities import DXFEntity
 from ezdxf.math import UVec, Vec2, Vec3, BoundingBox2d, is_point_in_polygon_2d
 from ezdxf.math.clipping import CohenSutherlandLineClipping2d
+from ezdxf.math.typesafe_vectors import as_vec2_list
 from ezdxf.math import rtree, BoundingBox
 from ezdxf.query import EntityQuery
 
@@ -273,6 +274,11 @@ def bbox_crosses_fence(
         entities: iterable of DXFEntities
         cache: optional :class:`ezdxf.bbox.Cache` instance
 
+    Raises:
+        TypeError: if a vertex is not a point compatible object
+        ValueError: if fewer than two vertices are given or a coordinate is
+            not finite
+
     """
 
     def is_crossing(entity_bbox: BoundingBox2d) -> bool:
@@ -308,30 +314,26 @@ def bbox_crosses_fence(
                     return True
         return False
 
-    points = Vec2.list(vertices)
+    points = as_vec2_list(vertices, "vertices")
     segment_count = len(points) - 1
     if segment_count < 1:
         raise ValueError("2 or more vertices required")
 
-    # Non-finite fence coordinates cannot define valid section bounds.
     fence: BoundingBox2d | None = None
-    if not all(v.is_finite for v in points):
-        sections = []
-    else:
-        # Balance the section count and the number of segments per section.
-        size = max(_MIN_FENCE_SECTION_SIZE, isqrt(segment_count))
-        sections = []
-        corners: list[tuple[float, float]] = []
-        for index in range(0, segment_count, size):
-            # Adjacent sections share a vertex. Each segment occurs once.
-            part = points[index : index + size + 1]
-            xs = [v.x for v in part]
-            ys = [v.y for v in part]
-            left, bottom, right, top = min(xs), min(ys), max(xs), max(ys)
-            corners.extend(((left, bottom), (right, top)))
-            sections.append((left, bottom, right, top, part))
-        if len(sections) > _FENCE_BBOX_THRESHOLD:
-            fence = BoundingBox2d(corners)
+    # Balance the section count and the number of segments per section.
+    size = max(_MIN_FENCE_SECTION_SIZE, isqrt(segment_count))
+    sections: list[tuple[float, float, float, float, list[Vec2]]] = []
+    corners: list[tuple[float, float]] = []
+    for index in range(0, segment_count, size):
+        # Adjacent sections share a vertex. Each segment occurs once.
+        part = points[index : index + size + 1]
+        xs = [v.x for v in part]
+        ys = [v.y for v in part]
+        left, bottom, right, top = min(xs), min(ys), max(xs), max(ys)
+        corners.extend(((left, bottom), (right, top)))
+        sections.append((left, bottom, right, top, part))
+    if len(sections) > _FENCE_BBOX_THRESHOLD:
+        fence = BoundingBox2d(corners)
 
     return select_by_bbox(entities, is_crossing, cache)
 

@@ -369,6 +369,13 @@ class TestBoundingBox:
         with pytest.raises(TypeError):
             BoundingBox([(0, 0, 0, 0)])
 
+    def test_constructor_ignores_invalid_ndarray_shape(self):
+        assert BoundingBox(np.zeros((2, 1))).has_data is False
+
+    def test_constructor_propagates_ndarray_type_error(self):
+        with pytest.raises(TypeError):
+            BoundingBox(np.array([("a", "b", "c")], dtype=object))
+
     def test_extend_rejects_non_finite_coordinates(self):
         box = BoundingBox([(0, 0, 0), (1, 1, 1)])
         with pytest.raises(ValueError):
@@ -601,6 +608,13 @@ class TestBoundingBox2d:
     def test_constructor_propagates_type_error(self):
         with pytest.raises(TypeError):
             BoundingBox2d([(0,)])
+
+    def test_constructor_ignores_invalid_ndarray_shape(self):
+        assert BoundingBox2d(np.zeros((2, 1))).has_data is False
+
+    def test_constructor_propagates_ndarray_type_error(self):
+        with pytest.raises(TypeError):
+            BoundingBox2d(np.array([("a", "b")], dtype=object))
 
     def test_extend_rejects_non_finite_coordinates(self):
         box = BoundingBox2d([(0, 0), (1, 1)])

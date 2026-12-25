@@ -283,14 +283,11 @@ class TestBoundingBoxIntersectsFence:
         selection = select.bbox_crosses_fence([(-5, 1), (5, 1)], msp.query("POINT"))
         assert len(selection) == 0
 
-    @pytest.mark.parametrize(
-        "x, expected_count", [(float("nan"), 0), (float("-inf"), 0), (float("inf"), 0)]
-    )
-    def test_non_finite_fence_bounds(self, msp: Modelspace, x, expected_count):
-        # Non-finite coordinates cannot define valid section bounds.
+    @pytest.mark.parametrize("x", [float("nan"), float("-inf"), float("inf")])
+    def test_non_finite_fence_bounds(self, msp: Modelspace, x):
         vertices = [(0, 1), (x, 1)]
-        selection = select.bbox_crosses_fence(vertices, msp.query("POINT"))
-        assert len(selection) == expected_count
+        with pytest.raises(ValueError):
+            select.bbox_crosses_fence(vertices, msp.query("POINT"))
 
     def test_select_nothing_inside_a_closed_fence(self, msp: Modelspace):
         """A closed fence does NOT work like a polygon selection!"""
