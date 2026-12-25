@@ -638,5 +638,78 @@ def test_arabic_label_with_arabic_indic_measurement():
     assert lines == [["مم", "٢٥٠", "الجسر", "عرض"]]
 
 
+def _arabic_example(content, enabled=True):
+    pytest.importorskip("uharfbuzz")
+    doc = ezdxf.new("R2018")
+    doc.styles.new("Demo", dxfattribs={"font": "DejaVuSans.ttf"})
+    msp = doc.modelspace()
+    label = msp.add_mtext(
+        content, dxfattribs={"style": "Demo", "char_height": 3, "width": 100}
+    )
+    with MTextExplode(msp, use_harfbuzz=True, arabic_presentation_forms=enabled) as xp:
+        xp.explode(label)
+    return doc
+
+
+def test_colored_arabic_forms_survive_round_trip(tmp_path):
+    path = tmp_path / "arabic.dxf"
+    _arabic_example(r"تف{\C1;اص}يل").saveas(path)
+    doc = ezdxf.readfile(path)
+    assert "EZDXF_ARABIC" in doc.appids
+    audit = doc.audit()
+    assert not audit.errors and not audit.fixes
+    parts = sorted(doc.modelspace().query("TEXT"), key=lambda t: -t.dxf.insert.x)
+    assert [p.dxf.text for p in parts] == [
+        "\ufe97\ufed4",
+        "\ufe8e\ufebb",
+        "\ufef4\ufede",
+    ]
+    assert parts[1].dxf.color == 1
+    assert [t.get_xdata("EZDXF_ARABIC")[0].value for t in parts] == ["تف", "اص", "يل"]
+    assert all(t.dxf.insert.y == pytest.approx(-3) for t in parts)
+
+
+@pytest.mark.parametrize("control,form", [("\u200d", "\ufeb4"), ("\u200c", "\ufeb2")])
+def test_arabic_joiner_intent_and_original_text(control, form):
+    word = f"تس{control}ليح"
+    doc = _arabic_example(word)
+    entity = doc.modelspace().query("TEXT")[0]
+    assert entity.dxf.text[1] == form
+    assert entity.get_xdata("EZDXF_ARABIC")[0].value == word
+    assert unicodedata.normalize("NFKC", entity.dxf.text) == "تسليح"
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "تسليح الجسر 250 mm",
+        "שלום עולם",
+        "Beam B-12",
+        r"ل{\C1;ا}",
+        r"تَف{\C1;اص}يل",
+        r"تف{\H1.3x;اص}يل",
+        r"تف\~اصيل",
+    ],
+)
+def test_arabic_forms_leave_other_or_unsupported_runs_unchanged(source):
+    expected = _arabic_example(source, enabled=False)
+    actual = _arabic_example(source)
+    assert "EZDXF_ARABIC" not in actual.appids
+
+    def content(doc):
+        return [
+            (t.dxf.text, t.dxf.color, t.dxf.insert)
+            for t in doc.modelspace().query("TEXT")
+        ]
+
+    assert content(actual) == content(expected)
+
+
+def test_arabic_forms_are_opt_in():
+    doc = _arabic_example(r"تف{\C1;اص}يل", enabled=False)
+    assert "EZDXF_ARABIC" not in doc.appids
+    assert {t.dxf.text for t in doc.modelspace()} == {"تف", "اص", "يل"}
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

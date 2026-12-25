@@ -1,8 +1,11 @@
 #  Copyright (c) 2021-2022, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
-from typing import cast, Any, Optional, TYPE_CHECKING
+from typing import cast, Any, Optional, Sequence, TYPE_CHECKING
 import math
+from bisect import bisect_right
+from functools import lru_cache
+from itertools import accumulate
 import unicodedata
 import ezdxf
 from ezdxf.entities import MText, DXFGraphic, Textstyle
@@ -13,13 +16,61 @@ from ezdxf.document import Drawing
 from ezdxf.math import Matrix44
 from ezdxf.fonts import fonts
 from ezdxf.tools import text_layout as tl
-from ezdxf.tools.text import MTextContext
+from ezdxf.tools.text import MTextContext, MTextToken
 from ezdxf.render.abstract_mtext_renderer import AbstractMTextRenderer
 
 if TYPE_CHECKING:
     from ezdxf.eztypes import GenericLayoutType
 
 __all__ = ["MTextExplode"]
+
+_ARABIC_APPID = "EZDXF_ARABIC"
+_JOINERS = "\u200c\u200d"
+
+
+@lru_cache(maxsize=8)
+def _arabic_cmap(cache) -> dict[int, str]:
+    # Some fonts share glyphs between positional variants of the same letter.
+    return {
+        cache.font.getGlyphID(name): chr(code)
+        for code, name in cache.cmap.items()
+        if 0xFB50 <= code <= 0xFDFF or 0xFE70 <= code <= 0xFEFC
+    }
+
+
+def _arabic_forms(font, cache, parts: list[str]) -> list[str]:
+    """Map the shaped glyphs back to the original style runs, or skip the word."""
+    import uharfbuzz as hb
+
+    word = "".join(parts)
+    buf = hb.Buffer()
+    buf.add_str(word)
+    buf.guess_segment_properties()
+    buf.flags = hb.BufferFlags.REMOVE_DEFAULT_IGNORABLES
+    hb.shape(font, buf)
+
+    cmap = _arabic_cmap(cache)
+    ends = list(accumulate(map(len, parts)))
+    forms = [""] * len(parts)
+    # RTL glyphs arrive in visual order. TEXT requires logical order.
+    for glyph in reversed(buf.glyph_infos):
+        if not glyph.codepoint:
+            return []
+        char = cmap.get(glyph.codepoint)
+        if char is None:
+            char = word[glyph.cluster]
+            name = cache.font.getGlyphName(glyph.codepoint)
+            if cache.cmap.get(ord(char)) != name:
+                return []
+        forms[bisect_right(ends, glyph.cluster)] += char
+
+    # A ligature such as lam-alef can span two colors. Never transfer
+    # characters to another entity or silently drop an entire fragment.
+    for part, form in zip(parts, forms):
+        letters = part.replace("\u200c", "").replace("\u200d", "")
+        if not form or unicodedata.normalize("NFKC", form) != letters:
+            return []
+    return forms
 
 
 class FrameRenderer(tl.ContentRenderer):
@@ -112,6 +163,8 @@ class TextRenderer(FrameRenderer):
         super().__init__(line_attribs, layout)
         self.text = text
         self.text_attribs = text_attribs
+        self.original_text = ""
+        self.font: Optional[fonts.AbstractFont] = None
 
     def render(
         self,
@@ -123,6 +176,8 @@ class TextRenderer(FrameRenderer):
     ):
         """Create/render the text content"""
         text = self.layout.add_text(self.text, dxfattribs=self.text_attribs)
+        if self.original_text:
+            text.set_xdata(_ARABIC_APPID, [(1000, self.original_text)])
         text.set_placement((left, bottom), align=TextEntityAlignment.LEFT)
         if m:
             text.transform(m)
@@ -232,7 +287,8 @@ class MTextExplode(AbstractMTextRenderer):
     MTEXT entity. Use argument `doc` if the target layout has no DXF document assigned
     like virtual layouts.  The `spacing_factor` argument is an advanced tuning parameter
     to scale the size of space chars. Set `use_harfbuzz` to measure Arabic words
-    with contextual shaping. This option requires the `uharfbuzz` package.
+    with contextual shaping. Set `arabic_presentation_forms` to encode joined
+    letters in split Arabic words. Both options require `uharfbuzz`.
 
     """
 
@@ -243,10 +299,13 @@ class MTextExplode(AbstractMTextRenderer):
         spacing_factor: float = 1.0,
         *,
         use_harfbuzz: bool = False,
+        arabic_presentation_forms: bool = False,
     ):
         super().__init__()
         self._hb_fonts: Optional[dict] = None
-        if use_harfbuzz:
+        self._use_arabic_forms = arabic_presentation_forms
+        self._uses_arabic_xdata = False
+        if use_harfbuzz or arabic_presentation_forms:
             import uharfbuzz  # Fail early if the optional package is missing.
 
             self._hb_fonts = {}
@@ -263,8 +322,73 @@ class MTextExplode(AbstractMTextRenderer):
         self.current_base_attribs = get_base_attribs(mtext)
         return super().layout_engine(mtext)
 
-    def _word_width(self, text: str, ctx: MTextContext) -> float:
-        font = self.get_font(ctx)
+    def _hb_font(self, font: fonts.TrueTypeFont):
+        import uharfbuzz as hb
+        from ezdxf.fonts.ttfonts import TTFontRenderer
+
+        assert self._hb_fonts is not None
+        cache = cast(TTFontRenderer, font.glyph_cache)
+        if cache not in self._hb_fonts:
+            # Use the same font data as the glyph cache, including fallback fonts.
+            reader = cache.font.reader
+            if reader is None or not hasattr(reader.file, "getvalue"):
+                return None
+            data = reader.file.getvalue()
+            self._hb_fonts[cache] = hb.Font(hb.Face(data))
+        return self._hb_fonts[cache]
+
+    def _build_paragraph_cells(
+        self, tokens: Sequence[MTextToken]
+    ) -> tuple[list[tl.Cell], int]:
+        cells, base = super()._build_paragraph_cells(tokens)
+        if self._use_arabic_forms:
+            group: list[int] = []
+            for index, cell in enumerate(cells):
+                if isinstance(cell, tl.Text) and cell.bidi_level % 2:
+                    group.append(index)
+                elif not (
+                    isinstance(cell, tl.NonBreakingSpace) and cell.total_width == 0
+                ):
+                    if group:
+                        self._join_arabic(cells, group)
+                        group.clear()
+            if group:
+                self._join_arabic(cells, group)
+        return cells, base
+
+    def _join_arabic(self, cells: list[tl.Cell], indices: list[int]) -> None:
+        runs = [cast(TextRenderer, cast(tl.Text, cells[i]).renderer) for i in indices]
+        parts = [run.text for run in runs]
+        if len(parts) == 1 and not any(c in parts[0] for c in _JOINERS):
+            return
+        if any(len(part.encode("utf8")) > 255 for part in parts):
+            return  # XDATA string limit
+        if not all(
+            c in _JOINERS or (c.isalpha() and unicodedata.bidirectional(c) == "AL")
+            for part in parts
+            for c in part
+        ):
+            return
+        font = runs[0].font
+        if not isinstance(font, fonts.TrueTypeFont) or any(
+            r.font is not font for r in runs
+        ):
+            return
+        hb_font = self._hb_font(font)
+        if hb_font is None:
+            return
+        forms = _arabic_forms(hb_font, font.glyph_cache, parts)
+        for i, run, form in zip(indices, runs, forms):
+            cell = cast(tl.Text, cells[i])
+            run.original_text, run.text = run.text, form
+            replacement = tl.Text(
+                font.text_width(form), cell.total_height, cell.valign, cell.stroke, run
+            )
+            replacement.bidi_level = cell.bidi_level
+            cells[i] = replacement
+            self._uses_arabic_xdata = True
+
+    def _word_width(self, text: str, font: fonts.AbstractFont) -> float:
         if (
             self._hb_fonts is None
             or text.isascii()
@@ -279,35 +403,35 @@ class MTextExplode(AbstractMTextRenderer):
         import uharfbuzz as hb
         from ezdxf.fonts.ttfonts import TTFontRenderer
 
+        hb_font = self._hb_font(font)
+        if hb_font is None:
+            return font.text_width(text)
         cache = cast(TTFontRenderer, font.glyph_cache)
-        if cache not in self._hb_fonts:
-            # Use the same font data as the glyph cache, including fallback fonts.
-            reader = cache.font.reader
-            if reader is None or not hasattr(reader.file, "getvalue"):
-                return font.text_width(text)
-            data = reader.file.getvalue()
-            self._hb_fonts[cache] = hb.Font(hb.Face(data))
         buf = hb.Buffer()
         buf.add_str(text)
         buf.guess_segment_properties()
-        hb.shape(self._hb_fonts[cache], buf)
+        hb.shape(hb_font, buf)
         positions = buf.glyph_positions
         if not positions or any(g.codepoint == 0 for g in buf.glyph_infos):
             return font.text_width(text)
         advance = sum(p.x_advance for p in positions)
-        return advance * cache.get_scaling_factor(ctx.cap_height) * ctx.width_factor
+        return advance * cache.get_scaling_factor(font.cap_height) * font.width_factor
 
     def word(self, text: str, ctx: MTextContext) -> tl.ContentCell:
         line_attribs = dict(self.current_base_attribs or {})
         line_attribs.update(get_color_attribs(ctx))
         text_attribs = dict(line_attribs)
         text_attribs.update(self.get_text_attribs(ctx))
+        renderer = TextRenderer(text, text_attribs, line_attribs, self.layout)
+        font = self.get_font(ctx)
+        if self._use_arabic_forms:
+            renderer.font = font
         return tl.Text(
-            width=self._word_width(text, ctx),
+            width=self._word_width(text, font),
             height=ctx.cap_height,
             valign=tl.CellAlignment(ctx.align),
             stroke=self.get_stroke(ctx),
-            renderer=TextRenderer(text, text_attribs, line_attribs, self.layout),
+            renderer=renderer,
         )
 
     def fraction(self, data: tuple, ctx: MTextContext) -> tl.ContentCell:
@@ -394,6 +518,8 @@ class MTextExplode(AbstractMTextRenderer):
                 "DXF document required, finalize() does not work with virtual layouts "
                 "if no document was assigned at initialization."
             )
+        if self._uses_arabic_xdata and _ARABIC_APPID not in doc.appids:
+            doc.appids.add(_ARABIC_APPID)
         text_styles = doc.styles
         for style in self.make_required_style_table_entries():
             try:
