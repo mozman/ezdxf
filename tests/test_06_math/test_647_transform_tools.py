@@ -2,8 +2,25 @@
 # License: MIT License
 import pytest
 import math
-from ezdxf.math import Matrix44, Vec3, Z_AXIS, arc_angle_span_deg
-from ezdxf.math.transformtools import OCSTransform
+from ezdxf.entities import Line
+from ezdxf.math import (
+    Matrix44,
+    Vec2,
+    Vec3,
+    X_AXIS,
+    Y_AXIS,
+    Z_AXIS,
+    arc_angle_span_deg,
+)
+from ezdxf.math.transformtools import (
+    InsertCoordinateSystem,
+    InsertTransformationError,
+    OCSTransform,
+    TransformError,
+    WCSTransform,
+    transform_extrusion,
+    transform_thickness_and_extrusion_without_ocs,
+)
 
 
 def test_transform_angle_without_ocs():
@@ -178,6 +195,473 @@ class TestTransformCCWAngles:
         assert arc_angle_span_deg(new_s, new_e) == pytest.approx(expected_angle_span)
         assert wcs_start.isclose(expected_start)
         assert wcs_end.isclose(expected_end)
+
+
+class TestTransformExtrusion:
+    @pytest.mark.parametrize(
+        "m, expected",
+        [
+            (Matrix44.scale(1e-6, 2e-6, 1), False),
+            (Matrix44.scale(1e-6, 1e-6, 1), True),
+            (Matrix44.scale(1e308, 1e308, 1), True),
+            (Matrix44.scale(2, 2, 3), True),
+            (Matrix44.scale(2, 3, 1), False),
+            (Matrix44.shear_xy(0.5, 0.5), False),
+        ],
+    )
+    def test_uniform_scaling_detection(self, m, expected):
+        new_extrusion, is_uniform = transform_extrusion(Z_AXIS, m)
+        assert is_uniform is expected
+        assert new_extrusion.magnitude == pytest.approx(1.0)
+        assert new_extrusion.isclose(Z_AXIS)
+
+    @pytest.mark.parametrize(
+        "m",
+        [
+            Matrix44.scale(0, 1, 1),
+            Matrix44.scale(1, 0, 1),
+            Matrix44.scale(0, 0, 1),
+            Matrix44(
+                [
+                    1,
+                    0,
+                    0,
+                    0,
+                    2,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1,
+                ]
+            ),
+        ],
+    )
+    def test_rejects_degenerate_axes(self, m):
+        with pytest.raises(TransformError):
+            transform_extrusion(Z_AXIS, m)
+
+    def test_rejects_non_finite_transformed_axes(self):
+        m = Matrix44([1.5e308] * 16)
+        with pytest.raises(TransformError):
+            transform_extrusion((1, 1, 1), m)
+
+    def test_validates_inputs(self):
+        non_finite = Matrix44()
+        non_finite[0, 0] = math.nan
+        with pytest.raises(TypeError):
+            transform_extrusion(Z_AXIS, "not a matrix")
+        with pytest.raises(ValueError):
+            transform_extrusion(Z_AXIS, non_finite)
+        with pytest.raises(ValueError):
+            transform_extrusion((0, 0, 0), Matrix44())
+        with pytest.raises(ValueError):
+            transform_extrusion((math.nan, 0, 1), Matrix44())
+
+
+class TestTransformThicknessAndExtrusionWithoutOCS:
+    def test_normalizes_extrusion_before_thickness(self):
+        line = Line.new(dxfattribs={"extrusion": (0, 0, 2), "thickness": 1})
+        transform_thickness_and_extrusion_without_ocs(line, Matrix44())
+        assert line.dxf.extrusion.isclose(Z_AXIS)
+        assert line.dxf.thickness == pytest.approx(1.0)
+
+    def test_negative_thickness_and_scaling(self):
+        line = Line.new(dxfattribs={"extrusion": (0, 0, 2), "thickness": -3})
+        transform_thickness_and_extrusion_without_ocs(line, Matrix44.scale(2, 2, 2))
+        assert line.dxf.extrusion.isclose(Z_AXIS)
+        assert line.dxf.thickness == pytest.approx(-6.0)
+
+    def test_null_extrusion_falls_back_to_z_axis(self):
+        line = Line.new(dxfattribs={"extrusion": (0, 0, 0), "thickness": 2})
+        transform_thickness_and_extrusion_without_ocs(line, Matrix44())
+        assert line.dxf.extrusion.isclose(Z_AXIS)
+        assert line.dxf.thickness == pytest.approx(2.0)
+
+    def test_collapsed_extrusion_falls_back_to_z_axis(self):
+        line = Line.new(dxfattribs={"extrusion": Z_AXIS, "thickness": 2})
+        transform_thickness_and_extrusion_without_ocs(line, Matrix44.scale(1, 1, 0))
+        assert line.dxf.extrusion.isclose(Z_AXIS)
+        assert line.dxf.thickness == pytest.approx(0.0)
+
+    def test_rejects_invalid_thickness_and_matrix(self):
+        line = Line.new(dxfattribs={"extrusion": Z_AXIS, "thickness": 1})
+        with pytest.raises(TypeError):
+            transform_thickness_and_extrusion_without_ocs(line, "not a matrix")
+        non_finite = Matrix44()
+        non_finite[0, 0] = math.inf
+        with pytest.raises(ValueError):
+            transform_thickness_and_extrusion_without_ocs(line, non_finite)
+        line.dxf.thickness = math.nan
+        with pytest.raises(ValueError):
+            transform_thickness_and_extrusion_without_ocs(line, Matrix44())
+
+    def test_rejects_non_finite_transformed_extrusion(self):
+        line = Line.new(dxfattribs={"extrusion": (1, 1, 1), "thickness": 0})
+        m = Matrix44([1.5e308] * 16)
+        with pytest.raises(TransformError):
+            transform_thickness_and_extrusion_without_ocs(line, m)
+
+
+class TestOCSTransformValidation:
+    def test_default_matrix(self):
+        ocs = OCSTransform(Z_AXIS)
+        assert ocs.scale_uniform is True
+        assert ocs.transform_vertex((1, 2, 3)) == Vec3(1, 2, 3)
+        assert ocs.transform_direction((1, 0, 0)) == X_AXIS
+
+    def test_does_not_share_identity_ocs(self):
+        a = OCSTransform()
+        b = OCSTransform()
+        assert a.old_ocs is not b.old_ocs
+        assert a.new_ocs is not b.new_ocs
+        assert a.old_ocs is not a.new_ocs
+        a.old_ocs.matrix.set_row(0, (2, 0, 0, 0))
+        assert b.old_ocs.matrix.get_row(0) == (1, 0, 0, 0)
+
+    def test_validates_constructor_inputs(self):
+        with pytest.raises(TypeError):
+            OCSTransform(Z_AXIS, "not a matrix")
+        with pytest.raises(ValueError):
+            OCSTransform((0, 0, 0))
+        with pytest.raises(ValueError):
+            OCSTransform((math.nan, 0, 1))
+        invalid = Matrix44()
+        invalid[0, 0] = math.inf
+        with pytest.raises(ValueError):
+            OCSTransform(Z_AXIS, invalid)
+        with pytest.raises(TransformError):
+            OCSTransform(Z_AXIS, Matrix44.scale(0, 1, 1))
+
+    def test_transform_width_validates_scalar(self):
+        ocs = OCSTransform(Z_AXIS, Matrix44())
+        assert ocs.transform_width(0) == 0.0
+        assert ocs.transform_width(1e-13) == 0.0
+        for value in (math.nan, math.inf, -math.inf):
+            with pytest.raises(ValueError):
+                ocs.transform_width(value)
+        with pytest.raises(TypeError):
+            ocs.transform_width("1")
+
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    def test_transform_angle_validates_scalar(self, value):
+        ocs = OCSTransform(Z_AXIS, Matrix44())
+        with pytest.raises(ValueError):
+            ocs.transform_angle(value)
+        with pytest.raises(ValueError):
+            ocs.transform_deg_angle(value)
+        with pytest.raises(ValueError):
+            ocs.transform_ccw_arc_angles(value, 0)
+        with pytest.raises(ValueError):
+            ocs.transform_ccw_arc_angles(0, value)
+        with pytest.raises(ValueError):
+            ocs.transform_ccw_arc_angles_deg(value, 0)
+        with pytest.raises(ValueError):
+            ocs.transform_ccw_arc_angles_deg(0, value)
+        with pytest.raises(ValueError):
+            ocs.transform_thickness(value)
+
+    def test_transform_scalars_reject_strings(self):
+        ocs = OCSTransform(Z_AXIS, Matrix44())
+        with pytest.raises(TypeError):
+            ocs.transform_angle("1")
+        with pytest.raises(TypeError):
+            ocs.transform_deg_angle("1")
+        with pytest.raises(TypeError):
+            ocs.transform_ccw_arc_angles("0", "90")
+        with pytest.raises(TypeError):
+            ocs.transform_ccw_arc_angles_deg("0", "90")
+        with pytest.raises(TypeError):
+            ocs.transform_thickness("1")
+
+    def test_transform_vectors_validate_input(self):
+        ocs = OCSTransform(Z_AXIS, Matrix44())
+        for value in ((math.nan, 0, 0), (0, math.inf, 0)):
+            with pytest.raises(ValueError):
+                ocs.transform_vertex(value)
+            with pytest.raises(ValueError):
+                ocs.transform_2d_vertex(value, 0)
+            with pytest.raises(ValueError):
+                ocs.transform_direction(value)
+            with pytest.raises(ValueError):
+                ocs.transform_ocs_direction(value)
+            with pytest.raises(ValueError):
+                ocs.transform_length(value)
+            with pytest.raises(ValueError):
+                ocs.transform_scale_vector(value)
+        with pytest.raises(ValueError):
+            ocs.transform_2d_vertex((0, 0), math.nan)
+        with pytest.raises(TypeError):
+            ocs.transform_vertex("not a point")
+        with pytest.raises(TypeError):
+            ocs.transform_scale_vector("not a point")
+
+    def test_transform_2d_vertex_returns_vec2(self):
+        ocs = OCSTransform(Z_AXIS, Matrix44.translate(1, 2, 3))
+        result = ocs.transform_2d_vertex((4, 5), 6)
+        assert type(result) is Vec2
+        assert result == Vec2(5, 7)
+
+    @pytest.mark.parametrize(
+        "m",
+        [
+            Matrix44.scale(0, 1, 1),
+            Matrix44.scale(0, 0, 1),
+        ],
+    )
+    def test_rejects_null_transformed_directions(self, m):
+        ocs = OCSTransform(m=m)
+        with pytest.raises(TransformError):
+            ocs.transform_angle(0)
+        with pytest.raises(TransformError):
+            ocs.transform_direction((1, 0, 0))
+        with pytest.raises(TransformError):
+            ocs.transform_ocs_direction((1, 0, 0))
+        with pytest.raises(TransformError):
+            ocs.transform_length((1, 0, 0))
+        with pytest.raises(TransformError):
+            ocs.transform_scale_vector((1, 1, 1))
+
+    def test_rejects_null_transformed_thickness(self):
+        ocs = OCSTransform(m=Matrix44.scale(0, 0, 0))
+        assert ocs.transform_thickness(0) == 0.0
+        with pytest.raises(TransformError):
+            ocs.transform_thickness(1)
+
+    @pytest.mark.parametrize(
+        "sx, sy, sz, y_sign",
+        [
+            (-1, 1, 1, -1),
+            (1, -1, 1, -1),
+            (-1, -1, 1, 1),
+            (1, 1, -1, -1),
+            (-1, 1, -1, 1),
+            (1, -1, -1, 1),
+            (-1, -1, -1, -1),
+        ],
+    )
+    def test_transform_scale_vector_reflections(self, sx, sy, sz, y_sign):
+        ocs = OCSTransform(Z_AXIS, Matrix44.scale(sx, sy, sz))
+        result = ocs.transform_scale_vector((2, 3, 4))
+        assert result == Vec3(2, y_sign * 3, 4)
+
+    def test_transform_scale_vector_uses_axis_magnitudes(self):
+        ocs = OCSTransform(Z_AXIS, Matrix44.scale(-2, 3, 4))
+        assert ocs.transform_scale_vector((1, 2, 3)) == Vec3(2, -6, 12)
+
+
+class TestWCSTransform:
+    @pytest.mark.parametrize(
+        "m, xy, xyz",
+        [
+            (Matrix44.scale(2, 2, 3), True, False),
+            (Matrix44.scale(2, 2, 2), True, True),
+            (Matrix44.scale(-2, 2, 2), True, True),
+            (Matrix44.scale(2, 3, 1), False, False),
+            (Matrix44.scale(1e-6, 2e-6, 1), False, False),
+            (Matrix44.scale(1e308, 1e308, 1), True, False),
+            (Matrix44.scale(1e308, 1e308, 1e308), True, True),
+            (Matrix44.shear_xy(0.5, 0.5), False, False),
+            (
+                Matrix44(
+                    [
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        0.5,
+                        0,
+                        math.sqrt(3) / 2,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                    ]
+                ),
+                True,
+                False,
+            ),
+        ],
+    )
+    def test_uniform_scaling_detection(self, m, xy, xyz):
+        wcs = WCSTransform(m)
+        assert wcs.has_uniform_xy_scaling is xy
+        assert wcs.has_uniform_xyz_scaling is xyz
+
+    def test_uniform_scale_and_length(self):
+        wcs = WCSTransform(Matrix44.scale(2, 3, 4))
+        assert wcs.uniform_scale == pytest.approx(2.0)
+        assert wcs.transform_length(2) == pytest.approx(4.0)
+        assert wcs.transform_length(2, "y") == pytest.approx(6.0)
+        assert wcs.transform_length(-2, "z") == pytest.approx(8.0)
+
+    def test_validates_matrix(self):
+        with pytest.raises(TypeError):
+            WCSTransform("not a matrix")
+        non_finite = Matrix44()
+        non_finite[0, 0] = math.nan
+        with pytest.raises(ValueError):
+            WCSTransform(non_finite)
+        with pytest.raises(TransformError):
+            WCSTransform(Matrix44.scale(0, 1, 1))
+        with pytest.raises(TransformError):
+            WCSTransform(
+                Matrix44(
+                    [
+                        1,
+                        0,
+                        0,
+                        0,
+                        2,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        1,
+                    ]
+                )
+            )
+
+    @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+    def test_transform_length_validates_value(self, value):
+        wcs = WCSTransform(Matrix44())
+        with pytest.raises(ValueError):
+            wcs.transform_length(value)
+
+    def test_transform_length_rejects_invalid_value_and_axis(self):
+        wcs = WCSTransform(Matrix44())
+        with pytest.raises(TypeError):
+            wcs.transform_length("1")
+        with pytest.raises(ValueError):
+            wcs.transform_length(1, "w")
+
+
+class TestInsertCoordinateSystem:
+    def test_constructor_validation(self):
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((0, 0, 0), (1, 2), 0, Z_AXIS)
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((0, 0, 0), (1, 2, 3, 4), 0, Z_AXIS)
+        with pytest.raises(TypeError):
+            InsertCoordinateSystem((0, 0, 0), "123", 0, Z_AXIS)
+        with pytest.raises(TypeError):
+            InsertCoordinateSystem((0, 0, 0), ("1", "2", "3"), 0, Z_AXIS)
+        with pytest.raises(TypeError):
+            InsertCoordinateSystem((0, 0, 0), None, 0, Z_AXIS)
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((math.nan, 0, 0), (1, 1, 1), 0, Z_AXIS)
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((0, 0, 0), (1, math.inf, 1), 0, Z_AXIS)
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((0, 0, 0), (1, 1, 1), math.nan, Z_AXIS)
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((0, 0, 0), (1, 1, 1), 0, (0, 0, 0))
+        with pytest.raises(ValueError):
+            InsertCoordinateSystem((0, 0, 0), (1, 1, 1), 0, (0, math.nan, 1))
+        with pytest.raises(TypeError):
+            InsertCoordinateSystem("insert", (1, 1, 1), 0, Z_AXIS)
+
+    def test_constructor_accepts_iterable_scale(self):
+        system = InsertCoordinateSystem((1, 2, 3), [2, 3, 4], 45, (0, 0, 2))
+        assert system.insert == Vec3(1, 2, 3)
+        assert system.scale_factor_x == 2.0
+        assert system.scale_factor_y == 3.0
+        assert system.scale_factor_z == 4.0
+        assert system.rotation == 45.0
+        assert system.extrusion == Vec3(0, 0, 2)
+
+    def test_transform_validates_matrix_and_tolerance(self):
+        system = InsertCoordinateSystem((0, 0, 0), (1, 1, 1), 0, Z_AXIS)
+        with pytest.raises(TypeError):
+            system.transform("not a matrix")
+        non_finite = Matrix44()
+        non_finite[0, 0] = math.inf
+        with pytest.raises(ValueError):
+            system.transform(non_finite)
+        for tol in (-1e-9, math.nan, math.inf):
+            with pytest.raises(ValueError):
+                system.transform(Matrix44(), tol)
+        with pytest.raises(TypeError):
+            system.transform(Matrix44(), "tol")
+
+    @pytest.mark.parametrize(
+        "m",
+        [
+            Matrix44.scale(0, 1, 1),
+            Matrix44.scale(1, 0, 1),
+            Matrix44.scale(1, 1, 0),
+            Matrix44.scale(0, 0, 0),
+        ],
+    )
+    def test_rejects_degenerate_target_system(self, m):
+        system = InsertCoordinateSystem((0, 0, 0), (1, 1, 1), 0, Z_AXIS)
+        with pytest.raises(InsertTransformationError):
+            system.transform(m)
+
+    def test_transforms_translation(self):
+        system = InsertCoordinateSystem((0, 0, 0), (2, 3, 4), 0, Z_AXIS)
+        target = system.transform(Matrix44.translate(1, 2, 3))
+        assert target.insert.isclose((1, 2, 3))
+        assert target.extrusion.isclose(Z_AXIS)
+        assert target.rotation == pytest.approx(0.0)
+        assert target.scale_factor_x == pytest.approx(2.0)
+        assert target.scale_factor_y == pytest.approx(3.0)
+        assert target.scale_factor_z == pytest.approx(4.0)
+
+    def test_transforms_rotation(self):
+        system = InsertCoordinateSystem((0, 0, 0), (2, 3, 4), 30, Z_AXIS)
+        target = system.transform(Matrix44.z_rotate(math.pi / 2))
+        assert target.insert.isclose((0, 0, 0))
+        assert target.extrusion.isclose(Z_AXIS)
+        assert target.rotation % 360.0 == pytest.approx(120.0)
+        assert target.scale_factor_x == pytest.approx(2.0)
+        assert target.scale_factor_y == pytest.approx(3.0)
+        assert target.scale_factor_z == pytest.approx(4.0)
+
+    def test_transforms_reflection(self):
+        system = InsertCoordinateSystem((0, 0, 0), (2, 3, 4), 0, Z_AXIS)
+        target = system.transform(Matrix44.scale(-1, 1, 1))
+        assert target.extrusion.isclose(Z_AXIS)
+        assert target.rotation % 360.0 == pytest.approx(180.0)
+        assert target.scale_factor_x == pytest.approx(2.0)
+        assert target.scale_factor_y == pytest.approx(-3.0)
+        assert target.scale_factor_z == pytest.approx(4.0)
+
+    def test_transforms_z_reflection(self):
+        system = InsertCoordinateSystem((0, 0, 0), (2, 3, 4), 0, Z_AXIS)
+        target = system.transform(Matrix44.scale(1, 1, -1))
+        assert target.extrusion.isclose(-Z_AXIS)
+        assert target.rotation % 360.0 == pytest.approx(180.0)
+        assert target.scale_factor_x == pytest.approx(2.0)
+        assert target.scale_factor_y == pytest.approx(-3.0)
+        assert target.scale_factor_z == pytest.approx(4.0)
+
+    def test_transforms_rotated_custom_extrusion(self):
+        system = InsertCoordinateSystem((1, 2, 3), (2, 3, 4), 30, Y_AXIS)
+        target = system.transform(Matrix44.z_rotate(math.pi / 2))
+        expected_extrusion = Matrix44.z_rotate(math.pi / 2).transform_direction(Y_AXIS)
+        assert target.extrusion.isclose(expected_extrusion)
+        assert target.rotation == pytest.approx(30.0)
+        assert target.scale_factor_x == pytest.approx(2.0)
+        assert target.scale_factor_y == pytest.approx(3.0)
+        assert target.scale_factor_z == pytest.approx(4.0)
 
 
 if __name__ == "__main__":

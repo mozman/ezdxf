@@ -323,6 +323,9 @@ Transformation Classes
     Matrix44
     OCS
     UCS
+    OCSTransform
+    WCSTransform
+    InsertCoordinateSystem
 
 OCS Class
 ---------
@@ -492,6 +495,74 @@ Matrix44
     .. autoproperty:: is_cartesian
 
     .. autoproperty:: is_orthogonal
+
+Transform Helpers
+-----------------
+
+.. autosummary::
+    :nosignatures:
+
+    transform_extrusion
+    transform_thickness_and_extrusion_without_ocs
+
+.. autofunction:: transform_extrusion
+
+.. autofunction:: transform_thickness_and_extrusion_without_ocs
+
+.. autoclass:: TransformError
+
+.. autoclass:: NonUniformScalingError
+
+.. autoclass:: InsertTransformationError
+
+OCSTransform Class
+------------------
+
+.. autoclass:: OCSTransform
+
+    .. autoattribute:: old_extrusion
+
+    .. autoattribute:: new_extrusion
+
+    .. automethod:: from_ocs
+
+    .. automethod:: transform_length
+
+    .. automethod:: transform_width
+
+    .. automethod:: transform_ocs_direction
+
+    .. automethod:: transform_thickness
+
+    .. automethod:: transform_vertex
+
+    .. automethod:: transform_2d_vertex
+
+    .. automethod:: transform_direction
+
+    .. automethod:: transform_angle
+
+    .. automethod:: transform_deg_angle
+
+    .. automethod:: transform_ccw_arc_angles
+
+    .. automethod:: transform_ccw_arc_angles_deg
+
+    .. automethod:: transform_scale_vector
+
+WCSTransform Class
+------------------
+
+.. autoclass:: WCSTransform
+
+    .. automethod:: transform_length
+
+InsertCoordinateSystem Class
+----------------------------
+
+.. autoclass:: InsertCoordinateSystem
+
+    .. automethod:: transform
 
 Basic Construction Classes
 ==========================
