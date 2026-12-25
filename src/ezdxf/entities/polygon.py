@@ -425,6 +425,16 @@ class DXFPolygon(DXFGraphic):
             # a non-uniform scaling is represented by the x-axis stretching.
             self.dxf.pattern_scale *= ocs.transform_length((1, 0, 0))
             self.dxf.pattern_angle += ocs.transform_deg_angle(0)
+        if self.gradient:
+            # The lines of equal color are perpendicular to the gradient direction.
+            # Transform these lines to support non-uniform scaling.
+            color_line_angle = self.gradient.rotation + 90.0
+            self.gradient.rotation = (
+                ocs.transform_deg_angle(color_line_angle) - 90.0
+            ) % 360.0
+        if self.seeds:
+            seeds = [ocs.transform_2d_vertex(s, elevation) for s in self.seeds]
+            self.seeds = [(s.x, s.y) for s in seeds]
         self.post_transform(m)
         return self
 

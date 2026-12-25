@@ -318,6 +318,27 @@ def test_upright_mirrors_the_pattern_definition():
     assert hatch.dxf.pattern_angle == pytest.approx(330)
 
 
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
+@pytest.mark.parametrize("rotation", [0, 30, 90, 200, -30])
+def test_upright_keeps_the_gradient_direction(cls, rotation):
+    def wcs_direction():
+        return polygon.ocs().to_wcs(Vec3.from_deg_angle(polygon.gradient.rotation))
+
+    polygon = cls.new(dxfattribs={"extrusion": (0, 0, -1)})
+    polygon.set_gradient(rotation=rotation)
+    before = wcs_direction()
+    upright(polygon)
+    assert polygon.dxf.extrusion.isclose(Z_AXIS)
+    assert wcs_direction().isclose(before)
+
+
+def test_upright_keeps_the_location_of_the_seed_points():
+    hatch = Hatch.new(dxfattribs={"extrusion": (0, 0, -1), "elevation": (0, 0, 4)})
+    hatch.set_seed_points([(1, 2), (-3, 4)])
+    upright(hatch)
+    assert hatch.seeds == [(-1, 2), (3, 4)]
+
+
 def test_upright_mpolygon_offset_vector():
     polygon = MPolygon.new(
         dxfattribs={"extrusion": (0, 0, -1), "offset_vector": (7, 3)}

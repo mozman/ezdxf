@@ -3,7 +3,7 @@
 import pytest
 import math
 
-from ezdxf.entities import Hatch
+from ezdxf.entities import Hatch, MPolygon
 from ezdxf.render.forms import box
 from ezdxf.math import Vec2, Vec3, Matrix44, arc_angle_span_deg
 from ezdxf.path import make_path, have_close_control_vertices
@@ -343,6 +343,77 @@ def test_pattern_base_point_maps_like_boundary_vertex_under_full_transform():
 
     vx, vy, _ = path.vertices[0]
     assert hatch.pattern.lines[0].base_point.isclose(Vec2(vx, vy))
+
+
+@pytest.mark.parametrize(
+    "m, expected",
+    [
+        (Matrix44.translate(7, 8, 9), 30),
+        (Matrix44.scale(3, 3, 3), 30),
+        (Matrix44.z_rotate(math.radians(90)), 120),
+        (Matrix44.z_rotate(math.radians(-45)), 345),
+        # The angle is relative to the x-axis of the new OCS (-1, 0, 0)
+        (Matrix44.scale(-1, 1, 1), 30),
+    ],
+    ids=["translate", "scale", "rotate 90", "rotate -45", "mirror"],
+)
+def test_transform_gradient_rotation(m, expected):
+    hatch = Hatch.new()
+    hatch.set_gradient(rotation=30)
+    hatch.transform(m)
+    assert hatch.gradient.rotation == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
+@pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1), (0.3, -0.5, 0.8)])
+@pytest.mark.parametrize("rotation", [0, 45, 90, 200, -30])
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44.z_rotate(1.1),
+        Matrix44.scale(-1, 1, 1),
+        Matrix44.scale(1, -1, 1) @ Matrix44.z_rotate(0.6),
+        Matrix44.scale(3, 0.5, 1),
+        Matrix44.scale(-2, 5, 1) @ Matrix44.xyz_rotate(0.3, 0.5, 0.7),
+    ],
+    ids=["rotate", "mirror x", "mirror y", "non-uniform", "3d"],
+)
+def test_lines_of_equal_color_are_transformed_like_the_boundary(
+    cls, extrusion, rotation, m
+):
+    def wcs_direction(angle):
+        return polygon.ocs().to_wcs(Vec3.from_deg_angle(angle))
+
+    polygon = cls.new(dxfattribs={"extrusion": extrusion})
+    polygon.set_gradient(rotation=rotation)
+    gradient_direction = m.transform_direction(wcs_direction(rotation))
+    color_line = m.transform_direction(wcs_direction(rotation + 90))
+    polygon.transform(m)
+
+    new_direction = wcs_direction(polygon.gradient.rotation)
+    assert new_direction.dot(color_line) == pytest.approx(0)
+    assert new_direction.dot(gradient_direction) > 0
+
+
+@pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1), (0.3, -0.5, 0.8)])
+@pytest.mark.parametrize(
+    "m",
+    [
+        Matrix44.translate(7, 8, 9),
+        Matrix44.scale(-2, 5, 1) @ Matrix44.xyz_rotate(0.3, 0.5, 0.7),
+    ],
+    ids=["translate", "3d"],
+)
+def test_seed_points_are_transformed_like_boundary_vertices(extrusion, m):
+    vertices = [(2, 3), (10, 0), (10, 10)]
+    hatch = Hatch.new(dxfattribs={"extrusion": extrusion, "elevation": (0, 0, 4)})
+    path = hatch.paths.add_polyline_path(vertices)
+    hatch.set_seed_points(vertices)
+    hatch.transform(m)
+
+    assert len(hatch.seeds) == 3
+    for seed, (x, y, _) in zip(hatch.seeds, path.vertices):
+        assert seed == pytest.approx((x, y))
 
 
 class TestNonUniformPatternScaling:
