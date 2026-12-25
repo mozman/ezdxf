@@ -14,7 +14,6 @@ from .construct2d import *
 from .construct3d import *
 from .parametrize import *
 from .bspline import *
-from .bezier import *
 from .bezier_interpolation import *
 from .eulerspiral import *
 from .ucs import *

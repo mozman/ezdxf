@@ -1195,7 +1195,6 @@ Curves
     ApproxParamT
     Basis
     BSpline
-    Bezier
     Bezier3P
     Bezier4P
     Evaluator
@@ -1329,32 +1328,6 @@ Evaluator
 
     .. automethod:: divide
 
-
-
-Bezier
-------
-
-.. autoclass:: Bezier
-
-    .. autoattribute:: control_points
-
-    .. automethod:: params
-
-    .. automethod:: reverse
-
-    .. automethod:: transform
-
-    .. automethod:: approximate
-
-    .. automethod:: flattening
-
-    .. automethod:: point
-
-    .. automethod:: points
-
-    .. automethod:: derivative
-
-    .. automethod:: derivatives
 
 
 Bezier4P
