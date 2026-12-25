@@ -214,6 +214,12 @@ class TestNamedPlotStyles:
         stb.new_style("mozman", dict(description="ezdxf comment"))
         assert stb["mozman"].description == "ezdxf comment"
 
+    @pytest.mark.parametrize("name", ["Normal", "normal", "NORMAL"])
+    def test_can_not_replace_normal_style(self, stb, name):
+        with pytest.raises(ValueError):
+            stb.new_style(name, dict(description="replaced"))
+        assert stb["Normal"].description == ""
+
     def test_get_color(self, stb):
         style = stb.new_style("mozman2")
         style.color = (123, 17, 99)
