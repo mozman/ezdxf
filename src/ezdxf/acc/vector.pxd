@@ -24,6 +24,7 @@ cdef Vec2 v2_lerp(Vec2 a, Vec2 b, double factor)
 cdef Vec2 v2_ortho(Vec2 a, bint ccw)
 cdef Vec2 v2_project(Vec2 a, Vec2 b)
 cdef bint v2_isclose(Vec2 a, Vec2 b, double rel_tol, double abs_tol) except? -1
+cdef bint v2_is_finite(Vec2 a)
 
 
 cdef class Vec3:
@@ -48,4 +49,5 @@ cdef Vec3 v3_lerp(Vec3 a, Vec3 b, double factor)
 cdef Vec3 v3_ortho(Vec3 a, bint ccw)
 cdef Vec3 v3_project(Vec3 a, Vec3 b)
 cdef bint v3_isclose(Vec3 a, Vec3 b, double rel_tol, double abs_tol) except? -1
+cdef bint v3_is_finite(Vec3 a)
 

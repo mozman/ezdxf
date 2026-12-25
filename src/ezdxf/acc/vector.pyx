@@ -262,7 +262,7 @@ cdef class Vec2:
 
     @property
     def is_finite(self) -> bool:
-        return isfinite(self.x) and isfinite(self.y)
+        return v2_is_finite(self)
 
     @property
     def angle(self) -> float:
@@ -501,6 +501,10 @@ cdef bint v2_isclose(Vec2 a, Vec2 b, double rel_tol, double abs_tol) except? -1:
            isclose(a.y, b.y, rel_tol, abs_tol)
 
 
+cdef inline bint v2_is_finite(Vec2 a):
+    return isfinite(a.x) and isfinite(a.y)
+
+
 cdef class Vec3:
     """Immutable 3D vector class.
 
@@ -700,7 +704,7 @@ cdef class Vec3:
 
     @property
     def is_finite(self) -> bool:
-        return isfinite(self.x) and isfinite(self.y) and isfinite(self.z)
+        return v3_is_finite(self)
 
     def is_parallel(self, other: UVec, *, double rel_tol=REL_TOL,
                     double abs_tol = ABS_TOL) -> bool:
@@ -1019,6 +1023,10 @@ cdef bint v3_isclose(Vec3 a, Vec3 b, double rel_tol, double abs_tol) except? -1:
     return isclose(a.x, b.x, rel_tol, abs_tol) and \
            isclose(a.y, b.y, rel_tol, abs_tol) and \
            isclose(a.z, b.z, rel_tol, abs_tol)
+
+
+cdef inline bint v3_is_finite(Vec3 a):
+    return isfinite(a.x) and isfinite(a.y) and isfinite(a.z)
 
 
 def distance(p1: UVec, p2: UVec) -> float:

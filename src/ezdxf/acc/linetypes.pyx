@@ -5,7 +5,15 @@ from typing import Iterable, Iterator, TYPE_CHECKING
 from cpython.mem cimport PyMem_Malloc, PyMem_Free
 from libc.math cimport isfinite
 from libc.stdint cimport SIZE_MAX
-from .vector cimport Vec3, v3_isclose, v3_sub, v3_add, v3_mul, v3_magnitude
+from .vector cimport (
+    Vec3,
+    v3_isclose,
+    v3_sub,
+    v3_add,
+    v3_mul,
+    v3_magnitude,
+    v3_is_finite,
+)
 from ezdxf.render._linetypes import _normalize_dashes
 
 if TYPE_CHECKING:
@@ -24,7 +32,7 @@ cdef enum:
 
 
 cdef inline void _validate_finite(Vec3 vector) except *:
-    if not vector.is_finite:
+    if not v3_is_finite(vector):
         raise ValueError("coordinates must be finite")
 
 

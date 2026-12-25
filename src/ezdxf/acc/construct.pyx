@@ -21,6 +21,7 @@ from .vector cimport (
     isclose,
     Vec2,
     v2_isclose,
+    v2_is_finite,
     Vec3,
     v3_sub,
     v3_add,
@@ -362,7 +363,7 @@ cdef list _as_vec2_polygon(object polygon):
         return vertices
     for item in polygon:
         point = _as_vec2(item)
-        if not point.is_finite:
+        if not v2_is_finite(point):
             raise ValueError("vertices must have finite coordinates")
         vertices.append(point)
     return vertices
