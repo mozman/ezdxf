@@ -65,7 +65,15 @@ There are also many limitations:
    but not precisely. This behavior maybe will improve in the future.
 -  FIELDS are not evaluated by *ezdxf*.
 
-.. autoclass:: ezdxf.addons.MTextExplode(layout, doc=None, spacing_factor = 1.0)
+The default font metrics use isolated glyphs. This can increase the space
+between Arabic words and change the line breaks. Install ``ezdxf[rtl]`` and
+set ``use_harfbuzz=True`` to measure connected Arabic glyphs in TrueType fonts.
+Words with combining marks keep the default width to reduce the risk of
+overlap. This option changes the advances only. The CAD application still renders
+the original text. The drawing add-on and the text size tools use their
+existing metrics.
+
+.. autoclass:: ezdxf.addons.MTextExplode(layout, doc=None, spacing_factor = 1.0, *, use_harfbuzz=False)
 
     .. automethod:: explode
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 from typing import cast, Any, Optional, TYPE_CHECKING
 import math
+import unicodedata
 import ezdxf
 from ezdxf.entities import MText, DXFGraphic, Textstyle
 from ezdxf.enums import TextEntityAlignment
@@ -230,7 +231,8 @@ class MTextExplode(AbstractMTextRenderer):
     The `layout` argument defines the target layout  for "exploded" parts of the
     MTEXT entity. Use argument `doc` if the target layout has no DXF document assigned
     like virtual layouts.  The `spacing_factor` argument is an advanced tuning parameter
-    to scale the size of space chars.
+    to scale the size of space chars. Set `use_harfbuzz` to measure Arabic words
+    with contextual shaping. This option requires the `uharfbuzz` package.
 
     """
 
@@ -239,8 +241,15 @@ class MTextExplode(AbstractMTextRenderer):
         layout: GenericLayoutType,
         doc: Optional[Drawing] = None,
         spacing_factor: float = 1.0,
+        *,
+        use_harfbuzz: bool = False,
     ):
         super().__init__()
+        self._hb_fonts: Optional[dict] = None
+        if use_harfbuzz:
+            import uharfbuzz  # Fail early if the optional package is missing.
+
+            self._hb_fonts = {}
         self.layout: GenericLayoutType = layout
         self._doc = doc
         # scale the width of spaces by this factor:
@@ -254,13 +263,47 @@ class MTextExplode(AbstractMTextRenderer):
         self.current_base_attribs = get_base_attribs(mtext)
         return super().layout_engine(mtext)
 
+    def _word_width(self, text: str, ctx: MTextContext) -> float:
+        font = self.get_font(ctx)
+        if (
+            self._hb_fonts is None
+            or text.isascii()
+            or not isinstance(font, fonts.TrueTypeFont)
+            or not any(unicodedata.bidirectional(c) == "AL" for c in text)
+            # AutoCAD TEXT can advance combining marks more than HarfBuzz.
+            # Keep the original width to avoid overlapping adjacent words.
+            or any(unicodedata.combining(c) for c in text)
+        ):
+            return font.text_width(text)
+
+        import uharfbuzz as hb
+        from ezdxf.fonts.ttfonts import TTFontRenderer
+
+        cache = cast(TTFontRenderer, font.glyph_cache)
+        if cache not in self._hb_fonts:
+            # Use the same font data as the glyph cache, including fallback fonts.
+            reader = cache.font.reader
+            if reader is None or not hasattr(reader.file, "getvalue"):
+                return font.text_width(text)
+            data = reader.file.getvalue()
+            self._hb_fonts[cache] = hb.Font(hb.Face(data))
+        buf = hb.Buffer()
+        buf.add_str(text)
+        buf.guess_segment_properties()
+        hb.shape(self._hb_fonts[cache], buf)
+        positions = buf.glyph_positions
+        if not positions or any(g.codepoint == 0 for g in buf.glyph_infos):
+            return font.text_width(text)
+        advance = sum(p.x_advance for p in positions)
+        return advance * cache.get_scaling_factor(ctx.cap_height) * ctx.width_factor
+
     def word(self, text: str, ctx: MTextContext) -> tl.ContentCell:
         line_attribs = dict(self.current_base_attribs or {})
         line_attribs.update(get_color_attribs(ctx))
         text_attribs = dict(line_attribs)
         text_attribs.update(self.get_text_attribs(ctx))
         return tl.Text(
-            width=self.get_font(ctx).text_width(text),
+            width=self._word_width(text, ctx),
             height=ctx.cap_height,
             valign=tl.CellAlignment(ctx.align),
             stroke=self.get_stroke(ctx),

@@ -92,7 +92,7 @@ def create_source_dxf(output: Path) -> None:
     doc.saveas(output)
 
 
-def explode_dxf(source: Path, output: Path) -> None:
+def explode_dxf(source: Path, output: Path, use_harfbuzz: bool = False) -> None:
     doc = ezdxf.readfile(source)
     msp = doc.modelspace()
     fonts.build_system_font_cache()
@@ -101,7 +101,7 @@ def explode_dxf(source: Path, output: Path) -> None:
         raise RuntimeError(
             f"Expected DejaVu Sans, not {face!r}. Install DejaVuSans.ttf and rebuild font cache."
         )
-    with MTextExplode(msp) as xpl:
+    with MTextExplode(msp, use_harfbuzz=use_harfbuzz) as xpl:
         for entity in list(msp.query("MTEXT")):
             xpl.explode(entity)
     doc.saveas(output)
@@ -115,12 +115,15 @@ def main() -> None:
         default=Path("."),
         help="Directory for generated DXF files.",
     )
+    parser.add_argument(
+        "--harfbuzz", action="store_true", help="Measure Arabic words with uharfbuzz."
+    )
     args = parser.parse_args()
     args.outdir.mkdir(parents=True, exist_ok=True)
     source = args.outdir / "mtext_rtl_source.dxf"
     exploded = args.outdir / "mtext_rtl_exploded.dxf"
     create_source_dxf(source)
-    explode_dxf(source, exploded)
+    explode_dxf(source, exploded, args.harfbuzz)
     print(f"Created {source} and {exploded}")
 
 

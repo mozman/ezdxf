@@ -608,5 +608,35 @@ def test_rtl_word_wraps_with_latin_label_only_if_the_pair_fits():
     assert layout(11) == [3]
 
 
+def test_optional_harfbuzz_measures_arabic_without_changing_text():
+    pytest.importorskip("uharfbuzz")
+
+    def positions(use_harfbuzz, text="تفاصيل الجسر 250 mm"):
+        doc = ezdxf.new()
+        doc.styles.new("Test", dxfattribs={"font": "DejaVuSans.ttf"})
+        msp = doc.modelspace()
+        label = msp.add_mtext(
+            text,
+            dxfattribs={"style": "Test", "width": 100, "char_height": 3},
+        )
+        with MTextExplode(msp, use_harfbuzz=use_harfbuzz) as xp:
+            xp.explode(label)
+        return {e.dxf.text: e.dxf.insert.x for e in msp.query("TEXT")}
+
+    plain, shaped = positions(False), positions(True)
+    assert plain.keys() == shaped.keys() == {"تفاصيل", "الجسر", "250", "mm"}
+    assert 0 < shaped["تفاصيل"] < plain["تفاصيل"]
+    assert shaped["250"] < plain["250"]
+    assert shaped["mm"] - shaped["250"] == pytest.approx(plain["mm"] - plain["250"])
+
+    marked = "تَفَاصِيلُ التَّسْلِيحِ"
+    assert positions(True, marked) == positions(False, marked)
+
+
+def test_arabic_label_with_arabic_indic_measurement():
+    lines, _ = _explode_lines("عرض الجسر ٢٥٠ مم", char_height=3, width=95)
+    assert lines == [["مم", "٢٥٠", "الجسر", "عرض"]]
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
