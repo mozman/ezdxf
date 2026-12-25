@@ -251,6 +251,9 @@ class TestNamedPlotStyles:
         style.set_lineweight(0.0)
         assert stb.get_lineweight("mozman4") is None
 
+    def test_get_lineweight_of_normal_style(self, stb):
+        assert stb.get_lineweight("Normal") is None
+
     def test_get_lineweight_index(self, stb):
         assert stb.get_lineweight_index(0.50) == 13
 
@@ -414,6 +417,10 @@ class TestSTBImport:
         assert style.end_style == END_STYLE_SQUARE
         assert style.join_style == JOIN_STYLE_ROUND
         assert style.fill_style == FILL_STYLE_SOLID
+
+    def test_get_lineweight(self, stb):
+        assert stb.get_lineweight("Normal") is None
+        assert math.isclose(stb.get_lineweight("mozman"), 0.13, abs_tol=1e-6)
 
     def test_mozman(self, stb):
         """All attribs are user defined."""

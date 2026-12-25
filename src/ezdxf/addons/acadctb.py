@@ -506,6 +506,7 @@ class NamedPlotStyles(PlotStyleTable):
                 "name": "Normal",
                 "localized_name": "Normal",
             },
+            parent=self,
         )
         self._styles: dict[str, PlotStyle] = {"Normal": normal}
 
@@ -611,7 +612,7 @@ class NamedPlotStyles(PlotStyleTable):
     def load_styles(self, styles):
         for index, style in styles.items():
             index = int(index)
-            style = PlotStyle(index, style)
+            style = PlotStyle(index, style, parent=self)
             style.color_type = COLOR_ACI
             self._styles[style.name] = style
 
