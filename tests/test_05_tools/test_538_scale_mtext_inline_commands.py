@@ -100,6 +100,15 @@ def test_scaled_height_preserves_precision(text, factor, expected):
     assert scale_mtext_inline_commands(text, factor) == expected
 
 
+@pytest.mark.parametrize("factor", [1, 1.0, -1.0])
+@pytest.mark.parametrize(
+    "text",
+    [r"\H123456789012345;", r"\H2.50;", r"\H2.5e+03;", r"\H-100;", r"\H1.2.3;"],
+)
+def test_factor_one_does_not_change_the_content(text, factor):
+    assert scale_mtext_inline_commands(text, factor) == text
+
+
 def test_does_not_scale_text_after_an_escaped_backslash():
     assert scale_mtext_inline_commands(r"\\H100", 2.0) == r"\\H100"
     assert scale_mtext_inline_commands(r"\\\H100;", 2.0) == r"\\\H200;"

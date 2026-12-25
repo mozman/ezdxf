@@ -18,6 +18,7 @@ from ezdxf.math import (
     UCS,
     intersection_ray_ray_3d,
 )
+from ezdxf.math.typesafe_vectors import as_non_null_vec3, as_vec3
 from ezdxf.render.mesh import MeshVertexMerger, MeshTransformer
 
 
@@ -793,16 +794,26 @@ def cylinder(
         top_radius = radius
 
     if math.isclose(top_radius, 0.0):  # pyramid/cone
-        return cone(count=count, radius=radius, apex=top_center)
+        return cone(count=count, radius=radius, apex=top_center, caps=caps)
 
     base_profile = list(circle(count, radius, close=True))
     top_profile = list(translate(circle(count, top_radius, close=True), top_center))
+    if Vec3(top_center).z < 0.0:  # reversed for correct outside pointing normals
+        base_profile.reverse()
+        top_profile.reverse()
     return from_profiles_linear(
         [base_profile, top_profile],
         close=False,
         quads=True,
         caps=caps,
     )
+
+
+def _ucs_from_heading(origin: Vec3, heading: Vec3) -> UCS:
+    uy = Z_AXIS.cross(heading)
+    if uy.magnitude == 0.0:
+        return UCS(origin=origin, ux=X_AXIS, uz=heading)
+    return UCS(origin=origin, uy=uy, uz=heading)
 
 
 def cylinder_2p(
@@ -836,11 +847,7 @@ def cylinder_2p(
             "cylinder orientation cannot be detected (base center == top center)"
         )
     mesh = cylinder(count, radius, top_center=(0, 0, heading.magnitude), caps=caps)
-    try:
-        ucs = UCS(origin=origin, uy=Z_AXIS.cross(heading), uz=heading)
-    except ZeroDivisionError:
-        # heading vector is parallel to the z-axis
-        ucs = UCS(origin=origin, ux=X_AXIS, uz=heading)
+    ucs = _ucs_from_heading(origin, heading)
     mesh.transform(ucs.matrix)
     return mesh
 
@@ -984,6 +991,8 @@ def cone(
     """
     mesh = MeshVertexMerger()
     base_circle = list(circle(count, radius, close=True))
+    if Vec3(apex).z < 0.0:  # reversed for correct outside pointing normals
+        base_circle.reverse()
     for p1, p2 in zip(base_circle, base_circle[1:]):
         mesh.add_face([p1, p2, apex])
     if caps:
@@ -1023,11 +1032,7 @@ def cone_2p(
         )
 
     mesh = cone(count, radius, apex=(0, 0, heading.magnitude), caps=caps)
-    try:
-        ucs = UCS(origin=origin, uy=Z_AXIS.cross(heading), uz=heading)
-    except ZeroDivisionError:
-        # heading vector is parallel to the z-axis
-        ucs = UCS(origin=origin, ux=X_AXIS, uz=heading)
+    ucs = _ucs_from_heading(origin, heading)
     mesh.transform(ucs.matrix)
     return mesh
 
@@ -1250,7 +1255,11 @@ def _tri_connection_faces(
         v1_prev = v1
 
 
-def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
+def _reference_frame_z(heading_vec: Vec3, origin_vec: Vec3, uy: Vec3) -> UCS:
+    return UCS(uy=uy, uz=heading_vec, origin=origin_vec)
+
+
+def reference_frame_z(heading: UVec, origin: UVec = NULLVEC) -> UCS:
     """Returns a reference frame as UCS from the given heading and the
     WCS z-axis as reference "up" direction.
     The z-axis of the reference frame is pointing in heading direction, the
@@ -1267,10 +1276,17 @@ def reference_frame_z(heading: Vec3, origin: Vec3 = NULLVEC) -> UCS:
         origin: new UCS origin
 
     Raises:
-        ZeroDivisionError: heading is parallel to WCS Z_AXIS
+        TypeError: heading or origin is not a point compatible object
+        ValueError: heading is a null vector, heading or origin has non-finite
+            coordinates, or heading is parallel to the WCS z-axis
 
     """
-    return UCS(uy=Z_AXIS.cross(heading), uz=heading, origin=origin)
+    heading_vec = as_non_null_vec3(heading, "heading")
+    origin_vec = as_vec3(origin, "origin")
+    uy = Z_AXIS.cross(heading_vec)
+    if uy.magnitude == 0.0:
+        raise ValueError("heading must not be parallel to the WCS z-axis")
+    return _reference_frame_z(heading_vec, origin_vec, uy)
 
 
 def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
@@ -1282,10 +1298,10 @@ def reference_frame_ext(frame: UCS, origin: Vec3 = NULLVEC) -> UCS:
         origin: new UCS origin
 
     """
-    try:  # preserve x-axis
-        return UCS(uy=Z_AXIS.cross(frame.ux), uz=Z_AXIS, origin=origin)
-    except ZeroDivisionError:  # preserve y-axis
-        return UCS(ux=frame.uy.cross(Z_AXIS), uz=Z_AXIS, origin=origin)
+    uy = Z_AXIS.cross(frame.ux)
+    if uy.magnitude != 0.0:  # preserve x-axis
+        return UCS(uy=uy, uz=Z_AXIS, origin=origin)
+    return UCS(ux=frame.uy.cross(Z_AXIS), uz=Z_AXIS, origin=origin)  # preserve y-axis
 
 
 def _intersect_rays(
@@ -1317,7 +1333,7 @@ def _intersection_profiles(
     return profiles
 
 
-def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
+def make_next_reference_frame(frame: UCS, heading: UVec, origin: UVec) -> UCS:
     """Returns the following reference frame next to the current reference
     `frame`.
 
@@ -1326,24 +1342,30 @@ def make_next_reference_frame(frame: UCS, heading: Vec3, origin: Vec3) -> UCS:
         heading: z-axis direction of the following frame in WCS
         origin: origin of the following reference frame
 
+    Raises:
+        TypeError: heading or origin is not a point compatible object
+        ValueError: heading is a null vector, or heading or origin has
+            non-finite coordinates
+
     """
-    heading = heading.normalize()
+    heading_vec = as_non_null_vec3(heading, "heading").normalize()
+    origin_vec = as_vec3(origin, "origin")
     # The expected y-axis is the y-axis of the current frame after the bend from the
     # current heading to the next heading, without a twist around the heading:
     expected_uy = frame.uy
-    cos_bend = frame.uz.dot(heading)
+    cos_bend = frame.uz.dot(heading_vec)
     if not math.isclose(cos_bend, -1.0):  # is not a U-turn
-        factor = expected_uy.dot(heading) / (1.0 + cos_bend)
-        expected_uy -= (frame.uz + heading) * factor
-    try:
-        next_frame = reference_frame_z(heading, origin)
-    except ZeroDivisionError:
-        # heading vector is parallel to the Z_AXIS
-        return UCS(origin=origin, uy=expected_uy, uz=heading)
+        factor = expected_uy.dot(heading_vec) / (1.0 + cos_bend)
+        expected_uy -= (frame.uz + heading_vec) * factor
+    uy = Z_AXIS.cross(heading_vec)
+    if uy.magnitude == 0.0:
+        # heading vector is parallel to the WCS z-axis
+        return UCS(origin=origin_vec, uy=expected_uy, uz=heading_vec)
+    next_frame = _reference_frame_z(heading_vec, origin_vec, uy)
     # reverse y-axis if the next frame y-axis has opposite orientation to the
     # expected y-axis:
     if next_frame.uy.dot(expected_uy) < 0:
-        next_frame = UCS(origin=origin, uz=next_frame.uz, uy=-next_frame.uy)
+        next_frame = UCS(origin=origin_vec, uz=next_frame.uz, uy=-next_frame.uy)
     return next_frame
 
 

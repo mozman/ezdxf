@@ -9,8 +9,9 @@
 	- REMOVE: `ezdxf.math.clustering` module
 	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
 	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
-	- BUGFIX: dimlines add-on: strip the trailing zeros of a dimension text
-		- {{pr 1565}}
+	- CHANGE: `OCS` and `UCS` validate inputs and reject degenerate vectors with `ValueError`
+	- CHANGE: `UCS.copy()` preserves transformations applied by `UCS.transform()`
+	- BUGFIX: Fix orientation of `UCS.from_y_axis_and_point_in_yz()`
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
 	- BUGFIX: xclip: apply the clip boundary transform to the clipping path
@@ -108,6 +109,8 @@
 		- {{pr 1556}}
 	- BUGFIX: Fix twisted and inverted profiles in `forms.sweep()`
 		- {{pr 1557}}
+	- BUGFIX: Fix inside-out `cone()` and `cylinder()` and pass caps to `cone()`
+		- {{pr 1564}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)

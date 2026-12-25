@@ -10,6 +10,7 @@ from ezdxf.math import Vec2, Vec3
 from ezdxf.math.typesafe_vectors import (
     as_vec2,
     as_vec3,
+    as_non_null_vec3,
     as_vec2_array,
     as_vec3_array,
 )
@@ -96,6 +97,50 @@ class TestAsVec3:
     def test_rejects_invalid_point_types(self, point):
         with pytest.raises(TypeError):
             as_vec3(point)
+
+
+class TestAsNonNullVec3:
+    @pytest.mark.parametrize(
+        "point, expected",
+        [
+            ((1, 2, 3), Vec3(1, 2, 3)),
+            ((1, 2), Vec3(1, 2)),
+            (Vec3(3, 4, 5), Vec3(3, 4, 5)),
+            ((1e-200, 0, 0), Vec3(1e-200, 0, 0)),
+            ((1e-308, 0, 0), Vec3(1e-308, 0, 0)),
+            ((1e-320, 0, 0), Vec3(1e-320, 0, 0)),
+            ((1e308, 0, 0), Vec3(1e308, 0, 0)),
+        ],
+    )
+    def test_accepts_non_null_point_compatible_objects(self, point, expected):
+        result = as_non_null_vec3(point, "axis")
+        assert type(result) is Vec3
+        assert result == expected
+
+    def test_accepts_custom_default_argument_name(self):
+        with pytest.raises(ValueError, match="^point must not be a null vector$"):
+            as_non_null_vec3((0, 0, 0))
+
+    def test_rejects_null_vector_with_custom_argument_name(self):
+        with pytest.raises(ValueError, match="^axis must not be a null vector$"):
+            as_non_null_vec3((0, 0, 0), "axis")
+
+    @pytest.mark.parametrize(
+        "point",
+        [
+            (math.nan, 0, 0),
+            (0, math.inf, 0),
+            (0, 0, -math.inf),
+        ],
+    )
+    def test_rejects_non_finite_coordinates(self, point):
+        with pytest.raises(ValueError, match="^axis must have finite coordinates$"):
+            as_non_null_vec3(point, "axis")
+
+    @pytest.mark.parametrize("point", ["12", None, 1.0, object()])
+    def test_rejects_invalid_point_types(self, point):
+        with pytest.raises(TypeError):
+            as_non_null_vec3(point)
 
 
 class TestAsVec2Array:

@@ -161,6 +161,40 @@ def test_from_profiles_splines():
     assert len(mesh.faces) == 146  # 12 (circle) * 12 + 2
 
 
+def signed_volume(mesh) -> float:
+    # The volume is positive if all face normals point outwards.
+    volume = 0.0
+    for face in mesh.faces_as_vertices():
+        first, *others = face
+        for a, b in zip(others, others[1:]):
+            volume += first.dot(a.cross(b)) / 6.0
+    return volume
+
+
+@pytest.mark.parametrize("caps", [True, False])
+@pytest.mark.parametrize("x, y", [(0, 0), (1, 2)])
+@pytest.mark.parametrize("top_radius", [None, 1, 0])
+def test_cylinder_normals_point_outwards(x, y, top_radius, caps):
+    up = forms.cylinder(12, 2, top_radius, top_center=(x, y, 3), caps=caps)
+    down = forms.cylinder(12, 2, top_radius, top_center=(x, y, -3), caps=caps)
+    assert signed_volume(up) > 0.0
+    assert signed_volume(down) == pytest.approx(signed_volume(up))
+
+
+@pytest.mark.parametrize("caps", [True, False])
+@pytest.mark.parametrize("x, y", [(0, 0), (1, 2)])
+def test_cone_normals_point_outwards(x, y, caps):
+    up = forms.cone(12, 2, apex=(x, y, 3), caps=caps)
+    down = forms.cone(12, 2, apex=(x, y, -3), caps=caps)
+    assert signed_volume(up) > 0.0
+    assert signed_volume(down) == pytest.approx(signed_volume(up))
+
+
+def test_cylinder_with_top_radius_0_supports_caps():
+    assert len(forms.cylinder(12, 2, top_radius=0).faces) == 13
+    assert len(forms.cylinder(12, 2, top_radius=0, caps=False).faces) == 12
+
+
 def test_cone():
     mesh = forms.cone(12, 2, apex=(0, 0, 3))
     assert len(mesh.vertices) == 13
@@ -269,8 +303,67 @@ class TestReferenceFrame:
 
     @pytest.mark.parametrize("n", [Vec3(0, 0, 1), Vec3(0, 0, -1)])
     def test_ref_z_in_z_axis_raise_exception(self, n):
-        with pytest.raises(ZeroDivisionError):
+        with pytest.raises(ValueError):
             forms.reference_frame_z(n)
+
+    @pytest.mark.parametrize(
+        "heading",
+        [
+            Vec3(0, 0, 0),
+            Vec3(math.nan, 0, 0),
+            Vec3(0, math.inf, 0),
+        ],
+    )
+    def test_ref_z_invalid_heading_raises_value_error(self, heading):
+        with pytest.raises(ValueError):
+            forms.reference_frame_z(heading)
+
+    @pytest.mark.parametrize(
+        "origin",
+        [
+            Vec3(math.nan, 0, 0),
+            Vec3(0, math.inf, 0),
+            Vec3(0, 0, -math.inf),
+        ],
+    )
+    def test_ref_z_invalid_origin_raises_value_error(self, origin):
+        with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
+            forms.reference_frame_z(Vec3(1, 0, 0), origin)
+
+    def test_make_next_reference_frame_subnormal_heading(self):
+        frame = forms.make_next_reference_frame(
+            UCS(), Vec3(1e-320, 0, 0), Vec3(0, 0, 0)
+        )
+        assert all(math.isfinite(value) for value in frame.matrix)
+        assert frame.ux.isclose((0, 0, -1))
+        assert frame.uy.isclose((0, 1, 0))
+        assert frame.uz.isclose((1, 0, 0))
+
+    def test_make_next_reference_frame_huge_heading(self):
+        frame = forms.make_next_reference_frame(
+            UCS(), Vec3(1.5e308, 1.5e308, 0), Vec3(0, 0, 0)
+        )
+        expected = forms.make_next_reference_frame(UCS(), Vec3(1, 1, 0), Vec3(0, 0, 0))
+        assert all(math.isfinite(value) for value in frame.matrix)
+        assert frame.ux.isclose(expected.ux)
+        assert frame.uy.isclose(expected.uy)
+        assert frame.uz.isclose(expected.uz)
+
+    @pytest.mark.parametrize(
+        "heading, message",
+        [
+            (Vec3(0, 0, 0), "^heading must not be a null vector$"),
+            (Vec3(math.nan, 0, 0), "^heading must have finite coordinates$"),
+            (Vec3(0, math.inf, 0), "^heading must have finite coordinates$"),
+        ],
+    )
+    def test_make_next_reference_frame_invalid_heading(self, heading, message):
+        with pytest.raises(ValueError, match=message):
+            forms.make_next_reference_frame(UCS(), heading, Vec3(0, 0, 0))
+
+    def test_make_next_reference_frame_invalid_origin(self):
+        with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
+            forms.make_next_reference_frame(UCS(), Vec3(1, 0, 0), Vec3(math.nan, 0, 0))
 
     def test_ref_ext_preserve_x(self):
         frame = UCS()

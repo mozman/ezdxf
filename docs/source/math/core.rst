@@ -357,6 +357,8 @@ UCS Class
 
     .. autoattribute:: uz
 
+    .. autoattribute:: origin
+
     .. autoattribute:: is_cartesian
 
     .. automethod:: copy
@@ -378,6 +380,10 @@ UCS Class
     .. automethod:: points_to_ocs
 
     .. automethod:: to_ocs_angle_deg
+
+    .. automethod:: to_ocs_angle_rad
+
+    .. automethod:: ucs_direction_to_ocs_direction
 
     .. automethod:: transform
 
