@@ -31,6 +31,7 @@ from ezdxf.entities import (
     LWPolyline,
     Polyline,
 )
+from ezdxf.entities.pattern import Pattern
 from ezdxf.entities.polygon import DXFPolygon
 from ezdxf.entities.boundary_paths import (
     PolylinePath,
@@ -200,8 +201,21 @@ def _flip_polyline2d(polyline: Polyline) -> None:
 def _flip_polygon(polygon: DXFPolygon) -> None:
     for p in polygon.paths:
         _flip_boundary_path(p)
+    if polygon.pattern:
+        _flip_pattern(polygon.pattern)
+        polygon.dxf.pattern_angle = -polygon.dxf.pattern_angle % 360.0
+    if polygon.dxf.hasattr("offset_vector"):  # MPOLYGON
+        polygon.dxf.offset_vector = _flip_2d_vertex(Vec2(polygon.dxf.offset_vector))
     _flip_elevation(polygon.dxf)
     polygon.dxf.discard("extrusion")
+
+
+def _flip_pattern(pattern: Pattern) -> None:
+    # The pattern lines are defined in OCS like the boundary paths.
+    for line in pattern.lines:
+        line.angle = _flip_deg_angle(line.angle) % 360.0
+        line.base_point = _flip_2d_vertex(line.base_point)
+        line.offset = _flip_2d_vertex(line.offset)
 
 
 @singledispatch

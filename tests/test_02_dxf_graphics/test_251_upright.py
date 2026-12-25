@@ -19,6 +19,7 @@ from ezdxf.entities import (
     MPolygon,
 )
 from ezdxf.math import Z_AXIS, Matrix44, OCS, OCSTransform, Vec3
+from ezdxf.render import hatching
 
 
 @pytest.mark.parametrize(
@@ -275,6 +276,54 @@ def test_upright_full_ellipse_edge(cls, start, end):
 
     upright(hatch)
     assert math.isclose(edge.construction_tool().param_span, math.tau)
+
+
+def rendered_pattern_lines(polygon):
+    # The jiggle offset is applied in OCS and would change by flipping the OCS.
+    lines = hatching.hatch_entity(polygon, jiggle_origin=False)
+    # The start- and end point of a solid line can be swapped.
+    return sorted(sorted((s.round(6).xyz, e.round(6).xyz)) for s, e in lines)
+
+
+@pytest.mark.parametrize("cls", [Hatch, MPolygon])
+@pytest.mark.parametrize("name", ["ANSI31", "ANSI33", "BRICK", "AR-CONC"])
+@pytest.mark.parametrize("angle", [0, 30, 200])
+def test_upright_keeps_the_hatch_pattern(cls, name, angle):
+    polygon = cls.new(dxfattribs={"elevation": (0, 0, 4), "extrusion": (0, 0, -1)})
+    polygon.set_pattern_fill(name, scale=0.5, angle=angle)
+    polygon.paths.add_polyline_path([(1.1, 2.3), (31.7, 3.1), (28.3, 24.9)])
+    if cls is MPolygon:
+        polygon.dxf.offset_vector = (7, 3)
+    before = rendered_pattern_lines(polygon)
+    assert len(before) > 0
+
+    upright(polygon)
+    after = rendered_pattern_lines(polygon)
+    assert len(after) == len(before)
+    for (s0, e0), (s1, e1) in zip(before, after):
+        assert s1 == pytest.approx(s0, abs=1e-5)
+        assert e1 == pytest.approx(e0, abs=1e-5)
+
+
+def test_upright_mirrors_the_pattern_definition():
+    hatch = Hatch.new(dxfattribs={"extrusion": (0, 0, -1), "pattern_angle": 30})
+    hatch.set_pattern_definition([(75, (1, 2), (-3, 4), (1, -0.5))])
+
+    upright(hatch)
+    line = hatch.pattern.lines[0]
+    assert line.angle == pytest.approx(105)
+    assert line.base_point.isclose((-1, 2))
+    assert line.offset.isclose((3, 4))
+    assert line.dash_length_items == [1, -0.5]
+    assert hatch.dxf.pattern_angle == pytest.approx(330)
+
+
+def test_upright_mpolygon_offset_vector():
+    polygon = MPolygon.new(
+        dxfattribs={"extrusion": (0, 0, -1), "offset_vector": (7, 3)}
+    )
+    upright(polygon)
+    assert Vec3(polygon.dxf.offset_vector).isclose((-7, 3))
 
 
 def test_upright_insert():
