@@ -326,14 +326,18 @@ class AbstractMTextRenderer(abc.ABC):
         if not tokens:
             return cells, 0
 
-        has_rtl = any(
-            (token.type == TokenType.WORD and _bidi.has_rtl(token.data))
-            or (
-                token.type == TokenType.STACK
-                and (_bidi.has_rtl(token.data[0]) or _bidi.has_rtl(token.data[1]))
-            )
-            for token in tokens
-        )
+        # Scan paragraph tokens once; pure ASCII and LTR-only paragraphs bypass
+        # UAX #9 resolution and preserve all characters unchanged.
+        has_rtl = False
+        for token in tokens:
+            if token.type == TokenType.WORD:
+                if _bidi.has_rtl(token.data):
+                    has_rtl = True
+                    break
+            elif token.type == TokenType.STACK:
+                if _bidi.has_rtl(token.data[0]) or _bidi.has_rtl(token.data[1]):
+                    has_rtl = True
+                    break
         if not has_rtl:
             for token in tokens:
                 ctx = token.ctx
@@ -390,6 +394,10 @@ class AbstractMTextRenderer(abc.ABC):
                 cells.append(glue)
 
         def append_word_runs(word_text: str, start: int, ctx: MTextContext) -> None:
+            # Keep exact UAX #9 level boundaries before L2 line reordering so
+            # nested embeddings (e.g. levels 0, 2, 1 -> visual 0, 1, 2) reorder
+            # accurately; splitting a single token can produce multiple TEXT
+            # cells at level transitions.
             if not word_text:
                 return
             run_start = 0

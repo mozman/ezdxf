@@ -988,23 +988,22 @@ class Paragraph(Container):
         """
 
         def new_line(width: float) -> AbstractLine:
-            line_obj: AbstractLine
             if align in (ParagraphAlignment.LEFT, ParagraphAlignment.JUSTIFIED):
                 indent = self._indent_first if first else self._indent_left
                 tab_stops = shift_tab_stops(self._tab_stops, -indent, width)
-                line_obj = (
-                    LeftLine(width, tab_stops)
+                return (
+                    LeftLine(width, tab_stops, base_bidi_level=self._base_bidi_level)
                     if align == ParagraphAlignment.LEFT
-                    else JustifiedLine(width, tab_stops)
+                    else JustifiedLine(
+                        width, tab_stops, base_bidi_level=self._base_bidi_level
+                    )
                 )
             elif align == ParagraphAlignment.RIGHT:
-                line_obj = RightLine(width)
+                return RightLine(width, base_bidi_level=self._base_bidi_level)
             elif align == ParagraphAlignment.CENTER:
-                line_obj = CenterLine(width)
+                return CenterLine(width, base_bidi_level=self._base_bidi_level)
             else:
                 raise LayoutError(align)
-            line_obj._base_bidi_level = self._base_bidi_level
-            return line_obj
 
         cells: list[Cell] = normalize_cells(self._cells)
         cells = group_non_breakable_cells(cells)
@@ -1458,11 +1457,12 @@ class AppendType(enum.IntEnum):
 class AbstractLine(ContentCell):  # ABC
     has_tab_support = False
 
-    def __init__(self, width: float):
+    def __init__(self, width: float, base_bidi_level: int = 0):
         super().__init__(width=width, height=0, valign=CellAlignment.BOTTOM)
         self._cells: list[LineCell] = []
         self._current_offset: float = 0.0
-        self._base_bidi_level: int = 0
+        self._base_bidi_level: int = int(base_bidi_level)
+        self._has_bidi_cells: bool = bool(self._base_bidi_level)
 
     def __iter__(self):
         return self.flatten()
@@ -1483,10 +1483,20 @@ class AbstractLine(ContentCell):  # ABC
     def has_content(self):
         return bool(self._cells)
 
+    def _track_bidi_cell(self, cell: Cell) -> None:
+        """Cache whether this line contains any non-zero bidi levels.
+
+        Callers must assign ``cell.bidi_level`` (and child levels inside any
+        ``RigidConnection``) before appending the cell to a line.
+        """
+        if not self._has_bidi_cells:
+            if isinstance(cell, RigidConnection):
+                self._has_bidi_cells = any(c.bidi_level != 0 for c in cell)
+            elif cell.bidi_level != 0:
+                self._has_bidi_cells = True
+
     def _has_bidi(self) -> bool:
-        if self._base_bidi_level != 0:
-            return True
-        return any(cell.bidi_level != 0 for cell in self.flatten())
+        return self._has_bidi_cells
 
     def _visual_layout(self) -> list[tuple[Cell, float]]:
         """Return flattened ``(cell, visual_offset)`` pairs without mutating stored cells."""
@@ -1615,13 +1625,19 @@ class AbstractLine(ContentCell):  # ABC
 class LeftLine(AbstractLine):
     has_tab_support = True
 
-    def __init__(self, width: float, tab_stops: Optional[Sequence[TabStop]] = None):
-        super().__init__(width=width)
+    def __init__(
+        self,
+        width: float,
+        tab_stops: Optional[Sequence[TabStop]] = None,
+        base_bidi_level: int = 0,
+    ):
+        super().__init__(width=width, base_bidi_level=base_bidi_level)
         self._tab_stops = tab_stops or []  # tab stops relative to line start
 
     def _append_line_cell(
         self, cell: Cell, offset: float, locked: bool = False
     ) -> None:
+        self._track_bidi_cell(cell)
         self._cells.append(LineCell(cell, offset, locked))
 
     def append(self, cell: Cell) -> AppendType:
@@ -1794,12 +1810,14 @@ class NoTabLine(AbstractLine):
             cell = cell.to_space()
         width = cell.total_width
         if self._current_offset + width < self.line_width:
+            self._track_bidi_cell(cell)
             self._cells.append(LineCell(cell, self._current_offset, False))
             self._current_offset += width
             return AppendType.SUCCESS
         if len(self._cells) == 0:
             # single cell is too wide for a line,
             # forced rendering with oversize
+            self._track_bidi_cell(cell)
             self._cells.append(LineCell(cell, 0, False))
             return AppendType.FORCED
         return AppendType.FAIL

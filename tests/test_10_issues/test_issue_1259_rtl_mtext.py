@@ -1,8 +1,11 @@
 #  License: MIT License
 
+import unicodedata
 import pytest
 import ezdxf
 from ezdxf.addons import MTextExplode
+from ezdxf.addons.drawing import RenderContext
+from ezdxf.addons.drawing.mtext_complex import ComplexMTextRenderer
 from ezdxf.tools import _bidi
 from ezdxf.tools import text_layout as tl
 from ezdxf.tools.text_size import WordSizeDetector, mtext_size
@@ -95,20 +98,278 @@ def test_bidi_isolating_run_sequence_and_explicit_levels():
 
 
 def test_explicit_controls_stripped_and_zwj_preserved():
+    # Explicit RTL override activates bidi and strips controls.
     lines, _ = _explode_lines("\u202e123\u202c", char_height=1.0, width=100.0)
     assert lines == [["321"]]
 
-    # LTR-only controls and controls inside stacked fractions are also stripped.
-    lines_ltr, _ = _explode_lines("\u202aABC\u202c", char_height=1.0, width=100.0)
-    assert lines_ltr == [["ABC"]]
+    # Controls inside stacked fractions in an RTL paragraph are stripped.
     texts_stack, _ = _explode_entities(
         "שלום \\S\u202a1\u202c/\u202a2\u202c;", char_height=1.0, width=100.0
     )
     assert {e.dxf.text for e in texts_stack} == {"שלום", "1", "2"}
 
-    zwj_word = "ש\u200dל"
-    lines_zwj, _ = _explode_lines(f"Say {zwj_word}", char_height=1.0, width=100.0)
-    assert lines_zwj == [["Say", zwj_word]]
+    # Backward compatibility: pure-LTR paragraphs with LRM/RLM/ALM/LRE or
+    # standalone Arabic-Indic digits (AN) stay on the unchanged LTR path.
+    assert _explode_lines("Beam\u200e B-12", char_height=1.0, width=100.0)[0] == [
+        ["Beam\u200e", "B-12"]
+    ]
+    assert _explode_lines("Beam\u200f B-12", char_height=1.0, width=100.0)[0] == [
+        ["Beam\u200f", "B-12"]
+    ]
+    assert _explode_lines("Beam\u061c B-12", char_height=1.0, width=100.0)[0] == [
+        ["Beam\u061c", "B-12"]
+    ]
+    assert _explode_lines("\u202aABC\u202c", char_height=1.0, width=100.0)[0] == [
+        ["\u202aABC\u202c"]
+    ]
+    assert _explode_lines("Beam ١٢٣٤", char_height=1.0, width=100.0)[0] == [
+        ["Beam", "١٢٣٤"]
+    ]
+
+    # Shaping joiners (ZWJ, ZWNJ) are preserved in bidi-activated paragraphs.
+    zwj_word = "تس\u200dليح"
+    zwnj_word = "می\u200cخواهم"
+    lines_zwj, _ = _explode_lines(
+        f"{zwj_word} {zwnj_word} B-12", char_height=1.0, width=100.0
+    )
+    assert lines_zwj == [["B-12", zwnj_word, zwj_word]]
+
+
+def test_unicode_bidi_tables_completeness_and_symmetry():
+    assert _bidi.UNICODE_TABLES_VERSION == "16.0.0"
+    assert len(_bidi._OPEN_TO_CLOSE) == 64
+    assert len(_bidi._CLOSE_TO_OPEN) == 64
+    assert len(_bidi._MIRROR_MAP) == 428
+    # Specific math/operator mirrors from Unicode BidiMirroring.txt
+    assert _bidi.mirror_neutral_rtl("\u2215") == "\u29f5"
+    assert _bidi.mirror_neutral_rtl("\u223c") == "\u223d"
+    assert _bidi.mirror_neutral_rtl("\u2243") == "\u22cd"
+    for ch, mirrored in _bidi._MIRROR_MAP.items():
+        assert _bidi._MIRROR_MAP[mirrored] == ch
+        # Skip code points unassigned in older Python unicodedata (e.g. U+2E55..U+2E5C on Python 3.10)
+        if unicodedata.category(ch) != "Cn":
+            assert unicodedata.mirrored(ch) == 1
+
+
+@pytest.mark.parametrize(
+    "text,base_arg,exp_base,exp_levels,exp_order",
+    [
+        # Nested brackets (Unicode BidiCharacterTest.txt line 42)
+        (
+            "\u05d0\u05d1(\u05d2\u05d3[&ef].)\u0067\u0068",
+            0,
+            0,
+            [1, 1, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            [1, 0, 2, 4, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13],
+        ),
+        # Overrides mixed with isolates (BidiCharacterTest.txt line 59)
+        (
+            "\u202ea\u202ab\u202c\u2066c\u2069\u202ad\u202ce\u202c",
+            None,
+            0,
+            [None, 1, None, 2, None, 1, 2, 1, None, 2, None, 1, None],
+            [11, 9, 7, 6, 5, 3, 1],
+        ),
+        # FSI + LRO + RLE mixed (BidiCharacterTest.txt line 61)
+        (
+            "\u202d\u05d0\u202b\u05d1\u202c\u2068\u05d2\u2069\u202b\u05d3\u202c\u05d4\u202c",
+            None,
+            1,
+            [None, 2, None, 3, None, 2, 3, 2, None, 3, None, 2, None],
+            [1, 3, 5, 6, 7, 9, 11],
+        ),
+        # NSM after closing bracket (BidiCharacterTest.txt line 87)
+        (
+            "\u0661(\u0662)\u0331",
+            0,
+            0,
+            [2, 1, 2, 1, 1],
+            [4, 3, 2, 1, 0],
+        ),
+        # Unmatched isolate initiator (BidiCharacterTest.txt line 127)
+        (
+            "\u05d0\u2067\u202aA",
+            1,
+            1,
+            [1, 1, None, 4],
+            [3, 1, 0],
+        ),
+        # L1 reset before segment separator TAB (BidiCharacterTest.txt line 254)
+        (
+            "\u0661\t(\u0662)",
+            None,
+            0,
+            [2, 0, 1, 2, 1],
+            [0, 1, 4, 3, 2],
+        ),
+        # Unmatched PDI (BidiCharacterTest.txt line 267)
+        (
+            "\u0661\u2069(\u0662)",
+            None,
+            0,
+            [2, 1, 1, 2, 1],
+            [4, 3, 2, 1, 0],
+        ),
+        # UAX #9 X6: BN exempt from RLO override (BidiTest.txt line 34605 / 67006)
+        (
+            "\u202e\u200b\u202c0",
+            0,
+            0,
+            [None, None, None, 0],
+            [3],
+        ),
+        (
+            "\u05d0+\u202e\u200b",
+            0,
+            0,
+            [1, 0, None, None],
+            [0, 1],
+        ),
+        # L1 reset before paragraph separator B
+        (
+            "\u05d0 \nA",
+            0,
+            0,
+            [1, 0, 0, 0],
+            [0, 1, 2, 3],
+        ),
+    ],
+)
+def test_uax9_official_conformance_vectors(
+    text, base_arg, exp_base, exp_levels, exp_order
+):
+    got_base, got_levels = _bidi.resolve_levels(text, base_level=base_arg)
+    assert got_base == exp_base
+
+    classes = [unicodedata.bidirectional(ch) for ch in text]
+    is_sep = [c in ("B", "S") for c in classes]
+    is_ws = [
+        c in ("WS", "FSI", "LRI", "RLI", "PDI", "BN", "LRE", "RLE", "LRO", "RLO", "PDF")
+        for c in classes
+    ]
+    got_full_order = _bidi.reorder_visual_indices(
+        got_levels, is_ws, got_base, is_separator=is_sep
+    )
+    got_order = [i for i in got_full_order if exp_levels[i] is not None]
+    assert got_order == exp_order
+
+    # Verify L1-adjusted levels via _bidi.apply_l1_levels match official expectations.
+    l1_levels = _bidi.apply_l1_levels(got_levels, is_ws, got_base, is_separator=is_sep)
+    for got_lvl, exp_lvl in zip(l1_levels, exp_levels):
+        if exp_lvl is not None:
+            assert got_lvl == exp_lvl
+
+
+def test_uax9_depth_and_bracket_overflow_and_mismatched_brackets():
+    # Explicit embedding depth caps at max_depth=125; I2 adds +1 for 'L' -> resolved 126.
+    deep_rle_l = "\u202b" * 140 + "A" + "\u202c" * 140
+    base, levels = _bidi.resolve_levels(deep_rle_l, base_level=0)
+    assert base == 0
+    assert max(levels) == 126
+
+    deep_rle_r = "\u202b" * 140 + "\u05d0" + "\u202c" * 140
+    _, levels_r = _bidi.resolve_levels(deep_rle_r, base_level=0)
+    assert max(levels_r) == 125
+
+    deep_iso = "\u2067" * 140 + "A" + "\u2069" * 140
+    base_i, levels_i = _bidi.resolve_levels(deep_iso, base_level=0)
+    assert base_i == 0
+    assert max(levels_i) == 126
+
+    # Bracket stack overflow (> 63 nested '(') per BD16 stops pairing before any ')':
+    # at 63 nested brackets, closing ')' pairs via N0 to L (level 0);
+    # at 64 nested brackets, overflow leaves ')' unpaired between two R chars -> level 1.
+    s_ok = "(" * 63 + "A\u05d0" + ")" * 63 + "\u05d1"
+    s_ov = "(" * 64 + "A\u05d0" + ")" * 64 + "\u05d1"
+    _, l_ok = _bidi.resolve_levels(s_ok, base_level=0)
+    _, l_ov = _bidi.resolve_levels(s_ov, base_level=0)
+    assert l_ok[63 + 2 + 62] == 0
+    assert l_ov[64 + 2 + 63] == 1
+
+    # Mismatched brackets: outer () pairs around 'A' with RTL base -> level 1;
+    # unmatched '[' stays ON and resolves via N2 to embed_dir (level 1).
+    _, m_levels = _bidi.resolve_levels("\u05d0([A)]", base_level=1)
+    assert m_levels == [1, 1, 1, 2, 1, 1]
+
+
+def test_arabic_numeric_unit_ordering_follows_uax9():
+    # Preceding Latin 'B' prevents W2 (EN -> AN), so W7 keeps "250 mm" LTR.
+    lines_mixed, _ = _explode_lines(
+        "تفاصيل الجسر (B-12) — 250 mm", char_height=1.0, width=200.0
+    )
+    assert lines_mixed == [["250", "mm", "—", "(", "B-12", ")", "الجسر", "تفاصيل"]]
+
+    # Preceding Arabic AL triggers W2 (250 -> AN) and N1/N2 (space -> R level 1),
+    # yielding visual "mm 250" under UAX #9.
+    lines_after_al, _ = _explode_lines(
+        "تسليح الجسر 250 mm", char_height=1.0, width=200.0
+    )
+    assert lines_after_al == [["mm", "250", "الجسر", "تسليح"]]
+
+
+def test_even_level_parity_counterexample_requires_exact_level_split():
+    # Logical token "A\u0661\u05d0" has resolved levels [0, 2, 1]:
+    # L2 must produce visual order ["A", "\u05d0", "\u0661"]; coalescing even levels
+    # 0 and 2 before L2 would fail to place "\u05d0" between "A" and "\u0661".
+    base, levels = _bidi.resolve_levels("A\u0661\u05d0")
+    assert base == 0
+    assert levels == [0, 2, 1]
+    assert _bidi.reorder_visual_indices(levels, [False, False, False], base) == [
+        0,
+        2,
+        1,
+    ]
+    lines, _ = _explode_lines("A\u0661\u05d0", char_height=1.0, width=100.0)
+    assert lines == [["A", "\u05d0", "\u0661"]]
+
+
+def test_line_constructor_base_bidi_level_and_cached_flag():
+    ltr_line = tl.LeftLine(width=20.0)
+    ltr_line.append(tl.Text(width=3.0, height=1.0))
+    assert ltr_line._has_bidi() is False
+
+    rtl_line = tl.RightLine(width=20.0, base_bidi_level=1)
+    assert rtl_line._has_bidi() is True
+
+    mixed_line = tl.LeftLine(width=20.0, base_bidi_level=0)
+    rtl_cell = tl.Text(width=3.0, height=1.0)
+    rtl_cell.bidi_level = 1
+    mixed_line.append(tl.RigidConnection([tl.Text(width=2.0, height=1.0), rtl_cell]))
+    assert mixed_line._has_bidi() is True
+
+
+def test_drawing_addon_hebrew_word_placement_and_logical_cell_passthrough():
+    """Verify ComplexMTextRenderer places Hebrew words in visual RTL order.
+
+    Note: ezdxf.fonts.ttfonts renders each cell's characters in logical order
+    without intra-cell bidi reordering or Arabic contextual shaping.
+    """
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    mtext = msp.add_mtext("שלום עולם", dxfattribs={"char_height": 3.0, "width": 100.0})
+
+    recorded: list[tuple[str, float]] = []
+
+    class CaptureBackend:
+        def draw_line(self, start, end, properties):
+            pass
+
+        def draw_filled_polygon(self, points, properties):
+            pass
+
+        def draw_text(self, text, transform, properties, cap_height):
+            recorded.append((text, float(transform[3, 0])))
+
+    ctx = RenderContext(doc)
+    props = ctx.resolve_all(mtext)
+    cmr = ComplexMTextRenderer(ctx, CaptureBackend(), props)
+    layout = cmr.layout_engine(mtext)
+    layout.place()
+    layout.render(mtext.ucs().matrix)
+
+    ordered = sorted(recorded, key=lambda item: item[1])
+    assert [word for word, _ in ordered] == ["עולם", "שלום"]
+    assert ordered[0][1] < ordered[1][1]
 
 
 def test_mixed_direction_rigid_connection_bbox_covers_all_children():

@@ -35,7 +35,25 @@ There are also many limitations:
    paragraphs to support numbered and bullet lists. An excessive use of tabs
    will lead to incorrect results.
 -  The DISTRIBUTED alignment will be replaced by the JUSTIFIED alignment.
--  Text flow is always "left to right".
+-  Horizontal RTL and bidirectional word placement uses UAX #9 (with
+   Unicode 16.0.0 bracket and mirroring tables) when a paragraph contains strong
+   RTL letters or explicit RTL directives (``RLE``, ``RLO``, ``RLI``):
+
+   -  Exploded ``TEXT`` entities rely on the viewing CAD application for
+      intra-entity glyph reordering and Arabic contextual shaping.
+   -  Explicit bidi formatting controls are stripped in bidi-activated
+      paragraphs (while shaping joiners ``ZWJ``/``ZWNJ`` are preserved).
+      Paragraphs without strong RTL letters or explicit RTL directives —
+      including mark-only ``LRM``/``RLM``/``ALM`` text and ``AN``-only numeric
+      paragraphs such as ``"١٢ ٣٤"`` — remain on the unchanged LTR path for
+      backward compatibility.
+   -  Standalone odd-level neutral runs are reversed per UAX #9 rule L2,
+      keeping combining marks attached per rule L3, and mirrored per rule L4.
+   -  Words containing mixed bidi levels split into separate ``TEXT`` entities
+      at level transitions, which may affect kerning, ligatures, or Arabic
+      joining across the split boundary.
+   -  Tab-stop field ordering in RTL paragraphs keeps logical field order
+      (provisional pending CAD visual verification).
 -  The line spacing mostly corresponds to the "EXACT" style, except for
    stacked text (fractions), which corresponds more to the "AT LEAST" style,
    but not precisely. This behavior maybe will improve in the future.
