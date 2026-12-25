@@ -1,9 +1,12 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
 
+import math
+
 import ezdxf
 import pytest
 
+from ezdxf.entities import Dimension
 from ezdxf.render.dimension import LinearDimension, DimStyleOverride
 from ezdxf.render.dim_base import compile_mtext
 from ezdxf.math import Vec3
@@ -145,3 +148,109 @@ def test_override_all_colors(color):
         if entity.dxftype() == "POINT":
             continue
         assert entity.dxf.color == color
+
+
+@pytest.mark.parametrize(
+    "oblique_angle",
+    [None, 0, 0.0, 180.0, -180.0, 360.0, 1e-11, math.nan, math.inf, -math.inf],
+)
+def test_linear_dim_parallel_oblique_angle_falls_back(oblique_angle):
+    doc = ezdxf.new("R2007", setup=True)
+    msp = doc.modelspace()
+    baseline = msp.add_linear_dim(base=(0, 10), p1=(0, 0), p2=(100, 0), angle=30.0)
+    baseline.set_text_align(halign="above1")
+    base_renderer = LinearDimension(baseline.dimension, override=baseline)
+
+    dim = msp.add_linear_dim(
+        base=(0, 10),
+        p1=(0, 0),
+        p2=(100, 0),
+        angle=30.0,
+        dxfattribs={"oblique_angle": oblique_angle},
+    )
+    dim.set_text_align(halign="above1")
+    renderer = LinearDimension(dim.dimension, override=dim)
+
+    assert renderer.oblique_angle == 90.0
+    assert math.isclose(renderer.ext_line_angle, base_renderer.ext_line_angle)
+    assert math.isclose(
+        renderer.measurement.text_rotation, base_renderer.measurement.text_rotation
+    )
+    assert renderer.dim_line_start.isclose(base_renderer.dim_line_start)
+    assert renderer.dim_line_end.isclose(base_renderer.dim_line_end)
+
+    dim.render()
+    assert dim.dimension.dxf.hasattr("geometry") is True
+    expected = 100.0 * math.cos(math.radians(30.0))
+    assert math.isclose(dim.dimension.get_measurement(), expected)
+
+
+@pytest.mark.parametrize("oblique_angle", [1e-9, 0.001, 70.0, 120.0, -45.0])
+def test_linear_dimension_preserves_valid_oblique_angle(oblique_angle):
+    doc = ezdxf.new("R2007", setup=True)
+    msp = doc.modelspace()
+    dim = msp.add_linear_dim(
+        base=(0, 10),
+        p1=(0, 0),
+        p2=(100, 0),
+        angle=15.0,
+        dxfattribs={"oblique_angle": oblique_angle},
+    )
+    renderer = LinearDimension(dim.dimension, override=dim)
+    assert math.isclose(renderer.oblique_angle, oblique_angle)
+    assert math.isclose(renderer.ext_line_angle, 15.0 + oblique_angle)
+
+
+def test_linear_dimension_from_dxf_with_explicit_zero_oblique_angle():
+    raw_dim = Dimension.from_text(
+        """  0
+DIMENSION
+100
+AcDbEntity
+  8
+0
+100
+AcDbDimension
+  3
+Standard
+ 10
+0.0
+ 20
+10.0
+ 30
+0.0
+ 70
+32
+  1
+<>
+ 52
+0.0
+100
+AcDbAlignedDimension
+ 13
+0.0
+ 23
+0.0
+ 33
+0.0
+ 14
+50.0
+ 24
+0.0
+ 34
+0.0
+ 50
+0.0
+100
+AcDbRotatedDimension
+"""
+    )
+    assert raw_dim.dxf.hasattr("oblique_angle") is True
+    assert raw_dim.dxf.oblique_angle == 0.0
+    assert raw_dim.dxf.hasattr("text_midpoint") is False
+
+    doc = ezdxf.new("R2010", setup=True)
+    doc.modelspace().add_entity(raw_dim)
+    raw_dim.render()
+    assert raw_dim.dxf.hasattr("geometry") is True
+    assert math.isclose(raw_dim.get_measurement(), 50.0)
