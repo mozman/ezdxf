@@ -364,6 +364,15 @@ def test_transform_gradient_rotation(m, expected):
     assert hatch.gradient.rotation == pytest.approx(expected)
 
 
+def test_transform_gradient_rotation_twice():
+    hatch = Hatch.new()
+    hatch.set_gradient(rotation=30)
+    m = Matrix44.z_rotate(math.radians(90))
+    hatch.transform(m)
+    hatch.transform(m)
+    assert hatch.gradient.rotation == pytest.approx(210)
+
+
 @pytest.mark.parametrize("cls", [Hatch, MPolygon])
 @pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1), (0.3, -0.5, 0.8)])
 @pytest.mark.parametrize("rotation", [0, 45, 90, 200, -30])
@@ -381,16 +390,17 @@ def test_transform_gradient_rotation(m, expected):
 def test_lines_of_equal_color_are_transformed_like_the_boundary(
     cls, extrusion, rotation, m
 ):
-    def wcs_direction(angle):
-        return polygon.ocs().to_wcs(Vec3.from_deg_angle(angle))
+    def wcs_direction(entity, angle=None):
+        angle = entity.gradient.rotation if angle is None else angle
+        return entity.ocs().to_wcs(Vec3.from_deg_angle(angle))
 
     polygon = cls.new(dxfattribs={"extrusion": extrusion})
     polygon.set_gradient(rotation=rotation)
-    gradient_direction = m.transform_direction(wcs_direction(rotation))
-    color_line = m.transform_direction(wcs_direction(rotation + 90))
+    gradient_direction = m.transform_direction(wcs_direction(polygon, rotation))
+    color_line = m.transform_direction(wcs_direction(polygon, rotation + 90))
     polygon.transform(m)
 
-    new_direction = wcs_direction(polygon.gradient.rotation)
+    new_direction = wcs_direction(polygon)
     assert new_direction.dot(color_line) == pytest.approx(0)
     assert new_direction.dot(gradient_direction) > 0
 

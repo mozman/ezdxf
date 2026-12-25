@@ -239,7 +239,7 @@ class DXFPolygon(DXFGraphic):
                 the range [0, 255]
             color2: (r, g, b)-tuple for second color, rgb values as int in
                 the range [0, 255]
-            rotation: rotation angle in degrees
+            rotation: rotation angle in degrees in the :ref:`OCS`
             centered: determines whether the gradient is centered or not
             one_color: 1 for gradient from `color1` to tinted `color1`
             tint: determines the tinted target `color1` for a one color
@@ -433,6 +433,7 @@ class DXFPolygon(DXFGraphic):
                 ocs.transform_deg_angle(color_line_angle) - 90.0
             ) % 360.0
         if self.seeds:
+            # requires the old elevation, dxf.elevation is already transformed
             seeds = [ocs.transform_2d_vertex(s, elevation) for s in self.seeds]
             self.seeds = [(s.x, s.y) for s in seeds]
         self.post_transform(m)

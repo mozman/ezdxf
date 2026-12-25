@@ -206,7 +206,8 @@ def _flip_polygon(polygon: DXFPolygon) -> None:
         polygon.dxf.pattern_angle = -polygon.dxf.pattern_angle % 360.0
     if polygon.gradient:
         polygon.gradient.rotation = _flip_deg_angle(polygon.gradient.rotation) % 360.0
-    polygon.seeds = [(-seed[0], seed[1]) for seed in polygon.seeds]
+    if polygon.seeds:
+        polygon.seeds = [(-seed[0], seed[1]) for seed in polygon.seeds]
     if polygon.dxf.hasattr("offset_vector"):  # MPOLYGON
         polygon.dxf.offset_vector = _flip_2d_vertex(Vec2(polygon.dxf.offset_vector))
     _flip_elevation(polygon.dxf)
