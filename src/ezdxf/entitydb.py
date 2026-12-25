@@ -8,6 +8,7 @@ from typing import (
     Iterator,
 )
 from contextlib import contextmanager
+from operator import indexOf
 from ezdxf.tools.handle import HandleGenerator
 from ezdxf.lldxf.types import is_valid_handle
 from ezdxf.entities.dxfentity import DXFEntity
@@ -338,6 +339,8 @@ class EntitySpace:
         self.entities: list[DXFEntity] = (
             list(e for e in entities if e.is_alive) if entities else []
         )
+        # search hint for remove()
+        self._last_removed_index: int = 0
 
     def __iter__(self) -> Iterator[DXFEntity]:
         """Iterable of all entities, filters destroyed entities."""
@@ -388,8 +391,23 @@ class EntitySpace:
             entity.export_dxf(tagwriter)
 
     def remove(self, entity: DXFEntity) -> None:
-        """Remove `entity`."""
-        self.entities.remove(entity)
+        """Remove `entity`.
+
+        Raises:
+            ValueError: `entity` does not exist
+
+        """
+        # Entities are often removed in the order in which they are stored. Search near
+        # the location of the last removed entity first, this avoids a search from the
+        # beginning for every entity. Do not use list.index(): its error message calls
+        # repr(), which fails for destroyed entities.
+        start = max(self._last_removed_index - 100, 0)
+        try:
+            index = start + indexOf(self.entities[start : start + 500], entity)
+        except ValueError:
+            index = indexOf(self.entities, entity)
+        del self.entities[index]
+        self._last_removed_index = index
 
     def clear(self) -> None:
         """Remove all entities."""
