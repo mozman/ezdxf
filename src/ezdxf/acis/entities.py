@@ -1,7 +1,7 @@
 #  Copyright (c) 2022-2024, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
-from typing import Callable, Type, Any, Sequence, Iterator
+from typing import Callable, Type, Any, Sequence, Iterable, Iterator
 import abc
 
 from . import sab, sat, const, hdr
@@ -345,14 +345,21 @@ class Shell(SupportsPattern):
 
     def append_face(self, face: Face) -> None:
         """Append a :class:`Face` entity as last face."""
-        face.shell = self
-        if self.face.is_none:
-            self.face = face
-        else:
-            current_face = self.face
-            while not current_face.next_face.is_none:
-                current_face = current_face.next_face
-            current_face.next_face = face
+        self.extend_faces((face,))
+
+    def extend_faces(self, faces: Iterable[Face]) -> None:
+        """Append multiple :class:`Face` entities in the given order. (internal API)"""
+        # Search the last face only once, the faces are a linked list.
+        last_face = self.face
+        while not last_face.is_none and not last_face.next_face.is_none:
+            last_face = last_face.next_face
+        for face in faces:
+            face.shell = self
+            if last_face.is_none:
+                self.face = face
+            else:
+                last_face.next_face = face
+            last_face = face
 
     def faces(self) -> list[Face]:
         """Returns all linked :class:`Face` entities as a list."""

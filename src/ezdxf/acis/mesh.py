@@ -183,8 +183,7 @@ def lump_from_mesh(mesh: MeshBuilder) -> Lump:
     shell = Shell()
     lump.append_shell(shell)
     face_builder = PolyhedronFaceBuilder(mesh)
-    for face in face_builder.acis_faces():
-        shell.append_face(face)
+    shell.extend_faces(face_builder.acis_faces())
     return lump
 
 

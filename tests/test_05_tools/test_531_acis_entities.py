@@ -107,6 +107,17 @@ class TestShell:
         shell.append_face(entities.Face())
         assert len(shell.faces()) == 2
 
+    def test_extend_faces_keeps_existing_faces_and_order(self):
+        shell = entities.Shell()
+        faces = [entities.Face() for _ in range(5)]
+        shell.extend_faces(faces[:2])
+        shell.extend_faces([])
+        shell.append_face(faces[2])
+        shell.extend_faces(faces[3:])
+
+        assert shell.faces() == faces
+        assert all(face.shell is shell for face in faces)
+
 
 class TestFace:
     @pytest.fixture
