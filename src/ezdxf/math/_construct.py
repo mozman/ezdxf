@@ -378,9 +378,7 @@ def is_convex_polygon_2d(
     if not relative_ok:
         origin_x = 0.0
         origin_y = 0.0
-        coordinate_scale = max(
-            max(abs(vertex.x), abs(vertex.y)) for vertex in filtered
-        )
+        coordinate_scale = max(max(abs(vertex.x), abs(vertex.y)) for vertex in filtered)
     if coordinate_scale == 0.0:
         return False
 

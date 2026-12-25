@@ -352,7 +352,12 @@ class TestArea:
 
     def test_area_handles_large_finite_result(self):
         size = 1e150
-        square = [(size, size), (2 * size, size), (2 * size, 2 * size), (size, 2 * size)]
+        square = [
+            (size, size),
+            (2 * size, size),
+            (2 * size, 2 * size),
+            (size, 2 * size),
+        ]
         array = np.array(square, dtype=np.float64)
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
@@ -369,9 +374,7 @@ class TestArea:
             bx, by = square[(i + 1) % 4]
             for j in range(5):
                 t = j / 5.0
-                points.append(
-                    (base + ax + (bx - ax) * t, base + ay + (by - ay) * t)
-                )
+                points.append((base + ax + (bx - ax) * t, base + ay + (by - ay) * t))
         array = np.array(points, dtype=np.float64)
         assert len(array) > 16
         assert area(array) == pytest.approx(1.0)

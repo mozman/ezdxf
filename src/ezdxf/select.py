@@ -632,8 +632,6 @@ class PlanarSearchIndex:
         """
         p1 = as_vec2(p1, "p1")
         p2 = as_vec2(p2, "p2")
-        detection_vertices = self._search_tree.points_in_bbox(
-            BoundingBox([p1, p2])
-        )
+        detection_vertices = self._search_tree.points_in_bbox(BoundingBox([p1, p2]))
         entities = self._entities
         return [entities[uid] for uid in set(v.uid for v in detection_vertices)]

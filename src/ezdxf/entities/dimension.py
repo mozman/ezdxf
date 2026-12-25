@@ -826,9 +826,7 @@ class Dimension(DXFGraphic, OverrideMixin):
                 "DIMENSION does not support non uniform scaling"
             )
         transform_block_content = not dxf.hasattr("insert")
-        old_elevation = (
-            _get_text_midpoint(dxf).z if transform_block_content else 0.0
-        )
+        old_elevation = _get_text_midpoint(dxf).z if transform_block_content else 0.0
 
         for vertex_name in ("text_midpoint", "defpoint5", "insert"):
             transform_if_exist(vertex_name, ocs.transform_vertex)

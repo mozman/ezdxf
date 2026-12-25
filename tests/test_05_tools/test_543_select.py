@@ -290,16 +290,12 @@ class TestSelectionShapeValidation:
         with pytest.raises(TypeError):
             select.Window(point, (1, 1))
 
-    @pytest.mark.parametrize(
-        "center", [(math.nan, 0), (0, math.inf), (10**400, 0)]
-    )
+    @pytest.mark.parametrize("center", [(math.nan, 0), (0, math.inf), (10**400, 0)])
     def test_circle_rejects_invalid_center(self, center):
         with pytest.raises(ValueError):
             select.Circle(center, 1)
 
-    @pytest.mark.parametrize(
-        "radius", [math.nan, math.inf, -math.inf, -1.0, 10**400]
-    )
+    @pytest.mark.parametrize("radius", [math.nan, math.inf, -math.inf, -1.0, 10**400])
     def test_circle_rejects_invalid_radius(self, radius):
         with pytest.raises(ValueError):
             select.Circle((0, 0), radius)
@@ -457,9 +453,7 @@ def test_point_selects_all(msp: Modelspace):
     assert len(selection) == 4
 
 
-@pytest.mark.parametrize(
-    "location", [(math.nan, 0), (0, math.inf), (10**400, 0)]
-)
+@pytest.mark.parametrize("location", [(math.nan, 0), (0, math.inf), (10**400, 0)])
 def test_point_in_bbox_rejects_invalid_location(location):
     with pytest.raises(ValueError):
         select.point_in_bbox(location, [])
@@ -526,9 +520,7 @@ class TestPlanarSearchIndex:
         result = psi.detection_point_in_rect((-5, -5), (5, 5))
         assert len(result) == 4
 
-    @pytest.mark.parametrize(
-        "center", [(math.nan, 0), (0, math.inf), (10**400, 0)]
-    )
+    @pytest.mark.parametrize("center", [(math.nan, 0), (0, math.inf), (10**400, 0)])
     def test_circle_query_rejects_invalid_center(self, msp: Modelspace, center):
         psi = select.PlanarSearchIndex(msp)
         with pytest.raises(ValueError):
@@ -548,9 +540,7 @@ class TestPlanarSearchIndex:
             ((0, 0), None),
         ],
     )
-    def test_circle_query_rejects_invalid_types(
-        self, msp: Modelspace, center, radius
-    ):
+    def test_circle_query_rejects_invalid_types(self, msp: Modelspace, center, radius):
         psi = select.PlanarSearchIndex(msp)
         with pytest.raises(TypeError):
             psi.detection_point_in_circle(center, radius)
@@ -568,17 +558,13 @@ class TestPlanarSearchIndex:
             ((10**400, 0), (1, 1)),
         ],
     )
-    def test_rect_query_rejects_invalid_coordinates(
-        self, msp: Modelspace, p1, p2
-    ):
+    def test_rect_query_rejects_invalid_coordinates(self, msp: Modelspace, p1, p2):
         psi = select.PlanarSearchIndex(msp)
         with pytest.raises(ValueError):
             psi.detection_point_in_rect(p1, p2)
 
     @pytest.mark.parametrize("corner", [("a", "b"), (1,), None])
-    def test_rect_query_rejects_invalid_point_type(
-        self, msp: Modelspace, corner
-    ):
+    def test_rect_query_rejects_invalid_point_type(self, msp: Modelspace, corner):
         psi = select.PlanarSearchIndex(msp)
         with pytest.raises(TypeError):
             psi.detection_point_in_rect(corner, (1, 1))

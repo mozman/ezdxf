@@ -402,9 +402,7 @@ class Vec3:
     def is_finite(self) -> bool:
         """Returns ``True`` if all coordinates are finite."""
         return (
-            math.isfinite(self._x)
-            and math.isfinite(self._y)
-            and math.isfinite(self._z)
+            math.isfinite(self._x) and math.isfinite(self._y) and math.isfinite(self._z)
         )
 
     def is_parallel(
