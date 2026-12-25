@@ -53,8 +53,9 @@ def offset_vertices_2d(
         TypeError: if `vertices` contains an invalid point, a NumPy array
             does not contain real numbers, or `offset` is not a real number
         ValueError: if coordinates or `offset` are not finite, a NumPy array
-            has an invalid shape, fewer than 2 vertices are provided, no
-            non-zero length segment remains, or a result vertex is not finite
+            has an invalid shape, fewer than 2 vertices are provided, fewer
+            than 2 distinct vertices remain, `offset` is non-zero but
+            underflows to zero, or a result vertex is not finite
 
     """
     _vertices = as_vec2_list(vertices, "vertices")
@@ -67,6 +68,8 @@ def offset_vertices_2d(
     offset_scaled = _offset / scale
     if not math.isfinite(offset_scaled):
         raise ValueError("offset geometry produces a non-finite offset value")
+    if _offset != 0.0 and offset_scaled == 0.0:
+        raise ValueError("offset geometry underflows to zero")
 
     offset_segments = []
     for start, end in zip(local_vertices[:-1], local_vertices[1:]):
@@ -87,31 +90,26 @@ def offset_vertices_2d(
 
 def _localize_vertices(vertices: list[Vec2]) -> tuple[list[Vec2], Vec2, float]:
     origin = vertices[0]
-    local = [Vec2(v.x - origin.x, v.y - origin.y) for v in vertices]
+    local = [v - origin for v in vertices]
     if _has_finite_local_geometry(local):
         return local, origin, 1.0
 
     scale = max(max(abs(v.x), abs(v.y)) for v in vertices)
-    scaled_origin = Vec2(origin.x / scale, origin.y / scale)
-    local = [
-        Vec2(v.x / scale - scaled_origin.x, v.y / scale - scaled_origin.y)
-        for v in vertices
-    ]
+    scaled_origin = origin / scale
+    local = [v / scale - scaled_origin for v in vertices]
     return local, scaled_origin, scale
 
 
 def _has_finite_local_geometry(vertices: list[Vec2]) -> bool:
     max_abs = 0.0
     for vertex in vertices:
-        if not (math.isfinite(vertex.x) and math.isfinite(vertex.y)):
+        if not vertex.is_finite:
             return False
         max_abs = max(max_abs, abs(vertex.x), abs(vertex.y))
     if max_abs > 0.0 and not math.isfinite(max_abs * 2.0):
         return False
     for start, end in zip(vertices[:-1], vertices[1:]):
-        if not (
-            math.isfinite(end.x - start.x) and math.isfinite(end.y - start.y)
-        ):
+        if not (end - start).is_finite:
             return False
     return True
 
@@ -120,7 +118,7 @@ def _prepare_vertices(vertices: list[Vec2], closed: bool) -> list[Vec2]:
     unique = [vertices[0]]
     for vertex in vertices[1:]:
         previous = unique[-1]
-        if vertex.x != previous.x or vertex.y != previous.y:
+        if vertex != previous:
             unique.append(vertex)
 
     if closed:
@@ -134,18 +132,16 @@ def _prepare_vertices(vertices: list[Vec2], closed: bool) -> list[Vec2]:
     return unique
 
 
-def _offset_segment(
-    start: Vec2, end: Vec2, offset: float
-) -> tuple[Vec2, Vec2] | None:
+def _offset_segment(start: Vec2, end: Vec2, offset: float) -> tuple[Vec2, Vec2] | None:
     delta = end - start
     if delta.x == 0.0 and delta.y == 0.0:
         return None
     offset_vec = delta.orthogonal().normalize(offset)
-    if not (math.isfinite(offset_vec.x) and math.isfinite(offset_vec.y)):
+    if not offset_vec.is_finite:
         raise ValueError("offset geometry produces a non-finite offset vector")
     offset_start = start + offset_vec
     offset_end = end + offset_vec
-    if not (_is_finite(offset_start) and _is_finite(offset_end)):
+    if not (offset_start.is_finite and offset_end.is_finite):
         raise ValueError("offset geometry produces a non-finite segment")
     if offset_start == offset_end:
         raise ValueError("offset geometry produces a zero-length segment")
@@ -171,12 +167,12 @@ def _intersection_points(
                 )
             except ParallelRaysError:  # collinear segments
                 points.append(end1)
-                if end1.x != start2.x or end1.y != start2.y:
+                if end1 != start2:
                     # It is a U-turn by 180 degrees and creates an additional
                     # vertex.
                     points.append(start2)
             else:
-                if not _is_finite(point):
+                if not point.is_finite:
                     raise ValueError(
                         "offset geometry produces a non-finite intersection"
                     )
@@ -187,23 +183,15 @@ def _intersection_points(
         points.append(offset_segments[-1][1])
 
     for point in points:
-        if not _is_finite(point):
+        if not point.is_finite:
             raise ValueError("offset geometry produces a non-finite vertex")
     return points
 
 
-def _is_finite(point: Vec2) -> bool:
-    return math.isfinite(point.x) and math.isfinite(point.y)
-
-
 def _to_world(point: Vec2, origin: Vec2, scale: float) -> Vec2:
-    if scale == 1.0:
-        result = Vec2(origin.x + point.x, origin.y + point.y)
-    else:
-        result = Vec2(
-            (origin.x + point.x) * scale,
-            (origin.y + point.y) * scale,
-        )
-    if not _is_finite(result):
+    result = origin + point
+    if scale != 1.0:
+        result = result * scale
+    if not result.is_finite:
         raise ValueError("offset geometry produces a non-finite vertex")
     return result
