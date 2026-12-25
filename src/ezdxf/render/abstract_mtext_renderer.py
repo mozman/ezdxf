@@ -218,6 +218,11 @@ _CONTENT_TOKEN_TYPES = frozenset(
 )
 
 
+# AutoCAD places Western numbers like Latin text in horizontal MTEXT.
+# Map digits only for level analysis. Keep the original character offsets.
+_MTEXT_DIGITS = str.maketrans("0123456789", "AAAAAAAAAA")
+
+
 def _stack_bidi_placeholder(upr: str, lwr: str) -> str:
     """Return a single representative character for a stacked fraction in bidi analysis."""
     combined = f"{upr}{lwr}"
@@ -367,9 +372,18 @@ class AbstractMTextRenderer(abc.ABC):
         pieces: list[str] = []
         spans: list[tuple[int, int]] = []
         offset = 0
-        for token in tokens:
+        for i, token in enumerate(tokens):
             if token.type == TokenType.SPACE:
                 piece = " "
+                # A plain gap between two decorated runs separates them
+                # in AutoCAD. A space inside one stroke stays in the run.
+                if (
+                    0 < i < len(tokens) - 1
+                    and not token.ctx.has_any_stroke
+                    and tokens[i - 1].ctx.has_any_stroke
+                    and tokens[i + 1].ctx.has_any_stroke
+                ):
+                    piece = "\u200e"  # LRM for analysis only
             elif token.type == TokenType.NBSP:
                 piece = "\u00a0"
             elif token.type == TokenType.TABULATOR:
@@ -385,7 +399,10 @@ class AbstractMTextRenderer(abc.ABC):
             spans.append((offset, offset + len(piece)))
             offset += len(piece)
 
-        base_level, levels = _bidi.resolve_levels("".join(pieces))
+        # Horizontal MTEXT in AutoCAD uses an LTR paragraph even when
+        # the first word is RTL. Alignment does not select the base direction.
+        analysis = "".join(pieces).translate(_MTEXT_DIGITS)
+        base_level, levels = _bidi.resolve_levels(analysis, base_level=0)
 
         def append_glue_between(next_level: int) -> None:
             if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):

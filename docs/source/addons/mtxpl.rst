@@ -35,25 +35,31 @@ There are also many limitations:
    paragraphs to support numbered and bullet lists. An excessive use of tabs
    will lead to incorrect results.
 -  The DISTRIBUTED alignment will be replaced by the JUSTIFIED alignment.
--  Horizontal RTL and bidirectional word placement uses UAX #9 (with
-   Unicode 16.0.0 bracket and mirroring tables) when a paragraph contains strong
-   RTL letters or explicit RTL directives (``RLE``, ``RLO``, ``RLI``):
+-  Horizontal MTEXT uses a left-to-right paragraph base. This matches the
+   English AutoCAD 2027 engine in the supplied examples. Paragraph alignment
+   does not change the base direction.
 
-   -  Exploded ``TEXT`` entities rely on the viewing CAD application for
-      intra-entity glyph reordering and Arabic contextual shaping.
-   -  Explicit bidi formatting controls are stripped in bidi-activated
-      paragraphs (while shaping joiners ``ZWJ``/``ZWNJ`` are preserved).
-      Paragraphs without strong RTL letters or explicit RTL directives —
-      including mark-only ``LRM``/``RLM``/``ALM`` text and ``AN``-only numeric
-      paragraphs such as ``"١٢ ٣٤"`` — remain on the unchanged LTR path for
-      backward compatibility.
-   -  Standalone odd-level neutral runs are reversed per UAX #9 rule L2,
-      keeping combining marks attached per rule L3, and mirrored per rule L4.
-   -  Words containing mixed bidi levels split into separate ``TEXT`` entities
-      at level transitions, which may affect kerning, ligatures, or Arabic
-      joining across the split boundary.
-   -  Tab-stop field ordering in RTL paragraphs keeps logical field order
-      (provisional pending CAD visual verification).
+   -  The layout applies UAX #9 to paragraphs with strong RTL letters or
+      explicit RTL directives (``RLE``, ``RLO``, ``RLI``).
+   -  For layout, ASCII digits act like Latin letters. This keeps a measurement
+      such as ``250 mm`` together in reading order after an Arabic label.
+      Arabic-Indic digits keep their Unicode class. The output keeps the original digits.
+   -  The layout can move the last RTL word to the next line with a
+      following LTR label if both fit. Wrapping can differ between fonts.
+   -  A plain space between two decorated runs separates their word order.
+   -  Tab fields start at their left-to-right stops. Each field can contain
+      RTL words. A tab without a stop acts as a space and keeps its segment boundary.
+   -  The CAD application orders and shapes the glyphs in each TEXT entity.
+      Separate entities cannot share Arabic joining or ligatures.
+   -  The layout removes explicit bidi controls from active paragraphs.
+      It keeps the shaping joiners ``ZWJ`` and ``ZWNJ``.
+   -  Direction marks alone do not activate this layout. The same applies to
+      Arabic-Indic digits alone. These paragraphs keep their original characters.
+   -  The layout reverses and mirrors standalone neutral runs at odd levels.
+      It keeps combining marks with their base characters. The bracket and
+      mirroring tables use Unicode 16.0.0.
+   -  A change in embedding level can split a word into multiple TEXT entities.
+      This can change kerning and ligatures.
 -  The line spacing mostly corresponds to the "EXACT" style, except for
    stacked text (fractions), which corresponds more to the "AT LEAST" style,
    but not precisely. This behavior maybe will improve in the future.

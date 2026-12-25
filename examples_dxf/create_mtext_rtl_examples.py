@@ -47,7 +47,8 @@ COLUMNS = ("AR_COLUMNS", ["تفاصيل الجسر B-12", "تسليح الجسر
 
 def create_source_dxf(output: Path) -> None:
     doc = ezdxf.new("R2018")
-    doc.styles.new(STYLE, dxfattribs={"font": FONT})
+    style = doc.styles.new(STYLE, dxfattribs={"font": FONT})
+    style.set_extended_font_data("DejaVu Sans")
     msp = doc.modelspace()
     for i, (name, value, width) in enumerate(ROWS):
         y = -i * 48

@@ -27,6 +27,7 @@
 	- CHANGE: `RigidConnection.bbox()` now unions the placed bounding boxes of all visible child cells instead of only the first/last cell
 	- NEW: Support RTL and bidirectional word placement in `MTextExplode` and horizontal MTEXT layout (UAX #9 with Unicode 16.0.0 bracket/mirroring tables)
 		- {{issue 1259}}
+		- Uses an LTR paragraph base and treats ASCII digits as LTR for MTEXT layout. Tabs retain segment boundaries without a tab stop.
 		- Activates for paragraphs with strong RTL letters or explicit RTL directives (paragraphs with only LRM/RLM/ALM marks or AN digits stay on the unchanged LTR path for backward compatibility).
 		- Strips explicit bidi controls in activated paragraphs, reverses/mirrors standalone odd-level neutral runs, and splits words at bidi level transitions.
 		- Note: the `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.

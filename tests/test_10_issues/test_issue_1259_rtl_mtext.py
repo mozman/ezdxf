@@ -1,5 +1,6 @@
 #  License: MIT License
 
+import os
 import unicodedata
 import pytest
 import ezdxf
@@ -55,7 +56,7 @@ def test_rtl_wrapping_preserves_logical_line_membership():
 
 def test_rtl_with_embedded_ltr_and_numbers():
     lines, _ = _explode_lines("שלום hello world 123 עולם", char_height=1.0, width=200.0)
-    assert lines == [["עולם", "hello", "world", "123", "שלום"]]
+    assert lines == [["שלום", "hello", "world", "123", "עולם"]]
 
 
 def test_ltr_paragraph_with_embedded_hebrew_and_trailing_period():
@@ -63,14 +64,14 @@ def test_ltr_paragraph_with_embedded_hebrew_and_trailing_period():
     assert lines == [["Say", "עולם", "שלום", "."]]
 
 
-def test_rtl_mirrored_brackets_around_number():
+def test_autocad_parenthesized_number_between_rtl_runs():
     lines, _ = _explode_lines("ערך (123) סוף", char_height=1.0, width=200.0)
-    assert lines == [["סוף", "(", "123", ")", "ערך"]]
+    assert lines == [["ערך", "(123)", "סוף"]]
 
 
 def test_rtl_fullwidth_brackets_and_math_mirror():
     lines, _ = _explode_lines("ערך （123） סוף", char_height=1.0, width=200.0)
-    assert lines == [["סוף", "（", "123", "）", "ערך"]]
+    assert lines == [["ערך", "（123）", "סוף"]]
     assert _bidi.mirror_neutral_rtl("≤") == "≥"
 
 
@@ -132,7 +133,7 @@ def test_explicit_controls_stripped_and_zwj_preserved():
     lines_zwj, _ = _explode_lines(
         f"{zwj_word} {zwnj_word} B-12", char_height=1.0, width=100.0
     )
-    assert lines_zwj == [["B-12", zwnj_word, zwj_word]]
+    assert lines_zwj == [[zwnj_word, zwj_word, "B-12"]]
 
 
 def test_unicode_bidi_tables_completeness_and_symmetry():
@@ -292,19 +293,15 @@ def test_uax9_depth_and_bracket_overflow_and_mismatched_brackets():
     assert m_levels == [1, 1, 1, 2, 1, 1]
 
 
-def test_arabic_numeric_unit_ordering_follows_uax9():
-    # Preceding Latin 'B' prevents W2 (EN -> AN), so W7 keeps "250 mm" LTR.
-    lines_mixed, _ = _explode_lines(
-        "تفاصيل الجسر (B-12) — 250 mm", char_height=1.0, width=200.0
-    )
-    assert lines_mixed == [["250", "mm", "—", "(", "B-12", ")", "الجسر", "تفاصيل"]]
+@pytest.mark.parametrize("number", ["250", "12.5", "1/2"])
+def test_autocad_western_numbers_follow_arabic_run(number):
+    lines, _ = _explode_lines(f"تسليح الجسر {number} mm", char_height=1, width=200)
+    assert lines == [["الجسر", "تسليح", number, "mm"]]
 
-    # Preceding Arabic AL triggers W2 (250 -> AN) and N1/N2 (space -> R level 1),
-    # yielding visual "mm 250" under UAX #9.
-    lines_after_al, _ = _explode_lines(
-        "تسليح الجسر 250 mm", char_height=1.0, width=200.0
-    )
-    assert lines_after_al == [["mm", "250", "الجسر", "تسليح"]]
+
+def test_arabic_indic_digits_keep_their_bidi_class():
+    lines, _ = _explode_lines("الجسر ١٢٣٤ — B-12", char_height=1, width=200)
+    assert lines == [["١٢٣٤", "الجسر", "—", "B-12"]]
 
 
 def test_even_level_parity_counterexample_requires_exact_level_split():
@@ -421,11 +418,11 @@ def test_rtl_nbsp_and_stack_fraction_preserve_order():
     # 1\S1/2; stays together between "שלום" (right) and "עולם" (left).
     texts, _ = _explode_entities(r"שלום 1\S1/2; עולם", char_height=1.0, width=100.0)
     by_text = {e.dxf.text: e.dxf.insert.x for e in texts}
-    assert by_text["עולם"] < by_text["1"] < by_text["שלום"]
+    assert by_text["שלום"] < by_text["1"] < by_text["עולם"]
 
     # Divider-free \Sword; behaves like a normal word.
     lines_no_div, _ = _explode_lines(r"\Sשלום; ABC", char_height=1.0, width=100.0)
-    assert lines_no_div == [["ABC", "שלום"]]
+    assert lines_no_div == [["שלום", "ABC"]]
 
 
 def test_trailing_ignored_wrap_at_dimline_creates_no_extra_paragraph():
@@ -468,7 +465,7 @@ def test_underline_continuous_in_rtl_and_mixed_direction_runs():
     assert_contiguous_strokes(mixed_ltr_strokes)
 
 
-def test_rtl_justified_last_line_aligns_right_and_updates_line_bbox():
+def test_rtl_justified_last_line_starts_at_left_margin():
     doc = ezdxf.new()
     msp = doc.modelspace()
     mtext = msp.add_mtext(
@@ -486,7 +483,8 @@ def test_rtl_justified_last_line_aligns_right_and_updates_line_bbox():
     min_cell_x = min(c.final_location()[0] for c in text_cells)
     max_cell_right = max(c.final_location()[0] + c.total_width for c in text_cells)
     assert line_x == pytest.approx(min_cell_x, abs=1e-6)
-    assert max_cell_right == pytest.approx(10.0 + 12.0, abs=1e-6)
+    assert line_x == pytest.approx(10.0)
+    assert max_cell_right < 22.0
 
 
 def test_text_render_stroke_extend_left_preserves_right_border():
@@ -534,6 +532,80 @@ def test_repeated_place_is_idempotent_and_matches_word_size_detector():
     ]
     assert first_boxes == second_boxes
     assert first_boxes[0][0] > first_boxes[1][0] > first_boxes[2][0]
+
+
+@pytest.mark.parametrize("line_type", [tl.LeftLine, tl.CenterLine, tl.RightLine])
+def test_unlocked_tab_resets_preceding_space(line_type):
+    # The Hebrew words in "A אב \tגד" straddle a segment separator.
+    line = line_type(20)
+    first = tl.Text(2, 1)
+    second = tl.Text(2, 1)
+    space = tl.Space(1)
+    tab = tl.Tabulator(1)
+    first.bidi_level = space.bidi_level = tab.bidi_level = second.bidi_level = 1
+    line.append(tl.Text(1, 1))
+    line.append(tl.Space(1))
+    line.append(first)
+    line.append(space)
+    if line.has_tab_support:
+        line.append_with_tab(second, tab)
+    else:
+        line.append(tab)
+        line.append(second)
+    line.place(0, 0)
+    offsets = dict(line._visual_layout())
+    assert offsets[first] < offsets[space] < offsets[second]
+    assert second.final_location()[0] - first.final_location()[0] == pytest.approx(4)
+
+
+@pytest.mark.parametrize("label", ["تفاصيل الجسر", "פרטי קורת בטון"])
+def test_mixed_mtext_preserves_autocad_suffix(label):
+    lines, _ = _explode_lines(label + " (B-12) — 250 mm", char_height=3, width=95)
+    assert lines == [[*reversed(label.split()), "(B-12)", "—", "250", "mm"]]
+
+
+def test_optional_bidi_character_data():
+    path = os.getenv("EZDXF_BIDI_CHARACTER_TEST")
+    if not path:
+        pytest.skip(
+            "Set EZDXF_BIDI_CHARACTER_TEST to the Unicode BidiCharacterTest.txt file"
+        )
+    count = 0
+    with open(path, encoding="utf8") as data:
+        for row in data:
+            if not row.strip() or row.startswith("#"):
+                continue
+            codes, direction, base, levels, order = row.split(";")
+            test_uax9_official_conformance_vectors(
+                "".join(chr(int(c, 16)) for c in codes.split()),
+                None if direction == "2" else int(direction),
+                int(base),
+                [None if x == "x" else int(x) for x in levels.split()],
+                list(map(int, order.split())),
+            )
+            count += 1
+    assert count > 0
+
+
+def test_plain_gap_between_independent_strokes():
+    lines, _ = _explode_lines(r"\Lتفاصيل الجسر\l \Oتسليح\o", char_height=1, width=100)
+    assert lines == [["الجسر", "تفاصيل", "تسليح"]]
+    lines, _ = _explode_lines(r"\Lتفاصيل الجسر تسليح\l", char_height=1, width=100)
+    assert lines == [["تسليح", "الجسر", "تفاصيل"]]
+
+
+def test_rtl_word_wraps_with_latin_label_only_if_the_pair_fits():
+    def layout(width):
+        para = tl.Paragraph(width=width)
+        words = [tl.Text(3, 1) for _ in range(3)]
+        words[0].bidi_level = words[1].bidi_level = 1
+        para.append_content([words[0], tl.Space(1), words[1], tl.Space(1), words[2]])
+        para.distribute_content()
+        return [sum(isinstance(c, tl.Text) for c in line) for line in para]
+
+    assert layout(8) == [1, 2]
+    assert layout(6) == [1, 1, 1]
+    assert layout(11) == [3]
 
 
 if __name__ == "__main__":

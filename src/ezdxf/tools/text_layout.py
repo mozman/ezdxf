@@ -369,11 +369,12 @@ class Glue(Cell):  # ABC
     def to_space(self) -> Space:
         space = Space(self._width, self._min_width, self._max_width)
         space.bidi_level = self.bidi_level
+        space.is_tab = isinstance(self, Tabulator)
         return space
 
 
 class Space(Glue):
-    pass
+    is_tab = False  # Keep the segment boundary when a tab has no stop.
 
 
 class NonBreakingSpace(Glue):
@@ -1030,6 +1031,24 @@ class Paragraph(Container):
             while index < count:
                 # core loop of paragraph processing and the whole layout engine:
                 cell = cells[index]
+                # AutoCAD keeps the last RTL word with a following LTR
+                # label if the pair fits on a fresh line.
+                if (
+                    cell.bidi_level == 1
+                    and line.has_content
+                    and index + 2 < count
+                    and isinstance(cells[index - 1], Space)
+                    and isinstance(cells[index + 1], Space)
+                    and isinstance(cells[index + 2], Text)
+                    and cells[index + 2].bidi_level == 0
+                ):
+                    pair_width = content_width(cells[index : index + 3])
+                    if (
+                        line.line_width - line.total_width
+                        < pair_width
+                        <= line.line_width
+                    ):
+                        break
                 if isinstance(cell, Tabulator) and has_tab_support:
                     append_state = line.append_with_tab(
                         # a tabulator cell has always a following cell,
@@ -1526,7 +1545,12 @@ class AbstractLine(ContentCell):  # ABC
         for start_offset, span_cells in spans:
             levels = [c.bidi_level for c in span_cells]
             is_ws = [isinstance(c, Glue) for c in span_cells]
-            order = _bidi.reorder_visual_indices(levels, is_ws, self._base_bidi_level)
+            order = _bidi.reorder_visual_indices(
+                levels,
+                is_ws,
+                self._base_bidi_level,
+                is_separator=[isinstance(c, Space) and c.is_tab for c in span_cells],
+            )
             offset = start_offset
             for idx in order:
                 cell = span_cells[idx]
@@ -1538,19 +1562,10 @@ class AbstractLine(ContentCell):  # ABC
         group_height = self.total_height
         if self._has_bidi():
             visual_cells = self._visual_layout()
-            x_shift = 0.0
-            if (
-                isinstance(self, JustifiedLine)
-                and self._base_bidi_level == 1
-                and not any(lc.locked for lc in self._cells)
-            ):
-                real_width = sum(cell.total_width for cell, _ in visual_cells)
-                if real_width < self.line_width:
-                    x_shift = self.line_width - real_width
-            super().place(x + x_shift, y)
+            super().place(x, y)
             placed_x: dict[int, float] = {}
             for cell, offset in visual_cells:
-                cx = x + x_shift + offset
+                cx = x + offset
                 cy = y + vertical_cell_shift(cell, group_height)
                 cell.place(cx, cy)
                 placed_x[id(cell)] = cx
