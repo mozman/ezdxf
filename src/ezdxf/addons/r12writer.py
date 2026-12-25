@@ -400,10 +400,11 @@ class R12FastStreamWriter:
         self.stream.write("".join(dxf))
 
         vertex_template = "0\nVERTEX\n" + dxf_attribs(layer) + dxf_tag(70, 0)
+        vertex_format = format.replace("v", "xy")
         for point in points:
             self.stream.write(vertex_template)
             attribs = vertex_attribs(point)
-            for format_code in format.replace("v", "xy"):
+            for format_code in vertex_format:
                 value = attribs.get(format_code, 0)
                 if value == 0 and format_code in "seb":
                     continue  # do not write default values
