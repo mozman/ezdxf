@@ -324,6 +324,11 @@ class EntityDB:
         return EntityQuery((e for e in self._database.values() if e.is_alive), query)
 
 
+# Search range of EntitySpace.remove() near the last removed entity
+_SEARCH_BACK = 100
+_SEARCH_WINDOW = 500
+
+
 class EntitySpace:
     """
     An :class:`EntitySpace` is a collection of :class:`~ezdxf.entities.DXFEntity`
@@ -370,6 +375,7 @@ class EntitySpace:
     def purge(self):
         """Remove all destroyed entities from entity space."""
         self.entities = list(self)
+        self._last_removed_index = 0
 
     def add(self, entity: DXFEntity) -> None:
         """Add `entity`."""
@@ -391,19 +397,21 @@ class EntitySpace:
             entity.export_dxf(tagwriter)
 
     def remove(self, entity: DXFEntity) -> None:
-        """Remove `entity`.
+        """Remove `entity`. The `entity` must be stored only once in the entity space.
 
         Raises:
-            ValueError: `entity` does not exist
+            ValueError: `entity` does not exist in the entity space
 
         """
         # Entities are often removed in the order in which they are stored. Search near
         # the location of the last removed entity first, this avoids a search from the
         # beginning for every entity. Do not use list.index(): its error message calls
         # repr(), which fails for destroyed entities.
-        start = max(self._last_removed_index - 100, 0)
+        start = max(self._last_removed_index - _SEARCH_BACK, 0)
         try:
-            index = start + indexOf(self.entities[start : start + 500], entity)
+            index = start + indexOf(
+                self.entities[start : start + _SEARCH_WINDOW], entity
+            )
         except ValueError:
             index = indexOf(self.entities, entity)
         del self.entities[index]
@@ -413,6 +421,7 @@ class EntitySpace:
         """Remove all entities."""
         # Do not destroy entities!
         self.entities = list()
+        self._last_removed_index = 0
 
     def pop(self, index: int = -1) -> DXFEntity:
         return self.entities.pop(index)
