@@ -2,9 +2,10 @@
 # License: MIT License
 import pytest
 import math
-from ezdxf.entities import Line
+from ezdxf.entities import Insert, Line, PdfUnderlay
 from ezdxf.math import (
     Matrix44,
+    OCS,
     Vec2,
     Vec3,
     X_AXIS,
@@ -264,6 +265,17 @@ class TestTransformExtrusion:
         with pytest.raises(ValueError):
             transform_extrusion((math.nan, 0, 1), Matrix44())
 
+    def test_rejects_near_degenerate_axes(self):
+        m = Matrix44([1, 0, 0, 0, 1, 1e-13, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+        with pytest.raises(TransformError):
+            transform_extrusion(Z_AXIS, m)
+
+    def test_accepts_axes_above_degeneracy_threshold(self):
+        m = Matrix44([1, 0, 0, 0, 1, 1e-9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1])
+        extrusion, is_uniform = transform_extrusion(Z_AXIS, m)
+        assert extrusion.isclose(Z_AXIS)
+        assert is_uniform is False
+
 
 class TestTransformThicknessAndExtrusionWithoutOCS:
     def test_normalizes_extrusion_before_thickness(self):
@@ -302,11 +314,21 @@ class TestTransformThicknessAndExtrusionWithoutOCS:
         with pytest.raises(ValueError):
             transform_thickness_and_extrusion_without_ocs(line, Matrix44())
 
+    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
     def test_rejects_non_finite_transformed_extrusion(self):
         line = Line.new(dxfattribs={"extrusion": (1, 1, 1), "thickness": 0})
         m = Matrix44([1.5e308] * 16)
         with pytest.raises(TransformError):
             transform_thickness_and_extrusion_without_ocs(line, m)
+
+    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+    def test_failed_transformation_does_not_mutate_entity(self):
+        line = Line.new(dxfattribs={"extrusion": (1, 1, 1), "thickness": 1e-300})
+        m = Matrix44([1.5e308] * 16)
+        with pytest.raises(TransformError):
+            transform_thickness_and_extrusion_without_ocs(line, m)
+        assert line.dxf.thickness == pytest.approx(1e-300)
+        assert line.dxf.extrusion.isclose((1, 1, 1))
 
 
 class TestOCSTransformValidation:
@@ -379,6 +401,31 @@ class TestOCSTransformValidation:
             ocs.transform_ccw_arc_angles_deg("0", "90")
         with pytest.raises(TypeError):
             ocs.transform_thickness("1")
+        with pytest.raises(TypeError):
+            ocs.transform_length(X_AXIS, "1")
+
+    @pytest.mark.parametrize("reflection", [math.nan, math.inf, -math.inf])
+    def test_transform_length_validates_reflection(self, reflection):
+        ocs = OCSTransform(Z_AXIS, Matrix44())
+        with pytest.raises(ValueError):
+            ocs.transform_length(X_AXIS, reflection)
+
+    def test_from_ocs_handles_none_matrix(self):
+        ocs = OCSTransform.from_ocs(OCS(), OCS(), None)
+        assert ocs.transform_vertex((1, 2, 3)) == Vec3(1, 2, 3)
+        assert ocs.transform_direction((1, 0, 0)) == X_AXIS
+        with pytest.raises(TypeError):
+            OCSTransform.from_ocs(OCS(), OCS(), "not a matrix")
+        non_finite = Matrix44()
+        non_finite[0, 0] = math.nan
+        with pytest.raises(ValueError):
+            OCSTransform.from_ocs(OCS(), OCS(), non_finite)
+
+    def test_transform_scale_vector_rejects_near_degenerate_axes(self):
+        m = Matrix44([1, 0, 0, 0, 0, 1, 0, 0, 1, 1e-13, 0, 0, 0, 0, 0, 1])
+        ocs = OCSTransform(m=m)
+        with pytest.raises(TransformError):
+            ocs.transform_scale_vector((1, 1, 1))
 
     def test_transform_vectors_validate_input(self):
         ocs = OCSTransform(Z_AXIS, Matrix44())
@@ -662,6 +709,109 @@ class TestInsertCoordinateSystem:
         assert target.scale_factor_x == pytest.approx(2.0)
         assert target.scale_factor_y == pytest.approx(3.0)
         assert target.scale_factor_z == pytest.approx(4.0)
+
+    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+    def test_transform_wraps_ocs_transform_errors(self):
+        system = InsertCoordinateSystem((1e308, 0, 0), (1, 1, 1), 0, Z_AXIS)
+        with pytest.raises(
+            InsertTransformationError, match="target coordinate system is invalid"
+        ):
+            system.transform(Matrix44.translate(1e308, 0, 0))
+
+    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
+    def test_entity_transforms_wrap_overflow_error(self):
+        insert = Insert.new(dxfattribs={"name": "BLOCK", "insert": (1e308, 0, 0)})
+        with pytest.raises(InsertTransformationError) as exc_info:
+            insert.transform(Matrix44.translate(1e308, 0, 0))
+        assert str(exc_info.value) == (
+            "INSERT entity can not represent a non-orthogonal target "
+            "coordinate system."
+        )
+
+        underlay = PdfUnderlay.new(dxfattribs={"insert": (1e308, 0, 0)})
+        with pytest.raises(InsertTransformationError) as exc_info:
+            underlay.transform(Matrix44.translate(1e308, 0, 0))
+        assert str(exc_info.value) == (
+            "UNDERLAY entity can not represent a non-orthogonal target "
+            "coordinate system."
+        )
+
+    def test_transform_with_loose_tolerance_normalizes_expected_y_axis(self):
+        m = Matrix44.ucs(
+            Vec3(-2, -1, -1).normalize(),
+            Vec3(-1, 2, 2).normalize(),
+            Vec3(0, 1, -2).normalize(),
+        )
+        system = InsertCoordinateSystem((0, 0, 0), (2, 3, 4), 0, Z_AXIS)
+        target = system.transform(m, tol=0.3)
+        assert target.scale_factor_x == pytest.approx(2.0)
+        assert target.scale_factor_y == pytest.approx(3.0)
+        assert target.scale_factor_z == pytest.approx(4.0)
+        assert target.extrusion.isclose(Vec3(0, 1, -2).normalize())
+
+    def test_rejects_near_degenerate_target_system(self):
+        m = Matrix44([1, 0, 0, 0, 0, 1, 0, 0, 1, 1e-13, 0, 0, 0, 0, 0, 1])
+        system = InsertCoordinateSystem((0, 0, 0), (1, 1, 1), 0, Z_AXIS)
+        with pytest.raises(InsertTransformationError, match="degenerate"):
+            system.transform(m, tol=1.1)
+
+    @pytest.mark.parametrize(
+        "name, value",
+        [
+            ("insert", (math.nan, 0, 0)),
+            ("scale_factor_x", math.inf),
+            ("scale_factor_y", -math.inf),
+            ("scale_factor_z", math.nan),
+            ("rotation", math.inf),
+            ("extrusion", (math.nan, 0, 1)),
+            ("extrusion", (0, 0, 0)),
+        ],
+    )
+    def test_transform_validates_mutated_attributes(self, name, value):
+        system = InsertCoordinateSystem((0, 0, 0), (1, 1, 1), 0, Z_AXIS)
+        setattr(system, name, value)
+        with pytest.raises(ValueError):
+            system.transform(Matrix44())
+
+    def test_combined_rotation_reflection_and_custom_extrusion(self):
+        extrusion = Vec3(1, 2, 3)
+        old_ocs = OCS(extrusion)
+        scale = (2.0, 3.0, 4.0)
+        rotation = 30.0
+        insert = Vec3(1, 2, 3)
+        m = Matrix44.chain(
+            Matrix44.translate(10, -5, 7),
+            Matrix44.z_rotate(math.radians(45)),
+            Matrix44.scale(-2, 2, 2),
+        )
+        system = InsertCoordinateSystem(insert, scale, rotation, extrusion)
+        target = system.transform(m)
+
+        new_extrusion = m.transform_direction(old_ocs.uz).normalize()
+        new_ocs = OCS(new_extrusion)
+        expected_insert = new_ocs.from_wcs(m.transform(old_ocs.to_wcs(insert)))
+        assert target.insert.isclose(expected_insert)
+        assert target.extrusion.isclose(new_extrusion)
+        assert target.scale_factor_x == pytest.approx(4.0)
+        assert target.scale_factor_y == pytest.approx(-6.0)
+        assert target.scale_factor_z == pytest.approx(8.0)
+
+        source_x = old_ocs.to_wcs(Vec3.from_deg_angle(rotation))
+        source_y = old_ocs.to_wcs(Vec3.from_deg_angle(rotation + 90))
+        expected_x = m.transform_direction(source_x) * scale[0]
+        expected_y = m.transform_direction(source_y) * scale[1]
+        expected_z = m.transform_direction(old_ocs.uz) * scale[2]
+        target_x = (
+            new_ocs.to_wcs(Vec3.from_deg_angle(target.rotation)) * target.scale_factor_x
+        )
+        target_y = (
+            new_ocs.to_wcs(Vec3.from_deg_angle(target.rotation + 90))
+            * target.scale_factor_y
+        )
+        target_z = new_ocs.uz * target.scale_factor_z
+        assert target_x.isclose(expected_x)
+        assert target_y.isclose(expected_y)
+        assert target_z.isclose(expected_z)
 
 
 if __name__ == "__main__":

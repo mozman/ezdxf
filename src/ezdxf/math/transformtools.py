@@ -93,6 +93,17 @@ def _is_orthogonal_dot(dot: float) -> bool:
     return math.isclose(dot, 0.0, rel_tol=0.0, abs_tol=_ORTHOGONALITY_ABS_TOL)
 
 
+def _is_degenerate_cross(magnitude: float) -> bool:
+    return math.isclose(magnitude, 0.0, rel_tol=0.0, abs_tol=_DEGENERATE_AXIS_ABS_TOL)
+
+
+def _as_matrix(m: Matrix44 | None) -> Matrix44:
+    if m is None:
+        return Matrix44()
+    _validate_matrix(m, "m")
+    return m
+
+
 def _as_scale_factors(scale: Any) -> tuple[float, float, float]:
     if isinstance(scale, (str, bytes, bytearray)):
         raise TypeError("scale must be a sequence of three real numbers")
@@ -140,6 +151,7 @@ def transform_thickness_and_extrusion_without_ocs(
     else:
         extrusion = extrusion.normalize()
 
+    new_thickness: float | None = None
     if entity.dxf.hasattr("thickness"):
         thickness = as_float(entity.dxf.thickness, "thickness")
         if thickness:
@@ -152,17 +164,20 @@ def transform_thickness_and_extrusion_without_ocs(
             new_thickness = thickness_vec.magnitude * reflection
             if not math.isfinite(new_thickness):
                 raise TransformError("transformed thickness is not finite")
-            entity.dxf.thickness = new_thickness
+
     new_extrusion = m.transform_direction(extrusion)
     if not _is_finite_vec3(new_extrusion):
         raise TransformError("transformed extrusion has non-finite coordinates")
     if new_extrusion.magnitude == 0.0:
-        entity.dxf.extrusion = Z_AXIS
+        final_extrusion = Z_AXIS
     else:
-        normalized = new_extrusion.normalize()
-        if not _is_finite_vec3(normalized):
+        final_extrusion = new_extrusion.normalize()
+        if not _is_finite_vec3(final_extrusion):
             raise TransformError("transformed extrusion is not finite")
-        entity.dxf.extrusion = normalized
+
+    if new_thickness is not None:
+        entity.dxf.thickness = new_thickness
+    entity.dxf.extrusion = final_extrusion
 
 
 def _transform_extrusion_axes(old_ocs: OCS, m: Matrix44) -> tuple[Vec3, bool]:
@@ -183,7 +198,7 @@ def _transform_extrusion_axes(old_ocs: OCS, m: Matrix44) -> tuple[Vec3, bool]:
     )
     normal = unit_x.cross(unit_y)
     normal_magnitude = normal.magnitude
-    if normal_magnitude == 0.0 or not math.isfinite(normal_magnitude):
+    if not math.isfinite(normal_magnitude) or _is_degenerate_cross(normal_magnitude):
         raise TransformError("transformed extrusion axes are degenerate")
     new_extrusion = normal.normalize()
     if not _is_finite_vec3(new_extrusion):
@@ -216,8 +231,8 @@ def transform_extrusion(extrusion: UVec, m: Matrix44) -> tuple[Vec3, bool]:
             coordinates
 
     """
-    old_ocs = OCS(extrusion)
     _validate_matrix(m, "m")
+    old_ocs = OCS(extrusion)
     return _transform_extrusion_axes(old_ocs, m)
 
 
@@ -226,7 +241,9 @@ class OCSTransform:
 
     The transformation combines the old OCS, the transformation matrix, and
     the new OCS defined by the transformed extrusion vector. The combined
-    transformation matrix is computed once during construction.
+    transformation matrix is computed once during construction. The ``m``,
+    ``old_ocs`` and ``new_ocs`` attributes are construction-time values. Do not
+    change them after construction.
 
     Args:
         extrusion: old extrusion vector as :class:`Vec3` compatible object or
@@ -243,23 +260,14 @@ class OCSTransform:
     """
 
     def __init__(self, extrusion: UVec | None = None, m: Matrix44 | None = None):
-        if m is None:
-            self.m = Matrix44()
-        else:
-            if not isinstance(m, Matrix44):
-                raise TypeError("m must be a Matrix44 object")
-            self.m = m
+        self.m = _as_matrix(m)
         self.scale_uniform: bool = True
         if extrusion is None:  # fill in identity values
-            if m is not None and not _matrix_is_finite(self.m):
-                raise ValueError("m must have finite entries")
             old_ocs = OCS()
             new_ocs = OCS()
             scale_uniform = True
         else:
             old_ocs = OCS(extrusion)
-            if m is not None:
-                _validate_matrix(self.m, "m")
             new_extrusion, scale_uniform = _transform_extrusion_axes(old_ocs, self.m)
             new_ocs = OCS(new_extrusion)
         self._reset_ocs(old_ocs, new_ocs, scale_uniform)
@@ -288,14 +296,18 @@ class OCSTransform:
 
     @classmethod
     def from_ocs(
-        cls, old: OCS, new: OCS, m: Matrix44, scale_uniform=True
+        cls,
+        old: OCS,
+        new: OCS,
+        m: Matrix44 | None,
+        scale_uniform=True,
     ) -> OCSTransform:
         """Create an OCS transformation from explicit OCS objects.
 
         Args:
             old: old OCS
             new: new OCS
-            m: transformation matrix
+            m: transformation matrix or ``None`` to use the identity matrix
             scale_uniform: ``True`` if the transformation has a uniform scaled
                 xy-plane
 
@@ -309,14 +321,7 @@ class OCSTransform:
 
         """
         ocs = cls.__new__(cls)
-        if m is None:
-            ocs.m = Matrix44()
-        else:
-            if not isinstance(m, Matrix44):
-                raise TypeError("m must be a Matrix44 object")
-            if not _matrix_is_finite(m):
-                raise ValueError("m must have finite entries")
-            ocs.m = m
+        ocs.m = _as_matrix(m)
         ocs.scale_uniform = scale_uniform
         ocs._reset_ocs(old, new, scale_uniform)
         return ocs
@@ -346,8 +351,8 @@ class OCSTransform:
             TypeError: an input has an invalid type
             ValueError: `length` has non-finite coordinates, or `reflection` is
                 not finite
-            TransformError: the transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector or
+                has non-finite coordinates
 
         """
         direction = as_vec3(length, "length")
@@ -380,7 +385,8 @@ class OCSTransform:
         Raises:
             TypeError: `width` is not a real number
             ValueError: `width` is not finite
-            TransformError: a transformed direction has non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector or
+                has non-finite coordinates
 
         """
         width_value = as_float(width, "width")
@@ -406,8 +412,8 @@ class OCSTransform:
         Raises:
             TypeError: `direction` is not a point compatible object
             ValueError: `direction` has non-finite coordinates
-            TransformError: the transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector or
+                has non-finite coordinates
 
         """
         direction_vec = as_vec3(direction, "direction")
@@ -431,8 +437,8 @@ class OCSTransform:
         Raises:
             TypeError: `thickness` is not a real number
             ValueError: `thickness` is not finite
-            TransformError: the transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector or
+                has non-finite coordinates
 
         """
         thickness_value = as_float(thickness, "thickness")
@@ -503,8 +509,8 @@ class OCSTransform:
         Raises:
             TypeError: `direction` is not a point compatible object
             ValueError: `direction` has non-finite coordinates
-            TransformError: the transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector or
+                has non-finite coordinates
 
         """
         direction_vec = as_vec3(direction, "direction")
@@ -647,7 +653,7 @@ class OCSTransform:
             raise TransformError("transformed coordinate system is degenerate")
         ux, uy, uz = (axis.normalize() for axis in raw_axes)
         expected_uy = uz.cross(ux)
-        if expected_uy.magnitude == 0.0:
+        if _is_degenerate_cross(expected_uy.magnitude):
             raise TransformError("transformed coordinate system is degenerate")
         expected_uy = expected_uy.normalize()
         y_sign = (
@@ -694,7 +700,9 @@ class WCSTransform:
 
     The constructor transforms the WCS axes once and validates the results.
     Non-orthogonal transformations are allowed. Degenerate matrices, where any
-    transformed axis is null, raise :class:`TransformError`.
+    transformed axis is null, raise :class:`TransformError`. The ``m``
+    attribute is a construction-time value. Do not change it after
+    construction.
 
     Args:
         m: transformation matrix
@@ -906,16 +914,25 @@ class InsertCoordinateSystem:
             )
         # expected y-axis for an orthogonal right-handed coordinate system:
         expected_uy = uz.cross(ux)
-        if expected_uy.magnitude == 0.0:
+        if _is_degenerate_cross(expected_uy.magnitude):
             raise InsertTransformationError("target coordinate system is degenerate")
+        expected_uy = expected_uy.normalize()
         if not expected_uy.isclose(uy, rel_tol=0.0, abs_tol=tolerance):
             # new y-axis points into opposite direction:
             y_scale = -y_scale
 
-        ocs_transform = OCSTransform.from_ocs(old_ocs, OCS(uz), m)
+        try:
+            ocs_transform = OCSTransform.from_ocs(old_ocs, OCS(uz), m)
+            new_insert = ocs_transform.transform_vertex(insert)
+            new_rotation = ocs_transform.transform_deg_angle(rotation)
+        except TransformError as error:
+            raise InsertTransformationError(
+                f"target coordinate system is invalid: {error}"
+            ) from None
+
         return InsertCoordinateSystem(
-            insert=ocs_transform.transform_vertex(insert),
+            insert=new_insert,
             scale=(x_scale, y_scale, z_scale),
-            rotation=ocs_transform.transform_deg_angle(rotation),
+            rotation=new_rotation,
             extrusion=uz,
         )
