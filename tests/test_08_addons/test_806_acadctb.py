@@ -141,6 +141,19 @@ class TestColorDependentPlotStyles:
     def test_get_lineweight_index(self, styles):
         assert styles.get_lineweight_index(0.50) == 13
 
+    def test_get_lineweight_index_of_inexact_float32_values(self, styles):
+        count = len(styles.lineweights)
+        assert styles.get_lineweight_index(0.35) == 10
+        assert styles.get_lineweight_index(0.13) == 4
+        assert len(styles.lineweights) == count
+
+    def test_set_lineweight_does_not_extend_table(self, styles):
+        count = len(styles.lineweights)
+        for aci in range(1, 11):
+            styles[aci].set_lineweight(0.35)
+        assert styles[1].lineweight == 10
+        assert len(styles.lineweights) == count
+
     def test_get_table_lineweight(self, styles):
         assert styles.get_table_lineweight(13) == 0.50
 
