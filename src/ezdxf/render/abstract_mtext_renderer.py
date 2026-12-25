@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Sequence, Optional
 import abc
 import functools
+import unicodedata
 from ezdxf.lldxf import const
 from ezdxf import colors
 from ezdxf.entities.mtext import MText, MTextColumns
@@ -16,10 +17,12 @@ from ezdxf.enums import (
     MTextParagraphAlignment,
 )
 from ezdxf.fonts import fonts
+from ezdxf.tools import _bidi
 from ezdxf.tools import text_layout as tl
 from ezdxf.tools.text import (
     MTextParser,
     MTextContext,
+    MTextToken,
     TokenType,
     ParagraphProperties,
     estimate_mtext_extents,
@@ -122,6 +125,7 @@ def new_paragraph(
     line_spacing: float = 1,
     width: float = 0,
     default_stops: Optional[Sequence[tl.TabStop]] = None,
+    base_bidi_level: int = 0,
 ):
     cap_height = valid_text_height(cap_height)
     if cells:
@@ -139,6 +143,7 @@ def new_paragraph(
             indent=(first, left, right),
             line_spacing=line_spacing,
             tab_stops=tab_stops,
+            base_bidi_level=base_bidi_level,
         )
         paragraph.append_content(cells)
     else:
@@ -200,6 +205,34 @@ def split_cjk_word(word: str) -> list[str]:
             start = index
     parts.append(word[start:])
     return parts
+
+
+_CONTENT_TOKEN_TYPES = frozenset(
+    {
+        TokenType.SPACE,
+        TokenType.NBSP,
+        TokenType.TABULATOR,
+        TokenType.WORD,
+        TokenType.STACK,
+    }
+)
+
+
+def _stack_bidi_placeholder(upr: str, lwr: str) -> str:
+    """Return a single representative character for a stacked fraction in bidi analysis."""
+    combined = f"{upr}{lwr}"
+    classes = [unicodedata.bidirectional(ch) for ch in combined]
+    if "AL" in classes:
+        return "\u0627"
+    if "R" in classes:
+        return "\u05d0"
+    if "AN" in classes:
+        return "\u0660"
+    if "L" in classes:
+        return "A"
+    if "EN" in classes:
+        return "0"
+    return "\ufffc"
 
 
 def defined_width(mtext: MText) -> float:
@@ -286,11 +319,140 @@ class AbstractMTextRenderer(abc.ABC):
     def non_breaking_space(self, ctx: MTextContext):
         return tl.NonBreakingSpace(width=self.space_width(ctx))
 
+    def _build_paragraph_cells(
+        self, tokens: Sequence[MTextToken]
+    ) -> tuple[list[tl.Cell], int]:
+        cells: list[tl.Cell] = []
+        if not tokens:
+            return cells, 0
+
+        has_rtl = any(
+            (token.type == TokenType.WORD and _bidi.has_rtl(token.data))
+            or (
+                token.type == TokenType.STACK
+                and (_bidi.has_rtl(token.data[0]) or _bidi.has_rtl(token.data[1]))
+            )
+            for token in tokens
+        )
+        if not has_rtl:
+            for token in tokens:
+                ctx = token.ctx
+                if token.type == TokenType.SPACE:
+                    cells.append(self.space(ctx))
+                elif token.type == TokenType.NBSP:
+                    cells.append(self.non_breaking_space(ctx))
+                elif token.type == TokenType.TABULATOR:
+                    cells.append(self.tabulator(ctx))
+                elif token.type == TokenType.WORD:
+                    if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):
+                        # Create an unbreakable connection between those two parts.
+                        cells.append(super_glue())
+                    for index, part in enumerate(split_cjk_word(token.data)):
+                        if index:
+                            # CJK text can be broken between characters
+                            cells.append(break_glue())
+                        cells.append(self.word(part, ctx))
+                elif token.type == TokenType.STACK:
+                    if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):
+                        # Create an unbreakable connection between those two parts.
+                        cells.append(super_glue())
+                    cells.append(self.fraction(token.data, ctx))
+            return cells, 0
+
+        # Build the logical paragraph string for UAX #9 level resolution.
+        pieces: list[str] = []
+        spans: list[tuple[int, int]] = []
+        offset = 0
+        for token in tokens:
+            if token.type == TokenType.SPACE:
+                piece = " "
+            elif token.type == TokenType.NBSP:
+                piece = "\u00a0"
+            elif token.type == TokenType.TABULATOR:
+                piece = "\t"
+            elif token.type == TokenType.WORD:
+                piece = token.data
+            elif token.type == TokenType.STACK:
+                upr, lwr, type_ = token.data
+                piece = _stack_bidi_placeholder(upr, lwr) if type_ else upr
+            else:
+                piece = ""
+            pieces.append(piece)
+            spans.append((offset, offset + len(piece)))
+            offset += len(piece)
+
+        base_level, levels = _bidi.resolve_levels("".join(pieces))
+
+        def append_glue_between(next_level: int) -> None:
+            if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):
+                glue = super_glue()
+                glue.bidi_level = min(cells[-1].bidi_level, next_level)
+                cells.append(glue)
+
+        def append_word_runs(word_text: str, start: int, ctx: MTextContext) -> None:
+            if not word_text:
+                return
+            run_start = 0
+            run_level = levels[start]
+            for idx in range(1, len(word_text) + 1):
+                if idx == len(word_text) or levels[start + idx] != run_level:
+                    sub = _bidi.strip_bidi_controls(word_text[run_start:idx])
+                    if sub:
+                        if run_level % 2 == 1 and not _bidi.has_strong_rtl(sub):
+                            sub = _bidi.mirror_neutral_rtl(sub)
+                        append_glue_between(run_level)
+                        for part_index, part in enumerate(split_cjk_word(sub)):
+                            if part_index:
+                                glue = break_glue()
+                                glue.bidi_level = run_level
+                                cells.append(glue)
+                            word_cell = self.word(part, ctx)
+                            word_cell.bidi_level = run_level
+                            cells.append(word_cell)
+                    if idx < len(word_text):
+                        run_start = idx
+                        run_level = levels[start + idx]
+
+        for token, (start, end) in zip(tokens, spans):
+            ctx = token.ctx
+            if token.type == TokenType.SPACE:
+                cell: tl.Cell = self.space(ctx)
+                cell.bidi_level = levels[start]
+                cells.append(cell)
+            elif token.type == TokenType.NBSP:
+                cell = self.non_breaking_space(ctx)
+                cell.bidi_level = levels[start]
+                cells.append(cell)
+            elif token.type == TokenType.TABULATOR:
+                cell = self.tabulator(ctx)
+                cell.bidi_level = levels[start]
+                cells.append(cell)
+            elif token.type == TokenType.WORD:
+                append_word_runs(token.data, start, ctx)
+            elif token.type == TokenType.STACK:
+                upr, lwr, type_ = token.data
+                if not type_:
+                    append_word_runs(upr, start, ctx)
+                else:
+                    stack_level = levels[start] if start < end else base_level
+                    append_glue_between(stack_level)
+                    cleaned_stack = (
+                        _bidi.strip_bidi_controls(upr),
+                        _bidi.strip_bidi_controls(lwr),
+                        type_,
+                    )
+                    frac_cell = self.fraction(cleaned_stack, ctx)
+                    frac_cell.bidi_level = stack_level
+                    cells.append(frac_cell)
+
+        return cells, base_level
+
     def layout_engine(self, mtext: MText) -> tl.Layout:
         initial_cap_height = valid_text_height(mtext.dxf.char_height)
         line_spacing = mtext.dxf.line_spacing_factor
 
         def append_paragraph():
+            cells, base_bidi_level = self._build_paragraph_cells(para_tokens)
             paragraph = new_paragraph(
                 cells,
                 ctx,
@@ -298,9 +460,10 @@ class AbstractMTextRenderer(abc.ABC):
                 line_spacing,
                 width,
                 default_stops,
+                base_bidi_level=base_bidi_level,
             )
             layout.append_paragraphs([paragraph])
-            cells.clear()
+            para_tokens.clear()
 
         bg_renderer = self.make_bg_renderer(mtext)
         width = defined_width(mtext)
@@ -322,7 +485,7 @@ class AbstractMTextRenderer(abc.ABC):
 
         content = mtext.all_columns_raw_content()
         ctx = self.make_mtext_context(mtext)
-        cells: list[tl.Cell] = []
+        para_tokens: list[MTextToken] = []
         for token in MTextParser(content, ctx):
             ctx = token.ctx
             if token.type == TokenType.NEW_PARAGRAPH:
@@ -330,28 +493,10 @@ class AbstractMTextRenderer(abc.ABC):
             elif token.type == TokenType.NEW_COLUMN:
                 append_paragraph()
                 layout.next_column()
-            elif token.type == TokenType.SPACE:
-                cells.append(self.space(ctx))
-            elif token.type == TokenType.NBSP:
-                cells.append(self.non_breaking_space(ctx))
-            elif token.type == TokenType.TABULATOR:
-                cells.append(self.tabulator(ctx))
-            elif token.type == TokenType.WORD:
-                if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):
-                    # Create an unbreakable connection between those two parts.
-                    cells.append(super_glue())
-                for index, part in enumerate(split_cjk_word(token.data)):
-                    if index:
-                        # CJK text can be broken between characters
-                        cells.append(break_glue())
-                    cells.append(self.word(part, ctx))
-            elif token.type == TokenType.STACK:
-                if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):
-                    # Create an unbreakable connection between those two parts.
-                    cells.append(super_glue())
-                cells.append(self.fraction(token.data, ctx))
+            elif token.type in _CONTENT_TOKEN_TYPES:
+                para_tokens.append(token)
 
-        if cells:
+        if para_tokens:
             append_paragraph()
 
         return layout
