@@ -665,6 +665,7 @@ cdef class Evaluator:
         return self._iter_points(params)
 
     def _iter_points(self, params: Iterable[float]) -> Iterator[Vec3]:
+        # params must be validated by _validate_parameters() before this call.
         cdef double u
         for item in params:
             u = <double> item
@@ -822,6 +823,7 @@ cdef class Evaluator:
         return self._iter_derivatives(params, n_deriv)
 
     def _iter_derivatives(self, params: Iterable[float], int n_deriv) -> Iterator[list[Vec3]]:
+        # params must be validated by _validate_parameters() before this call.
         cdef double u
         for item in params:
             u = <double> item

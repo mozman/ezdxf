@@ -207,8 +207,40 @@ def test_averaged_constrained_interpolation_reproduces_points_and_tangents(p):
         t_vector,
         "average",
     )
+    expected_knots = knots_from_parametrization(
+        len(points) + 1, p, t_vector, method="average", constrained=True
+    )
+    assert knots == expected_knots
     spline = BSpline(control_points, order=p + 1, knots=knots)
     assert spline.is_clamped
+    for t, point in zip(t_vector, points):
+        assert spline.point(t).isclose(point, abs_tol=1e-9)
+    assert spline.derivative(0.0, n=1)[1].isclose(
+        CONSTRAINED_START_TANGENT, abs_tol=1e-8
+    )
+    assert spline.derivative(spline.max_t, n=1)[1].isclose(
+        CONSTRAINED_END_TANGENT, abs_tol=1e-8
+    )
+
+
+@pytest.mark.parametrize("p", (4, 5))
+@pytest.mark.parametrize("method", ("average", "natural"))
+def test_end_tangent_interpolation_honors_knot_generation_method(p, method):
+    points = CONSTRAINED_POINTS
+    t_vector = list(distance_t_vector(points))
+    control_points, knots = global_bspline_interpolation_end_tangents(
+        points,
+        CONSTRAINED_START_TANGENT,
+        CONSTRAINED_END_TANGENT,
+        p,
+        t_vector,
+        method,
+    )
+    expected_knots = knots_from_parametrization(
+        len(points) + 1, p, t_vector, method=method, constrained=True
+    )
+    assert knots == expected_knots
+    spline = BSpline(control_points, order=p + 1, knots=knots)
     for t, point in zip(t_vector, points):
         assert spline.point(t).isclose(point, abs_tol=1e-9)
     assert spline.derivative(0.0, n=1)[1].isclose(

@@ -950,10 +950,6 @@ def global_bspline_interpolation_end_tangents(
     t_values = as_float_list(t_vector)
     if len(t_values) != len(points):
         raise ValueError("invalid parametrization vector length")
-    if degree > 3:
-        # todo: 'average' produces weird results for degree > 3, 'natural' is
-        #  better but also not good
-        knot_generation_method = "natural"
     knots = knots_from_parametrization(
         n + 2, p, t_values, knot_generation_method, constrained=True
     )
