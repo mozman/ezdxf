@@ -513,5 +513,26 @@ def test_saved_plot_style_round_trip(factory, extension, description, tmp_path):
     assert loaded.get_table_lineweight(loaded[key].lineweight) == pytest.approx(0.5)
 
 
+@pytest.mark.parametrize("extension, factory", [("ctb", new_ctb), ("stb", new_stb)])
+class TestKeepPrecision:
+    @pytest.mark.parametrize("scale_factor", [0.04, 0.75, 1.25, 25.4])
+    def test_scale_factor_round_trip(self, factory, extension, scale_factor, tmp_path):
+        styles = factory()
+        styles.scale_factor = scale_factor
+        filename = tmp_path / f"scale_factor.{extension}"
+        styles.save(filename)
+        assert load(filename).scale_factor == scale_factor
+
+    def test_lineweights_round_trip(self, factory, extension, tmp_path):
+        # lineweights in mm of a file created with inch units, see issue #1069
+        lineweights = [0.00762, 0.0254, 0.1778, 0.3556]
+        styles = factory()
+        for index, lineweight in enumerate(lineweights):
+            styles.set_table_lineweight(index, lineweight)
+        filename = tmp_path / f"lineweights.{extension}"
+        styles.save(filename)
+        assert list(load(filename).lineweights[:4]) == lineweights
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

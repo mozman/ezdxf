@@ -116,6 +116,14 @@ def get_bool(value: Union[str, bool]) -> bool:
     return value
 
 
+def float2str(value: float, decimals: int) -> str:
+    """Returns `value` with a fixed count of `decimals`, or with all required
+    decimals if the fixed count changes the value.
+    """
+    s = f"{value:.{decimals}f}"
+    return s if float(s) == value else str(value)
+
+
 class PlotStyle:
     def __init__(
         self,
@@ -298,7 +306,7 @@ class PlotStyleTable:
         # set custom_lineweight_display_units to 1 for showing lineweight in inch in
         # AutoCAD CTB editor window, but lineweight is always defined in mm
         self.custom_lineweight_display_units = 0
-        self.lineweights = array("f", DEFAULT_LINE_WEIGHTS)
+        self.lineweights = array("d", DEFAULT_LINE_WEIGHTS)
 
     def get_lineweight_index(self, lineweight: float) -> int:
         """Get index of `lineweight` in the lineweight table or append
@@ -359,7 +367,7 @@ class PlotStyleTable:
         """Write custom lineweight table to text `stream`."""
         stream.write("custom_lineweight_table{\n")
         for index, weight in enumerate(self.lineweights):
-            stream.write(" %d=%.2f\n" % (index, weight))
+            stream.write(" %d=%s\n" % (index, float2str(weight, 2)))
         stream.write("}\n")
 
     def parse(self, text: str) -> None:
@@ -368,7 +376,7 @@ class PlotStyleTable:
         def set_lineweights(lineweights):
             if lineweights is None:
                 return
-            self.lineweights = array("f", [0.0] * len(lineweights))
+            self.lineweights = array("d", [0.0] * len(lineweights))
             for key, value in lineweights.items():
                 self.lineweights[int(key)] = float(value)
 
@@ -461,7 +469,7 @@ class ColorDependentPlotStyles(PlotStyleTable):
         """Write header values of CTB-file to text `stream`."""
         stream.write('description="%s\n' % self.description)
         stream.write("aci_table_available=TRUE\n")
-        stream.write("scale_factor=%.1f\n" % self.scale_factor)
+        stream.write("scale_factor=%s\n" % float2str(self.scale_factor, 1))
         stream.write("apply_factor=%s\n" % str(self.apply_factor).upper())
         stream.write(
             "custom_lineweight_display_units=%s\n"
@@ -594,7 +602,7 @@ class NamedPlotStyles(PlotStyleTable):
         """Write header values of CTB-file to text `stream`."""
         stream.write('description="%s\n' % self.description)
         stream.write("aci_table_available=FALSE\n")
-        stream.write("scale_factor=%.1f\n" % self.scale_factor)
+        stream.write("scale_factor=%s\n" % float2str(self.scale_factor, 1))
         stream.write("apply_factor=%s\n" % str(self.apply_factor).upper())
         stream.write(
             "custom_lineweight_display_units=%s\n"
