@@ -118,6 +118,10 @@
 		- {{pr 1564}}
 	- BUGFIX: Transform the gradient angle and the seed points of `HATCH` and `MPOLYGON`
 		- {{pr 1574}}
+	- BUGFIX: Fix `LinearDimension` crash on oblique_angle=0 and raise `DXFStructureError` for unrendered `DIMENSION`
+		- {{pr 1575}}
+	- BUGFIX: Fix knot values of reversed splines in `edgesmith`
+		- {{pr 1580}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
