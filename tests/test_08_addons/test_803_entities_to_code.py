@@ -501,6 +501,20 @@ def test_dimension_to_code():
     assert new_dimension.dxf.defpoint3 == (3, 0)
 
 
+@pytest.mark.parametrize("factory", ["add_hatch", "add_mpolygon"])
+def test_pattern_fill_to_code(factory):
+    entity = getattr(ezdxf.new().modelspace(), factory)()
+    entity.set_pattern_fill("ANSI31")
+    entity.dxf.discard("color")  # color is BYLAYER
+    code = entities_to_code([entity])
+    layout = ezdxf.new().modelspace()
+    exec(code.import_str() + "\n" + code.code_str(), {"ezdxf": ezdxf, "layout": layout})
+
+    new_entity = layout[0]
+    assert new_entity.dxf.pattern_name == "ANSI31"
+    assert new_entity.dxf.color == 256
+
+
 def test_gradient_of_loaded_hatch_to_code():
     testdoc = ezdxf.new()
     hatch = testdoc.modelspace().add_hatch()
