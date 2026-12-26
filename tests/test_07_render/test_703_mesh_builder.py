@@ -491,6 +491,13 @@ def test_mesh_subdivide():
     assert len(c.faces) == 16 * 6
 
 
+def test_subdivide_closed_caps():
+    mesh = forms.cylinder(8).subdivide(1)
+    assert mesh.diagnose().is_closed_surface is True
+    # the center of the bottom cap is a new vertex at the origin
+    assert any(v.isclose((0, 0, 0)) for v in mesh.vertices)
+
+
 def test_debug_coplanar_faces():
     source = MeshBuilder()
     source.vertices = [

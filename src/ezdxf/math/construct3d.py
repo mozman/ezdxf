@@ -105,10 +105,20 @@ def is_planar_face(face: Sequence[UVec], abs_tol=1e-9) -> bool:
     return first_normal is not None
 
 
+def _open_face(vertices: Sequence[Vec3]) -> Sequence[Vec3]:
+    # The closing vertex of a closed face is not a corner of the face.
+    if len(vertices) > 3 and vertices[0].isclose(vertices[-1]):
+        return vertices[:-1]
+    return vertices
+
+
 def subdivide_face(
     face: Sequence[UVec], quads: bool = True
 ) -> Iterator[Sequence[Vec3]]:
     """Subdivide a face by subdividing edges and adding a center vertex.
+
+    A closed face (first vertex == last vertex) gives the same result as the
+    open face.
 
     Args:
         face: sequence of vertices as :class:`Vec3` compatible objects
@@ -123,7 +133,7 @@ def subdivide_face(
             non-finite coordinates
 
     """
-    vertices = [as_vec3(vertex, "vertex") for vertex in face]
+    vertices = _open_face([as_vec3(vertex, "vertex") for vertex in face])
     len_face: int = len(vertices)
     if len_face < 3:
         raise ValueError("3 or more vertices required.")
@@ -170,7 +180,7 @@ def subdivide_ngons(
     if max_vertex_count < 3:
         raise ValueError("max_vertex_count must be >= 3")
     for face in faces:
-        vertices = tuple(as_vec3(vertex, "vertex") for vertex in face)
+        vertices = _open_face(tuple(as_vec3(vertex, "vertex") for vertex in face))
         if len(vertices) <= max_vertex_count:
             yield vertices
         elif _is_convex_face(vertices):

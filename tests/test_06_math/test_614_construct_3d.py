@@ -81,6 +81,19 @@ def test_subdivide_triangle():
     assert len(list(subdivide_face(t, quads=False))) == 6
 
 
+@pytest.mark.parametrize("quads", [True, False])
+def test_subdivide_closed_face(quads):
+    square = Vec3.list([(0, 0), (1, 0), (1, 1), (0, 1)])
+    closed = square + square[:1]
+    assert list(subdivide_face(closed, quads)) == list(subdivide_face(square, quads))
+
+
+def test_subdivide_closed_ngon():
+    hexagon = Vec3.list([(0, 0), (1, 0), (2, 1), (1, 2), (0, 2), (-1, 1)])
+    closed = hexagon + hexagon[:1]
+    assert list(subdivide_ngons([closed])) == list(subdivide_ngons([hexagon]))
+
+
 def test_subdivide_ngons():
     hexagon = list(circle(6))
     result = list(subdivide_ngons([hexagon]))
