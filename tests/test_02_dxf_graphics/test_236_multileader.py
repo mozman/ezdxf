@@ -3,14 +3,14 @@
 import pytest
 
 import ezdxf
-from math import radians
+from math import pi, radians
 from ezdxf.audit import Auditor
 from ezdxf.layouts import VirtualLayout
 from ezdxf import colors
 from ezdxf.lldxf import const
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.extendedtags import ExtendedTags
-from ezdxf.math import Matrix44, Z_AXIS, Vec3, WCSTransform, X_AXIS
+from ezdxf.math import Matrix44, Z_AXIS, Vec2, Vec3, WCSTransform, X_AXIS
 
 from ezdxf.entities.mleader import (
     LeaderLine,
@@ -810,19 +810,51 @@ class TestBlockContext(MLeaderTesting):
         block = BlockData()
         block.transform(WCSTransform(Matrix44.scale(-1, 1, 1)))
         assert block.extrusion.isclose(-Z_AXIS)
-        assert block.scale.isclose((1, -1, 1))  # ???
+        assert block.scale.isclose((1, 1, -1))
+        assert block.rotation == pytest.approx(0)
 
     def test_transform_block_data_y_reflection(self):
         block = BlockData()
         block.transform(WCSTransform(Matrix44.scale(1, -1, 1)))
         assert block.extrusion.isclose(-Z_AXIS)
-        assert block.scale.isclose((1, -1, 1))  # ???
+        assert block.scale.isclose((1, 1, -1))
+        assert abs(block.rotation) == pytest.approx(pi)
 
     def test_transform_block_data_xy_reflection(self):
         block = BlockData()
         block.transform(WCSTransform(Matrix44.scale(-1, -1, 1)))
         assert block.extrusion.isclose(Z_AXIS)
-        assert block.scale.isclose((1, 1, 1))  # ???
+        assert block.scale.isclose((1, 1, 1))
+        assert abs(block.rotation) == pytest.approx(pi)
+
+    @pytest.mark.parametrize(
+        "m",
+        [
+            Matrix44.scale(2, 2, 2),
+            Matrix44.scale(-1, 1, 1),
+            Matrix44.scale(2, -2, 1),
+            Matrix44.scale(1, 1, -1),
+            Matrix44.scale(-1, -1, -1),
+            Matrix44.scale(-1, 1, 1) @ Matrix44.xyz_rotate(0.5, 0.9, 0.4),
+        ],
+    )
+    def test_transform_block_content(self, m):
+        def block_axes():
+            insert = next(e for e in ml.virtual_entities() if e.dxftype() == "INSERT")
+            return list(insert.matrix44().transform_vertices(vertices))
+
+        vertices = Vec3.list([(0, 0, 0), (1, 0, 0), (0, 1, 0), (0, 0, 1)])
+        doc = ezdxf.new()
+        doc.blocks.new("CONTENT").add_line((0, 0), (1, 1))
+        builder = doc.modelspace().add_multileader_block()
+        builder.set_content("CONTENT")
+        builder.build(insert=Vec2(3, 1), rotation=30)
+        ml = builder.multileader
+        expected = list(m.transform_vertices(block_axes()))
+
+        ml.transform(m)
+        for vertex, expected_vertex in zip(block_axes(), expected):
+            assert vertex.isclose(expected_vertex)
 
 
 BLOCK_MLEADER_R2010 = """  0

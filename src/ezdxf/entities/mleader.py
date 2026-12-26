@@ -1091,7 +1091,15 @@ class BlockData:
         ocs = OCSTransform(self.extrusion, m)  # source extrusion!
         self.extrusion = ocs.new_extrusion
         self.insert = m.transform(self.insert)  # WCS coordinates!!!
-        self.scale = ocs.transform_scale_vector(self.scale)
+        # The new extrusion vector is the cross product of the transformed x- and
+        # y-axis. This already includes the reflection of the xy-plane, therefore
+        # only the z-axis can change its direction.
+        scale = self.scale
+        self.scale = Vec3(
+            scale.x * wcs.uniform_scale,
+            scale.y * wcs.uniform_scale,
+            ocs.transform_thickness(scale.z),
+        )
         self.rotation = ocs.transform_angle(self.rotation)
         self.matrix44 = self.matrix44 * m
 
