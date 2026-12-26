@@ -696,13 +696,17 @@ def _rebuild(geo_mapping: GeoMapping, places: int = 6) -> GeoMapping:
     geo_interface = dict(geo_mapping)
     type_ = geo_interface[TYPE]
     if type_ == FEATURE_COLLECTION:
-        geo_interface[FEATURES] = [_rebuild(f) for f in geo_interface[FEATURES]]
+        geo_interface[FEATURES] = [
+            _rebuild(f, places) for f in geo_interface[FEATURES]
+        ]
     elif type_ == GEOMETRY_COLLECTION:
-        geo_interface[GEOMETRIES] = [_rebuild(g) for g in geo_interface[GEOMETRIES]]
+        geo_interface[GEOMETRIES] = [
+            _rebuild(g, places) for g in geo_interface[GEOMETRIES]
+        ]
     elif type_ == FEATURE:
         geometry = geo_interface[GEOMETRY]
         # The geometry of an unlocated feature is None.
-        geo_interface[GEOMETRY] = _rebuild(geometry) if geometry else None
+        geo_interface[GEOMETRY] = _rebuild(geometry, places) if geometry else None
     elif type_ == POINT:
         v = geo_interface[COORDINATES]
         geo_interface[COORDINATES] = vertex_3d(v) if v.z else vertex_2d(v)
