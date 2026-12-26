@@ -29,6 +29,13 @@
 		- {{pr 1439}}
 	- BUGFIX: Detect circle overlap with boxes whose corners lie outside
 		- {{pr 1443}}
+	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
+	- NEW: Support RTL and bidirectional word placement in `MTextExplode` and horizontal MTEXT layout (UAX #9 with Unicode 16.0.0 bracket/mirroring tables)
+		- {{issue 1259}}
+		- Uses an LTR paragraph base and treats ASCII digits as LTR for MTEXT layout. Tabs retain segment boundaries without a tab stop.
+		- Activates for paragraphs with strong RTL letters or explicit RTL directives (paragraphs with only LRM/RLM/ALM marks or AN digits stay on the unchanged LTR path for backward compatibility).
+		- Strips explicit bidi controls in activated paragraphs, reverses/mirrors standalone odd-level neutral runs, and splits words at bidi level transitions.
+		- Note: the `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
 	- BUGFIX: allow line breaks between CJK characters in `MTEXT` layout
 		- {{pr 1449}}
 	- BUGFIX: export `dimpost` and `dimapost` of `DIMSTYLE` table entries for DXF R2007 and later
