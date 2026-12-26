@@ -254,6 +254,24 @@ def test_insert_to_code():
         assert new_entity.get_dxf_attrib(name) == entity.get_dxf_attrib(name)
 
 
+def test_insert_with_attribs_to_code():
+    source = ezdxf.new()
+    source.blocks.new("block1")
+    insert = source.modelspace().add_blockref("block1", (1, 2))
+    insert.add_attrib("TAG1", "value1", (3, 4), dxfattribs={"height": 2})
+
+    target = ezdxf.new()
+    layout = target.modelspace()
+    code = entities_to_code([insert])
+    exec(code.import_str() + "\n" + code.code_str(), {"ezdxf": ezdxf, "layout": layout})
+
+    assert [e.dxftype() for e in layout] == ["INSERT"]
+    attrib = layout[0].attribs[0]
+    assert (attrib.dxf.tag, attrib.dxf.text) == ("TAG1", "value1")
+    assert attrib.dxf.insert.isclose((3, 4))
+    assert attrib.dxf.height == 2
+
+
 def test_attdef_to_code():
     from ezdxf.entities.attrib import AttDef
 

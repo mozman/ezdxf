@@ -572,14 +572,17 @@ class _SourceCodeGenerator:
         )
         if len(entity.attribs):
             for attrib in entity.attribs:
-                dxfattribs = attrib.dxfattribs()
-                dxfattribs["layer"] = (
-                    entity.dxf.layer
-                )  # set ATTRIB layer to same as INSERT
+                # add_attrib() attaches the ATTRIB to the INSERT only,
+                # new_entity() would also add it to the layout
+                dxfattribs = _purge_handles(attrib.dxfattribs())
+                dxfattribs.setdefault("tag", "")
+                dxfattribs.setdefault("text", "")
+                self.add_used_resources(dxfattribs)
                 self.add_source_code_lines(
-                    self.generic_api_call("ATTRIB", attrib.dxfattribs(), prefix="a = ")
+                    _fmt_api_call(
+                        "e.add_attrib(", ["tag", "text", "insert"], dxfattribs
+                    )
                 )
-                self.add_source_code_line("e.attribs.append(a)")
 
     def _mtext(self, entity: MText) -> None:
         self.add_source_code_lines(self.generic_api_call("MTEXT", entity.dxfattribs()))
