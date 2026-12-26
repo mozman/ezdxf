@@ -2,6 +2,7 @@ from typing import List
 import pytest
 import ezdxf
 import math
+import warnings
 import numpy as np
 from math import isclose
 from ezdxf.math import (
@@ -189,9 +190,7 @@ def test_constrained_averaged_knots_values(p, fit_points_2):
     assert interior == pytest.approx(expected)
 
 
-CONSTRAINED_POINTS = Vec3.list(
-    [(0, 0), (1, 2), (2, 1), (3, 3), (4, 0), (5, 2), (6, 1)]
-)
+CONSTRAINED_POINTS = Vec3.list([(0, 0), (1, 2), (2, 1), (3, 3), (4, 0), (5, 2), (6, 1)])
 CONSTRAINED_START_TANGENT = Vec3(2, 1)
 CONSTRAINED_END_TANGENT = Vec3(1, -2)
 
@@ -287,6 +286,123 @@ def test_bspline_interpolation(fit_points):
 @pytest.mark.parametrize("method", ["distance", "centripetal", "arc"])
 def test_create_t_vectors_for_identical_points(method):
     assert len(list(create_t_vector(Vec3.list([(0, 0), (0, 0)]), method))) == 0
+
+
+@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
+@pytest.mark.parametrize("method", ["uniform", "distance", "centripetal", "arc"])
+def test_parametrization_handles_extreme_scales(scale, method):
+    points = Vec3.list(
+        [(0, 0), (3 * scale, scale), (5 * scale, 3 * scale), (0, 8 * scale)]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        t_vector = list(create_t_vector(points, method))
+    assert len(t_vector) == len(points)
+    assert t_vector[0] == 0.0
+    assert t_vector[-1] == pytest.approx(1.0)
+    assert all(t1 < t2 for t1, t2 in zip(t_vector, t_vector[1:]))
+
+
+@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
+@pytest.mark.parametrize("method", ["distance", "centripetal", "arc"])
+def test_global_bspline_interpolation_handles_extreme_scales(scale, method):
+    points = Vec3.list(
+        [(0, 0), (3 * scale, scale), (5 * scale, 3 * scale), (0, 8 * scale)]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        spline = global_bspline_interpolation(points, degree=3, method=method)
+        points_on_curve = list(spline.points(create_t_vector(points, method)))
+    assert all(point.is_finite for point in spline.control_points)
+    assert points_on_curve[0] == points[0]
+    assert points_on_curve[-1] == points[-1]
+    for actual, expected in zip(points_on_curve, points):
+        assert actual.distance(expected) <= scale * 1e-8
+
+
+@pytest.mark.parametrize("offset", [1e12, 1e15])
+def test_global_bspline_interpolation_far_from_origin(offset):
+    base_points = [Vec3(0, 0), Vec3(3, 1), Vec3(5, 3), Vec3(0, 8)]
+    shift = Vec3(offset, -offset, 0)
+    points = [point + shift for point in base_points]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        spline = global_bspline_interpolation(points, degree=3)
+        base_spline = global_bspline_interpolation(base_points, degree=3)
+    tolerance = 64.0 * math.ulp(offset)
+    assert spline.control_points[0] == points[0]
+    assert spline.control_points[-1] == points[-1]
+    for actual, expected in zip(spline.control_points, base_spline.control_points):
+        assert actual.isclose(expected + shift, rel_tol=0.0, abs_tol=tolerance)
+
+
+def test_global_bspline_interpolation_huge_span_overflow_fallback():
+    points = Vec3.list([(-1e308, 0, 0), (0, 0, 0), (1e308, 0, 0)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        spline = global_bspline_interpolation(points, degree=2)
+    assert all(point.is_finite for point in spline.control_points)
+    assert spline.control_points[0].isclose(points[0])
+    assert spline.control_points[-1].isclose(points[2])
+    assert spline.point(0.5).isclose((0, 0, 0), abs_tol=1e292)
+
+
+@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
+def test_cad_fit_point_interpolation_handles_extreme_scales(scale):
+    points = Vec3.list(
+        [(0, 0), (3 * scale, scale), (5 * scale, 3 * scale), (0, 8 * scale)]
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        spline = fit_points_to_cad_cv(points)
+    assert all(point.is_finite for point in spline.control_points)
+    assert spline.control_points[0] == points[0]
+    assert spline.control_points[-1] == points[-1]
+
+
+@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
+def test_tangent_constrained_interpolation_handles_extreme_scales(scale):
+    points = Vec3.list(
+        [(0, 0), (3 * scale, scale), (5 * scale, 3 * scale), (0, 8 * scale)]
+    )
+    start_tangent = Vec3(scale, 0)
+    end_tangent = Vec3(0, scale)
+    fit_tangents = [Vec3(scale, 0)] * len(points)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        end_spline = global_bspline_interpolation(
+            points, degree=3, tangents=(start_tangent, end_tangent)
+        )
+        all_spline = global_bspline_interpolation(
+            points, degree=3, tangents=fit_tangents
+        )
+        cad_spline = fit_points_to_cad_cv(points, tangents=[(1, 0), (1, 0)])
+    for spline in (end_spline, all_spline, cad_spline):
+        assert all(point.is_finite for point in spline.control_points)
+        assert spline.point(0.0).isclose(points[0])
+        assert spline.point(spline.max_t).isclose(points[-1])
+    assert end_spline.derivative(0.0, n=1)[1].isclose(
+        start_tangent, abs_tol=scale * 1e-8
+    )
+    assert end_spline.derivative(end_spline.max_t, n=1)[1].isclose(
+        end_tangent, abs_tol=scale * 1e-8
+    )
+    assert all_spline.derivative(0.0, n=1)[1].isclose(
+        start_tangent, abs_tol=scale * 1e-8
+    )
+
+
+def test_interpolation_rejects_duplicate_consecutive_fit_points():
+    points = [(0, 0), (1, 1), (1, 1), (2, 0)]
+    for func in (
+        global_bspline_interpolation,
+        cad_fit_point_interpolation,
+        fit_points_to_cad_cv,
+    ):
+        with pytest.raises(ValueError, match="distinct"):
+            func(points)
+    with pytest.raises(ValueError, match="distinct"):
+        global_bspline_interpolation(points, tangents=[(1, 0)] * 4)
 
 
 def test_bspline_interpolation_first_derivatives(fit_points):
@@ -428,6 +544,8 @@ def test_knots_from_parametrization_validation():
         knots_from_parametrization(4, 3, t_value, method="unknown")
     with pytest.raises(ValueError):
         knots_from_parametrization(3, 3, [0.0, 0.5, 0.75, 1.0], constrained=True)
+    with pytest.raises(ValueError, match="strictly increasing"):
+        knots_from_parametrization(4, 3, [0.0, 0.5, 0.5, 0.75, 1.0])
 
 
 @pytest.mark.parametrize(

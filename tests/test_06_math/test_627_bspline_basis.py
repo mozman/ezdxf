@@ -2,6 +2,7 @@
 #  License: MIT License
 
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -546,6 +547,38 @@ def test_rational_weighting_rejects_non_finite_sum(impl):
     span = basis.find_span(1.5)
     with pytest.raises(ValueError, match="finite"):
         basis.span_weighting([math.inf] * ORDER, span)
+
+
+@pytest.mark.parametrize("weight_scale", [1e300, 1e-300])
+def test_rational_weighting_normalizes_extreme_weights(impl, weight_scale):
+    basis_cls, evaluator_cls, vec_cls = impl
+    knots = make_knots()
+    points = make_points(vec_cls)
+    base_basis = basis_cls(knots=knots, order=ORDER, count=COUNT, weights=WEIGHTS)
+    scaled_basis = basis_cls(
+        knots=knots,
+        order=ORDER,
+        count=COUNT,
+        weights=[weight * weight_scale for weight in WEIGHTS],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert_close_values(
+            base_basis.basis_vector(1.5), scaled_basis.basis_vector(1.5)
+        )
+        base_evaluator = evaluator_cls(base_basis, points)
+        scaled_evaluator = evaluator_cls(scaled_basis, points)
+        assert base_evaluator.point(1.5).isclose(scaled_evaluator.point(1.5))
+        assert_close_points(
+            base_evaluator.derivative(1.5, 2),
+            scaled_evaluator.derivative(1.5, 2),
+        )
+        span = base_basis.find_span(1.5)
+        nbasis = [0.1, 0.2, 0.3, 0.4]
+        assert_close_values(
+            base_basis.span_weighting(nbasis, span),
+            scaled_basis.span_weighting(nbasis, span),
+        )
 
 
 def test_evaluator_rejects_non_finite_control_points(impl):

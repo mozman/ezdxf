@@ -9,6 +9,7 @@ from .bezier_interpolation import (
     cubic_bezier_interpolation,
 )
 from .construct2d import circle_radius_3p
+from ._local_mapping import localize_points
 
 __all__ = [
     "estimate_tangents",
@@ -37,25 +38,38 @@ def uniform_t_vector(length: int) -> list[float]:
 
 
 def distance_t_vector(fit_points: list[Vec3]) -> list[float]:
-    return _normalize_distances(list(linear_distances(fit_points)))
+    local_points, _ = localize_points(fit_points)
+    return _normalize_distances(list(linear_distances(local_points)))
 
 
 def centripetal_t_vector(fit_points: list[Vec3]) -> list[float]:
+    local_points, _ = localize_points(fit_points)
     distances = [
-        math.sqrt(p1.distance(p2)) for p1, p2 in zip(fit_points, fit_points[1:])
+        math.sqrt(p1.distance(p2)) for p1, p2 in zip(local_points, local_points[1:])
     ]
     return _normalize_distances(distances)
 
 
 def _normalize_distances(distances: Sequence[float]) -> list[float]:
-    total_length = sum(distances)
-    if abs(total_length) <= 1e-12:
+    if not distances:
+        return []
+    if any(not math.isfinite(distance) or distance < 0.0 for distance in distances):
+        raise ValueError("distances must be finite and non-negative")
+    scale = max(distances)
+    if scale == 0.0:
+        return []
+    scaled = [distance / scale for distance in distances]
+    total_length = sum(scaled)
+    if total_length <= 0.0 or not math.isfinite(total_length):
         return []
     params: list[float] = [0.0]
     s = 0.0
-    for d in distances[:-1]:
-        s += d
-        params.append(s / total_length)
+    for distance in scaled[:-1]:
+        s += distance
+        value = s / total_length
+        if not math.isfinite(value) or value < params[-1]:
+            raise ValueError("invalid parametrization values")
+        params.append(value)
     params.append(1.0)
     return params
 
@@ -75,12 +89,14 @@ def chord_length(points: Iterable[Vec3]) -> float:
 
 
 def arc_t_vector(fit_points: list[Vec3]) -> list[float]:
-    distances = list(arc_distances(fit_points))
+    local_points, _ = localize_points(fit_points)
+    distances = list(_arc_distances_local(local_points))
     return _normalize_distances(distances)
 
 
-def arc_distances(fit_points: list[Vec3]) -> Iterable[float]:
-    p = fit_points
+def _arc_distances_local(p: Sequence[Vec3]) -> Iterable[float]:
+    if len(p) < 2:
+        return
 
     def _radii() -> Iterable[float]:
         for i in range(len(p) - 2):
@@ -101,6 +117,12 @@ def arc_distances(fit_points: list[Vec3]) -> Iterable[float]:
             yield distance
         else:
             yield math.asin(distance / 2.0 / rk) * 2.0 * rk
+
+
+def arc_distances(fit_points: list[Vec3]) -> Iterable[float]:
+    local_points, mapping = localize_points(fit_points)
+    for distance in _arc_distances_local(local_points):
+        yield mapping.scalar_to_world(distance, "arc distance is not finite")
 
 
 def estimate_tangents(

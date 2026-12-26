@@ -5,6 +5,8 @@ import math
 import pytest
 
 from ezdxf.math.bspline import (
+    _is_equal_knot,
+    _knot_tolerance,
     normalize_knots,
     open_uniform_knot_vector,
     required_control_points,
@@ -170,3 +172,11 @@ def test_required_knot_values_rejects_invalid_combination():
         required_knot_values(4, 5)
     with pytest.raises(ValueError):
         required_knot_values(1, 2)
+
+
+def test_knot_tolerance_handles_extreme_finite_knots():
+    tolerance = _knot_tolerance([-1e308, 0.0, 1e308])
+    assert math.isfinite(tolerance)
+    assert tolerance > 0.0
+    assert _is_equal_knot(-1e308, 1e308, tolerance) is False
+    assert _is_equal_knot(1e308, 1e308, tolerance) is True

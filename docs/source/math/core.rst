@@ -1212,7 +1212,8 @@ Basis
     must be finite, non-decreasing and have a positive domain span. Knot
     multiplicities must not exceed the spline order. Weight values must be
     finite. Zero and negative weights are accepted, but evaluation raises a
-    ``ValueError`` if the active weighted sum is zero or non-finite.
+    ``ValueError`` if the active weighted sum is zero or non-finite. Rational
+    evaluation normalizes active weights before it forms weighted sums.
 
     .. autoproperty:: order
 
@@ -1255,6 +1256,10 @@ BSpline
 
     The ``degree_elevation()`` method supports clamped B-splines only. It
     rejects an elevated order greater than 12 and zero weights.
+
+    Interpolation, degree elevation and knot insertion use local coordinates
+    for numeric stability. Fit-point interpolation rejects consecutive equal
+    fit points.
 
     .. autoproperty:: control_points
 
