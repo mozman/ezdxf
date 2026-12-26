@@ -534,6 +534,48 @@ def test_filter_function_feature_collection():
     assert p.geotype is None
 
 
+class TestFeatureWithoutGeometry:
+    """The geometry of an unlocated feature is null, see RFC 7946, section 3.2."""
+
+    FEATURE = {"type": "Feature", "properties": {"name": "unlocated"}, "geometry": None}
+    POINT_FEATURE = {"type": "Feature", "properties": {}, "geometry": POINT}
+
+    @pytest.fixture
+    def proxy(self) -> geo.GeoProxy:
+        return geo.GeoProxy.parse(
+            {
+                "type": "FeatureCollection",
+                "features": [self.FEATURE, self.POINT_FEATURE],
+            }
+        )
+
+    def test_export_keeps_the_feature(self, proxy):
+        features = proxy.__geo_interface__["features"]
+        assert features[0] == self.FEATURE
+        assert features[1]["geometry"]["type"] == "Point"
+
+    def test_export_single_feature(self):
+        proxy = geo.GeoProxy.parse(self.FEATURE)
+        assert proxy.__geo_interface__ == self.FEATURE
+
+    def test_iter_skips_the_feature(self, proxy):
+        assert [geometry["type"] for geometry in proxy] == ["Point"]
+
+    def test_to_dxf_entities_skips_the_feature(self, proxy):
+        assert [e.dxftype() for e in proxy.to_dxf_entities()] == ["POINT"]
+
+    def test_apply_transforms_the_other_features(self, proxy):
+        proxy.apply(lambda v: v + Vec3(1, 2))
+        location = next(iter(proxy))["coordinates"]
+        assert location.isclose(Vec3(POINT["coordinates"]) + Vec3(1, 2))
+
+    def test_filter_removes_the_feature(self, proxy):
+        proxy.filter(lambda p: True)
+        features = proxy.root["features"]
+        assert len(features) == 1
+        assert features[0]["geometry"]["type"] == "Point"
+
+
 def test_polygon_from_hatch_hole_in_hole():
     hatch = factory.new("HATCH")
     paths = hatch.paths
