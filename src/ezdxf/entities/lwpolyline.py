@@ -52,7 +52,9 @@ __all__ = ["LWPolyline", "FORMAT_CODES"]
 
 LWPointType: TypeAlias = Tuple[float, float, float, float, float]
 
-FORMAT_CODES = frozenset("xysebv")
+# The "v" code supplies both coordinates instead of a single array index.
+_POINT_INDEX = {"x": 0, "y": 1, "s": 2, "e": 3, "b": 4, "v": None}
+FORMAT_CODES = frozenset(_POINT_INDEX)
 DEFAULT_FORMAT = "xyseb"
 LWPOINTCODES = (10, 20, 40, 41, 42)
 
@@ -308,15 +310,19 @@ class LWPolyline(DXFGraphic):
             and type(points) is not tuple
             and type(points) is not np.ndarray
         ) or len(points) < 2:
+            indices = None
             for point in points:
-                self.lwpoints.append(point, format=format)
+                if indices is None:
+                    indices = _point_indices(format)
+                self.lwpoints.extend((_compile_array(point, indices),))
             return
 
         # Extend the NumPy array once instead of copying it for each vertex.
+        indices = _point_indices(format)
         data = array.array("d")
         try:
             for point in points:
-                data.extend(compile_array(point, format=format))
+                data.extend(_compile_array(point, indices))
         finally:
             # Keep the valid vertices if a later point raises an exception.
             if data:
@@ -559,15 +565,20 @@ def compile_array(data: Sequence[float], format="xyseb") -> array.array:
         array.array: array.array('d', (x, y, start_width, end_width, bulge))
 
     """
+    return _compile_array(data, _point_indices(format))
+
+
+def _point_indices(format: str) -> list[int | None]:
+    return [_POINT_INDEX[code] for code in format.lower() if code in _POINT_INDEX]
+
+
+def _compile_array(data: Sequence[float], indices: Sequence[int | None]) -> array.array:
     a = array.array("d", (0.0, 0.0, 0.0, 0.0, 0.0))
-    format = [code for code in format.lower() if code in FORMAT_CODES]
-    for code, value in zip(format, data):
-        if code not in FORMAT_CODES:
-            continue
-        if code == "v":
+    for index, value in zip(indices, data):
+        if index is None:
             vertex = Vec3(value)
             a[0] = vertex.x
             a[1] = vertex.y
         else:
-            a["xyseb".index(code)] = value
+            a[index] = value
     return a

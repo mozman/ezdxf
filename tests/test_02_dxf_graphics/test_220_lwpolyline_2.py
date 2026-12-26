@@ -119,6 +119,21 @@ def test_append_points():
     assert (4, 4, 0, 0, 0) == tuple(line[-2])
 
 
+@pytest.mark.parametrize("container", [list, iter])
+def test_append_points_with_mixed_format_and_short_rows(container):
+    line = LWPolyline.new()
+    points = [((1, 2, 9), 3, -1), ((4, 5),), ((7, 8), 9)]
+    line.append_points(container(points), format="V,X,B")
+    line.append_points(container([(2, 1), (4, 3)]), format="yx")
+    assert line.get_points("xyb") == [
+        (3, 2, -1),
+        (4, 5, 0),
+        (9, 8, 0),
+        (1, 2, 0),
+        (3, 4, 0),
+    ]
+
+
 def test_append_points_extends_once_per_list(monkeypatch):
     line = lwpolyline([(1, 2)])
     extend = LWPolylinePoints.extend
