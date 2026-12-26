@@ -718,18 +718,14 @@ class _SourceCodeGenerator:
     def _hatch(self, entity: Hatch):
         dxfattribs = entity.dxfattribs()
         dxfattribs["associative"] = 0  # associative hatch not supported
-        self.add_source_code_lines(self.api_call("add_hatch(", ["color"], dxfattribs))
+        # add_hatch() would overwrite "color", "solid_fill" and "pattern_name"
+        self.add_source_code_lines(self.generic_api_call("HATCH", dxfattribs))
         self._polygon(entity)
 
     def _mpolygon(self, entity: MPolygon):
         dxfattribs = entity.dxfattribs()
-        self.add_source_code_lines(
-            self.api_call("add_mpolygon(", ["color"], dxfattribs)
-        )
-        if entity.dxf.solid_fill:
-            self.add_source_code_line(
-                f"e.set_solid_fill(color={entity.dxf.fill_color})\n"
-            )
+        # add_mpolygon() would overwrite "pattern_name"
+        self.add_source_code_lines(self.generic_api_call("MPOLYGON", dxfattribs))
         self._polygon(entity)
 
     def _polygon(self, entity: DXFPolygon):
