@@ -23,7 +23,6 @@ Add-ons
     pycsg
     acadctb
     forms
-    binpacking
     meshex
     openscad
     tablepainter

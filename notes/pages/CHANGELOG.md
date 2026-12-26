@@ -12,6 +12,8 @@
 	- REMOVE: `ezdxf.math.clustering` module
 	- REMOVE: `ezdxf.math.cspline` module
 	- REMOVE: `ezdxf.math.bezier` module
+	- REMOVE: `ezdxf.addons.binpacking` module
+	- REMOVE: `ezdxf.addons.genetic_algorithm` module
 	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
 	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
 	- CHANGE: `OCS` and `UCS` validate inputs and reject degenerate vectors with `ValueError`
