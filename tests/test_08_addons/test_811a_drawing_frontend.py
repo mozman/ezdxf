@@ -594,6 +594,10 @@ class TestObliqueAngleOfTextEntities:
         from ezdxf.addons.drawing import recorder
 
         doc = ezdxf.new()
+        # Use a TrueType font because the glyph paths of SHX fonts include a
+        # trailing move-to vertex at the advance width. This vertex is at the
+        # baseline and corrupts the bounding box assertions for slanted text.
+        doc.styles.add("DEJAVU", font="DejaVuSans.ttf")
         msp = doc.modelspace()
         add_text(doc, msp)
         backend = recorder.Recorder()
@@ -603,7 +607,9 @@ class TestObliqueAngleOfTextEntities:
     def text_bbox(self, oblique: float, align=TextEntityAlignment.LEFT, **attribs):
         def add_text(doc, msp):
             text = msp.add_text(
-                "HHH", height=2.0, dxfattribs={"oblique": oblique, **attribs}
+                "HHH",
+                height=2.0,
+                dxfattribs={"style": "DEJAVU", "oblique": oblique, **attribs},
             )
             text.set_placement((0, 0), (12, 0), align=align)
 
@@ -644,7 +650,14 @@ class TestObliqueAngleOfTextEntities:
             def add_text(doc, msp):
                 doc.blocks.new("TEST")
                 msp.add_blockref("TEST", (0, 0)).add_attrib(
-                    "TAG", "HHH", (0, 0), dxfattribs={"height": 2.0, "oblique": oblique}
+                    "TAG",
+                    "HHH",
+                    (0, 0),
+                    dxfattribs={
+                        "height": 2.0,
+                        "style": "DEJAVU",
+                        "oblique": oblique,
+                    },
                 )
 
             return self.bbox(add_text)
