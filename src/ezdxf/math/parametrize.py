@@ -221,33 +221,31 @@ def tangents_5_point_interpolation(
     """Returns from 5 points interpolated and optional normalized tangent
     vectors.
     """
-    n = len(fit_points)
-    q = _delta_q(fit_points)
+    q = [p1 - p0 for p0, p1 in zip(fit_points, fit_points[1:])]
+    weights = [a.cross(b).magnitude for a, b in zip(q, q[1:])]
+    straight = [
+        w <= 1e-12 * q[i].magnitude * q[i + 1].magnitude for i, w in enumerate(weights)
+    ]
 
-    alpha = list()
-    for k in range(n):
-        v1 = (q[k - 1].cross(q[k])).magnitude
-        v2 = (q[k + 1].cross(q[k + 2])).magnitude
-        alpha.append(v1 / (v1 + v2))
+    # Extrapolating a chord as 2*a - b preserves the cross product
+    # magnitude, so reuse the first and last weights. At a straight end
+    # use the actual chord because 3*a - b can vanish or point backwards.
+    weights = [weights[0], *weights, weights[-1]]
+    straight = [straight[0], *straight, straight[-1]]
+    tangents = [q[0] if straight[0] else (3.0 * q[0] - q[1]) * 0.5]
+    for k in range(1, len(q)):
+        if straight[k - 1] and straight[k + 1]:
+            # Average the chords when both weights vanish up to round-off.
+            alpha = 0.5
+        else:
+            v1, v2 = weights[k - 1], weights[k + 1]
+            alpha = v1 / (v1 + v2)
+        tangents.append((1.0 - alpha) * q[k - 1] + alpha * q[k])
+    tangents.append(q[-1] if straight[-1] else (3.0 * q[-1] - q[-2]) * 0.5)
 
-    tangents = []
-    for k in range(n):
-        vk = (1.0 - alpha[k]) * q[k] + alpha[k] * q[k + 1]
-        tangents.append(vk)
     if normalize:
         tangents = [v.normalize() for v in tangents]
     return tangents
-
-
-def _delta_q(points: list[Vec3]) -> list[Vec3]:
-    n = len(points)
-    q = [Vec3()]  # placeholder
-    q.extend([points[k + 1] - points[k] for k in range(n - 1)])
-    q[0] = 2.0 * q[1] - q[2]
-    q.append(2.0 * q[n - 1] - q[n - 2])  # q[n]
-    q.append(2.0 * q[n] - q[n - 1])  # q[n+1]
-    q.append(2.0 * q[0] - q[1])  # q[-1]
-    return q
 
 
 def finite_difference_interpolation(

@@ -28,6 +28,30 @@ def test_estimate_tangents_5p():
     assert len(tangents) == 4
 
 
+@pytest.mark.parametrize("middle", [1, 3])
+@pytest.mark.parametrize("step", [Vec3(1, 0), Vec3(3, 4, 5)])
+def test_local_cubic_bspline_on_a_straight_line(middle, step):
+    spline = local_cubic_bspline_interpolation([Vec3(), step * middle, step * 4])
+    for index, point in enumerate(spline.approximate(4)):
+        assert point.isclose(step * index)
+
+
+@pytest.mark.parametrize("angle", [0, 0.5])
+def test_estimate_tangents_at_a_corner_between_straight_runs(angle):
+    points = Vec3.list([(0, 0), (1, 0), (2, 0), (2, 1), (2, 2)])
+    tangents = estimate_tangents([point.rotate(angle) for point in points])
+    assert tangents[2].isclose(Vec3(1, 1).normalize().rotate(angle))
+
+
+@pytest.mark.parametrize("end", [(6, 5e-10), (4, 3e-5)])
+def test_small_bend_preserves_the_tangent_direction_under_rotation(end):
+    points = Vec3.list([(0, 0), (1, 0), end])
+    angle = math.pi / 4
+    tangent = estimate_tangents(points)[0]
+    rotated = estimate_tangents([point.rotate(angle) for point in points])[0]
+    assert rotated.isclose(tangent.rotate(angle))
+
+
 def test_local_cubic_bspline_interpolation_from_tangents():
     points = Vec3.list(POINTS1)
     tangents = estimate_tangents(points)
