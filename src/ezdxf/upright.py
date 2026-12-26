@@ -152,6 +152,9 @@ def _flip_insert(insert: Insert) -> None:
     dxf.rotation = -dxf.rotation
     dxf.xscale = -dxf.xscale
     dxf.zscale = -dxf.zscale
+    if dxf.hasattr("column_spacing"):  # MINSERT
+        # The grid is defined in the OCS and xscale does not apply to the grid.
+        dxf.column_spacing = -dxf.column_spacing
     # Attached attributes cannot be flipped!
     dxf.discard("extrusion")
 
