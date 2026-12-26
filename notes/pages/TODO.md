@@ -1,0 +1,2 @@
+- [[GeoJSON]]  add-on: handling the optional height coordinate
+	- [[Note-Geo-Addon]]
