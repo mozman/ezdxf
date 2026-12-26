@@ -331,8 +331,14 @@ class Text(DXFGraphic):
             new_oblique_deg = (
                 new_rotation + 90.0 - ocs.transform_direction(oblique_vec).angle_deg
             )
+            # The text height is the distance between the baseline and the top of the
+            # text, the oblique side is longer: height / cos(oblique)
+            y_scale = (
+                ocs.transform_length(oblique_vec)
+                * math.cos(math.radians(new_oblique_deg))
+                / math.cos(math.radians(dxf.oblique))
+            )
             dxf.oblique = new_oblique_deg
-            y_scale *= math.cos(math.radians(new_oblique_deg))
 
         dxf.width *= x_scale / y_scale
         dxf.height *= y_scale

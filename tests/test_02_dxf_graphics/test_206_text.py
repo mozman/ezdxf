@@ -302,6 +302,39 @@ def test_non_uniform_scaling(text2):
     assert math.isclose(text2.dxf.oblique, 33.004491598883064)
 
 
+@pytest.mark.parametrize("oblique", [-30, 0, 15, 30, 345])
+@pytest.mark.parametrize("sx, sy", [(2, 1), (1, 2), (3, 2), (-2, 1), (1, -2)])
+def test_non_uniform_scaling_of_oblique_text(oblique, sx, sy, text2):
+    text2.dxf.oblique = oblique
+    text2.dxf.width = 0.8
+    text2.scale(sx, sy, 1)
+
+    assert text2.dxf.height == pytest.approx(abs(sy))
+    assert text2.dxf.width == pytest.approx(0.8 * abs(sx / sy))
+
+
+def test_non_uniform_scaling_of_rotated_oblique_text(text2):
+    text2.dxf.oblique = 30
+    text2.rotate_z(math.radians(20))
+    text2.dxf.width = 0.8
+
+    def corners():
+        baseline = Vec3.from_deg_angle(text2.dxf.rotation)
+        slope = Vec3.from_deg_angle(text2.dxf.rotation + 90 - text2.dxf.oblique)
+        height = text2.dxf.height
+        return (
+            baseline * (text2.dxf.width * height),
+            slope * (height / math.cos(math.radians(text2.dxf.oblique))),
+        )
+
+    m = Matrix44.scale(3, 1, 1)
+    expected = [m.transform(corner) for corner in corners()]
+    text2.transform(m)
+
+    for corner, expected_corner in zip(corners(), expected):
+        assert corner.isclose(expected_corner)
+
+
 def test_is_backward(text):
     assert text.is_backward is False
 
