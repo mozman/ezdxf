@@ -382,5 +382,38 @@ def test_upright_insert():
         ), "expected same WCS representation"
 
 
+@pytest.mark.parametrize("rotation", [0, 30])
+def test_upright_minsert(rotation):
+    doc = ezdxf.new()
+    blk = doc.blocks.new("example")
+    blk.add_line((0, 0), (2, 1))
+    blk_ref = doc.modelspace().add_blockref(
+        name="example",
+        insert=(3, 4, 5),
+        dxfattribs={
+            "extrusion": (0, 0, -1),
+            "rotation": rotation,
+            "xscale": 2,
+        },
+    )
+    blk_ref.grid(size=(2, 3), spacing=(5, 7))
+    flipped = blk_ref.copy()
+    upright(flipped)
+
+    def lines(insert):
+        return [
+            (line.dxf.start, line.dxf.end)
+            for ref in insert.multi_insert()
+            for line in ref.virtual_entities()
+        ]
+
+    expected = lines(blk_ref)
+    assert len(expected) == 6
+    assert flipped.dxf.extrusion.isclose(Z_AXIS)
+    for (s0, e0), (s1, e1) in zip(expected, lines(flipped), strict=True):
+        assert s0.isclose(s1)
+        assert e0.isclose(e1)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
