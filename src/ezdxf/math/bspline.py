@@ -26,6 +26,7 @@ from typing import (
     Any,
     no_type_check,
 )
+import bisect
 import math
 import operator
 import numpy as np
@@ -43,7 +44,7 @@ from ezdxf.math import (
 from .bbox import BoundingBox
 from .typesafe import as_float, as_float_list, as_tolerance
 from .typesafe_vectors import as_vec3, as_vec3_list, as_non_null_vec3
-from ._local_mapping import LocalMapping, localize_points
+from ._local_mapping import localize_points
 from ezdxf.math import linalg
 from ezdxf.lldxf.const import DXFValueError
 
@@ -93,7 +94,7 @@ __all__ = [
 
 MAX_SPLINE_ORDER = 12
 _MAX_FLATTENING_DEPTH = 1000
-_MAX_ARC_SEGMENTS = 1_000_000
+_MAX_SEGMENTS = 1_000_000
 
 
 def _as_int(value: Any, name: str) -> int:
@@ -118,6 +119,18 @@ def _validate_degree(value: Any, name: str = "degree") -> int:
     if degree < 1 or degree >= MAX_SPLINE_ORDER:
         raise ValueError(f"{name} must be in the range [1, {MAX_SPLINE_ORDER - 1}]")
     return degree
+
+
+def _validate_bounded_count(
+    value: Any, name: str = "segments", minimum: int = 1
+) -> int:
+    """Returns an integer in the range [`minimum`, 1000000]."""
+    count = _as_int(value, name)
+    if count < minimum:
+        raise ValueError(f"{name} must be >= {minimum}")
+    if count > _MAX_SEGMENTS:
+        raise ValueError(f"{name} must be <= {_MAX_SEGMENTS}")
+    return count
 
 
 def _validate_t_vector(t: Iterable[float], expected_length: int) -> list[float]:
@@ -194,6 +207,8 @@ def _point_line_distance(point: Vec3, start: Vec3, end: Vec3) -> float:
     result = local_distance * mapping.local_scale
     if mapping.world_scale != 1.0:
         result = result * mapping.world_scale
+    if not math.isfinite(result):
+        raise ValueError("distance calculation is not finite")
     return result
 
 
@@ -313,10 +328,10 @@ def global_bspline_interpolation(
     It is possible to constraint the curve by tangents, by start- and end
     tangent if only two tangents are given or by one tangent for each fit point.
 
-    If tangents are given, they represent 1st derivatives and should be
-    scaled if they are unit vectors, if only start- and end tangents given the
+    If tangents are given, they represent 1st derivatives. Scale them when
+    they are unit vectors. If only start- and end tangents are given, the
     function :func:`~ezdxf.math.estimate_end_tangent_magnitude` helps with an
-    educated guess, if all tangents are given, scaling by chord length is a
+    educated guess. If all tangents are given, scaling by chord length is a
     reasonable choice (Piegl & Tiller).
 
     Args:
@@ -1268,7 +1283,7 @@ class BSpline:
 
     """
 
-    __slots__ = ("_control_points", "_basis", "_clamped")
+    __slots__ = ("_control_points", "_basis", "_clamped", "_evaluator")
 
     def __init__(
         self,
@@ -1301,6 +1316,7 @@ class BSpline:
         self._clamped = (
             len(set(knot_values[:order])) == 1 and len(set(knot_values[-order:])) == 1
         )
+        self._evaluator: Optional[Evaluator] = None
 
     def __str__(self):
         return (
@@ -1336,7 +1352,11 @@ class BSpline:
 
     @property
     def evaluator(self) -> Evaluator:
-        return Evaluator(self._basis, self._control_points)
+        evaluator = self._evaluator
+        if evaluator is None:
+            evaluator = Evaluator(self._basis, self._control_points)
+            self._evaluator = evaluator
+        return evaluator
 
     @property
     def is_rational(self):
@@ -1441,11 +1461,11 @@ class BSpline:
         count = segments + 1.
 
         Args:
-            segments: non-negative segment count
+            segments: segment count in the range [0, 1000000]
 
         Raises:
             TypeError: `segments` is not an integer
-            ValueError: `segments` is negative
+            ValueError: `segments` is negative or greater than 1000000
 
         """
         return self.evaluator.points(self.params(segments))
@@ -1454,16 +1474,14 @@ class BSpline:
         """Yield evenly spaced parameters for given segment count.
 
         Args:
-            segments: non-negative segment count
+            segments: segment count in the range [0, 1000000]
 
         Raises:
             TypeError: `segments` is not an integer
-            ValueError: `segments` is negative
+            ValueError: `segments` is negative or greater than 1000000
 
         """
-        segments = _as_int(segments, "segments")
-        if segments < 0:
-            raise ValueError("segments must be >= 0")
+        segments = _validate_bounded_count(segments, "segments", minimum=0)
         # works for clamped and unclamped curves
         knots = self.knots()
         lower_bound = knots[self.order - 1]
@@ -1481,12 +1499,14 @@ class BSpline:
         Args:
             distance: maximum distance from the curve midpoint to the segment
                 chord
-            segments: minimum segment count between two knots, at least 1
+            segments: minimum segment count between two knots in the range
+                [1, 1000000]
 
         Raises:
             TypeError: an argument has an invalid type
-            ValueError: `distance` is not positive and finite or `segments` is
-                less than 1
+            ValueError: `distance` is not positive and finite, `segments` is
+                outside the range [1, 1000000], or a distance calculation is
+                not finite
             RecursionError: the subdivision depth exceeds the recursion limit.
                 Check the input coordinates for very large or non-finite values.
 
@@ -1494,9 +1514,7 @@ class BSpline:
         distance = as_float(distance, "distance")
         if distance <= 0.0:
             raise ValueError("distance must be a positive finite number")
-        segments = _as_int(segments, "segments")
-        if segments < 1:
-            raise ValueError("segments must be >= 1")
+        segments = _validate_bounded_count(segments, "segments")
         return self._flattening(distance, segments)
 
     def _flattening(self, distance: float, segments: int) -> Iterator[Vec3]:
@@ -1620,19 +1638,21 @@ class BSpline:
         Returns a new :class:`BSpline` object.
 
         Args:
-            t: finite position of new knot 0 < t < max_t
+            t: finite position of the new knot inside the active domain,
+                `knots[order - 1] < t < knots[count]`
 
         Raises:
             TypeError: `t` is not a real number
             ValueError: `t` is non-finite
-            DXFValueError: `t` is outside the open spline domain
+            DXFValueError: `t` is outside the open active domain of the spline
 
         """
-        t = as_float(t, "t")
         if self._basis.is_rational:
             return self._insert_knot_rational(t)
 
-        if t <= 0.0 or t >= self.max_t:
+        t = as_float(t, "t")
+        start_t, end_t = _spline_domain(self)
+        if t <= start_t or t >= end_t:
             raise DXFValueError("Invalid position t")
 
         k = self._basis.find_span(t)
@@ -1665,8 +1685,8 @@ class BSpline:
         if not self._basis.is_rational:
             raise TypeError("Requires a rational B-splines.")
         t = as_float(t, "t")
-
-        if t <= 0.0 or t >= self.max_t:
+        start_t, end_t = _spline_domain(self)
+        if t <= start_t or t >= end_t:
             raise DXFValueError("Invalid position t")
 
         k: int = self._basis.find_span(t)
@@ -1683,35 +1703,36 @@ class BSpline:
         normalized_weights = [weight / max_abs_weight for weight in weights]
         local_points, mapping = localize_points(points)
         # homogeneous point representation: (x*w, y*w, z*w, w)
-        hg_points = np.array(
-            [
-                (point.x * weight, point.y * weight, point.z * weight, weight)
-                for point, weight in zip(local_points, normalized_weights)
-            ],
-            dtype=np.float64,
-        )
+        hg_points = [
+            (point.x * weight, point.y * weight, point.z * weight, weight)
+            for point, weight in zip(local_points, normalized_weights)
+        ]
 
-        def new_point(index: int) -> np.typing.NDArray:
+        def new_point(index: int) -> tuple[float, float, float, float]:
             denominator = knots[index + p] - knots[index]
             if denominator == 0.0:
                 raise ValueError("invalid knot span")
             alpha = (t - knots[index]) / denominator
             previous = hg_points[index - 1]
             current = hg_points[index]
-            return previous + (current - previous) * alpha
+            return (
+                previous[0] + (current[0] - previous[0]) * alpha,
+                previous[1] + (current[1] - previous[1]) * alpha,
+                previous[2] + (current[2] - previous[2]) * alpha,
+                previous[3] + (current[3] - previous[3]) * alpha,
+            )
 
         new_hg_points = [new_point(i) for i in range(k - p + 1, k + 1)]
         new_points: list[Vec3] = []
         new_weights: list[float] = []
         for hg_point in new_hg_points:
-            normalized_weight = float(hg_point[3])
+            normalized_weight = hg_point[3]
             if not math.isfinite(normalized_weight):
                 raise ValueError("inserted weight is not finite")
             if normalized_weight == 0.0:
                 raise ValueError("inserted weight must not be zero")
             local_point = (
-                Vec3(float(hg_point[0]), float(hg_point[1]), float(hg_point[2]))
-                / normalized_weight
+                Vec3(hg_point[0], hg_point[1], hg_point[2]) / normalized_weight
             )
             new_points.append(
                 mapping.to_world(
@@ -1732,11 +1753,13 @@ class BSpline:
         Returns a new :class:`BSpline` object.
 
         Args:
-            u: vector of new knots t and for each t: 0 < t  < max_t
+            u: iterable of new knot values inside the active domain,
+                `knots[order - 1] < t < knots[count]` for each value `t`
 
         Raises:
             TypeError: `u` is not an iterable of real numbers
-            ValueError: a knot value is non-finite or outside the open domain
+            ValueError: a knot value is non-finite
+            DXFValueError: a knot value is outside the open active domain
 
         """
         knot_values = as_float_list(u)
@@ -1844,7 +1867,8 @@ class BSpline:
         Args:
             level: integer subdivision level >= 1 of approximation segments
                 (ignored if argument `segments` is not ``None``)
-            segments: absolute count of approximation segments, at least 1
+            segments: absolute count of approximation segments in the range
+                [1, 1000000]
 
         Returns:
             Yields control points of cubic Bézier curves as :class:`Bezier4P`
@@ -1852,18 +1876,16 @@ class BSpline:
 
         Raises:
             TypeError: `level` or `segments` is not an integer
-            ValueError: `level` or `segments` is less than 1
+            ValueError: `level` or `segments` is less than 1, `segments` is
+                greater than 1000000, or the level requires more than 1000000
+                approximation segments
 
         """
-        level = _as_int(level, "level")
-        if level < 1:
-            raise ValueError("level must be >= 1")
+        level = _validate_bounded_count(level, "level")
         if segments is None:
             points = list(self.points(self.approximation_params(level)))
         else:
-            segments = _as_int(segments, "segments")
-            if segments < 1:
-                raise ValueError("segments must be >= 1")
+            segments = _validate_bounded_count(segments, "segments")
             points = list(self.approximate(segments))
         from .bezier_interpolation import cubic_bezier_interpolation
 
@@ -1882,15 +1904,19 @@ class BSpline:
 
         Raises:
             TypeError: `level` is not an integer
-            ValueError: `level` is less than 1
+            ValueError: `level` is less than 1 or the level requires more
+                than 1000000 approximation segments
 
         """
-        level = _as_int(level, "level")
-        if level < 1:
-            raise ValueError("level must be >= 1")
+        level = _validate_bounded_count(level, "level")
+        if level > 20:
+            raise ValueError("approximation segment count is too large")
         params = list(create_t_vector(list(self._control_points), "chord"))
         if len(params) == 0:
             return params
+        segment_count = (len(params) - 1) * (1 << (level - 1))
+        if segment_count > _MAX_SEGMENTS:
+            raise ValueError("approximation segment count is too large")
         start_t, end_t = _spline_domain(self)
         if start_t != 0.0 or end_t != 1.0:
             span = end_t - start_t
@@ -1937,9 +1963,10 @@ class BSpline:
         Args:
             point: point on the curve or near the curve
             epsilon: desired precision (distance input point to point on curve)
-            max_iterations: maximum iteration count for Newton's method, at
-                least 1
-            init: count of points for the initialization phase, at least 1
+            max_iterations: maximum iteration count for Newton's method in the
+                range [1, 1000000]
+            init: count of points for the initialization phase in the range
+                [1, 1000000]
 
         Raises:
             TypeError: an argument has an invalid type
@@ -1960,11 +1987,12 @@ class BSpline:
         parameter domain of the B-spline.
 
         Args:
-            segments: count of segments for B-spline approximation, at least 1
+            segments: count of segments for B-spline approximation in the
+                range [1, 1000000]
 
         Raises:
             TypeError: `segments` is not an integer
-            ValueError: `segments` is less than 1
+            ValueError: `segments` is outside the range [1, 1000000]
 
         .. versionadded:: 1.4
 
@@ -2177,8 +2205,10 @@ def nurbs_arc_parameters(start_angle: float, end_angle: float, segments: int = 1
     if segments < 1:
         raise ValueError("Invalid argument segments (>= 1).")
     delta_angle = end_angle - start_angle
+    if not math.isfinite(delta_angle):
+        raise ValueError("angle span must be finite")
     arc_count = max(math.ceil(abs(delta_angle) / PI_2), segments)
-    if arc_count > _MAX_ARC_SEGMENTS:
+    if arc_count > _MAX_SEGMENTS:
         raise ValueError("arc segment count is too large")
 
     segment_angle = delta_angle / arc_count
@@ -2670,8 +2700,10 @@ def point_inversion(
         spline: B-spline curve
         point: point on the curve or near the curve
         epsilon: desired precision (distance input point to point on curve)
-        max_iterations: maximum iteration count for Newton's method, at least 1
-        init: count of points for the initialization phase, at least 1
+        max_iterations: maximum iteration count for Newton's method in the
+            range [1, 1000000]
+        init: count of points for the initialization phase in the range
+            [1, 1000000]
 
     Raises:
         TypeError: an argument has an invalid type
@@ -2684,17 +2716,13 @@ def point_inversion(
         raise TypeError(f"BSpline instance expected, got {type(spline)}")
     point = as_vec3(point, "point")
     epsilon = as_tolerance(epsilon, "epsilon")
-    max_iterations = _as_int(max_iterations, "max_iterations")
-    if max_iterations < 1:
-        raise ValueError("max_iterations must be >= 1")
-    init = _as_int(init, "init")
-    if init < 1:
-        raise ValueError("init must be >= 1")
+    max_iterations = _validate_bounded_count(max_iterations, "max_iterations")
+    init = _validate_bounded_count(init, "init")
     start_t, end_t = _spline_domain(spline)
     span = end_t - start_t
-    local_points, mapping = localize_points([*spline.control_points, point])
-    evaluator = Evaluator(spline._basis, local_points[:-1])
-    local_target = local_points[-1]
+    local_points, mapping = localize_points(list(spline.control_points))
+    evaluator = Evaluator(spline._basis, local_points)
+    local_target = mapping.point_to_local(point, "point is not finite after mapping")
     local_epsilon = mapping.scalar_to_local(
         epsilon, "epsilon is not finite after mapping"
     )
@@ -2773,11 +2801,11 @@ class Measurement:
 
     Args:
         spline: B-spline curve
-        segments: integer segment count >= 1
+        segments: integer segment count in the range [1, 1000000]
 
     Raises:
         TypeError: an argument has an invalid type
-        ValueError: `segments` is less than 1
+        ValueError: `segments` is outside the range [1, 1000000]
 
     .. versionadded:: 1.4
 
@@ -2786,9 +2814,7 @@ class Measurement:
     def __init__(self, spline: BSpline, segments: int) -> None:
         if not isinstance(spline, BSpline):
             raise TypeError(f"BSpline instance expected, got {type(spline)}")
-        segments = _as_int(segments, "segments")
-        if segments < 1:
-            raise ValueError(f"invalid segment count: {segments}")
+        segments = _validate_bounded_count(segments, "segments")
         self._spline = spline
         start_t, end_t = _spline_domain(spline)
         self._parameters = np.linspace(start_t, end_t, segments + 1, endpoint=True)
@@ -2957,19 +2983,15 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
 
     # Clamp spline at parameter t. Insert only the missing knots; existing knots
     # count toward the order.
-    u = np.full(order, t)
-    spline = spline.knot_refinement(u[source_knots.count(t) :])
+    spline = spline.knot_refinement([t] * (order - source_knots.count(t)))
 
-    knots = np.array(spline.knots(), dtype=np.float64)
+    knots = list(spline.knots())
     # Determine the knot span
-    span = np.searchsorted(knots, t, side="right")
+    span = bisect.bisect_right(knots, t)
 
-    # Calculate the new knot vector
+    # Calculate the new knot vectors
     knots1 = knots[:span]
-    knots2 = knots[span:]
-
-    # Append the desired parameter value to the knot vector
-    knots2 = np.concatenate((u, knots2))
+    knots2 = [t] * order + knots[span:]
 
     # Split control points
     points = spline.control_points

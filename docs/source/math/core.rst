@@ -1257,9 +1257,16 @@ BSpline
     The ``degree_elevation()`` method supports clamped B-splines only. It
     rejects an elevated order greater than 12 and zero weights.
 
+    Knot insertion and knot refinement accept only knot values inside the open
+    active parameter domain ``knots[order - 1] < t < knots[count]``. Other
+    values raise ``DXFValueError``.
+
     Interpolation, degree elevation and knot insertion use local coordinates
     for numeric stability. Fit-point interpolation rejects consecutive equal
     fit points.
+
+    Segment-count arguments accept at most 1000000 segments. Level-based
+    approximations reject levels that require more than 1000000 segments.
 
     .. autoproperty:: control_points
 
@@ -1340,7 +1347,8 @@ Evaluator
 .. autoclass:: ezdxf.math.bspline.Measurement
 
     The measurement tool validates parameters and handles zero-length curves
-    and zero-length approximation segments.
+    and zero-length approximation segments. The segment count must be in the
+    range [1, 1000000].
 
     .. attribute:: extmin
 

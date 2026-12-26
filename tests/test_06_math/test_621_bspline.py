@@ -8,6 +8,7 @@ import numpy as np
 import ezdxf
 from ezdxf.math import Vec3, BSpline, close_vectors
 from ezdxf.math.bspline import normalize_knots, subdivide_params, round_knots
+from ezdxf.lldxf.const import DXFValueError
 
 DEFPOINTS = [
     (0.0, 0.0, 0.0),
@@ -989,3 +990,66 @@ def test_round_knots_rejects_non_finite_tolerance(tol):
 def test_round_knots_rejects_non_finite_knots(knots, tolerance):
     with pytest.raises(ValueError):
         round_knots(knots, tolerance)
+
+
+@pytest.mark.parametrize("weights", [None, [1, 2, 1, 2, 1]])
+@pytest.mark.parametrize("t", [-1.0, 0.0, 1.0, 3.0, 5.0, 6.0, 8.0, 9.0])
+def test_insert_knot_outside_unclamped_active_domain(t, weights):
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)],
+        order=4,
+        knots=range(9),
+        weights=weights,
+    )
+    with pytest.raises(DXFValueError, match="Invalid position"):
+        spline.insert_knot(t)
+
+
+@pytest.mark.parametrize("weights", [None, [1, 2, 1, 2, 1]])
+@pytest.mark.parametrize("t", [3.5, 4.0, 4.5])
+def test_insert_knot_inside_unclamped_active_domain(t, weights):
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)],
+        order=4,
+        knots=range(9),
+        weights=weights,
+    )
+    inserted = spline.insert_knot(t)
+    for u in (3.0, 3.25, 3.5, 4.0, 4.5, 5.0):
+        assert inserted.point(u).isclose(spline.point(u), abs_tol=1e-9)
+
+
+@pytest.mark.parametrize("weights", [None, [1, 2, 1, 2, 1]])
+def test_knot_refinement_outside_unclamped_active_domain(weights):
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)],
+        order=4,
+        knots=range(9),
+        weights=weights,
+    )
+    with pytest.raises(DXFValueError, match="Invalid position"):
+        spline.knot_refinement([3.5, 1.0])
+
+
+def test_bspline_caches_evaluator():
+    spline = BSpline(DEFPOINTS)
+    evaluator = spline.evaluator
+    assert spline.evaluator is evaluator
+
+
+def test_bspline_rejects_excessive_segment_counts():
+    spline = BSpline(DEFPOINTS)
+    with pytest.raises(ValueError, match="1000000"):
+        spline.params(1_000_001)
+    with pytest.raises(ValueError, match="1000000"):
+        spline.flattening(0.1, segments=1_000_001)
+    with pytest.raises(ValueError, match="1000000"):
+        spline.measure(1_000_001)
+    with pytest.raises(ValueError, match="1000000"):
+        spline.cubic_bezier_approximation(segments=1_000_001)
+    with pytest.raises(ValueError, match="too large"):
+        spline.cubic_bezier_approximation(level=19)
+    with pytest.raises(ValueError, match="too large"):
+        spline.approximation_params(level=19)
+    with pytest.raises(ValueError, match="too large"):
+        spline.approximation_params(level=21)

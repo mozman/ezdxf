@@ -667,7 +667,7 @@ cdef class Evaluator:
     def _iter_points(self, params: Iterable[float]) -> Iterator[Vec3]:
         cdef double u
         for item in params:
-            u = _as_float(item)
+            u = <double> item
             yield self._point(u)
 
     cpdef list derivative(self, object u, object n = 1):
@@ -824,5 +824,5 @@ cdef class Evaluator:
     def _iter_derivatives(self, params: Iterable[float], int n_deriv) -> Iterator[list[Vec3]]:
         cdef double u
         for item in params:
-            u = _as_float(item)
+            u = <double> item
             yield self._derivative(u, n_deriv)

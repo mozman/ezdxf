@@ -6,39 +6,18 @@ from typing import Iterable, NamedTuple
 
 from ezdxf.math import Bezier4P, UVec, Vec3
 from .typesafe_vectors import as_vec3_list
+from ._local_mapping import LocalMapping, localize_points
 
 # These are low-level interpolation tools for B-splines, which can not be
 # integrated into other curve related modules!
 __all__ = ["cubic_bezier_interpolation", "tangents_cubic_bezier_interpolation"]
 
 
-class _Mapping(NamedTuple):
-    origin: Vec3
-    local_scale: float
-    world_scale: float
-
-    def to_world(self, point: Vec3) -> Vec3:
-        result = self.origin + point * self.local_scale
-        if self.world_scale != 1.0:
-            result = result * self.world_scale
-        if not result.is_finite:
-            raise ValueError("interpolation produces non-finite control points")
-        return result
-
-    def tangent_to_world(self, tangent: Vec3) -> Vec3:
-        result = tangent * self.local_scale
-        if self.world_scale != 1.0:
-            result = result * self.world_scale
-        if not result.is_finite:
-            raise ValueError("interpolation produces non-finite tangents")
-        return result
-
-
 class _LocalControlPoints(NamedTuple):
     points: list[Vec3]
     control_points_1: list[Vec3]
     control_points_2: list[Vec3]
-    mapping: _Mapping
+    mapping: LocalMapping
 
 
 def cubic_bezier_interpolation(
@@ -75,8 +54,14 @@ def cubic_bezier_interpolation(
         return
 
     data = _local_control_points(pnts)
-    control_points_1 = [data.mapping.to_world(cp) for cp in data.control_points_1]
-    control_points_2 = [data.mapping.to_world(cp) for cp in data.control_points_2]
+    control_points_1 = [
+        data.mapping.to_world(cp, "interpolation produces non-finite control points")
+        for cp in data.control_points_1
+    ]
+    control_points_2 = [
+        data.mapping.to_world(cp, "interpolation produces non-finite control points")
+        for cp in data.control_points_2
+    ]
 
     for defpoints in zip(pnts, control_points_1, control_points_2, pnts[1:]):
         yield Bezier4P(defpoints)
@@ -123,7 +108,12 @@ def tangents_cubic_bezier_interpolation(
                 raise ValueError("interpolation produces non-finite tangents")
             tangents.append(result)
     else:
-        tangents = [data.mapping.tangent_to_world(t) for t in local_tangents]
+        tangents = [
+            data.mapping.vector_to_world(
+                tangent, "interpolation produces non-finite tangents"
+            )
+            for tangent in local_tangents
+        ]
     return tangents
 
 
@@ -140,7 +130,7 @@ def _local_tangents(data: _LocalControlPoints) -> list[Vec3]:
 
 
 def _local_control_points(points: list[Vec3]) -> _LocalControlPoints:
-    local_points, mapping = _localize_points(points)
+    local_points, mapping = localize_points(points)
     num = len(points) - 1
     if mapping.local_scale == 0.0:
         control_points_1 = [Vec3() for _ in range(num)]
@@ -175,36 +165,6 @@ def _local_control_points(points: list[Vec3]) -> _LocalControlPoints:
     return _LocalControlPoints(
         local_points, control_points_1, control_points_2, mapping
     )
-
-
-def _localize_points(points: list[Vec3]) -> tuple[list[Vec3], _Mapping]:
-    origin = points[0]
-    local = [point - origin for point in points]
-    if all(point.is_finite for point in local):
-        scale = _max_abs_coordinate(local)
-        if scale == 0.0:
-            local_points = [Vec3() for _ in points]
-            return local_points, _Mapping(origin, 0.0, 1.0)
-        return [point / scale for point in local], _Mapping(origin, scale, 1.0)
-
-    # The subtraction itself overflowed. Pre-scale absolute coordinates before
-    # subtracting the scaled origin, like offset2d._localize_vertices().
-    abs_scale = _max_abs_coordinate(points)
-    scaled_origin = origin / abs_scale
-    local = [point / abs_scale - scaled_origin for point in points]
-    scale = _max_abs_coordinate(local)
-    if scale == 0.0:
-        local_points = [Vec3() for _ in points]
-        return local_points, _Mapping(scaled_origin, 0.0, abs_scale)
-    return [point / scale for point in local], _Mapping(scaled_origin, scale, abs_scale)
-
-
-def _max_abs_coordinate(points: list[Vec3]) -> float:
-    # The maximum component is a safe scale factor that cannot overflow.
-    scale = 0.0
-    for point in points:
-        scale = max(scale, abs(point.x), abs(point.y), abs(point.z))
-    return scale
 
 
 def _solve_tridiagonal(

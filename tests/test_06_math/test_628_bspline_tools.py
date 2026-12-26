@@ -6,6 +6,7 @@ import math
 import warnings
 from ezdxf.math import BSpline, Vec3
 from ezdxf.math.bspline import (
+    _point_line_distance,
     from_homogeneous_points,
     point_inversion,
     split_bspline,
@@ -217,6 +218,10 @@ class TestPointInversion:
             spline.point_inversion((0, 0), init=2.0)
         with pytest.raises(ValueError):
             spline.point_inversion((0, 0), init=0)
+        with pytest.raises(ValueError):
+            spline.point_inversion((0, 0), max_iterations=1_000_001)
+        with pytest.raises(ValueError):
+            spline.point_inversion((0, 0), init=1_000_001)
         with pytest.raises(TypeError):
             point_inversion("not a spline", Vec3(0, 0))
 
@@ -460,6 +465,14 @@ def test_flattening_handles_extreme_scales(scale):
     assert result[-1].isclose(points[-1])
 
 
+def test_flattening_rejects_non_finite_distance_calculation():
+    point = Vec3(1.5e308, -1.5e308)
+    start = Vec3(-1.5e308, -1.5e308)
+    end = Vec3(1.5e308, 1.5e308)
+    with pytest.raises(ValueError, match="not finite"):
+        _point_line_distance(point, start, end)
+
+
 def test_point_inversion_uses_active_domain_for_unclamped_spline():
     spline = BSpline([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)], order=4, knots=range(9))
     for t in (3.0, 3.5, 4.0, 4.5, 5.0):
@@ -501,6 +514,16 @@ def test_point_inversion_handles_far_from_origin(offset):
             assert math.isfinite(result)
             assert 0.0 <= result <= spline.max_t
             assert result == pytest.approx(t, abs=1e-2)
+
+
+def test_point_inversion_ignores_distant_target_for_local_scale():
+    spline = BSpline([(0, 0), (1, 0)], order=2)
+    target = spline.point(0.5) + Vec3(0, 1e300)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        result = spline.point_inversion(target)
+    assert math.isfinite(result)
+    assert result == pytest.approx(0.5, abs=1e-6)
 
 
 def test_measurement_uses_active_domain_for_unclamped_spline():

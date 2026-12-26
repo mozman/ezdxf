@@ -174,11 +174,11 @@ class Basis:
 
         """
         t = _as_float(t)
-        span = self.find_span(t)
+        span = self._find_span(t)
         p = self._order - 1
         front = span - p
         back = self._count - span - 1
-        basis = self.basis_funcs(span, t)
+        basis = self._basis_funcs(span, t)
         result = [0.0] * front + basis + [0.0] * back
         if len(result) != self._count:
             raise RuntimeError("invalid basis vector length")
@@ -204,6 +204,9 @@ class Basis:
         # Linear search is more reliable than binary search of the Algorithm A2.1
         # from The NURBS Book by Piegl & Tiller.
         u = _as_float(u)
+        return self._find_span(u)
+
+    def _find_span(self, u: float) -> int:
         knots = self._knots
         count = self._count  # text book: n+1
         p = self._order - 1
@@ -250,6 +253,10 @@ class Basis:
         p = order - 1
         if span < p or span >= self._count:
             raise ValueError("invalid span")
+        return self._basis_funcs(span, u)
+
+    def _basis_funcs(self, span: int, u: float) -> list[float]:
+        order = self._order
         knots = self._knots
         N = [0.0] * order
         left = list(N)
@@ -265,9 +272,8 @@ class Basis:
                 saved = left[j - r] * temp
             N[j] = saved
         if self.is_rational:
-            return self.span_weighting(N, span)
-        else:
-            return N
+            return self._span_weighting(N, span)
+        return N
 
     def span_weighting(self, nbasis: list[float], span: int) -> list[float]:
         """Returns the weighted basis functions for `span`.
@@ -289,6 +295,9 @@ class Basis:
         span = _as_int(span)
         if span < self._order - 1 or span >= self._count:
             raise ValueError("invalid span")
+        return self._span_weighting(nbasis, span)
+
+    def _span_weighting(self, nbasis: list[float], span: int) -> list[float]:
         if not self._weights:
             raise ValueError("basis has no weights")
         size = len(nbasis)
@@ -344,7 +353,13 @@ class Basis:
         if n < 0:
             raise ValueError("n must be >= 0")
         n = min(n, p)
+        return self._basis_funcs_derivatives(span, u, n)
 
+    def _basis_funcs_derivatives(
+        self, span: int, u: float, n: int
+    ) -> list[list[float]]:
+        order = self._order
+        p = order - 1
         knots = self._knots
         left = [1.0] * order
         right = [1.0] * order
@@ -462,15 +477,17 @@ class Evaluator:
 
         """
         # Source: The NURBS Book: Algorithm A3.1
-        u = _as_float(u)
+        return self._point(_as_float(u))
+
+    def _point(self, u: float) -> Vec3:
         basis = self._basis
         control_points = self._control_points
         if math.isclose(u, basis.max_t, rel_tol=REL_TOL, abs_tol=ABS_TOL):
             u = basis.max_t
 
         p = basis.degree
-        span = basis.find_span(u)
-        N = basis.basis_funcs(span, u)
+        span = basis._find_span(u)
+        N = basis._basis_funcs(span, u)
         return Vec3.sum(N[i] * control_points[span - p + i] for i in range(p + 1))
 
     def points(self, t: Iterable[float]) -> Iterable[Vec3]:
@@ -491,7 +508,9 @@ class Evaluator:
 
         """
         params = _validate_parameters(t)
-        return (self.point(u) for u in params)
+        if isinstance(params, np.ndarray):
+            return (self._point(float(u)) for u in params)
+        return (self._point(u) for u in params)
 
     def derivative(self, u: float, n: int = 1) -> list[Vec3]:
         """Returns the point and derivatives up to order `n` at parameter `u`.
@@ -518,15 +537,17 @@ class Evaluator:
         n = _as_int(n)
         if n < 0:
             raise ValueError("n must be >= 0")
+        return self._derivative(u, min(n, self._basis.degree))
+
+    def _derivative(self, u: float, n: int) -> list[Vec3]:
         basis = self._basis
         control_points = self._control_points
         if math.isclose(u, basis.max_t, rel_tol=REL_TOL, abs_tol=ABS_TOL):
             u = basis.max_t
 
         p = basis.degree
-        n = min(n, p)
-        span = basis.find_span(u)
-        basis_funcs_ders = basis.basis_funcs_derivatives(span, u, n)
+        span = basis._find_span(u)
+        basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n)
         if basis.is_rational:
             # Homogeneous point representation required:
             # (x*w, y*w, z*w, w)
@@ -604,4 +625,6 @@ class Evaluator:
             raise ValueError("n must be >= 0")
         n = min(n, self._basis.degree)
         params = _validate_parameters(t)
-        return (self.derivative(u, n) for u in params)
+        if isinstance(params, np.ndarray):
+            return (self._derivative(float(u), n) for u in params)
+        return (self._derivative(u, n) for u in params)

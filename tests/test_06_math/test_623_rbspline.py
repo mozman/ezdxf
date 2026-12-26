@@ -402,6 +402,8 @@ def test_nurbs_arc_parameters_rejects_impractical_arc():
         nurbs_arc_parameters(0.0, 1e308)
     with pytest.raises(ValueError, match="too large"):
         nurbs_arc_parameters(0.0, 1.0, segments=1_000_001)
+    with pytest.raises(ValueError, match="finite"):
+        nurbs_arc_parameters(-1e308, 1e308)
 
 
 def test_flattening_issue():
