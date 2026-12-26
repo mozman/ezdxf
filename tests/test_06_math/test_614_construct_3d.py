@@ -94,6 +94,22 @@ def test_subdivide_closed_ngon():
     assert list(subdivide_ngons([closed])) == list(subdivide_ngons([hexagon]))
 
 
+def test_subdivide_ngons_opens_small_closed_faces():
+    square = Vec3.list([(0, 0), (1, 0), (1, 1), (0, 1)])
+    closed = square + square[:1]
+    assert list(subdivide_ngons([closed])) == [tuple(square)]
+
+
+def test_subdivide_small_face_at_large_coordinates():
+    # The corners are close to each other relative to the size of the coordinates.
+    square = Vec3.list(
+        [(1e9, 1e9), (1e9 + 0.1, 1e9), (1e9 + 0.1, 1e9 + 0.1), (1e9, 1e9 + 0.1)]
+    )
+    assert square[0].isclose(square[-1]) is True
+    assert len(list(subdivide_face(square))) == 4
+    assert list(subdivide_ngons([square])) == [tuple(square)]
+
+
 def test_subdivide_ngons():
     hexagon = list(circle(6))
     result = list(subdivide_ngons([hexagon]))

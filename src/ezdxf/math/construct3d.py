@@ -107,7 +107,7 @@ def is_planar_face(face: Sequence[UVec], abs_tol=1e-9) -> bool:
 
 def _open_face(vertices: Sequence[Vec3]) -> Sequence[Vec3]:
     # The closing vertex of a closed face is not a corner of the face.
-    if len(vertices) > 3 and vertices[0].isclose(vertices[-1]):
+    if len(vertices) > 3 and vertices[0] == vertices[-1]:
         return vertices[:-1]
     return vertices
 
@@ -159,6 +159,9 @@ def subdivide_ngons(
 
     Convex ngons are subdivided by adding a center vertex. Concave ngons are
     triangulated by the earcut algorithm without adding a center vertex.
+
+    A closed face (first vertex == last vertex) gives the same result as the
+    open face.
 
     Args:
         faces: iterable of faces as sequences of :class:`Vec3` compatible
