@@ -1,9 +1,16 @@
-# Copyright (c) 2018-2020 Manfred Moitzi
+# Copyright (c) 2018-2026 Manfred Moitzi
 # License: MIT License
+import math
+
+import pytest
+
 from ezdxf.math.bspline import (
+    normalize_knots,
     open_uniform_knot_vector,
-    uniform_knot_vector,
+    required_control_points,
+    required_fit_points,
     required_knot_values,
+    uniform_knot_vector,
 )
 
 open_uniform_order2 = [0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0]
@@ -94,3 +101,72 @@ def test_uniform_knot_order_4():
     assert len(result) == required_knot_values(9, 4)
     assert result == uniform_order4
     assert uniform_knot_vector(9, 4, normalize=True) == _normalize(uniform_order4, 12.0)
+
+
+@pytest.mark.parametrize(
+    "knots",
+    [
+        [],
+        [0.0],
+        [0.0, math.nan],
+        [0.0, math.inf],
+        [2.0, 1.0],
+        [1.0, 1.0],
+    ],
+)
+def test_normalize_knots_rejects_invalid_knots(knots):
+    with pytest.raises(ValueError):
+        normalize_knots(knots)
+
+
+def test_normalize_knots_rejects_strings():
+    with pytest.raises(TypeError):
+        normalize_knots("0123")
+
+
+@pytest.mark.parametrize("bad", [2.0, 2.5, "3", None])
+def test_knot_vector_count_and_order_reject_wrong_types(bad):
+    with pytest.raises(TypeError):
+        uniform_knot_vector(bad, 3)
+    with pytest.raises(TypeError):
+        uniform_knot_vector(5, bad)
+    with pytest.raises(TypeError):
+        open_uniform_knot_vector(bad, 3)
+    with pytest.raises(TypeError):
+        open_uniform_knot_vector(5, bad)
+    with pytest.raises(TypeError):
+        required_knot_values(bad, 3)
+    with pytest.raises(TypeError):
+        required_knot_values(5, bad)
+    with pytest.raises(TypeError):
+        required_fit_points(bad)
+    with pytest.raises(TypeError):
+        required_control_points(bad)
+
+
+@pytest.mark.parametrize("order", [-1, 0, 1, 13, 100])
+def test_knot_vectors_reject_invalid_order(order):
+    with pytest.raises(ValueError):
+        uniform_knot_vector(5, order)
+    with pytest.raises(ValueError):
+        open_uniform_knot_vector(5, order)
+
+
+@pytest.mark.parametrize("count", [-1, 0])
+def test_knot_vectors_reject_non_positive_count(count):
+    with pytest.raises(ValueError):
+        uniform_knot_vector(count, 3)
+    with pytest.raises(ValueError):
+        open_uniform_knot_vector(count, 3)
+
+
+def test_open_uniform_knot_vector_rejects_count_less_than_order():
+    with pytest.raises(ValueError):
+        open_uniform_knot_vector(2, 4)
+
+
+def test_required_knot_values_rejects_invalid_combination():
+    with pytest.raises(ValueError):
+        required_knot_values(4, 5)
+    with pytest.raises(ValueError):
+        required_knot_values(1, 2)

@@ -4,6 +4,7 @@ import math
 
 import pytest
 import numpy as np
+import ezdxf
 from ezdxf.math import Vec3, BSpline, close_vectors
 from ezdxf.math.bspline import normalize_knots, subdivide_params, round_knots
 
@@ -735,3 +736,243 @@ def test_round_knots_errors(t):
     knots = [1, 2, 3]
     knots2 = round_knots(knots, t)
     assert knots2 is knots
+
+
+@pytest.mark.parametrize("bad", [2.0, 2.5, "3", None])
+def test_bspline_rejects_non_integer_order(bad):
+    with pytest.raises(TypeError):
+        BSpline(DEFPOINTS, order=bad)
+
+
+@pytest.mark.parametrize("order", [-1, 0, 1, 13, 100])
+def test_bspline_rejects_invalid_order(order):
+    with pytest.raises(ValueError):
+        BSpline(DEFPOINTS, order=order)
+
+
+def test_bspline_keeps_dxf_value_error_for_order_larger_than_count():
+    with pytest.raises(ezdxf.DXFValueError):
+        BSpline(DEFPOINTS[:2], order=4)
+
+
+@pytest.mark.parametrize("bad_point", [(math.nan, 0), (0, math.inf)])
+def test_bspline_rejects_invalid_control_points(bad_point):
+    points = [(0, 0), bad_point, (2, 2)]
+    with pytest.raises(ValueError):
+        BSpline(points, order=2)
+
+
+def test_bspline_rejects_invalid_control_point_types():
+    with pytest.raises(TypeError):
+        BSpline([1, 2], order=2)
+
+
+@pytest.mark.parametrize(
+    "knots",
+    [
+        [0, 0, 0, 0, 0, 0, 0],
+        [0, 0, 0, 2, 1, 1, 1],
+        [0, 0, 0, math.nan, 1, 1, 1],
+        [0, 0, 0, math.inf, 1, 1, 1],
+        [0, 0, 0, 0, 1, 1, 1, 1],
+        [0, 0, 0, 0, 1, 1],
+    ],
+)
+def test_bspline_rejects_invalid_knots(knots):
+    with pytest.raises(ValueError):
+        BSpline(DEFPOINTS[:4], order=3, knots=knots)
+
+
+def test_bspline_rejects_invalid_knot_multiplicity():
+    with pytest.raises(ValueError, match="multiplicity"):
+        BSpline(DEFPOINTS[:5], order=4, knots=[0, 0, 0, 0, 1, 1, 1, 1, 1])
+
+
+@pytest.mark.parametrize("weights", [[1, math.nan, 1, 1, 1], [1, math.inf, 1, 1, 1]])
+def test_bspline_rejects_non_finite_weights(weights):
+    with pytest.raises(ValueError):
+        BSpline(DEFPOINTS, order=3, weights=weights)
+
+
+def test_bspline_rejects_invalid_weight_count():
+    with pytest.raises(ValueError, match="weight count"):
+        BSpline(DEFPOINTS, order=3, weights=[1, 1])
+
+
+def test_bspline_rejects_zero_weight_sum_on_evaluation():
+    spline = BSpline(DEFPOINTS, order=3, weights=[0, 0, 0, 0, 0])
+    with pytest.raises(ValueError, match="zero"):
+        spline.point(0.5)
+
+
+def test_bspline_points_validate_before_yield():
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.points([0.5, math.nan])
+    with pytest.raises(TypeError):
+        spline.points([0.5, "0.6"])
+    result = []
+    with pytest.raises(ValueError):
+        for point in spline.points([0.5, math.nan]):
+            result.append(point)
+    assert result == []
+
+    def failing_parameters():
+        yield 0.5
+        raise RuntimeError("broken parameter generator")
+
+    with pytest.raises(RuntimeError, match="broken parameter generator"):
+        spline.points(failing_parameters())
+
+
+def test_bspline_derivatives_validate_before_yield():
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.derivatives([0.5, math.inf])
+    with pytest.raises(ValueError):
+        spline.derivatives([0.5], -1)
+    result = []
+    with pytest.raises(TypeError):
+        for derivatives in spline.derivatives([0.5, "x"]):
+            result.append(derivatives)
+    assert result == []
+
+
+def test_bspline_points_accept_parameter_ndarrays():
+    spline = BSpline(DEFPOINTS, order=4)
+    float_params = np.array([0.0, 0.25, 0.5, 1.0])
+    expected = list(spline.points(list(float_params)))
+    actual = list(spline.points(float_params))
+    assert all(a.isclose(b) for a, b in zip(actual, expected))
+    int_params = np.array([0, 1], dtype=np.int64)
+    assert len(list(spline.points(int_params))) == 2
+
+
+def test_bspline_points_reject_invalid_parameter_ndarrays():
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(TypeError):
+        spline.points(np.array(["0.5"], dtype=str))
+    with pytest.raises(TypeError):
+        spline.points(np.array([0.5 + 0.5j]))
+    with pytest.raises(ValueError):
+        spline.points(np.array([[0.5]]))
+    with pytest.raises(ValueError):
+        spline.points(np.array([0.5, math.nan]))
+    with pytest.raises(ValueError):
+        spline.points(np.array([0.5, math.inf]))
+
+
+@pytest.mark.parametrize("distance", [-1.0, 0.0, math.nan, math.inf])
+def test_flattening_rejects_invalid_distance(distance):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.flattening(distance)
+
+
+@pytest.mark.parametrize("segments", [-1, 0])
+def test_flattening_rejects_invalid_segment_count(segments):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.flattening(0.1, segments)
+
+
+@pytest.mark.parametrize("segments", [2.0, 2.5, "4", None])
+def test_flattening_rejects_non_integer_segment_count(segments):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(TypeError):
+        spline.flattening(0.1, segments)
+
+
+def test_bezier_decomposition_validates_preconditions_eagerly():
+    rational = BSpline(DEFPOINTS, order=3, weights=[1, 2, 1, 1, 1])
+    with pytest.raises(TypeError):
+        rational.bezier_decomposition()
+    unclamped = BSpline(DEFPOINTS, order=3, knots=range(8))
+    with pytest.raises(TypeError):
+        unclamped.bezier_decomposition()
+
+
+@pytest.mark.parametrize("level", [-1, 0])
+def test_cubic_bezier_approximation_rejects_invalid_level(level):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.cubic_bezier_approximation(level=level)
+
+
+@pytest.mark.parametrize("level", [2.0, 2.5, "3", None])
+def test_cubic_bezier_approximation_rejects_non_integer_level(level):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(TypeError):
+        spline.cubic_bezier_approximation(level=level)
+
+
+@pytest.mark.parametrize("segments", [-1, 0])
+def test_cubic_bezier_approximation_rejects_invalid_segments(segments):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.cubic_bezier_approximation(segments=segments)
+
+
+@pytest.mark.parametrize("segments", [2.0, 2.5, "3", None])
+def test_cubic_bezier_approximation_rejects_non_integer_segments(segments):
+    spline = BSpline(DEFPOINTS, order=4)
+    if segments is None:
+        pytest.skip("None selects level based approximation")
+    with pytest.raises(TypeError):
+        spline.cubic_bezier_approximation(segments=segments)
+
+
+@pytest.mark.parametrize("segments", [-1, -100])
+def test_params_and_approximate_reject_negative_segments(segments):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.params(segments)
+    with pytest.raises(ValueError):
+        spline.approximate(segments)
+
+
+@pytest.mark.parametrize("segments", [2.0, 2.5, "4", None])
+def test_params_rejects_non_integer_segments(segments):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(TypeError):
+        spline.params(segments)
+
+
+@pytest.mark.parametrize("t", [math.nan, math.inf])
+def test_knot_operations_reject_non_finite_parameters(t):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(ValueError):
+        spline.insert_knot(t)
+    with pytest.raises(ValueError):
+        spline.knot_refinement([0.5, t])
+    with pytest.raises(ValueError):
+        spline.split(t)
+
+
+@pytest.mark.parametrize("t", ["0.5", None])
+def test_knot_operations_reject_wrong_parameter_types(t):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(TypeError):
+        spline.insert_knot(t)
+    with pytest.raises(TypeError):
+        spline.split(t)
+
+
+@pytest.mark.parametrize("t", [1.0, 1.5, "1", None])
+def test_degree_elevation_rejects_non_integer_counts(t):
+    spline = BSpline(DEFPOINTS, order=4)
+    with pytest.raises(TypeError):
+        spline.degree_elevation(t)
+
+
+@pytest.mark.parametrize("tol", [math.nan, math.inf])
+def test_round_knots_rejects_non_finite_tolerance(tol):
+    with pytest.raises(ValueError):
+        round_knots([1.0, 2.0], tol)
+
+
+def test_round_knots_rejects_non_finite_knots():
+    with pytest.raises(ValueError):
+        round_knots([1.0, math.nan], 1e-9)
+    with pytest.raises(ValueError):
+        round_knots([1.0, math.inf], 1e-9)

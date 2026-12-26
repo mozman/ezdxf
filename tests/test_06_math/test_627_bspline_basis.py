@@ -3,6 +3,7 @@
 
 import math
 
+import numpy as np
 import pytest
 from ezdxf.math.bspline import bspline_basis_vector, open_uniform_knot_vector
 from ezdxf.math._bspline import Basis as PyBasis, Evaluator as PyEvaluator
@@ -467,6 +468,245 @@ def test_evaluator_converts_foreign_vector_family():
     assert type(py_point) is PyVec3
     assert type(cy_point) is CyVec3
     assert py_point.isclose(cy_point)
+
+
+@pytest.mark.parametrize(
+    "knots",
+    [
+        (0, 0, 0, 0, math.nan, 2, 3, 4, 5, 6, 7, 7, 7, 7),
+        (0, 0, 0, 0, math.inf, 2, 3, 4, 5, 6, 7, 7, 7, 7),
+        (0, 0, 0, 0, 2, 1, 3, 4, 5, 6, 7, 7, 7, 7),
+        (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    ],
+)
+def test_rejects_invalid_knots(impl, knots):
+    basis_cls, _, _ = impl
+    with pytest.raises(ValueError):
+        basis_cls(knots=knots, order=ORDER, count=COUNT)
+
+
+def test_rejects_excessive_knot_multiplicity(impl):
+    basis_cls, _, _ = impl
+    knots = (0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 7, 7)
+    with pytest.raises(ValueError, match="multiplicity"):
+        basis_cls(knots=knots, order=ORDER, count=COUNT)
+
+
+@pytest.mark.parametrize(
+    "bad_weight",
+    [math.nan, math.inf, -math.inf],
+)
+def test_rejects_non_finite_weights(impl, bad_weight):
+    basis_cls, _, _ = impl
+    weights = list(WEIGHTS)
+    weights[3] = bad_weight
+    with pytest.raises(ValueError):
+        basis_cls(knots=make_knots(), order=ORDER, count=COUNT, weights=weights)
+
+
+@pytest.mark.parametrize("u", [math.nan, math.inf, -math.inf])
+def test_basis_methods_reject_non_finite_parameters(impl, u):
+    basis = make_basis(impl)
+    span = basis.find_span(1.5)
+    with pytest.raises(ValueError):
+        basis.find_span(u)
+    with pytest.raises(ValueError):
+        basis.basis_vector(u)
+    with pytest.raises(ValueError):
+        basis.basis_funcs(span, u)
+    with pytest.raises(ValueError):
+        basis.basis_funcs_derivatives(span, u, 1)
+
+
+def test_rational_weighting_rejects_zero_sum(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    knots = make_knots()
+    points = make_points(vec_cls)
+    weights = [0.0] * COUNT
+    basis = basis_cls(knots=knots, order=ORDER, count=COUNT, weights=weights)
+    span = basis.find_span(1.5)
+    with pytest.raises(ValueError, match="zero"):
+        basis.basis_vector(1.5)
+    with pytest.raises(ValueError, match="zero"):
+        basis.basis_funcs(span, 1.5)
+    with pytest.raises(ValueError, match="zero"):
+        basis.span_weighting([1.0] * ORDER, span)
+    evaluator = evaluator_cls(basis, points)
+    with pytest.raises(ValueError, match="zero"):
+        evaluator.point(1.5)
+    with pytest.raises(ValueError, match="zero"):
+        evaluator.derivative(1.5, 1)
+
+
+def test_rational_weighting_rejects_non_finite_sum(impl):
+    basis_cls, _, _ = impl
+    basis = basis_cls(
+        knots=make_knots(), order=ORDER, count=COUNT, weights=[1.0] * COUNT
+    )
+    span = basis.find_span(1.5)
+    with pytest.raises(ValueError, match="finite"):
+        basis.span_weighting([math.inf] * ORDER, span)
+
+
+def test_evaluator_rejects_non_finite_control_points(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    basis = make_basis(impl)
+    for bad in (math.nan, math.inf, -math.inf):
+        points = make_points(vec_cls)
+        points[2] = vec_cls(bad, 0.0, 0.0)
+        with pytest.raises(ValueError, match="finite"):
+            evaluator_cls(basis, points)
+
+
+def test_evaluator_rejects_wrong_basis_type(impl):
+    _, evaluator_cls, vec_cls = impl
+    with pytest.raises(TypeError, match="basis must be a Basis object"):
+        evaluator_cls(object(), make_points(vec_cls))
+
+
+@pytest.mark.parametrize("u", [math.nan, math.inf, -math.inf])
+def test_evaluator_rejects_non_finite_parameters(impl, u):
+    basis_cls, evaluator_cls, vec_cls = impl
+    evaluator = evaluator_cls(make_basis(impl), make_points(vec_cls))
+    with pytest.raises(ValueError):
+        evaluator.point(u)
+    with pytest.raises(ValueError):
+        evaluator.derivative(u, 1)
+
+
+def test_evaluator_points_validate_before_yield(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    evaluator = evaluator_cls(make_basis(impl), make_points(vec_cls))
+    with pytest.raises(ValueError):
+        evaluator.points([1.5, math.nan])
+    with pytest.raises(TypeError):
+        evaluator.points([1.5, "2.0"])
+    with pytest.raises(ValueError):
+        evaluator.derivatives([1.5, math.inf])
+    with pytest.raises(ValueError, match="n"):
+        evaluator.derivatives([1.5], -1)
+
+    def failing_parameters():
+        yield 1.5
+        raise RuntimeError("broken parameter generator")
+
+    with pytest.raises(RuntimeError, match="broken parameter generator"):
+        evaluator.points(failing_parameters())
+
+
+def test_evaluator_accepts_and_validates_parameter_ndarrays(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    evaluator = evaluator_cls(make_basis(impl), make_points(vec_cls))
+    params = np.array([1.5, 2.5, 3.5])
+    expected = [evaluator.point(float(u)) for u in params]
+    assert all(
+        point.isclose(expected_point)
+        for point, expected_point in zip(evaluator.points(params), expected)
+    )
+    with pytest.raises(TypeError):
+        evaluator.points(np.array(["1.5"], dtype=str))
+    with pytest.raises(TypeError):
+        evaluator.points(np.array([1.5 + 0.5j]))
+    with pytest.raises(ValueError):
+        evaluator.points(np.array([[1.5]]))
+    with pytest.raises(ValueError):
+        evaluator.points(np.array([1.5, math.nan]))
+    with pytest.raises(ValueError):
+        evaluator.derivatives(np.array([1.5, math.inf]))
+
+
+@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension is not available")
+def test_python_cython_validation_parity():
+    def capture(func):
+        try:
+            func()
+        except Exception as exc:
+            return type(exc), str(exc)
+        return None
+
+    def py_eval():
+        return PyEvaluator(
+            make_basis((PyBasis, PyEvaluator, PyVec3)), make_points(PyVec3)
+        )
+
+    def cy_eval():
+        return CyEvaluator(
+            make_basis((CyBasis, CyEvaluator, CyVec3)), make_points(CyVec3)
+        )
+
+    def py_wbasis(weights):
+        return PyBasis(make_knots(), ORDER, COUNT, weights)
+
+    def cy_wbasis(weights):
+        return CyBasis(make_knots(), ORDER, COUNT, weights)
+
+    bad_knots = (0, 0, 0, 0, math.nan, 2, 3, 4, 5, 6, 7, 7, 7, 7)
+    bad_weights = [1.0] * COUNT
+    bad_weights[2] = math.nan
+    cases = [
+        (
+            lambda: PyBasis(bad_knots, ORDER, COUNT),
+            lambda: CyBasis(bad_knots, ORDER, COUNT),
+        ),
+        (
+            lambda: PyBasis((0, 0, 0, 0, 2, 1, 3, 4, 5, 6, 7, 7, 7, 7), ORDER, COUNT),
+            lambda: CyBasis((0, 0, 0, 0, 2, 1, 3, 4, 5, 6, 7, 7, 7, 7), ORDER, COUNT),
+        ),
+        (
+            lambda: PyBasis((0,) * 14, ORDER, COUNT),
+            lambda: CyBasis((0,) * 14, ORDER, COUNT),
+        ),
+        (lambda: py_wbasis(bad_weights), lambda: cy_wbasis(bad_weights)),
+        (
+            lambda: py_wbasis([0.0] * COUNT).basis_vector(1.5),
+            lambda: cy_wbasis([0.0] * COUNT).basis_vector(1.5),
+        ),
+        (lambda: py_eval().point(math.nan), lambda: cy_eval().point(math.nan)),
+        (lambda: py_eval().derivative(1.5, 1), lambda: cy_eval().derivative(1.5, 1)),
+        (
+            lambda: py_eval().derivative(math.nan, 1),
+            lambda: cy_eval().derivative(math.nan, 1),
+        ),
+        (
+            lambda: PyEvaluator(
+                PyBasis(make_knots(), ORDER, COUNT), [PyVec3(math.nan, 0, 0)] * COUNT
+            ),
+            lambda: CyEvaluator(
+                CyBasis(make_knots(), ORDER, COUNT), [CyVec3(math.nan, 0, 0)] * COUNT
+            ),
+        ),
+        (
+            lambda: PyEvaluator(object(), make_points(PyVec3)),
+            lambda: CyEvaluator(object(), make_points(CyVec3)),
+        ),
+        (
+            lambda: py_eval().points([1.5, math.nan]),
+            lambda: cy_eval().points([1.5, math.nan]),
+        ),
+        (
+            lambda: py_eval().derivatives([1.5, math.inf]),
+            lambda: cy_eval().derivatives([1.5, math.inf]),
+        ),
+        (lambda: py_eval().derivative(1.5, 1), lambda: cy_eval().derivative(1.5, 1)),
+    ]
+    for py_case, cy_case in cases:
+        assert capture(py_case) == capture(cy_case)
+
+    py_zero_basis = py_wbasis([0.0] * COUNT)
+    cy_zero_basis = cy_wbasis([0.0] * COUNT)
+    py_zero_eval = PyEvaluator(py_zero_basis, make_points(PyVec3))
+    cy_zero_eval = CyEvaluator(cy_zero_basis, make_points(CyVec3))
+    for py_case, cy_case in [
+        (
+            lambda: py_zero_basis.basis_funcs(3, 1.5),
+            lambda: cy_zero_basis.basis_funcs(3, 1.5),
+        ),
+        (
+            lambda: py_zero_eval.derivative(1.5, 1),
+            lambda: cy_zero_eval.derivative(1.5, 1),
+        ),
+    ]:
+        assert capture(py_case) == capture(cy_case)
 
 
 if __name__ == "__main__":

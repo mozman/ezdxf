@@ -217,5 +217,74 @@ def test_max_order_12():
     assert evaluator.point(1.5).isclose(evaluator.derivative(1.5, 0)[0])
 
 
+def test_cython_rejects_non_finite_and_degenerate_knots():
+    knots = tuple(range(COUNT + ORDER))
+    for bad_knots in (
+        (0, 0, 0, 0, math.nan, 2, 3, 4, 5, 6, 7, 7, 7, 7),
+        (0, 0, 0, 0, 2, 1, 3, 4, 5, 6, 7, 7, 7, 7),
+        (0,) * (COUNT + ORDER),
+        (0, 0, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 7, 7),
+    ):
+        with pytest.raises(ValueError):
+            Basis(bad_knots, ORDER, COUNT)
+    with pytest.raises(ValueError):
+        Basis(
+            knots, ORDER, COUNT, [1.0, math.nan, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+        )
+
+
+def test_cython_rejects_non_finite_parameters_and_control_points():
+    basis = Basis(KNOTS, ORDER, COUNT)
+    evaluator = Evaluator(basis, POINTS)
+    span = basis.find_span(1.5)
+    for u in (math.nan, math.inf):
+        with pytest.raises(ValueError):
+            basis.find_span(u)
+        with pytest.raises(ValueError):
+            basis.basis_vector(u)
+        with pytest.raises(ValueError):
+            basis.basis_funcs(span, u)
+        with pytest.raises(ValueError):
+            basis.basis_funcs_derivatives(span, u, 1)
+        with pytest.raises(ValueError):
+            evaluator.point(u)
+        with pytest.raises(ValueError):
+            evaluator.derivative(u, 1)
+    bad_points = list(POINTS)
+    bad_points[1] = Vec3(math.nan, 0, 0)
+    with pytest.raises(ValueError, match="finite"):
+        Evaluator(basis, bad_points)
+    with pytest.raises(TypeError, match="basis must be a Basis object"):
+        Evaluator(object(), POINTS)
+
+
+def test_cython_rejects_zero_weight_sum():
+    weights = [0.0] * COUNT
+    basis = Basis(KNOTS, ORDER, COUNT, weights)
+    evaluator = Evaluator(basis, POINTS)
+    with pytest.raises(ValueError, match="zero"):
+        basis.basis_vector(1.5)
+    with pytest.raises(ValueError, match="zero"):
+        evaluator.point(1.5)
+    with pytest.raises(ValueError, match="zero"):
+        evaluator.derivative(1.5, 1)
+
+
+def test_cython_generator_validates_before_yield():
+    basis = Basis(KNOTS, ORDER, COUNT)
+    evaluator = Evaluator(basis, POINTS)
+    with pytest.raises(ValueError):
+        evaluator.points([1.5, math.nan])
+    with pytest.raises(ValueError):
+        evaluator.derivatives([1.5, math.inf])
+
+    def failing_parameters():
+        yield 1.5
+        raise RuntimeError("broken parameter generator")
+
+    with pytest.raises(RuntimeError, match="broken parameter generator"):
+        evaluator.points(failing_parameters())
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

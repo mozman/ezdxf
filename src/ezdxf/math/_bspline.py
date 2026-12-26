@@ -7,29 +7,17 @@ import math
 import bisect
 import operator
 
+import numpy as np
+
 # The pure Python implementation can't import from ._ctypes or ezdxf.math!
 from ._vector import Vec3, NULLVEC, ABS_TOL, REL_TOL
 from .linalg import binomial_coefficient
+from .typesafe import as_float, as_float_list, as_float_tuple
 
 __all__ = ["Basis", "Evaluator"]
 
 MAX_SPLINE_ORDER = 12
-
-
-def _as_float(value: Any) -> float:
-    """Converts `value` to a float like the Cython double conversion.
-
-    Rejects strings and buffer objects which Python's ``float()`` function
-    parses.
-    """
-    if type(value) is float:
-        return value
-    if isinstance(value, float):
-        return float.__float__(value)
-    value_type = type(value)
-    if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
-        raise TypeError(f"must be real number, not {value_type.__name__}")
-    return float(value)
+_as_float = as_float
 
 
 def _as_int(value: Any) -> int:
@@ -38,10 +26,50 @@ def _as_int(value: Any) -> int:
 
 
 def _as_float_tuple(values: Iterable[Any]) -> tuple[float, ...]:
-    """Converts an iterable of real numbers to a tuple of floats."""
+    """Converts an iterable of real numbers to a tuple of finite floats."""
     if isinstance(values, (str, bytes, bytearray, memoryview)):
         raise TypeError("invalid float sequence")
-    return tuple(_as_float(value) for value in values)
+    return as_float_tuple(values)
+
+
+def _validate_knots(knots: tuple[float, ...], order: int, count: int) -> None:
+    """Validates monotonic knots, positive domain span and multiplicities."""
+    previous = knots[0]
+    for value in knots[1:]:
+        if value < previous:
+            raise ValueError("knots must be non-decreasing")
+        previous = value
+    if knots[count] <= knots[order - 1]:
+        raise ValueError("knot vector must have a positive domain span")
+    run_value = knots[0]
+    run_count = 1
+    for value in knots[1:]:
+        if value == run_value:
+            run_count += 1
+        else:
+            if run_count > order:
+                raise ValueError("invalid knot multiplicity")
+            run_value = value
+            run_count = 1
+    if run_count > order:
+        raise ValueError("invalid knot multiplicity")
+
+
+def _validate_parameters(t: Iterable[float]):
+    """Validates a parameter iterable or ndarray before iteration."""
+    if isinstance(t, np.ndarray):
+        if not (
+            np.issubdtype(t.dtype, np.floating) or np.issubdtype(t.dtype, np.integer)
+        ):
+            raise TypeError("parameters must contain real numbers")
+        if t.ndim != 1:
+            raise ValueError("parameters must be a 1D array")
+        if not np.isfinite(t).all():
+            raise ValueError("parameters must have finite real values")
+        return t
+    if isinstance(t, (str, bytes, bytearray, memoryview)):
+        raise TypeError("invalid float sequence")
+    return as_float_list(t)
 
 
 class Basis:
@@ -60,8 +88,9 @@ class Basis:
 
     Raises:
         TypeError: an argument has an invalid type.
-        ValueError: `order`, `count`, the weight count, or the knot count is
-            invalid.
+        ValueError: an argument has an invalid value, a knot or weight is
+            non-finite, the knot vector is not non-decreasing, has no positive
+            domain span, or has an invalid knot multiplicity.
 
     """
 
@@ -89,6 +118,7 @@ class Basis:
         knots_tuple = _as_float_tuple(knots)
         if len(knots_tuple) != order + count:
             raise ValueError("invalid knot count")
+        _validate_knots(knots_tuple, order, count)
         self._knots = knots_tuple
         self._weights = weights_tuple
         self._order = order
@@ -140,6 +170,7 @@ class Basis:
 
         Raises:
             TypeError: `t` is not a real number.
+            ValueError: `t` is non-finite.
 
         """
         t = _as_float(t)
@@ -149,7 +180,8 @@ class Basis:
         back = self._count - span - 1
         basis = self.basis_funcs(span, t)
         result = [0.0] * front + basis + [0.0] * back
-        assert len(result) == self._count
+        if len(result) != self._count:
+            raise RuntimeError("invalid basis vector length")
         return result
 
     def find_span(self, u: float) -> int:
@@ -166,6 +198,7 @@ class Basis:
 
         Raises:
             TypeError: `u` is not a real number.
+            ValueError: `u` is non-finite.
 
         """
         # Linear search is more reliable than binary search of the Algorithm A2.1
@@ -206,7 +239,8 @@ class Basis:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `span` is outside the valid range.
+            ValueError: `u` is non-finite or `span` is outside the valid
+                range.
 
         """
         # Source: The NURBS Book: Algorithm A2.2
@@ -247,20 +281,30 @@ class Basis:
 
         Raises:
             TypeError: `span` is not an integer.
-            ValueError: `span` is outside the valid range.
+            ValueError: `span` is outside the valid range, the basis has no
+                weights, the basis function count is invalid, or the weighted
+                sum is non-finite or zero.
 
         """
         span = _as_int(span)
         if span < self._order - 1 or span >= self._count:
             raise ValueError("invalid span")
+        if not self._weights:
+            raise ValueError("basis has no weights")
         size = len(nbasis)
         weights = self._weights[span - self._order + 1 : span + 1]
         if len(weights) != size:
-            return nbasis
+            raise ValueError("invalid basis function count")
 
         products = [nb * w for nb, w in zip(nbasis, weights)]
+        if any(not math.isfinite(value) for value in products):
+            raise ValueError("weighted basis sum is not finite")
         s = sum(products)
-        return nbasis if s == 0.0 else [value / s for value in products]
+        if not math.isfinite(s):
+            raise ValueError("weighted basis sum is not finite")
+        if s == 0.0:
+            raise ValueError("weighted basis sum must not be zero")
+        return [value / s for value in products]
 
     def basis_funcs_derivatives(
         self, span: int, u: float, n: int = 1
@@ -280,7 +324,8 @@ class Basis:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `span` is outside the valid range or `n` is negative.
+            ValueError: `u` is non-finite, `span` is outside the valid range,
+                or `n` is negative.
 
         """
         # Source: The NURBS Book: Algorithm A2.3
@@ -373,7 +418,8 @@ class Evaluator:
 
     Raises:
         TypeError: an argument has an invalid type.
-        ValueError: the control point count does not match `basis.count`.
+        ValueError: the control point count does not match `basis.count` or a
+            control point is non-finite.
 
     """
 
@@ -391,6 +437,8 @@ class Evaluator:
             points = Vec3.tuple(control_points)
         if len(points) != basis.count:
             raise ValueError("invalid control point count")
+        if not all(point.is_finite for point in points):
+            raise ValueError("control points must have finite coordinates")
         self._basis = basis
         self._control_points = points
 
@@ -405,6 +453,7 @@ class Evaluator:
 
         Raises:
             TypeError: `u` is not a real number.
+            ValueError: `u` is non-finite.
 
         """
         # Source: The NURBS Book: Algorithm A3.1
@@ -422,15 +471,22 @@ class Evaluator:
     def points(self, t: Iterable[float]) -> Iterable[Vec3]:
         """Yields curve points for parameter vector `t`.
 
+        The function validates all parameters before the first point is
+        yielded.
+
         Args:
-            t: iterable of curve parameters.
+            t: iterable of finite curve parameters.
 
         Returns:
             Iterator of :class:`Vec3` objects.
 
+        Raises:
+            TypeError: `t` is not an iterable of real numbers
+            ValueError: a parameter is non-finite
+
         """
-        for u in t:
-            yield self.point(u)
+        params = _validate_parameters(t)
+        return (self.point(u) for u in params)
 
     def derivative(self, u: float, n: int = 1) -> list[Vec3]:
         """Returns the point and derivatives up to order `n` at parameter `u`.
@@ -448,7 +504,8 @@ class Evaluator:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `n` is negative.
+            ValueError: `u` is non-finite, `n` is negative, or a rational
+                weighted sum is non-finite or zero.
 
         """
         # Source: The NURBS Book: Algorithm A3.2
@@ -482,6 +539,10 @@ class Evaluator:
                     wder += bas_func_weight
                 CKw.append(v)
                 wders.append(wder)
+            if not math.isfinite(wders[0]):
+                raise ValueError("weighted basis sum is not finite")
+            if wders[0] == 0.0:
+                raise ValueError("weighted basis sum must not be zero")
 
             # Source: The NURBS Book: Algorithm A4.2
             CK: list[Vec3] = []
@@ -504,10 +565,11 @@ class Evaluator:
         """Yields the point and derivatives for parameter vector `t`.
 
         Derivative orders greater than the curve degree are clamped to the
-        curve degree.
+        curve degree. The function validates all parameters before the first
+        result is yielded.
 
         Args:
-            t: iterable of curve parameters.
+            t: iterable of finite curve parameters.
             n: highest derivative order, must be >= 0. The default is 1.
 
         Returns:
@@ -515,12 +577,12 @@ class Evaluator:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `n` is negative.
+            ValueError: `n` is negative or a parameter is non-finite.
 
         """
         n = _as_int(n)
         if n < 0:
             raise ValueError("n must be >= 0")
         n = min(n, self._basis.degree)
-        for u in t:
-            yield self.derivative(u, n)
+        params = _validate_parameters(t)
+        return (self.derivative(u, n) for u in params)

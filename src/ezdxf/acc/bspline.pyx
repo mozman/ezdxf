@@ -4,8 +4,10 @@
 from typing import Iterable, Sequence, Iterator
 import cython
 import operator
+import numpy as np
 from cpython.mem cimport PyMem_Malloc, PyMem_Free
 from libc.limits cimport INT_MAX
+from libc.math cimport isfinite, isnan
 from .vector cimport Vec3, isclose, v3_mul, v3_sub
 
 __all__ = ['Basis', 'Evaluator']
@@ -25,12 +27,22 @@ cdef double[19] FACTORIAL = [
 
 cdef double _as_float(object value) except *:
     cdef type value_type
+    cdef double result
     if type(value) is float:
-        return <double> value
-    value_type = type(value)
-    if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
-        raise TypeError(f"must be real number, not {value_type.__name__}")
-    return <double> value
+        result = <double> value
+    else:
+        value_type = type(value)
+        if not (hasattr(value_type, "__float__") or hasattr(value_type, "__index__")):
+            raise TypeError(f"must be real number, not {value_type.__name__}")
+        try:
+            result = <double> value
+        except OverflowError:
+            raise ValueError("must be real number, not infinite value")
+    if not isfinite(result):
+        if isnan(result):
+            raise ValueError("must be real number, not NaN")
+        raise ValueError("must be real number, not infinite value")
+    return result
 
 
 cdef object _as_int(object value):
@@ -46,6 +58,56 @@ cdef tuple _as_float_tuple(object values):
         value = _as_float(item)
         result.append(value)
     return tuple(result)
+
+
+cdef void _validate_knots(tuple knots, int order, int count) except *:
+    cdef Py_ssize_t i, length = len(knots)
+    cdef double previous = <double> knots[0]
+    cdef double value, run_value
+    cdef int run_count
+    for i in range(1, length):
+        value = <double> knots[i]
+        if value < previous:
+            raise ValueError("knots must be non-decreasing")
+        previous = value
+    if <double> knots[count] <= <double> knots[order - 1]:
+        raise ValueError("knot vector must have a positive domain span")
+    run_value = <double> knots[0]
+    run_count = 1
+    for i in range(1, length):
+        value = <double> knots[i]
+        if value == run_value:
+            run_count += 1
+        else:
+            if run_count > order:
+                raise ValueError("invalid knot multiplicity")
+            run_value = value
+            run_count = 1
+    if run_count > order:
+        raise ValueError("invalid knot multiplicity")
+
+
+cdef object _validate_parameters(object t):
+    cdef double value
+    cdef list result
+    if isinstance(t, np.ndarray):
+        if not (
+            np.issubdtype(t.dtype, np.floating)
+            or np.issubdtype(t.dtype, np.integer)
+        ):
+            raise TypeError("parameters must contain real numbers")
+        if t.ndim != 1:
+            raise ValueError("parameters must be a 1D array")
+        if not np.isfinite(t).all():
+            raise ValueError("parameters must have finite real values")
+        return t
+    if isinstance(t, (str, bytes, bytearray, memoryview)):
+        raise TypeError("invalid float sequence")
+    result = []
+    for item in t:
+        value = _as_float(item)
+        result.append(value)
+    return result
 
 
 @cython.cdivision(True)
@@ -94,8 +156,9 @@ cdef class Basis:
 
     Raises:
         TypeError: an argument has an invalid type.
-        ValueError: `order`, `count`, the weight count, or the knot count is
-            invalid.
+        ValueError: an argument has an invalid value, a knot or weight is
+            non-finite, the knot vector is not non-decreasing, has no positive
+            domain span, or has an invalid knot multiplicity.
 
     """
     # public:
@@ -135,6 +198,7 @@ cdef class Basis:
         if order + count > INT_MAX:
             raise ValueError('invalid knot count')
 
+        _validate_knots(self.knots_, <int> order, <int> count)
         self.order = <int> order
         self.count = <int> count
         self.knot_count = self.order + self.count
@@ -168,7 +232,7 @@ cdef class Basis:
         """Returns ``True`` if the curve is a rational B-spline."""
         return bool(self.weights_)
 
-    cpdef list basis_vector(self, double t):
+    cpdef list basis_vector(self, object t):
         """Returns the expanded basis vector for parameter `t`.
 
         Args:
@@ -179,20 +243,23 @@ cdef class Basis:
 
         Raises:
             TypeError: `t` is not a real number.
+            ValueError: `t` is non-finite.
 
         """
-        cdef int span = self.find_span(t)
+        cdef double u = _as_float(t)
+        cdef int span = self._find_span(u)
         cdef int p = self.order - 1
         cdef int front = span - p
         cdef int back = self.count - span - 1
         cdef list result = [0.0] * front
-        result.extend(self._basis_funcs(span, t))
+        result.extend(self._basis_funcs(span, u))
         if back > 0:
             result.extend([0.0] * back)
-        assert len(result) == self.count
+        if len(result) != self.count:
+            raise RuntimeError("invalid basis vector length")
         return result
 
-    cpdef int find_span(self, double u):
+    cpdef int find_span(self, object u):
         """Returns the knot span index for parameter `u`.
 
         Parameters outside the knot domain return the first or last span. The
@@ -206,8 +273,13 @@ cdef class Basis:
 
         Raises:
             TypeError: `u` is not a real number.
+            ValueError: `u` is non-finite.
 
         """
+        cdef double value = _as_float(u)
+        return self._find_span(value)
+
+    cdef int _find_span(self, double u):
         # Linear search is more reliable than binary search of the Algorithm A2.1
         # from The NURBS Book by Piegl & Tiller.
         cdef double *knots = self._knots
@@ -235,7 +307,7 @@ cdef class Basis:
             span = count - 1
         return span
 
-    cpdef list basis_funcs(self, object span, double u):
+    cpdef list basis_funcs(self, object span, object u):
         """Returns the non-zero basis functions for `span` at parameter `u`.
 
         Args:
@@ -247,7 +319,7 @@ cdef class Basis:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `span` is outside the valid range.
+            ValueError: `u` is non-finite or `span` is outside the valid range.
 
         """
         # Source: The NURBS Book: Algorithm A2.2
@@ -257,7 +329,7 @@ cdef class Basis:
         if span < p or span >= self.count:
             raise ValueError("invalid span")
         span_index = <int> span
-        return self._basis_funcs(span_index, u)
+        return self._basis_funcs(span_index, _as_float(u))
 
     cdef list _basis_funcs(self, int span_index, double u):
         cdef int order = self.order
@@ -303,7 +375,9 @@ cdef class Basis:
 
         Raises:
             TypeError: `span` is not an integer.
-            ValueError: `span` is outside the valid range.
+            ValueError: `span` is outside the valid range, the basis has no
+                weights, the basis function count is invalid, or the weighted
+                sum is non-finite or zero.
 
         """
         cdef int degree = self.order - 1
@@ -315,22 +389,29 @@ cdef class Basis:
         return self._span_weighting(nbasis, span_index)
 
     cdef list _span_weighting(self, list nbasis, int span_index):
-        cdef list products
-        products = [
-            nb * w for nb, w in zip(
-                nbasis,
-                self.weights_[span_index - self.order + 1: span_index + 1]
-            )
-        ]
-        if len(products) != len(nbasis):
-            return nbasis
-        s = sum(products)
-        if s != 0:
-            return [value / s for value in products]
-        else:
-            return nbasis
+        cdef list products, result = []
+        cdef tuple weights
+        cdef double s = 0.0
+        cdef double product
+        weights = self.weights_[span_index - self.order + 1: span_index + 1]
+        if not weights:
+            raise ValueError("basis has no weights")
+        if len(weights) != len(nbasis):
+            raise ValueError("invalid basis function count")
+        products = [nb * w for nb, w in zip(nbasis, weights)]
+        for product in products:
+            if not isfinite(product):
+                raise ValueError("weighted basis sum is not finite")
+            s += product
+        if not isfinite(s):
+            raise ValueError("weighted basis sum is not finite")
+        if s == 0.0:
+            raise ValueError("weighted basis sum must not be zero")
+        for product in products:
+            result.append(product / s)
+        return result
 
-    cpdef list basis_funcs_derivatives(self, object span, double u, object n = 1):
+    cpdef list basis_funcs_derivatives(self, object span, object u, object n = 1):
         """Returns the derivatives of the basis functions for `span`.
 
         Args:
@@ -346,12 +427,14 @@ cdef class Basis:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `span` is outside the valid range or `n` is negative.
+            ValueError: `u` is non-finite, `span` is outside the valid range,
+                or `n` is negative.
 
         """
         cdef int order = self.order
         cdef int p = order - 1
         cdef int span_index, n_index
+        cdef double u_value = _as_float(u)
         span = _as_int(span)
         n = _as_int(n)
         if span < p or span >= self.count:
@@ -362,7 +445,7 @@ cdef class Basis:
             n = p
         span_index = <int> span
         n_index = <int> n
-        return self._basis_funcs_derivatives(span_index, u, n_index)
+        return self._basis_funcs_derivatives(span_index, u_value, n_index)
 
     cdef list _basis_funcs_derivatives(
         self, int span_index, double u, int n_index
@@ -411,6 +494,7 @@ cdef class Basis:
         for j in range(order):
             derivatives[0][j] = ndu[j][p]
 
+        reset_double_array(<double *> a, 2 * MAX_SPLINE_ORDER, 1.0)
         # loop over function index
         for r in range(order):
             s1 = 0
@@ -474,16 +558,20 @@ cdef class Evaluator:
 
     Raises:
         TypeError: an argument has an invalid type.
-        ValueError: the control point count does not match `basis.count`.
+        ValueError: the control point count does not match `basis.count` or a
+            control point is non-finite.
 
     """
     cdef Basis _basis
     cdef tuple _control_points
 
-    def __cinit__(self, basis: Basis, control_points: Sequence[Vec3]):
+    def __cinit__(self, basis, control_points: Sequence[Vec3]):
         cdef bint reuse = type(control_points) is tuple
         cdef object point
-        self._basis = basis
+        cdef Vec3 cpoint
+        if not isinstance(basis, Basis):
+            raise TypeError("basis must be a Basis object")
+        self._basis = <Basis> basis
         if reuse:
             for point in control_points:
                 if type(point) is not Vec3:
@@ -493,10 +581,18 @@ cdef class Evaluator:
             self._control_points = <tuple> control_points
         else:
             self._control_points = Vec3.tuple(control_points)
-        if len(self._control_points) != basis.count:
+        if len(self._control_points) != self._basis.count:
             raise ValueError("invalid control point count")
+        for point in self._control_points:
+            cpoint = <Vec3> point
+            if not (
+                isfinite(cpoint.x)
+                and isfinite(cpoint.y)
+                and isfinite(cpoint.z)
+            ):
+                raise ValueError("control points must have finite coordinates")
 
-    cpdef Vec3 point(self, double u):
+    cpdef Vec3 point(self, object u):
         """Returns the curve point at parameter `u`.
 
         Args:
@@ -507,15 +603,19 @@ cdef class Evaluator:
 
         Raises:
             TypeError: `u` is not a real number.
+            ValueError: `u` is non-finite.
 
         """
+        return self._point(_as_float(u))
+
+    cdef Vec3 _point(self, double u):
         # Source: The NURBS Book: Algorithm A3.1
         cdef Basis basis = self._basis
         if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
             u = basis.max_t
         cdef:
             int p = basis.order - 1
-            int span = basis.find_span(u)
+            int span = basis._find_span(u)
             list N = basis._basis_funcs(span, u)
             int i
             Vec3 cpoint, v3_sum = Vec3()
@@ -535,18 +635,30 @@ cdef class Evaluator:
     def points(self, t: Iterable[float]) -> Iterator[Vec3]:
         """Yields curve points for parameter vector `t`.
 
+        The function validates all parameters before the first point is
+        yielded.
+
         Args:
-            t: iterable of curve parameters.
+            t: iterable of finite curve parameters.
 
         Returns:
             Iterator of :class:`Vec3` objects.
 
-        """
-        cdef double u
-        for u in t:
-            yield self.point(u)
+        Raises:
+            TypeError: `t` is not an iterable of real numbers
+            ValueError: a parameter is non-finite
 
-    cpdef list derivative(self, double u, object n = 1):
+        """
+        params = _validate_parameters(t)
+        return self._iter_points(params)
+
+    def _iter_points(self, params: Iterable[float]) -> Iterator[Vec3]:
+        cdef double u
+        for item in params:
+            u = _as_float(item)
+            yield self._point(u)
+
+    cpdef list derivative(self, object u, object n = 1):
         """Returns the point and derivatives up to order `n` at parameter `u`.
 
         Derivative orders greater than the curve degree are clamped to the
@@ -562,16 +674,17 @@ cdef class Evaluator:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `n` is negative.
+            ValueError: `u` is non-finite or `n` is negative.
 
         """
+        cdef double u_value = _as_float(u)
         cdef int p = self._basis.order - 1
         n = _as_int(n)
         if n < 0:
             raise ValueError("n must be >= 0")
         if n > p:
             n = p
-        return self._derivative(u, <int> n)
+        return self._derivative(u_value, <int> n)
 
     cdef list _derivative(self, double u, int n_deriv):
         # Source: The NURBS Book: Algorithm A3.2
@@ -586,7 +699,7 @@ cdef class Evaluator:
         cdef list basis_funcs_ders
         if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
             u = basis.max_t
-        span = basis.find_span(u)
+        span = basis._find_span(u)
         basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n_deriv)
 
         if basis.is_rational:
@@ -609,6 +722,11 @@ cdef class Evaluator:
                     wder += bas_func_weight
                 CKw.append(v3_sum)
                 wders.append(wder)
+
+            if not isfinite(wders[0]):
+                raise ValueError("weighted basis sum is not finite")
+            if wders[0] == 0.0:
+                raise ValueError("weighted basis sum must not be zero")
 
             # Source: The NURBS Book: Algorithm A4.2
             for k in range(n_deriv + 1):
@@ -638,10 +756,11 @@ cdef class Evaluator:
         """Yields the point and derivatives for parameter vector `t`.
 
         Derivative orders greater than the curve degree are clamped to the
-        curve degree.
+        curve degree. The function validates all parameters before the first
+        result is yielded.
 
         Args:
-            t: iterable of curve parameters.
+            t: iterable of finite curve parameters.
             n: highest derivative order, must be >= 0. The default is 1.
 
         Returns:
@@ -649,10 +768,9 @@ cdef class Evaluator:
 
         Raises:
             TypeError: an argument has an invalid type.
-            ValueError: `n` is negative.
+            ValueError: `n` is negative or a parameter is non-finite.
 
         """
-        cdef double u
         cdef int n_deriv
         cdef int max_n = self._basis.order - 1
         n = _as_int(n)
@@ -661,5 +779,11 @@ cdef class Evaluator:
         if n > max_n:
             n = max_n
         n_deriv = <int> n
-        for u in t:
+        params = _validate_parameters(t)
+        return self._iter_derivatives(params, n_deriv)
+
+    def _iter_derivatives(self, params: Iterable[float], int n_deriv) -> Iterator[list[Vec3]]:
+        cdef double u
+        for item in params:
+            u = _as_float(item)
             yield self._derivative(u, n_deriv)

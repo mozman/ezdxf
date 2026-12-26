@@ -4,7 +4,12 @@ import pytest
 
 import math
 from ezdxf.math import BSpline, Vec3
-from ezdxf.math.bspline import to_homogeneous_points, from_homogeneous_points
+from ezdxf.math.bspline import (
+    from_homogeneous_points,
+    point_inversion,
+    split_bspline,
+    to_homogeneous_points,
+)
 import numpy as np
 
 CONTROL_POINTS = [(0, 0), (1, -1), (2, 0), (3, 2), (4, 0), (5, -2)]
@@ -144,6 +149,16 @@ class TestHomogeneousPoints:
         assert all(v.isclose(e) for v, e in zip(points, CONTROL_POINTS)) is True
         assert all(math.isclose(w, e) for w, e in zip(weights, WEIGHTS)) is True
 
+    def test_revert_hg_points_rejects_invalid_values(self):
+        with pytest.raises(ValueError):
+            from_homogeneous_points([(1, 2, 3)])
+        with pytest.raises(ValueError):
+            from_homogeneous_points([(1, 2, 3, math.nan)])
+        with pytest.raises(ValueError):
+            from_homogeneous_points([(1, 2, math.inf, 1)])
+        with pytest.raises(TypeError):
+            from_homogeneous_points([(1, "2", 3, 1)])
+
 
 class TestPointInversion:
     @pytest.fixture
@@ -163,6 +178,27 @@ class TestPointInversion:
         assert all(
             math.isclose(spline.point_inversion(p), u) for p, u in zip(points, t)
         )
+
+    def test_point_inversion_validation(self, spline):
+        with pytest.raises(ValueError):
+            spline.point_inversion((math.nan, 0))
+        with pytest.raises(ValueError):
+            spline.point_inversion((0, math.inf))
+        with pytest.raises(TypeError):
+            spline.point_inversion("0,0")
+        for epsilon in (math.nan, math.inf, -1e-8):
+            with pytest.raises(ValueError):
+                spline.point_inversion((0, 0), epsilon=epsilon)
+        with pytest.raises(TypeError):
+            spline.point_inversion((0, 0), max_iterations=2.0)
+        with pytest.raises(ValueError):
+            spline.point_inversion((0, 0), max_iterations=0)
+        with pytest.raises(TypeError):
+            spline.point_inversion((0, 0), init=2.0)
+        with pytest.raises(ValueError):
+            spline.point_inversion((0, 0), init=0)
+        with pytest.raises(TypeError):
+            point_inversion("not a spline", Vec3(0, 0))
 
 
 class TestSplineMeasurement:
@@ -223,6 +259,27 @@ class TestSplineMeasurement:
         assert mtool.extmin.isclose((0, -2))
         assert mtool.extmax.isclose((5, 1.19263675))
 
+    def test_measurement_validation(self, spline):
+        with pytest.raises(TypeError):
+            spline.measure(2.0)
+        with pytest.raises(ValueError):
+            spline.measure(-1)
+        mtool = spline.measure(10)
+        with pytest.raises(ValueError):
+            mtool.distance(math.nan)
+        with pytest.raises(ValueError):
+            mtool.distance(math.inf)
+        with pytest.raises(TypeError):
+            mtool.distance("0.5")
+        with pytest.raises(ValueError):
+            mtool.param_at(math.nan)
+        with pytest.raises(ValueError):
+            mtool.param_at(math.inf)
+        with pytest.raises(TypeError):
+            mtool.divide(2.0)
+        with pytest.raises(ValueError):
+            mtool.divide(0)
+
 
 def test_split_spline():
     spline = BSpline(CONTROL_POINTS)
@@ -263,6 +320,14 @@ def test_split_spline_at_a_nearly_existing_knot():
     assert (sp1.count, sp2.count) == (expected1.count, expected2.count)
     assert sp1.point(sp1.max_t).isclose(spline.point(0.6))
     assert sp2.point(0).isclose(spline.point(0.6))
+
+
+def test_degree_elevation_validation():
+    spline = BSpline(CONTROL_POINTS)
+    with pytest.raises(TypeError):
+        spline.degree_elevation(1.0)
+    with pytest.raises(TypeError):
+        spline.degree_elevation("1")
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e9])
@@ -320,6 +385,23 @@ def test_split_unclamped_spline_outside_of_its_domain(t):
 
     with pytest.raises(ValueError, match="inside the spline domain"):
         spline.split(t)
+
+
+@pytest.mark.parametrize("t", [math.nan, math.inf])
+def test_split_spline_rejects_non_finite_parameters(t):
+    spline = BSpline(CONTROL_POINTS)
+    with pytest.raises(ValueError):
+        spline.split(t)
+    with pytest.raises(ValueError):
+        split_bspline(spline, t)
+
+
+def test_split_spline_rejects_invalid_arguments():
+    spline = BSpline(CONTROL_POINTS)
+    with pytest.raises(TypeError):
+        spline.split("0.5")
+    with pytest.raises(TypeError):
+        split_bspline("not a spline", 0.5)
 
 
 if __name__ == "__main__":

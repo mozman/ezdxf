@@ -1208,6 +1208,12 @@ Basis
 
 .. autoclass:: Basis
 
+    ``Basis`` validates knot and weight values at construction. Knot values
+    must be finite, non-decreasing and have a positive domain span. Knot
+    multiplicities must not exceed the spline order. Weight values must be
+    finite. Zero and negative weights are accepted, but evaluation raises a
+    ``ValueError`` if the active weighted sum is zero or non-finite.
+
     .. autoproperty:: order
 
     .. autoproperty:: degree
@@ -1236,6 +1242,11 @@ BSpline
 -------
 
 .. autoclass:: BSpline
+
+    ``BSpline`` validates control points, order, knots and weights at
+    construction. The order must be an integer in the range [2, 12]. A
+    ``DXFValueError`` is raised if the order is greater than the control point
+    count.
 
     .. autoproperty:: control_points
 

@@ -4,6 +4,8 @@
 import math
 from math import isclose
 
+import pytest
+
 from ezdxf.math import (
     rational_bspline_from_arc,
     rational_bspline_from_ellipse,
@@ -270,6 +272,50 @@ RBSPLINEU = [
     [40.6499313989532, 9.304334569846029, 25.347832715076986],
     [40.90909090909091, 9.09090909090909, 25.454545454545453],
 ]
+
+
+def test_nurbs_arc_parameters_validation():
+    with pytest.raises(ValueError):
+        nurbs_arc_parameters(math.nan, 1.0)
+    with pytest.raises(ValueError):
+        nurbs_arc_parameters(0.0, math.inf)
+    with pytest.raises(ValueError):
+        nurbs_arc_parameters(0.0, 1.0, segments=0)
+    with pytest.raises(ValueError):
+        nurbs_arc_parameters(0.0, 1.0, segments=-1)
+    with pytest.raises(TypeError):
+        nurbs_arc_parameters(0.0, 1.0, segments=1.5)
+    with pytest.raises(TypeError):
+        nurbs_arc_parameters("0", 1.0)
+
+
+def test_rational_bspline_from_arc_validation():
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(center=(math.nan, 0))
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(radius=math.nan)
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(radius=math.inf)
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(radius=0)
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(radius=-1)
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(start_angle=math.nan)
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(end_angle=math.inf)
+    with pytest.raises(ValueError):
+        rational_bspline_from_arc(segments=0)
+    with pytest.raises(TypeError):
+        rational_bspline_from_arc(segments=1.5)
+
+
+def test_rational_bspline_from_ellipse_validation():
+    ellipse = ConstructionEllipse()
+    with pytest.raises(ValueError):
+        rational_bspline_from_ellipse(ellipse, segments=0)
+    with pytest.raises(TypeError):
+        rational_bspline_from_ellipse(ellipse, segments=1.5)
 
 
 def test_flattening_issue():

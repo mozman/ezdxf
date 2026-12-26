@@ -892,7 +892,7 @@ class EdgePath(AbstractBoundaryPath):
             spline.control_points = Vec2.list(control_points)
         if knot_values is not None:
             spline.knot_values = list(knot_values)
-        else:
+        elif len(spline.control_points):
             spline.knot_values = list(
                 open_uniform_knot_vector(len(spline.control_points), degree + 1)
             )

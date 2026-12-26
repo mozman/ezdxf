@@ -1,8 +1,10 @@
 # Copyright (c) 2012-2018 Manfred Moitzi
 # License: MIT License
+import math
+
 import pytest
 from math import isclose
-from ezdxf.math import open_uniform_bspline
+from ezdxf.math import closed_uniform_bspline, open_uniform_bspline
 
 
 DEFPOINTS = [
@@ -250,3 +252,35 @@ DBSPLINEU = [
     ],
     [[45.0, 5.0, 27.5], [10.0, -10.0, 5.0], [0.0, -10.0, 5.0]],
 ]
+
+
+def test_open_uniform_bspline_accepts_generator_control_points():
+    points = [(0, 0), (1, 1), (2, 0), (3, 1)]
+    spline = open_uniform_bspline((point for point in points), order=3)
+    assert spline.count == len(points)
+    assert spline.control_points == tuple(points)
+
+
+def test_closed_uniform_bspline_accepts_generator_control_points():
+    points = [(0, 0), (1, 1), (2, 0), (3, 1)]
+    spline = closed_uniform_bspline((point for point in points), order=3)
+    assert spline.count == len(points) + 2
+    assert spline.control_points[: len(points)] == tuple(points)
+
+
+def test_uniform_bspline_factories_validate_arguments():
+    points = [(0, 0), (1, 1), (2, 0), (3, 1)]
+    with pytest.raises(ValueError):
+        open_uniform_bspline([(0, 0), (math.nan, 1), (2, 0), (3, 1)], order=3)
+    with pytest.raises(ValueError):
+        open_uniform_bspline(points, order=3, weights=[1, math.nan, 1, 1])
+    with pytest.raises(TypeError):
+        open_uniform_bspline(points, order=3.0)
+    with pytest.raises(ValueError):
+        open_uniform_bspline(points, order=1)
+    with pytest.raises(ValueError):
+        closed_uniform_bspline(points[:2], order=3)
+    with pytest.raises(ValueError):
+        closed_uniform_bspline(points, order=3, weights=[1, 1])
+    with pytest.raises(TypeError):
+        closed_uniform_bspline(points, order="3")
