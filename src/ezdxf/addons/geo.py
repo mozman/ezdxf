@@ -61,6 +61,7 @@ FEATURE = "Feature"
 PROPERTIES = "properties"
 FEATURE_COLLECTION = "FeatureCollection"
 MAX_FLATTENING_DISTANCE = 0.1
+DEFAULT_PLACES = 6
 SUPPORTED_DXF_TYPES = {
     "POINT",
     "LINE",
@@ -193,7 +194,7 @@ class GeoProxy:
 
     """
 
-    def __init__(self, geo_mapping: GeoMapping, places: int = 6):
+    def __init__(self, geo_mapping: GeoMapping, places: int = DEFAULT_PLACES):
         self._root = geo_mapping
         self.places = places
 
@@ -669,7 +670,7 @@ def _parse_polygon(coordinates: Sequence) -> Sequence:
     return Vec3.list(exterior), [Vec3.list(h) for h in holes]
 
 
-def _rebuild(geo_mapping: GeoMapping, places: int = 6) -> GeoMapping:
+def _rebuild(geo_mapping: GeoMapping, places: int = DEFAULT_PLACES) -> GeoMapping:
     """Returns ``__geo_interface__`` compatible mapping as :class:`dict` from
     compiled internal representation.
 
