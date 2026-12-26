@@ -252,6 +252,8 @@ class GeoProxy:
                     yield from _iter(geometry)
             elif type_ == FEATURE:
                 geometry = node[GEOMETRY]
+                if not geometry:  # unlocated feature
+                    return
                 if geometry[TYPE] == GEOMETRY_COLLECTION:
                     yield from _iter(geometry)
                 else:
@@ -265,7 +267,7 @@ class GeoProxy:
         """Removes all mappings for which `func()` returns ``False``.
         The function only has to handle Point, LineString and Polygon entities,
         other entities like MultiPolygon are divided into separate entities
-        also any collection.
+        also any collection. Features without a geometry are removed.
 
         """
 
@@ -290,7 +292,8 @@ class GeoProxy:
                 ]
                 return bool(len(root[GEOMETRIES]))
             elif type_ == FEATURE:
-                root[GEOMETRY] = root[GEOMETRY] if check(root[GEOMETRY]) else {}
+                geometry = root[GEOMETRY]
+                root[GEOMETRY] = geometry if geometry and check(geometry) else {}
                 return bool(root[GEOMETRY])
             elif type_ == MULTI_POINT:
                 return multi_entity(root, POINT)
@@ -568,6 +571,8 @@ def iter_features(geo_mapping: GeoMapping) -> Iterator[tuple[GeoMapping, GeoMapp
         elif type_ == FEATURE:
             current_feature = node
             geometry = node[GEOMETRY]
+            if not geometry:  # unlocated feature
+                return
             if geometry[TYPE] == GEOMETRY_COLLECTION:
                 yield from features(geometry)
             else:
@@ -695,7 +700,9 @@ def _rebuild(geo_mapping: GeoMapping, places: int = 6) -> GeoMapping:
     elif type_ == GEOMETRY_COLLECTION:
         geo_interface[GEOMETRIES] = [_rebuild(g) for g in geo_interface[GEOMETRIES]]
     elif type_ == FEATURE:
-        geo_interface[GEOMETRY] = _rebuild(geo_interface[GEOMETRY])
+        geometry = geo_interface[GEOMETRY]
+        # The geometry of an unlocated feature is None.
+        geo_interface[GEOMETRY] = _rebuild(geometry) if geometry else None
     elif type_ == POINT:
         v = geo_interface[COORDINATES]
         geo_interface[COORDINATES] = vertex_3d(v) if v.z else vertex_2d(v)
