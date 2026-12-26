@@ -171,6 +171,14 @@ def test_hatch_curved_path():
     assert len(lines) == 10
 
 
+def test_hatch_paths_limits_intersections_across_paths():
+    baseline = hatching.HatchBaseLine(Vec2(0, 0.5), Vec2(1, 0), Vec2(0, 1))
+    paths = [path.from_vertices(forms.square(2), close=True)]
+    assert len(list(hatching.hatch_paths(baseline, paths, max_intersections=4))) == 2
+    with pytest.raises(hatching.DenseHatchingLinesError):
+        list(hatching.hatch_paths(baseline, paths * 2, max_intersections=4))
+
+
 def test_hatch_path_with_hole():
     baseline = hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
     polygons = [

@@ -9,6 +9,7 @@ from ezdxf.enums import TextEntityAlignment
 from ezdxf.lldxf import const
 from ezdxf.math import Vec2
 from ezdxf.addons.drawing import RenderContext, Frontend
+from ezdxf.addons.drawing.config import Configuration
 from ezdxf.addons.drawing.frontend import UniversalFrontend
 from ezdxf.addons.drawing.properties import BackendProperties, Properties
 
@@ -17,6 +18,7 @@ from ezdxf.addons.drawing.debug_backend import BasicBackend, PathBackend
 from ezdxf.addons.drawing.pipeline import RenderPipeline2d
 from ezdxf.entities import DXFGraphic
 from ezdxf.layouts import Modelspace
+from ezdxf.render import hatching
 from ezdxf.render.forms import cube
 from ezdxf import xclip
 
@@ -411,6 +413,59 @@ def test_dense_hatch_pattern_solid_fallback_in_wcs(msp, path_backend):
     # solid fallback filling has to be rendered in WCS: x = 90 .. 100
     assert min(x_coords) == pytest.approx(90)
     assert max(x_coords) == pytest.approx(100)
+
+
+def add_dashed_hatch(msp, heights=(0.25,)):
+    hatch = msp.add_hatch()
+    hatch.paths.add_polyline_path([(0, 0), (6, 0), (6, 1), (0, 1)])
+    # Each baseline produces three dashes inside the rectangle.
+    hatch.set_pattern_fill(
+        "DASHED", definition=[(0, (0.5, y), (0, 1), [1, -1]) for y in heights]
+    )
+
+
+def draw_hatches(msp, ctx, limit):
+    backend = PathBackend()
+    config = Configuration(max_hatch_segments=limit)
+    Frontend(ctx, backend, config=config).draw_entities(msp)
+    return [e[0] for e in backend.collector]
+
+
+@pytest.mark.parametrize("limit", [4, 3, None], ids=["below", "exact", "disabled"])
+def test_hatch_segment_limit_preserves_pattern(msp, ctx, limit):
+    add_dashed_hatch(msp)
+    assert draw_hatches(msp, ctx, limit) == ["line"] * 3
+
+
+@pytest.mark.parametrize(
+    "heights, limit",
+    [((0.25,), 2), ((0.25, 0.75), 3)],
+    ids=["single", "across_baselines"],
+)
+def test_hatch_segment_limit_falls_back_to_solid(msp, ctx, heights, limit):
+    add_dashed_hatch(msp, heights)
+    assert draw_hatches(msp, ctx, limit) == ["filled_path"]
+
+
+def test_hatch_segment_limit_applies_per_entity(msp, ctx):
+    add_dashed_hatch(msp)
+    add_dashed_hatch(msp)
+    assert draw_hatches(msp, ctx, limit=3) == ["line"] * 6
+
+
+def test_hatch_segment_limit_stops_intersection_collection(msp, ctx, monkeypatch):
+    hatch = msp.add_hatch()
+    hatch.paths.add_polyline_path([(0, 0), (1, 0), (1, 100), (0, 100)])
+    hatch.set_pattern_fill("LINES", definition=[(0, (0, 0.5), (0, 1), [])])
+    intersect = hatching.intersect_path
+
+    def guarded_intersections(baseline, path):
+        for index, item in enumerate(intersect(baseline, path)):
+            assert index <= 6, "collected too many intersections"
+            yield item
+
+    monkeypatch.setattr(hatching, "intersect_path", guarded_intersections)
+    assert draw_hatches(msp, ctx, limit=3) == ["filled_path"]
 
 
 def test_basic_spline(msp, basic):
