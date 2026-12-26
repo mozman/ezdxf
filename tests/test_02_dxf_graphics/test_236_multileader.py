@@ -1,15 +1,20 @@
 # Copyright (c) 2018-2022 Manfred Moitzi
 # License: MIT License
+from io import StringIO
+from math import pi, radians
+
 import pytest
 
 import ezdxf
-from math import pi, radians
 from ezdxf.audit import Auditor
 from ezdxf.layouts import VirtualLayout
 from ezdxf import colors
+from ezdxf.entities import DXFTagStorage, factory
+from ezdxf.entities.xdict import ExtensionDict
 from ezdxf.lldxf import const
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.extendedtags import ExtendedTags
+from ezdxf.lldxf.types import DXFTag, tuples_to_tags
 from ezdxf.math import Matrix44, Z_AXIS, Vec2, Vec3, WCSTransform, X_AXIS
 
 from ezdxf.entities.mleader import (
@@ -309,6 +314,182 @@ class MLeaderTesting:
         collector = TagCollector(dxfversion=const.DXF2010)
         mleader.export_dxf(collector)
         assert collector.tags == expected
+
+
+class TestAnnotativeMText:
+    @pytest.fixture
+    def annotative_mleader(self):
+        doc = ezdxf.new("R2010")
+        builder = doc.modelspace().add_multileader_mtext()
+        builder.set_content("TEST")
+        builder.build(insert=Vec2())
+        mleader = builder.multileader
+        mleader.dxf.is_annotative = 1
+        return mleader
+
+    @pytest.fixture
+    def scales(self, annotative_mleader):
+        xdict = annotative_mleader.new_extension_dict()
+        # AutoCAD uses soft ownership for both dictionaries in issue #840.
+        manager = xdict.add_dictionary("AcDbContextDataManager", hard_owned=False)
+        return manager.add_new_dict("ACDB_ANNOTATIONSCALES")
+
+    @pytest.fixture
+    def add_scale_context(self, scales):
+        def add(
+            name,
+            mtext_tags=((290, 1), (304, "TEST")),
+            dxftype="ACDB_MLEADEROBJECTCONTEXTDATA_CLASS",
+            subclass="AcDbAnnotScaleObjectContextData",
+        ):
+            tags = [
+                (0, dxftype),
+                (330, scales.dxf.handle),
+                (100, "AcDbObjectContextData"),
+                (290, 1),
+                (100, subclass),
+                (340, "B7"),
+                *mtext_tags,
+                (302, "LEADER{"),
+                (290, 1),
+                (304, "LEADER_LINE{"),
+                (305, "}"),
+                (303, "}"),
+            ]
+            doc = scales.doc
+            context = DXFTagStorage.load(ExtendedTags(tuples_to_tags(tags)), doc)
+            factory.bind(context, doc)
+            doc.objects.add_object(context)
+            scales[name] = context
+            return context
+
+        return add
+
+    def test_set_mtext_content_updates_annotation_scale(
+        self, annotative_mleader, add_scale_context
+    ):
+        context = add_scale_context("*A1")
+        tags = context.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+        expected = tags.clone()
+        expected.update(DXFTag(304, "@@@"))
+        annotative_mleader.proxy_graphic = b"proxy"
+
+        annotative_mleader.set_mtext_content("@@@")
+
+        assert annotative_mleader.get_mtext_content() == "@@@"
+        assert tags == expected
+        assert annotative_mleader.dxf.is_annotative == 1
+        assert annotative_mleader.proxy_graphic == b"proxy"
+
+    @pytest.mark.parametrize("bind_copy", [False, True])
+    def test_editing_copy_preserves_original_scale_text(
+        self, annotative_mleader, add_scale_context, bind_copy
+    ):
+        context = add_scale_context("*A1")
+        copy = annotative_mleader.copy()
+        if bind_copy:
+            annotative_mleader.doc.modelspace().add_entity(copy)
+
+        copy.set_mtext_content("COPY")
+
+        assert copy.get_mtext_content() == "COPY"
+        assert annotative_mleader.get_mtext_content() == "TEST"
+        tags = context.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+        assert tags.get_first_value(304) == "TEST"
+
+    def test_multiline_mtext_persists_in_all_annotation_scales(
+        self, annotative_mleader, add_scale_context
+    ):
+        def reload(mleader):
+            stream = StringIO()
+            mleader.doc.write(stream)
+            stream.seek(0)
+            return ezdxf.read(stream).modelspace().query("MULTILEADER").first
+
+        first = add_scale_context("*A1")
+        second = add_scale_context("*A2", ((290, 1), (42, 0.0), (304, "TEST")))
+        mleader = reload(annotative_mleader)
+        mleader.set_mtext_content("first\nsecond")
+
+        mleader = reload(mleader)
+
+        assert mleader.get_mtext_content() == r"first\Psecond"
+        assert mleader.dxf.is_annotative == 1
+        manager = mleader.get_extension_dict()["AcDbContextDataManager"]
+        scales = manager["ACDB_ANNOTATIONSCALES"]
+        for name, original in [("*A1", first), ("*A2", second)]:
+            context = scales[name]
+            assert context.dxf.handle == original.dxf.handle
+            tags = context.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+            assert tags.find_all(304) == [
+                (304, r"first\Psecond"),
+                (304, "LEADER_LINE{"),
+            ]
+
+    def test_set_mtext_content_non_annotative(
+        self, annotative_mleader, add_scale_context
+    ):
+        context = add_scale_context("*A1")
+        tags = context.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+        annotative_mleader.dxf.is_annotative = 0
+
+        annotative_mleader.set_mtext_content("@@@")
+
+        assert annotative_mleader.get_mtext_content() == "@@@"
+        assert tags.get_first_value(304) == "TEST"
+
+    def test_set_mtext_content_with_block(self, annotative_mleader, add_scale_context):
+        context = add_scale_context("*A1")
+        tags = context.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+        block = BlockData()
+        annotative_mleader.context.block = block
+        annotative_mleader.context.mtext = None
+        annotative_mleader.dxf.content_type = 1
+
+        annotative_mleader.set_mtext_content("@@@")
+
+        assert annotative_mleader.context.block is block
+        assert not annotative_mleader.has_mtext_content
+        assert tags.get_first_value(304) == "TEST"
+
+    @pytest.mark.parametrize("extension_dict", [None, ExtensionDict("FFFF")])
+    def test_set_mtext_content_without_loaded_extension_dict(
+        self, annotative_mleader, extension_dict
+    ):
+        annotative_mleader.extension_dict = extension_dict
+
+        annotative_mleader.set_mtext_content("@@@")
+
+        assert annotative_mleader.get_mtext_content() == "@@@"
+        assert annotative_mleader.extension_dict is extension_dict
+
+    def test_set_mtext_content_skips_invalid_annotation_scales(
+        self, annotative_mleader, scales, add_scale_context
+    ):
+        scales["*A1"] = "FFFF"
+        contexts = [
+            add_scale_context("*A2", dxftype="UNKNOWN_CONTEXT"),
+            add_scale_context("*A3", subclass="AcDbObjectContextData"),
+            add_scale_context("*A4", ((290, 1),)),
+            add_scale_context("*A5", ((290, 1), (304, "LEADER_LINE{"))),
+            add_scale_context("*A6", ((290, 0), (304, "TEST"))),
+            add_scale_context("*A7", ((290, 1), (296, 1), (304, "TEST"))),
+            add_scale_context("*A8", ()),
+        ]
+        foreign = add_scale_context("*A9")
+        foreign.dxf.owner = "FFFF"
+        contexts.append(foreign)
+        add_scale_context("*A10").destroy()
+        valid = add_scale_context("*A11")
+        original_tags = [list(context.xtags) for context in contexts]
+
+        annotative_mleader.set_mtext_content("@@@")
+
+        assert annotative_mleader.get_mtext_content() == "@@@"
+        assert [list(context.xtags) for context in contexts] == original_tags
+        assert scales["*A1"] == "FFFF"
+        tags = valid.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+        assert tags.get_first_value(304) == "@@@"
 
 
 class TestMTextContext(MLeaderTesting):
