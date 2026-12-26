@@ -892,13 +892,11 @@ def _add_spline_to_edge_path_2d(
         ct = spline.construction_tool()
     except ValueError:
         return
+    if reverse:
+        ct = ct.reverse()
     control_points = Vec2.list(ct.control_points)
     knots = list(ct.knots())
     weights = list(ct.weights())
-    if reverse:
-        control_points.reverse()
-        knots.reverse()
-        weights.reverse()
 
     edge_path.add_spline(
         control_points=control_points,
