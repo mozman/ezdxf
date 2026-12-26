@@ -15,7 +15,6 @@ from ezdxf.math.linalg import (
     BandedMatrixLU,
     banded_matrix,
 )
-from ezdxf.math.legacy import gauss_vector_solver
 
 try:
     from ezdxf.acc import np_support
@@ -108,9 +107,9 @@ B1 = [5, 3, 2, 6, 8, 2, 1]
 B2 = [9, 1, 7, 6, 4, 5, 0]
 B3 = [0, 9, 3, 7, 1, 9, 9]
 
-CHK1 = gauss_vector_solver(BANDED_MATRIX.matrix, B1)
-CHK2 = gauss_vector_solver(BANDED_MATRIX.matrix, B2)
-CHK3 = gauss_vector_solver(BANDED_MATRIX.matrix, B3)
+CHK1 = np.linalg.solve(BANDED_MATRIX.matrix, B1)
+CHK2 = np.linalg.solve(BANDED_MATRIX.matrix, B2)
+CHK3 = np.linalg.solve(BANDED_MATRIX.matrix, B3)
 
 
 def test_solve_banded_matrix_vector():

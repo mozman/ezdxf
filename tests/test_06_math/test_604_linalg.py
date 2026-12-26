@@ -17,13 +17,6 @@ from ezdxf.math.linalg import (
     cubic_equation,
     binomial_coefficient,
 )
-from ezdxf.math.legacy import (
-    gauss_matrix_solver,
-    gauss_vector_solver,
-    gauss_jordan_solver,
-    gauss_jordan_inverse,
-    LUDecomposition,
-)
 
 
 @pytest.fixture
@@ -275,137 +268,14 @@ def test_identity():
         assert m[i, i] == 1.0
 
 
-A = [
-    [2, 3, 2, 5, 6],
-    [5, 1, 4, 5, 3],
-    [1, 12, 3, 1, 12],
-    [7, 3, 2, 2, 6],
-    [9, 4, 2, 13, 6],
-]
 B1 = [6, 9, 5, 4, 8]
 B2 = [5, 10, 6, 3, 2]
 B3 = [1, 7, 3, 9, 12]
-
-SOLUTION_B1 = [
-    -0.14854771784232382,
-    -0.3128630705394192,
-    1.7966804979253113,
-    0.41908713692946065,
-    0.2578146611341633,
-]
-
-
-def test_gauss_vector_solver():
-    result = gauss_vector_solver(A, B1)
-    assert result == SOLUTION_B1
-
-
-def is_close_vectors(v0, v1) -> bool:
-    return all(math.isclose(c0, c1) for c0, c1 in zip(v0, v1))
-
-
-def test_gauss_matrix_solver():
-    result = gauss_matrix_solver(A, zip(B1, B2, B3))
-    assert is_close_vectors(result.col(0), gauss_vector_solver(A, B1))
-    assert is_close_vectors(result.col(1), gauss_vector_solver(A, B2))
-    assert is_close_vectors(result.col(2), gauss_vector_solver(A, B3))
 
 
 def are_close_vectors(v1: Iterable[float], v2: Iterable[float], abs_tol: float = 1e-12):
     for i, j in zip(v1, v2):
         assert math.isclose(i, j, abs_tol=abs_tol)
-
-
-def test_gauss_jordan_vector_solver():
-    B = Matrix(items=B1, shape=(5, 1))
-    result_A, result_B = gauss_jordan_solver(A, B)
-    are_close_vectors(result_B.col(0), SOLUTION_B1)
-
-
-def test_gauss_jordan_matrix_solver():
-    result_A, result_B = gauss_jordan_solver(A, zip(B1, B2, B3))
-    are_close_vectors(result_B.col(0), gauss_vector_solver(A, B1))
-    are_close_vectors(result_B.col(1), gauss_vector_solver(A, B2))
-    are_close_vectors(result_B.col(2), gauss_vector_solver(A, B3))
-
-
-EXPECTED_INVERSE = [
-    [
-        -0.16390041493775933617,
-        -0.002489626556016597522,
-        -0.007468879668049792526,
-        0.13651452282157676342,
-        0.043568464730290456478,
-    ],
-    [
-        -0.33402489626556016593,
-        0.05062240663900414948,
-        0.15186721991701244817,
-        -0.10912863070539419082,
-        0.11410788381742738587,
-    ],
-    [
-        -0.05394190871369294633,
-        0.34854771784232365142,
-        0.04564315352697095431,
-        -0.11203319502074688787,
-        -0.099585062240663900493,
-    ],
-    [
-        0.06016597510373443986,
-        -0.00414937759336099577,
-        -0.012448132780082987519,
-        -0.10580912863070539416,
-        0.072614107883817427371,
-    ],
-    [
-        0.35615491009681881048,
-        -0.13720608575380359624,
-        -0.078284923928077455093,
-        0.13457814661134163205,
-        -0.098893499308437067754,
-    ],
-]
-
-
-def test_gauss_jordan_inverse():
-    result = gauss_jordan_inverse(A)
-    assert result.nrows == len(A)
-    assert result.ncols == len(A[0])
-    m = Matrix(matrix=EXPECTED_INVERSE)
-    assert result.isclose(m)
-
-
-def test_LU_decomposition_solve_vector():
-    R = LUDecomposition(A).solve_vector(B1)
-    are_close_vectors(R, SOLUTION_B1)
-
-
-def test_LU_decomposition_solve_matrix():
-    lu = LUDecomposition(A)
-    result = lu.solve_matrix(zip(B1, B2, B3))
-    are_close_vectors(result.col(0), gauss_vector_solver(A, B1))
-    are_close_vectors(result.col(1), gauss_vector_solver(A, B2))
-    are_close_vectors(result.col(2), gauss_vector_solver(A, B3))
-
-
-def test_LU_decomposition_inverse():
-    m = Matrix(matrix=EXPECTED_INVERSE)
-    assert m.isclose(LUDecomposition(A).inverse())
-
-
-def test_determinant():
-    from ezdxf.math import Matrix44
-
-    A = [
-        [2, 3, 2, 5],
-        [5, 1, 4, 5],
-        [1, 12, 3, 1],
-        [7, 3, 2, 2],
-    ]
-    det = LUDecomposition(A).determinant()
-    chk = Matrix44(*A)
-    assert math.isclose(chk.determinant(), det)
 
 
 TRI_DIAGONAL = [
@@ -418,7 +288,7 @@ TRI_DIAGONAL = [
 
 
 def tri_solution():
-    return gauss_matrix_solver(TRI_DIAGONAL, zip(B1, B2, B3))
+    return numpy_matrix_solver(TRI_DIAGONAL, zip(B1, B2, B3))
 
 
 @pytest.fixture
