@@ -113,12 +113,20 @@ class Helix(Spline):
         dxf = self.dxf
         axis = Vec3(dxf.axis_vector)
         unit_axis = Z_AXIS if axis.is_null else axis.normalize()
+        radial = Vec3(dxf.start_point) - dxf.axis_base_point
+        if radial.is_null or radial.is_parallel(unit_axis):
+            radial_axis = OCS(unit_axis).ux
+        else:
+            radial_axis = (radial - unit_axis.project(radial)).normalize()
         dxf.axis_base_point = m.transform(dxf.axis_base_point)
         dxf.axis_vector = m.transform_direction(axis)
         dxf.start_point = m.transform(dxf.start_point)
-        dxf.radius = m.transform_direction(OCS(unit_axis).ux * dxf.radius).magnitude
-        dxf.turn_height *= m.transform_direction(unit_axis).magnitude
+        transformed_axis = m.transform_direction(unit_axis)
+        transformed_radial = m.transform_direction(radial_axis)
+        if not transformed_axis.is_null:
+            transformed_radial -= transformed_axis.project(transformed_radial)
+        dxf.radius = abs(dxf.radius) * transformed_radial.magnitude
+        dxf.turn_height *= transformed_axis.magnitude
         if m.determinant() < 0.0:
             dxf.handedness = 0 if dxf.handedness else 1
-        self.post_transform(m)
         return self

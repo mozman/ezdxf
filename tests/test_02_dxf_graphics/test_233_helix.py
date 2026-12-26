@@ -201,3 +201,47 @@ def test_transform_x_axis_scaling():
     radial.scale(1.0, 5.0, 5.0)
     assert radial.dxf.turn_height == pytest.approx(2.0)
     assert radial.dxf.radius == pytest.approx(10.0)
+
+
+def test_transform_tilted_axis_rotated_non_uniform_scale():
+    doc = ezdxf.new()
+    helix = doc.modelspace().add_helix(radius=2.0, pitch=3.0, turns=2.0, ccw=True)
+    helix.transform(Matrix44.axis_rotate(Vec3(1, -2, 0), 0.9))
+    helix.transform(Matrix44.axis_rotate(helix.dxf.axis_vector.normalize(), 1.1))
+    helix.transform(Matrix44.scale(5.0, 2.0, 1.0))
+    new_axis = helix.dxf.axis_vector.normalize()
+    radial = Vec3(helix.dxf.start_point) - helix.dxf.axis_base_point
+    radial -= new_axis.project(radial)
+    assert helix.dxf.radius == pytest.approx(radial.magnitude)
+    pts = list(helix.construction_tool().flattening(0.01))
+    height = (pts[-1] - pts[0]).dot(new_axis)
+    assert height == pytest.approx(helix.dxf.turns * helix.dxf.turn_height, abs=1e-2)
+    assert helix.dxf.handedness == 1
+
+
+def test_transform_radius_edge_cases():
+    # start_point on axis (zero radial component) falls back to axis-orthogonal scale
+    apex = Helix.new(
+        dxfattribs={"axis_base_point": (0, 0, 0), "start_point": (0, 0, 5), "radius": 4}
+    )
+    apex.scale_uniform(3.0)
+    assert apex.dxf.radius == pytest.approx(12.0)
+
+    # conical helix (start_point radius != stored top radius) keeps radius on translation
+    conical = Helix.new(dxfattribs={"start_point": (2, 0, 0), "radius": 5.0})
+    conical.translate(1e12, -1e12, 1e12)
+    assert conical.dxf.radius == pytest.approx(5.0)
+
+    # singular scale collapsing axis does not raise
+    flat = Helix.new(dxfattribs={"radius": 3.0, "turn_height": 2.0})
+    flat.scale(2.0, 2.0, 0.0)
+    assert flat.dxf.radius == pytest.approx(6.0)
+    assert flat.dxf.turn_height == pytest.approx(0.0)
+
+
+def test_transform_xdata_transformed_once():
+    doc = ezdxf.new("R2010")
+    helix = doc.modelspace().add_helix(radius=1.0, pitch=2.0, turns=3.0)
+    helix.set_xdata("TESTAPP", [(1011, (1.0, 2.0, 3.0))])
+    helix.translate(10.0, 0.0, 0.0)
+    assert Vec3(helix.get_xdata("TESTAPP")[0].value).isclose((11.0, 2.0, 3.0))
