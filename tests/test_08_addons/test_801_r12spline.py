@@ -2,6 +2,8 @@
 # License: MIT License
 import pytest
 import ezdxf
+from ezdxf import bbox
+from ezdxf.math import BoundingBox
 from ezdxf.render import R12Spline
 
 
@@ -45,3 +47,13 @@ def test_r12_cubic_spline_closed(msp):
     assert polyline.dxf.layer == "0"
     assert len(polyline) == 41 + len(CONTROL_POINTS)
     assert polyline.is_closed is True
+
+
+def test_bounding_box_does_not_include_the_control_points(msp):
+    spline = R12Spline(CONTROL_POINTS, degree=3, closed=True)
+    polyline = spline.render(msp, segments=40)
+
+    box = bbox.extents([polyline])
+    expected = BoundingBox(spline.approximate(segments=40))
+    assert box.extmin.isclose(expected.extmin)
+    assert box.extmax.isclose(expected.extmax)

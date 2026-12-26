@@ -131,20 +131,21 @@ def _from_polyline(polyline: Polyline, **kwargs) -> Path:
         raise TypeError("Unsupported DXF type PolyMesh or PolyFaceMesh")
 
     path = Path()
-    if len(polyline.vertices) == 0:
+    vertices = polyline.curve_vertices()
+    if len(vertices) == 0:
         return path
 
     if polyline.is_3d_polyline:
-        return from_vertices(polyline.points(), polyline.is_closed)
+        return from_vertices((v.dxf.location for v in vertices), polyline.is_closed)
 
-    points = [vertex.format("xyb") for vertex in polyline.vertices]
+    points = [vertex.format("xyb") for vertex in vertices]
     ocs = polyline.ocs()
     if polyline.dxf.hasattr("elevation"):
         elevation = Vec3(polyline.dxf.elevation).z
     else:
         # the elevation attribute is mandatory, but if it's missing
         # take the elevation value of the first vertex.
-        elevation = Vec3(polyline.vertices[0].dxf.location).z
+        elevation = Vec3(vertices[0].dxf.location).z
     tools.add_2d_polyline(
         path,
         points,
