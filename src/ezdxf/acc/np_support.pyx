@@ -145,7 +145,7 @@ def lu_decompose(
     read-only. The function copies `A` into a C-contiguous array.
 
     Args:
-        A: compact banded matrix with shape ``(n, m1 + m2 + 1)``.
+        A: finite compact banded matrix with shape ``(n, m1 + m2 + 1)``.
         m1: lower band count, excluding the main diagonal. The value must be
             an integer in the range [0, n].
         m2: upper band count, excluding the main diagonal. The value must be
@@ -161,8 +161,9 @@ def lu_decompose(
     Raises:
         TypeError: `A` is not a NumPy array, or `m1` or `m2` is not an
             integer.
-        ValueError: `A` has an invalid shape or dtype, or `m1` or `m2` is out
-            of range.
+        ValueError: `A` has an invalid shape or dtype, contains non-finite
+            values, `m1` or `m2` is out of range, or the decomposition
+            produces non-finite values.
         ZeroDivisionError: the matrix is singular and a zero pivot value
             occurs.
 
@@ -180,12 +181,16 @@ def lu_decompose(
         raise ValueError("band width is too large")
     if A.shape[1] != mm:
         raise ValueError(f"A must have shape ({n}, {mm}), got {A.shape}")
+    if not np.isfinite(A).all():
+        raise ValueError("A must contain finite values")
 
     upper: np.ndarray = np.array(A, dtype=np.float64, order="C", copy=True)
     lower: np.ndarray = np.zeros((n, m1_value), dtype=np.float64)
     # The index array stores 1-based pivot row indices as int32 values:
     index: np.ndarray = np.zeros((n,), dtype=np.int32)
     _lu_decompose_cext(upper, lower, index, n, m1_value, m2_value)
+    if not np.isfinite(upper).all() or not np.isfinite(lower).all():
+        raise ValueError("matrix decomposition produces non-finite values")
     return upper, lower, index
 
 
@@ -259,8 +264,8 @@ def solve_vector_banded_matrix(
     ``float64`` and does not modify the input.
 
     Args:
-        x: 1D vector with `n` elements. Accepts any iterable of floats or a
-            1D NumPy array. The function converts the input to dtype
+        x: finite 1D vector with `n` elements. Accepts any iterable of floats
+            or a 1D NumPy array. The function converts the input to dtype
             ``float64``.
         upper: upper triangular matrix with shape ``(n, m1 + m2 + 1)`` and
             dtype ``float64``.
@@ -283,7 +288,8 @@ def solve_vector_banded_matrix(
             `m1` or `m2` is not an integer.
         ValueError: an array has an invalid shape, dtype, or layout, `x` is
             not 1D, the length of `x` does not match `n`, `m1` or `m2` is out
-            of range, or `index` contains an invalid pivot index.
+            of range, a value is non-finite, `index` contains an invalid
+            pivot index, or the solution contains non-finite values.
         ZeroDivisionError: the matrix is singular.
 
     """
@@ -308,14 +314,60 @@ def solve_vector_banded_matrix(
         )
     if index.shape[0] != n:
         raise ValueError(f"index must have shape ({n},), got {index.shape}")
+    if not np.isfinite(upper).all():
+        raise ValueError("upper must contain finite values")
+    if not np.isfinite(lower).all():
+        raise ValueError("lower must contain finite values")
 
     if isinstance(x, np.ndarray):
         _validate_vector(x, n)
-    x_copy: np.ndarray = np.array(x, dtype=np.float64, order="C", copy=True)
-    _validate_vector(x_copy, n)
+        if not (
+            np.issubdtype(x.dtype, np.floating)
+            or np.issubdtype(x.dtype, np.integer)
+        ):
+            raise TypeError("vector must contain real numbers")
+        if not np.isfinite(x).all():
+            raise ValueError("vector must contain finite values")
+        x_copy: np.ndarray = np.array(x, dtype=np.float64, order="C", copy=True)
+    else:
+        from ezdxf.math.typesafe import as_float_list
+
+        values = as_float_list(x)
+        if len(values) != n:
+            raise ValueError(
+                "item count of vector must match matrix row count: "
+                f"expected {n}, got {len(values)}"
+            )
+        x_copy = np.array(values, dtype=np.float64, order="C", copy=True)
     _solve_vector_banded_matrix_cext(
         x_copy, upper, lower, index, n, m1_value, m2_value
     )
+    if not np.isfinite(x_copy).all():
+        raise ValueError("solution contains non-finite values")
+    return x_copy
+
+
+def _solve_vector_banded_matrix_unchecked(
+    x: NDArray,
+    upper: NDArray,
+    lower: NDArray,
+    index: NDArray,
+    m1: int,
+    m2: int,
+) -> NDArray:
+    """Solve one vector with an already validated decomposition.
+
+    This is an internal fast path for :class:`ezdxf.math.linalg.BandedMatrixLU`.
+    The caller must validate all array types, shapes, layouts and finite values
+    before calling this function.
+    """
+    x_copy: np.ndarray = np.array(x, dtype=np.float64, order="C", copy=True)
+    n = x_copy.shape[0]
+    _solve_vector_banded_matrix_cext(
+        x_copy, upper, lower, index, n, m1, m2
+    )
+    if not np.isfinite(x_copy).all():
+        raise ValueError("solution contains non-finite values")
     return x_copy
 
 

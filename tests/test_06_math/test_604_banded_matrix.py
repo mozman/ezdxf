@@ -1,4 +1,4 @@
-# Copyright (c) 2020-2024, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from typing import Iterable
 import warnings
@@ -463,6 +463,213 @@ class TestBandedMatrixValidation:
             np.array(B1), upper, lower, index, m1, m2
         )
         are_close_vectors(result, CHK1)
+
+
+class TestBandedHelpersValidation:
+    def test_rejects_invalid_matrix(self):
+        with pytest.raises(TypeError):
+            detect_banded_matrix([[1.0]])
+        with pytest.raises(TypeError):
+            compact_banded_matrix([[1.0]], 0, 0)
+        with pytest.raises(TypeError, match="Square matrix"):
+            compact_banded_matrix(Matrix(shape=(2, 3)), 0, 0)
+        with pytest.raises(TypeError, match="Square matrix"):
+            detect_banded_matrix(Matrix(shape=(2, 3)))
+
+    def test_rejects_non_finite_matrix(self):
+        matrix = Matrix([[1.0, 0.0], [0.0, 1.0]])
+        matrix.matrix[0, 0] = math.nan
+        with pytest.raises(ValueError, match="finite"):
+            detect_banded_matrix(matrix)
+        with pytest.raises(ValueError, match="finite"):
+            compact_banded_matrix(matrix, 0, 0)
+        with pytest.raises(ValueError, match="finite"):
+            banded_matrix(matrix)
+
+    @pytest.mark.parametrize(
+        "m1, m2, exception",
+        [
+            (-1, 0, ValueError),
+            (0, -1, ValueError),
+            (1.0, 0, TypeError),
+            (0, "1", TypeError),
+            (2**31, 0, ValueError),
+            (0, 2**31, ValueError),
+        ],
+    )
+    def test_rejects_invalid_band_widths(self, m1, m2, exception):
+        matrix = Matrix(shape=(3, 3))
+        with pytest.raises(exception):
+            compact_banded_matrix(matrix, m1, m2)
+
+    def test_caps_band_widths_to_matrix_size(self):
+        matrix = Matrix(
+            [
+                [1.0, 2.0, 3.0],
+                [4.0, 5.0, 6.0],
+                [7.0, 8.0, 9.0],
+            ]
+        )
+        compact = compact_banded_matrix(matrix, 100, 100)
+        assert compact.shape == (3, 7)
+
+    @pytest.mark.parametrize("m1, m2", [(0, 0), (0, 1), (1, 0)])
+    def test_rejects_non_zero_entries_outside_band(self, m1, m2):
+        matrix = Matrix([[1.0, 2.0], [3.0, 4.0]])
+        with pytest.raises(ValueError, match="outside"):
+            compact_banded_matrix(matrix, m1, m2)
+
+    def test_empty_matrix(self):
+        empty = Matrix()
+        assert detect_banded_matrix(empty) == (0, 0)
+        assert compact_banded_matrix(empty, 0, 0).shape == (0, 1)
+        compact, m1, m2 = banded_matrix(empty)
+        assert (m1, m2) == (0, 0)
+        assert compact.shape == (0, 1)
+
+
+class TestBandedFiniteValidation:
+    def test_lu_rejects_non_finite_matrix(self, banded_functions):
+        lu_decompose, _ = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        for value in (math.nan, math.inf):
+            matrix = m.matrix.copy()
+            matrix[0, 0] = value
+            with pytest.raises(ValueError, match="finite"):
+                lu_decompose(matrix, m1, m2)
+
+    def test_solve_rejects_non_finite_rhs(self, banded_functions):
+        _, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = py_linalg._lu_decompose(m.matrix, m1, m2)
+        for value in (math.nan, math.inf):
+            with pytest.raises(ValueError, match="finite"):
+                solve_vector(
+                    np.array([value] + B1[1:]),
+                    upper,
+                    lower,
+                    index,
+                    m1,
+                    m2,
+                )
+            with pytest.raises(ValueError):
+                solve_vector(
+                    [value] + B1[1:],
+                    upper,
+                    lower,
+                    index,
+                    m1,
+                    m2,
+                )
+
+    def test_solve_rejects_non_finite_decomposition(self, banded_functions):
+        _, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = py_linalg._lu_decompose(m.matrix, m1, m2)
+        for value in (math.nan, math.inf):
+            bad_upper = upper.copy()
+            bad_upper[0, 0] = value
+            with pytest.raises(ValueError, match="upper must contain finite"):
+                solve_vector(B1, bad_upper, lower, index, m1, m2)
+            bad_lower = lower.copy()
+            bad_lower[0, 0] = value
+            with pytest.raises(ValueError, match="lower must contain finite"):
+                solve_vector(B1, upper, bad_lower, index, m1, m2)
+
+    def test_solve_accepts_generator_vector(self, banded_functions):
+        _, solve_vector = banded_functions
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = py_linalg._lu_decompose(m.matrix, m1, m2)
+        result = solve_vector((value for value in B1), upper, lower, index, m1, m2)
+        are_close_vectors(result, CHK1)
+
+    def test_overflow_is_reported_without_warnings(self, banded_functions):
+        lu_decompose, solve_vector = banded_functions
+        overflow_matrix = np.array(
+            [[0.0, 1.0, -1e308], [1.0, 1e308, 0.0]], dtype=np.float64
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ValueError, match="non-finite"):
+                lu_decompose(overflow_matrix, 1, 1)
+
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        upper, lower, index = lu_decompose(m.matrix, m1, m2)
+        upper = upper.copy()
+        lower = lower.copy()
+        upper[0, 0] = 1e308
+        lower[0, 0] = 1e308
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ValueError, match="non-finite"):
+                solve_vector(
+                    np.full(m.nrows, 1e308),
+                    upper,
+                    lower,
+                    index,
+                    m1,
+                    m2,
+                )
+
+
+class TestBandedMatrixLUSolveMatrixValidation:
+    def test_solve_matrix_accepts_generator_and_ndarray(self):
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        lu = BandedMatrixLU(m, m1, m2)
+        rows = ((B1[i], B2[i], B3[i]) for i in range(len(B1)))
+        result = lu.solve_matrix(rows)
+        are_close_vectors(result.col(0), CHK1)
+        are_close_vectors(result.col(1), CHK2)
+        are_close_vectors(result.col(2), CHK3)
+        array_b = np.array(list(zip(B1, B2, B3)), dtype=np.int64)
+        control = array_b.copy()
+        result = lu.solve_matrix(array_b)
+        are_close_vectors(result.col(0), CHK1)
+        np.testing.assert_array_equal(array_b, control)
+
+    def test_solve_matrix_validates_b(self):
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        lu = BandedMatrixLU(m, m1, m2)
+        with pytest.raises(ValueError, match="Row count"):
+            lu.solve_matrix(list(zip(B1, B2, B3))[:-1])
+        with pytest.raises(ValueError):
+            lu.solve_matrix(B1[:-1])
+        with pytest.raises(ValueError):
+            lu.solve_matrix(np.array(B1))
+        bad = np.array(list(zip(B1, B2, B3)), dtype=np.float64)
+        bad[0, 0] = math.nan
+        with pytest.raises(ValueError, match="finite"):
+            lu.solve_matrix(bad)
+        with pytest.raises(ValueError, match="finite"):
+            lu.solve_matrix([[math.inf, 1.0]] * len(B1))
+        with pytest.raises(TypeError):
+            lu.solve_matrix([["1", "2"]] * len(B1))
+
+    def test_solve_matrix_validates_decomposition_once(self):
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        lu = BandedMatrixLU(m, m1, m2)
+        lu.upper[0, 0] = math.nan
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            with pytest.raises(ValueError, match="upper must contain finite"):
+                lu.solve_matrix(np.array(list(zip(B1, B2, B3))))
+
+    def test_solve_matrix_pure_python_path(self, monkeypatch):
+        m, m1, m2 = banded_matrix(BANDED_MATRIX)
+        mat_b = np.array(list(zip(B1, B2, B3)), dtype=np.float64)
+        monkeypatch.setattr(py_linalg, "USE_C_EXT", False)
+        result = BandedMatrixLU(m, m1, m2).solve_matrix(mat_b)
+        are_close_vectors(result.col(0), CHK1)
+        are_close_vectors(result.col(1), CHK2)
+        are_close_vectors(result.col(2), CHK3)
+
+    def test_empty_banded_system(self):
+        compact, m1, m2 = banded_matrix(Matrix())
+        lu = BandedMatrixLU(compact, m1, m2)
+        assert lu.nrows == 0
+        assert lu.solve_vector([]) == []
+        assert lu.solve_matrix([]).shape == (0, 0)
+        assert lu.solve_matrix(np.empty((0, 3))).shape == (0, 3)
 
 
 if __name__ == "__main__":

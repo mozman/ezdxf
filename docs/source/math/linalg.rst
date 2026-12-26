@@ -6,7 +6,10 @@
 Linear Algebra
 ==============
 
-Linear algebra module **for internal usage**: :mod:`ezdxf.math.linalg`
+Linear algebra module for internal usage: :mod:`ezdxf.math.linalg`
+
+All functions and classes reject non-finite real numbers with
+:class:`ValueError` unless a function documents different behavior.
 
 Functions
 ---------
@@ -21,6 +24,16 @@ Functions
 
 .. autofunction:: compact_banded_matrix
 
+.. autofunction:: numpy_matrix_solver
+
+.. autofunction:: numpy_vector_solver
+
+.. autofunction:: quadratic_equation
+
+.. autofunction:: cubic_equation
+
+.. autofunction:: binomial_coefficient
+
 
 Matrix Class
 ------------
@@ -32,6 +45,8 @@ Matrix Class
     .. autoattribute:: ncols
 
     .. autoattribute:: shape
+
+    .. autoattribute:: abs_tol
 
     .. automethod:: append_col
 
