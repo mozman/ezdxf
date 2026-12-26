@@ -122,6 +122,8 @@
 		- {{pr 1575}}
 	- BUGFIX: Fix knot values of reversed splines in `edgesmith`
 		- {{pr 1580}}
+	- BUGFIX: Move aligned `ATTRIB`s with each `MINSERT` grid cell
+		- {{pr 1585}}
 	- BUGFIX: Fix the grid of `MINSERT` in `upright()`
 		- {{pr 1586}}
 - ## Version 1.4.5 - 2026-10-16
