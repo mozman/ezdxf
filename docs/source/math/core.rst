@@ -222,6 +222,7 @@ additional vertices, and the first vertex has an unexpected location:
     split_polygon_by_plane
     subdivide_face
     subdivide_ngons
+    tangents_cubic_bezier_interpolation
 
 .. seealso::
 
@@ -314,6 +315,8 @@ additional vertices, and the first vertex has an unexpected location:
 .. autofunction:: subdivide_face
 
 .. autofunction:: subdivide_ngons
+
+.. autofunction:: tangents_cubic_bezier_interpolation
 
 Transformation Classes
 ======================
