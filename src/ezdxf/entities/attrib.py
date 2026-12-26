@@ -403,6 +403,14 @@ class BaseAttrib(Text):
             self._embedded_mtext.map_resources(clone._embedded_mtext, mapping)
         # todo: map handles in embedded XRECORD if a real world example shows up
 
+    def translate(self, dx: float, dy: float, dz: float) -> Self:
+        """Translate the attribute and its embedded MTEXT in WCS."""
+        super().translate(dx, dy, dz)
+        if self._embedded_mtext is not None:
+            # Unlike the attribute, MTEXT stores its insertion point in WCS.
+            self._embedded_mtext.dxf.insert += Vec3(dx, dy, dz)
+        return self
+
     def transform(self, m: Matrix44) -> Self:
         if self._embedded_mtext is None:
             super().transform(m)

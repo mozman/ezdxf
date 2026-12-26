@@ -245,6 +245,18 @@ class TestEmbeddedMTextSupport:
         assert attrib.has_embedded_mtext_entity is False
         assert attrib.dxf.attribute_type == const.ATTRIB_TYPE_SINGLE_LINE
 
+    @pytest.mark.parametrize("cls", [Attrib, AttDef])
+    def test_translate_embedded_mtext(self, cls):
+        attrib = cls.new()
+        mtext = MText.new(dxfattribs={"extrusion": (0, 0, -1)})
+        mtext.text = "A\nB"
+        mtext.set_location((5, 6, 7))
+        attrib.set_mtext(mtext)
+
+        assert attrib.translate(1, 2, 3) is attrib
+        assert attrib.virtual_mtext_entity().dxf.insert.isclose((6, 8, 10))
+        assert attrib.ocs().to_wcs(attrib.dxf.insert).isclose((6, 8, 10))
+
     def test_transformation_of_embedded_mtext(self):
         attrib = Attrib.new(dxfattribs={"color": 3, "text": "TEST"})
         mtext = MText.new(dxfattribs={"color": 3})
