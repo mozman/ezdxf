@@ -249,6 +249,11 @@ class Configuration:
         lineweight_policy:
         text_policy:
         image_policy: the method for drawing IMAGE entities
+        max_hatch_segments: Maximum number of pattern segments per HATCH or
+            MPOLYGON entity. The default is 100000. Each baseline can also
+            store up to twice this number of boundary intersections.
+            The frontend uses a solid filling if the pattern exceeds either
+            limit. Set this value to ``None`` to disable both limits.
 
     """
 
@@ -275,6 +280,7 @@ class Configuration:
     lineweight_policy: LineweightPolicy = LineweightPolicy.ABSOLUTE
     text_policy: TextPolicy = TextPolicy.FILLING
     image_policy: ImagePolicy = ImagePolicy.DISPLAY
+    max_hatch_segments: Optional[int] = 100_000
 
     @staticmethod
     def defaults() -> Configuration:
