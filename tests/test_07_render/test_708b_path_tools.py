@@ -527,6 +527,16 @@ class TestToEntityConverter:
             [(4, 0), (3, 1), (1, 1), (0, 0)],
         )
 
+    @pytest.mark.parametrize("converter", [to_hatches, to_mpolygons])
+    def test_polygon_converters_do_not_close_the_source_paths(self, converter):
+        outline = from_vertices([(0, 0), (9, 0), (9, 9)])
+        hole = from_vertices([(6, 1), (8, 1), (8, 3)])
+        polygon = list(converter([outline, hole]))[0]
+
+        assert len(polygon.paths) == 2
+        assert outline.end == (9, 9)
+        assert hole.end == (8, 3)
+
     def test_to_splines_and_polylines(self, path):
         entities = list(to_splines_and_polylines([path]))
         assert len(entities) == 2
