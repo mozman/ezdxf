@@ -12,7 +12,7 @@ from ezdxf.lldxf.attributes import (
     group_code_mapping,
 )
 from ezdxf.lldxf.const import SUBCLASS_MARKER
-from ezdxf.math import NULLVEC, X_AXIS, Z_AXIS
+from ezdxf.math import NULLVEC, OCS, Vec3, X_AXIS, Z_AXIS
 from .spline import Spline, acdb_spline
 from .dxfentity import base_class, SubclassProcessor
 from .dxfgfx import acdb_entity
@@ -110,9 +110,15 @@ class Helix(Spline):
     def transform(self, m: Matrix44) -> Helix:
         """Transform the HELIX entity by transformation matrix `m` inplace."""
         super().transform(m)
-        self.dxf.axis_base_point = m.transform(self.dxf.axis_base_point)
-        self.dxf.axis_vector = m.transform_direction(self.dxf.axis_vector)
-        self.dxf.start_point = m.transform(self.dxf.start_point)
-        self.dxf.radius = m.transform_direction((self.dxf.radius, 0, 0)).magnitude
+        dxf = self.dxf
+        axis = Vec3(dxf.axis_vector)
+        unit_axis = Z_AXIS if axis.is_null else axis.normalize()
+        dxf.axis_base_point = m.transform(dxf.axis_base_point)
+        dxf.axis_vector = m.transform_direction(axis)
+        dxf.start_point = m.transform(dxf.start_point)
+        dxf.radius = m.transform_direction(OCS(unit_axis).ux * dxf.radius).magnitude
+        dxf.turn_height *= m.transform_direction(unit_axis).magnitude
+        if m.determinant() < 0.0:
+            dxf.handedness = 0 if dxf.handedness else 1
         self.post_transform(m)
         return self
