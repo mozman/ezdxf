@@ -1,8 +1,12 @@
 # Copyright (c) 2020-2024, Manfred Moitzi
 # License: MIT License
 
+import math
+
 import pytest
 import ezdxf
+from ezdxf.enums import TextEntityAlignment
+from ezdxf.lldxf import const
 from ezdxf.math import Vec2
 from ezdxf.addons.drawing import RenderContext, Frontend
 from ezdxf.addons.drawing.frontend import UniversalFrontend
@@ -582,6 +586,72 @@ def test_insert_nested_clipping_stacks_balanced(doc, ctx):
     assert frontend.pipeline.push_count == 2
     assert frontend.pipeline.pop_count == 2
     assert frontend.stack_depth == 0, f"stack leak: depth={frontend.stack_depth}"
+
+
+class TestObliqueAngleOfTextEntities:
+    @staticmethod
+    def bbox(add_text):
+        from ezdxf.addons.drawing import recorder
+
+        doc = ezdxf.new()
+        msp = doc.modelspace()
+        add_text(doc, msp)
+        backend = recorder.Recorder()
+        Frontend(RenderContext(doc), backend).draw_layout(msp)
+        return backend.player().bbox()
+
+    def text_bbox(self, oblique: float, align=TextEntityAlignment.LEFT, **attribs):
+        def add_text(doc, msp):
+            text = msp.add_text(
+                "HHH", height=2.0, dxfattribs={"oblique": oblique, **attribs}
+            )
+            text.set_placement((0, 0), (12, 0), align=align)
+
+        return self.bbox(add_text)
+
+    @pytest.mark.parametrize("oblique", [45.0, 30.0])
+    def test_top_moves_to_the_right(self, oblique):
+        upright, slanted = self.text_bbox(0.0), self.text_bbox(oblique)
+        shift = 2.0 * math.tan(math.radians(oblique))  # cap height is 2.0
+        assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
+        assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
+
+    def test_negative_angle_moves_the_top_to_the_left(self):
+        upright, slanted = self.text_bbox(0.0), self.text_bbox(-30.0)
+        shift = 2.0 * math.tan(math.radians(30.0))
+        assert upright.extmin.x - slanted.extmin.x == pytest.approx(shift, abs=0.05)
+        assert slanted.extmax.x == pytest.approx(upright.extmax.x, abs=0.05)
+
+    @pytest.mark.parametrize(
+        "align", [TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED]
+    )
+    def test_stretched_text_keeps_the_angle(self, align):
+        upright, slanted = self.text_bbox(0.0, align), self.text_bbox(30.0, align)
+        assert upright.size.x > self.text_bbox(0.0).size.x  # text is stretched
+        shift = upright.size.y * math.tan(math.radians(30.0))
+        assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
+        assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
+
+    def test_mirror_x_moves_the_top_to_the_left(self):
+        flag = {"text_generation_flag": const.MIRROR_X}
+        upright, slanted = self.text_bbox(0.0, **flag), self.text_bbox(30.0, **flag)
+        shift = 2.0 * math.tan(math.radians(30.0))
+        assert upright.extmin.x - slanted.extmin.x == pytest.approx(shift, abs=0.05)
+        assert slanted.extmax.x == pytest.approx(upright.extmax.x, abs=0.05)
+
+    def test_attrib_in_insert(self):
+        def attrib_bbox(oblique: float):
+            def add_text(doc, msp):
+                doc.blocks.new("TEST")
+                msp.add_blockref("TEST", (0, 0)).add_attrib(
+                    "TAG", "HHH", (0, 0), dxfattribs={"height": 2.0, "oblique": oblique}
+                )
+
+            return self.bbox(add_text)
+
+        upright, slanted = attrib_bbox(0.0), attrib_bbox(30.0)
+        shift = 2.0 * math.tan(math.radians(30.0))
+        assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
 
 
 if __name__ == "__main__":
