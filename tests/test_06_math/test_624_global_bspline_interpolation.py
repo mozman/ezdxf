@@ -6,6 +6,7 @@ import numpy as np
 from math import isclose
 from ezdxf.math import (
     Vec3,
+    BSpline,
     global_bspline_interpolation,
     close_vectors,
     cad_fit_point_interpolation,
@@ -170,6 +171,74 @@ def test_constrained_averaged_knots(p, fit_points_2):
     # add 2 knots for tangents
     knots = averaged_knots_constrained(n + 2, p, t_vector)
     check_knots(n + 3, p + 1, knots)
+
+
+@pytest.mark.parametrize("p", (2, 3, 4, 5))
+def test_constrained_averaged_knots_values(p, fit_points_2):
+    t_vector = list(distance_t_vector(fit_points_2))
+    n = len(fit_points_2) + 1
+    order = p + 1
+    knots = averaged_knots_constrained(n, p, t_vector)
+    assert len(knots) == required_knot_values(n + 1, order)
+    assert knots[:order] == [0.0] * order
+    assert knots[-order:] == [1.0] * order
+    interior = knots[order:-order]
+    assert len(interior) == n - p
+    assert all(0.0 < value < 1.0 for value in interior)
+    expected = [sum(t_vector[j : j + p]) / p for j in range(n - p)]
+    assert interior == pytest.approx(expected)
+
+
+CONSTRAINED_POINTS = Vec3.list(
+    [(0, 0), (1, 2), (2, 1), (3, 3), (4, 0), (5, 2), (6, 1)]
+)
+CONSTRAINED_START_TANGENT = Vec3(2, 1)
+CONSTRAINED_END_TANGENT = Vec3(1, -2)
+
+
+@pytest.mark.parametrize("p", (2, 3, 4, 5))
+def test_averaged_constrained_interpolation_reproduces_points_and_tangents(p):
+    points = CONSTRAINED_POINTS
+    t_vector = list(distance_t_vector(points))
+    control_points, knots = global_bspline_interpolation_end_tangents(
+        points,
+        CONSTRAINED_START_TANGENT,
+        CONSTRAINED_END_TANGENT,
+        p,
+        t_vector,
+        "average",
+    )
+    spline = BSpline(control_points, order=p + 1, knots=knots)
+    assert spline.is_clamped
+    for t, point in zip(t_vector, points):
+        assert spline.point(t).isclose(point, abs_tol=1e-9)
+    assert spline.derivative(0.0, n=1)[1].isclose(
+        CONSTRAINED_START_TANGENT, abs_tol=1e-8
+    )
+    assert spline.derivative(spline.max_t, n=1)[1].isclose(
+        CONSTRAINED_END_TANGENT, abs_tol=1e-8
+    )
+
+
+@pytest.mark.parametrize("p", (2, 3, 4, 5))
+def test_global_constrained_interpolation_reproduces_points_and_tangents(p):
+    points = CONSTRAINED_POINTS
+    t_vector = list(distance_t_vector(points))
+    spline = global_bspline_interpolation(
+        points,
+        degree=p,
+        tangents=(CONSTRAINED_START_TANGENT, CONSTRAINED_END_TANGENT),
+        method="chord",
+    )
+    assert spline.is_clamped
+    for t, point in zip(t_vector, points):
+        assert spline.point(t).isclose(point, abs_tol=1e-9)
+    assert spline.derivative(0.0, n=1)[1].isclose(
+        CONSTRAINED_START_TANGENT, abs_tol=1e-8
+    )
+    assert spline.derivative(spline.max_t, n=1)[1].isclose(
+        CONSTRAINED_END_TANGENT, abs_tol=1e-8
+    )
 
 
 @pytest.mark.parametrize("p", (2, 3, 4, 5))

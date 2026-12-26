@@ -325,11 +325,13 @@ cdef class Basis:
         # Source: The NURBS Book: Algorithm A2.2
         cdef int p = self.order - 1
         cdef int span_index
+        cdef double u_value
         span = _as_int(span)
+        u_value = _as_float(u)
         if span < p or span >= self.count:
             raise ValueError("invalid span")
         span_index = <int> span
-        return self._basis_funcs(span_index, _as_float(u))
+        return self._basis_funcs(span_index, u_value)
 
     cdef list _basis_funcs(self, int span_index, double u):
         cdef int order = self.order
@@ -434,8 +436,9 @@ cdef class Basis:
         cdef int order = self.order
         cdef int p = order - 1
         cdef int span_index, n_index
-        cdef double u_value = _as_float(u)
+        cdef double u_value
         span = _as_int(span)
+        u_value = _as_float(u)
         n = _as_int(n)
         if span < p or span >= self.count:
             raise ValueError("invalid span")

@@ -688,6 +688,18 @@ def test_python_cython_validation_parity():
             lambda: cy_eval().derivatives([1.5, math.inf]),
         ),
         (lambda: py_eval().derivative(1.5, 1), lambda: cy_eval().derivative(1.5, 1)),
+        (
+            lambda: PyBasis(make_knots(), ORDER, COUNT).basis_funcs(99, math.nan),
+            lambda: CyBasis(make_knots(), ORDER, COUNT).basis_funcs(99, math.nan),
+        ),
+        (
+            lambda: PyBasis(make_knots(), ORDER, COUNT).basis_funcs_derivatives(
+                99, math.nan, 1
+            ),
+            lambda: CyBasis(make_knots(), ORDER, COUNT).basis_funcs_derivatives(
+                99, math.nan, 1
+            ),
+        ),
     ]
     for py_case, cy_case in cases:
         assert capture(py_case) == capture(cy_case)

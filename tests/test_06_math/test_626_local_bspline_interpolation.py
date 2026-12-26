@@ -89,3 +89,50 @@ def test_local_cubic_bspline_interpolation_from_tangents_validation():
     bad_tangents[1] = Vec3(1, math.inf)
     with pytest.raises(ValueError):
         local_cubic_bspline_interpolation_from_tangents(points, bad_tangents)
+
+
+def test_local_cubic_bspline_normalizes_tangents():
+    points = Vec3.list(POINTS1)
+    tangents = estimate_tangents(points)
+    control_points, knots = local_cubic_bspline_interpolation_from_tangents(
+        points, [tangent * 5.0 for tangent in tangents]
+    )
+    expected_points, expected_knots = local_cubic_bspline_interpolation_from_tangents(
+        points, tangents
+    )
+    assert knots == expected_knots
+    assert all(
+        actual.isclose(expected)
+        for actual, expected in zip(control_points, expected_points)
+    )
+
+
+def test_local_cubic_bspline_preserves_endpoints():
+    points = Vec3.list(POINTS1)
+    tangents = estimate_tangents(points)
+    control_points, _ = local_cubic_bspline_interpolation_from_tangents(
+        points, tangents
+    )
+    assert control_points[0] == points[0]
+    assert control_points[-1] == points[-1]
+
+
+def test_local_cubic_bspline_rejects_null_tangents():
+    points = Vec3.list(POINTS1)
+    tangents = estimate_tangents(points)
+    tangents[1] = Vec3(0, 0)
+    with pytest.raises(ValueError, match="null"):
+        local_cubic_bspline_interpolation_from_tangents(points, tangents)
+    with pytest.raises(ValueError, match="null"):
+        local_cubic_bspline_interpolation(
+            POINTS1, tangents=[(1, 0), (0, 0), (1, 0), (1, 0)]
+        )
+
+
+def test_local_cubic_bspline_rejects_duplicate_consecutive_points():
+    points = Vec3.list([(0, 0), (1, 1), (1, 1), (2, 0)])
+    tangents = [Vec3(1, 0)] * len(points)
+    with pytest.raises(ValueError, match="distinct"):
+        local_cubic_bspline_interpolation_from_tangents(points, tangents)
+    with pytest.raises(ValueError, match="distinct"):
+        local_cubic_bspline_interpolation(points, tangents=tangents)

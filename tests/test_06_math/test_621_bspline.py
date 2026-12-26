@@ -971,8 +971,8 @@ def test_round_knots_rejects_non_finite_tolerance(tol):
         round_knots([1.0, 2.0], tol)
 
 
-def test_round_knots_rejects_non_finite_knots():
+@pytest.mark.parametrize("tolerance", [1e-9, 0.0, -1.0, 1.0, 2.0])
+@pytest.mark.parametrize("knots", [[1.0, math.nan], [1.0, math.inf]])
+def test_round_knots_rejects_non_finite_knots(knots, tolerance):
     with pytest.raises(ValueError):
-        round_knots([1.0, math.nan], 1e-9)
-    with pytest.raises(ValueError):
-        round_knots([1.0, math.inf], 1e-9)
+        round_knots(knots, tolerance)

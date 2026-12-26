@@ -1248,6 +1248,14 @@ BSpline
     ``DXFValueError`` is raised if the order is greater than the control point
     count.
 
+    For unclamped B-splines, the active parameter domain is
+    ``[knots[order - 1], knots[count]]``. The public ``max_t`` property
+    remains the largest knot value. Query and measurement methods use the
+    active parameter domain.
+
+    The ``degree_elevation()`` method supports clamped B-splines only. It
+    rejects an elevated order greater than 12 and zero weights.
+
     .. autoproperty:: control_points
 
     .. autoproperty:: count
@@ -1325,6 +1333,9 @@ Evaluator
 
 
 .. autoclass:: ezdxf.math.bspline.Measurement
+
+    The measurement tool validates parameters and handles zero-length curves
+    and zero-length approximation segments.
 
     .. attribute:: extmin
 

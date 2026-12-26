@@ -92,6 +92,7 @@ __all__ = [
 
 
 MAX_SPLINE_ORDER = 12
+_MAX_FLATTENING_DEPTH = 1000
 
 
 def _as_int(value: Any, name: str) -> int:
@@ -152,6 +153,22 @@ def _validate_fit_points(
     if len(points) > 1 and all(point == points[0] for point in points[1:]):
         raise ValueError(f"{name} must not all coincide")
     return points
+
+
+def _knot_tolerance(knots: Sequence[float]) -> float:
+    """Returns a scale-aware absolute tolerance for knot comparisons."""
+    return abs(float(knots[-1]) - float(knots[0])) * 1e-12
+
+
+def _is_equal_knot(a: float, b: float, tolerance: float) -> bool:
+    """Returns ``True`` if two knot values differ by `tolerance` at most."""
+    return abs(a - b) <= tolerance
+
+
+def _spline_domain(spline: BSpline) -> tuple[float, float]:
+    """Returns the active parameter domain of `spline` as a tuple."""
+    knots = spline.knots()
+    return float(knots[spline.order - 1]), float(knots[spline.count])
 
 
 def _create_validated_t_vector(fit_points: Sequence[Vec3], method: str) -> list[float]:
@@ -359,7 +376,8 @@ def local_cubic_bspline_interpolation(
     - "bezier": cubic bezier curve interpolation
     - "diff": finite difference
 
-    or pass pre-calculated tangents, which overrides tangent estimation.
+    or pass pre-calculated tangents, which overrides tangent estimation. The
+    function normalizes finite non-null tangents to unit vectors.
 
     Args:
         fit_points: all B-spline fit points as :class:`Vec3` compatible objects
@@ -372,7 +390,8 @@ def local_cubic_bspline_interpolation(
     Raises:
         TypeError: an argument has an invalid type
         ValueError: an argument has an invalid value, fewer than three fit
-            points are given, or all fit points coincide
+            points are given, tangents are null vectors, consecutive fit
+            points are equal, or all fit points coincide
 
     """
     from .parametrize import estimate_tangents
@@ -653,6 +672,9 @@ def averaged_knots_constrained(n: int, p: int, t: Sequence[float]) -> list[float
     """Returns an averaged knot vector from parametrization vector `t` for a
     constrained B-spline.
 
+    The interior knot values are the averages of `p` consecutive parameter
+    values. The knot vector starts and ends with `order` equal values.
+
     Args:
         n: count of control points - 1
         p: degree
@@ -664,9 +686,14 @@ def averaged_knots_constrained(n: int, p: int, t: Sequence[float]) -> list[float
 
     """
     n, p, t = _validate_knot_helper_args(n, p, t, t_offset=-1)
-    knots = [0.0] * (p + 1)
-    knots.extend(sum(t[j : j + p - 1]) / p for j in range(n - p))
-    knots.extend([1.0] * (p + 1))
+    order = p + 1
+    knots = [0.0] * order
+    knots.extend(sum(t[j : j + p]) / p for j in range(n - p))
+    knots.extend([1.0] * order)
+    if len(knots) != n + p + 2:
+        raise ValueError("invalid knot count")
+    if any(not 0.0 < value < 1.0 for value in knots[order:-order]):
+        raise ValueError("invalid interior knot multiplicity")
     return knots
 
 
@@ -1042,15 +1069,18 @@ def local_cubic_bspline_interpolation_from_tangents(
     fit_points: list[Vec3], tangents: list[Vec3]
 ) -> tuple[list[Vec3], list[float]]:
     """Interpolates the control points for a cubic B-spline by local
-    interpolation from fit points and tangents as unit vectors for each fit
-    point. Use the :func:`estimate_tangents` function to estimate end tangents.
+    interpolation from fit points and tangents for each fit point. Use the
+    :func:`estimate_tangents` function to estimate tangents.
+
+    The function normalizes finite non-null tangents to unit vectors.
 
     Source: Piegl & Tiller: "The NURBS Book" - chapter 9.3.4
 
     Args:
         fit_points: curve definition points - curve has to pass all given fit
             points
-        tangents: one tangent vector for each fit point as unit vectors
+        tangents: one tangent vector for each fit point, normalized to unit
+            vectors
 
     Returns:
         2-tuple of control points as list of Vec3 objects and the knot vector
@@ -1059,18 +1089,26 @@ def local_cubic_bspline_interpolation_from_tangents(
     Raises:
         TypeError: an argument has an invalid type
         ValueError: an argument has an invalid value, fewer than three points
-            are given, the tangent count does not match, or all fit points
+            are given, the tangent count does not match, tangents are null
+            vectors, consecutive fit points are equal, or all fit points
             coincide
 
     """
     _fit_points = as_vec3_list(fit_points, "fit_points")
-    _tangents = as_vec3_list(tangents, "tangents")
-    if len(_fit_points) != len(_tangents):
+    _tangent_vectors = as_vec3_list(tangents, "tangents")
+    if len(_fit_points) != len(_tangent_vectors):
         raise ValueError("invalid tangent count")
     if len(_fit_points) < 3:
         raise ValueError("three or more points required")
     if all(point == _fit_points[0] for point in _fit_points[1:]):
         raise ValueError("fit_points must not all coincide")
+    if any(p0 == p3 for p0, p3 in zip(_fit_points, _fit_points[1:])):
+        raise ValueError("consecutive fit points must be distinct")
+    _tangents: list[Vec3] = []
+    for tangent in _tangent_vectors:
+        if tangent.magnitude == 0.0:
+            raise ValueError("tangents must not contain null vectors")
+        _tangents.append(tangent.normalize())
 
     degree = 3
     order = degree + 1
@@ -1085,19 +1123,26 @@ def local_cubic_bspline_interpolation_from_tangents(
         a = 16.0 - (t0 + t3).magnitude_square  # always > 0!
         b = 12.0 * (p3 - p0).dot(t0 + t3)
         c = -36.0 * (p3 - p0).magnitude_square
-        try:
-            alpha_plus, alpha_minus = linalg.quadratic_equation(a, b, c)
-        except ValueError:  # complex solution
-            continue
-        p1 = p0 + alpha_plus * t0 / 3.0
-        p2 = p3 - alpha_plus * t3 / 3.0
+        roots = linalg.quadratic_equation(a, b, c)
+        if len(roots) != 2:
+            raise ValueError("invalid quadratic solution for local cubic segment")
+        alpha = max(roots)
+        if not math.isfinite(alpha) or alpha <= 0.0:
+            raise ValueError("invalid quadratic solution for local cubic segment")
+        p1 = p0 + alpha * t0 / 3.0
+        p2 = p3 - alpha * t3 / 3.0
         control_points.extend((p1, p2))
-        u += 3.0 * (p1 - p0).magnitude
+        delta_u = 3.0 * (p1 - p0).magnitude
+        if not math.isfinite(delta_u) or delta_u <= 0.0:
+            raise ValueError("degenerate local cubic segment")
+        u += delta_u
         params.append(u)
     control_points.append(_fit_points[-1])
 
     knots = [0.0] * order
     max_u = params[-1]
+    if not math.isfinite(max_u) or max_u <= 0.0:
+        raise ValueError("degenerate local cubic spline")
     for v in params[:-1]:
         knot = v / max_u
         knots.extend((knot, knot))
@@ -1345,20 +1390,23 @@ class BSpline:
         return np.linspace(lower_bound, upper_bound, segments + 1)
 
     def flattening(self, distance: float, segments: int = 4) -> Iterator[Vec3]:
-        """Adaptive recursive flattening. The argument `segments` is the
-        minimum count of approximation segments between two knots, if the
-        distance from the center of the approximation segment to the curve is
-        bigger than `distance` the segment will be subdivided.
+        """Adaptive flattening of the B-spline.
+
+        The method divides each knot interval into at least `segments`
+        segments. It subdivides an approximation segment when the distance from
+        the curve midpoint to the segment chord is greater than `distance`.
 
         Args:
-            distance: maximum distance from the projected curve point onto the
-                segment chord
+            distance: maximum distance from the curve midpoint to the segment
+                chord
             segments: minimum segment count between two knots, at least 1
 
         Raises:
             TypeError: an argument has an invalid type
             ValueError: `distance` is not positive and finite or `segments` is
                 less than 1
+            RecursionError: the subdivision depth exceeds the recursion limit.
+                Check the input coordinates for very large or non-finite values.
 
         """
         distance = as_float(distance, "distance")
@@ -1370,33 +1418,47 @@ class BSpline:
         return self._flattening(distance, segments)
 
     def _flattening(self, distance: float, segments: int) -> Iterator[Vec3]:
-        def subdiv(s: Vec3, e: Vec3, start_t: float, end_t: float):
-            mid_t = (start_t + end_t) * 0.5
-            m = evaluator.point(mid_t)
-            try:
-                _dist = distance_point_line_3d(m, s, e)
-            except ZeroDivisionError:  # s == e
-                _dist = 0
-            if _dist < distance:
-                yield e
-            else:
-                yield from subdiv(s, m, start_t, mid_t)
-                yield from subdiv(m, e, mid_t, end_t)
+        def flatten_segment(
+            s: Vec3, e: Vec3, start_t: float, end_t: float
+        ) -> Iterator[Vec3]:
+            stack: list[tuple[Vec3, Vec3, float, float, int]] = [
+                (s, e, start_t, end_t, 0)
+            ]
+            while stack:
+                s_point, e_point, t0, t1, depth = stack.pop()
+                if depth >= _MAX_FLATTENING_DEPTH:
+                    raise RecursionError(
+                        "B-spline flattening error, check for very large coordinates"
+                    )
+                mid_t = (t0 + t1) * 0.5
+                m = evaluator.point(mid_t)
+                if s_point == e_point:
+                    dist = m.distance(s_point)
+                else:
+                    dist = distance_point_line_3d(m, s_point, e_point)
+                if dist < distance:
+                    yield e_point
+                else:
+                    next_depth = depth + 1
+                    stack.append((m, e_point, mid_t, t1, next_depth))
+                    stack.append((s_point, m, t0, mid_t, next_depth))
 
         evaluator = self.evaluator
-        knots = np.unique(np.array(self.knots()))
-        seg_f64 = np.float64(segments)
+        knots = sorted(set(self.knots()))
         t = knots[0]
         start_point = evaluator.point(t)
         yield start_point
-        for t1 in knots[1:]:
-            delta = (t1 - t) / seg_f64
-            while t < t1:
-                next_t = t + delta
-                if np.isclose(next_t, t1):
-                    next_t = t1
+        for end_t in knots[1:]:
+            interval_start = t
+            interval_span = end_t - interval_start
+            for step in range(1, segments + 1):
+                next_t = (
+                    end_t
+                    if step == segments
+                    else interval_start + interval_span * step / segments
+                )
                 end_point = evaluator.point(next_t)
-                yield from subdiv(start_point, end_point, t, next_t)
+                yield from flatten_segment(start_point, end_point, t, next_t)
                 t = next_t
                 start_point = end_point
 
@@ -1568,12 +1630,13 @@ class BSpline:
 
         This is the preferred method to represent the most common non-rational
         B-splines of 3rd degree by cubic Bézier curves, which are often supported
-        by render backends.
+        by render backends. Knot values that differ by less than 1e-12 times
+        the knot span are treated as equal.
 
         Returns:
             Yields control points of Bézier curves, each Bézier segment
-            has degree+1 control points e.g. B-spline of 3rd degree yields
-            cubic Bézier curves of 4 control points.
+            has degree+1 control points. For example, a B-spline of 3rd degree
+            yields cubic Bézier curves of 4 control points.
 
         Raises:
             TypeError: the B-spline is rational or not clamped
@@ -1592,6 +1655,7 @@ class BSpline:
         knots = self._basis.knots  # U
         control_points = self._control_points  # Pw
         alphas = [0.0] * len(knots)
+        knot_tol = _knot_tolerance(knots)
 
         m = n + p + 1
         a = p
@@ -1601,7 +1665,7 @@ class BSpline:
         while b < m:
             next_bezier_points = [NULLVEC] * (p + 1)
             i = b
-            while b < m and math.isclose(knots[b + 1], knots[b]):
+            while b < m and _is_equal_knot(knots[b + 1], knots[b], knot_tol):
                 b += 1
             mult = b - i + 1
             if mult < p:
@@ -1677,13 +1741,15 @@ class BSpline:
         return cubic_bezier_interpolation(points)
 
     def approximation_params(self, level: int = 3) -> Sequence[float]:
-        """Returns an educated guess, the first level of approximation
-        segments is based on the count of control points and their distribution
-        along the B-spline, every additional level is a subdivision of the
-        previous level.
+        """Returns an educated guess for approximation parameters.
 
-        E.g. a B-Spline of 8 control points has 7 segments at the first level,
-        14 at the 2nd level and 28 at the 3rd level.
+        The first level of approximation segments is based on the count of
+        control points and their distribution along the B-spline. Every
+        additional level subdivides the previous level.
+
+        For example, a B-spline with 8 control points has 7 segments at the
+        first level, 14 at the second level and 28 at the third level. The
+        parameters are mapped to the active parameter domain of the B-spline.
 
         Raises:
             TypeError: `level` is not an integer
@@ -1696,25 +1762,32 @@ class BSpline:
         params = list(create_t_vector(list(self._control_points), "chord"))
         if len(params) == 0:
             return params
-        if self.max_t != 1.0:
-            max_t = self.max_t
-            params = [p * max_t for p in params]
+        start_t, end_t = _spline_domain(self)
+        if start_t != 0.0 or end_t != 1.0:
+            span = end_t - start_t
+            params = [start_t + p * span for p in params]
         for _ in range(level - 1):
             params = list(subdivide_params(params))
         return params
 
     def degree_elevation(self, t: int) -> BSpline:
-        """Returns a new :class:`BSpline` with a t-times elevated degree.
+        """Returns a new :class:`BSpline` with a `t`-times elevated degree.
 
         Degree elevation increases the degree of a curve without changing the
-        shape of the curve. This method implements the algorithm A5.9 of the
-        "The NURBS Book" by Piegl & Tiller.
+        shape of the curve. This method implements algorithm A5.9 of "The
+        NURBS Book" by Piegl and Tiller. The method supports clamped B-splines
+        only.
+
+        Knot values that differ by less than 1e-12 times the knot span are
+        treated as equal.
 
         Args:
             t: integer elevation count; values less than 1 return this spline
 
         Raises:
             TypeError: `t` is not an integer
+            ValueError: the B-spline is not clamped, a weight is zero or
+                non-finite, or the elevated order is greater than 12
 
         .. versionadded:: 1.4
 
@@ -1724,11 +1797,13 @@ class BSpline:
     def point_inversion(
         self, point: UVec, *, epsilon=1e-8, max_iterations=100, init=8
     ) -> float:
-        """Returns the parameter t for a point on the curve that is closest to the input
-        point.
+        """Returns the parameter `t` for a point on the curve that is closest
+        to the input point.
 
-        This is an iterative search using Newton's method, so there is no guarantee
-        of success, especially for splines with many turns.
+        This is an iterative search using Newton's method, so there is no
+        guarantee of success, especially for splines with many turns. The
+        search uses the active parameter domain of this B-spline and returns a
+        finite parameter inside this domain.
 
         Args:
             point: point on the curve or near the curve
@@ -1752,7 +1827,8 @@ class BSpline:
     def measure(self, segments: int = 100) -> Measurement:
         """Returns a B-spline measurement tool.
 
-        All measurements are based on the approximated curve.
+        All measurements are based on the approximated curve in the active
+        parameter domain of the B-spline.
 
         Args:
             segments: count of segments for B-spline approximation, at least 1
@@ -1877,7 +1953,8 @@ def rational_bspline_from_arc(
 
     Raises:
         TypeError: an argument has an invalid type
-        ValueError: an argument has an invalid value
+        ValueError: an argument has an invalid value or a control point is
+            non-finite
 
     """
     center = as_vec3(center, "center")
@@ -1890,8 +1967,11 @@ def rational_bspline_from_arc(
     start_rad = math.radians(start_angle % 360)
     end_rad = start_rad + math.radians(arc_angle_span_deg(start_angle, end_angle))
     control_points, weights, knots = nurbs_arc_parameters(start_rad, end_rad, segments)
+    transformed = [center + (p * radius) for p in control_points]
+    if any(not point.is_finite for point in transformed):
+        raise ValueError("control points must have finite coordinates")
     return BSpline(
-        control_points=(center + (p * radius) for p in control_points),
+        control_points=transformed,
         weights=weights,
         knots=knots,
         order=3,
@@ -1914,7 +1994,8 @@ def rational_bspline_from_ellipse(
 
     Raises:
         TypeError: an argument has an invalid type
-        ValueError: an argument has an invalid value
+        ValueError: an argument has an invalid value or a control point is
+            non-finite
 
     """
     start_angle = as_float(ellipse.start_param, "start_param") % math.tau
@@ -1923,15 +2004,14 @@ def rational_bspline_from_ellipse(
     x_axis = as_vec3(ellipse.major_axis, "major_axis")
     y_axis = as_vec3(ellipse.minor_axis, "minor_axis")
 
-    def transform_control_points() -> Iterable[Vec3]:
-        for p in control_points:
-            yield center + x_axis * p.x + y_axis * p.y
-
     control_points, weights, knots = nurbs_arc_parameters(
         start_angle, end_angle, segments
     )
+    transformed = [center + x_axis * p.x + y_axis * p.y for p in control_points]
+    if any(not point.is_finite for point in transformed):
+        raise ValueError("control points must have finite coordinates")
     return BSpline(
-        control_points=transform_control_points(),
+        control_points=transformed,
         weights=weights,
         knots=knots,
         order=3,
@@ -1939,8 +2019,11 @@ def rational_bspline_from_ellipse(
 
 
 def nurbs_arc_parameters(start_angle: float, end_angle: float, segments: int = 1):
-    """Returns a rational B-spline parameters for a circular 2D arc with center
+    """Returns rational B-spline parameters for a circular 2D arc with center
     at (0, 0) and a radius of 1.
+
+    The function uses the absolute angle span to calculate the segment count.
+    The resulting knot vector is clamped for every segment count.
 
     Args:
         start_angle: finite start angle in radians
@@ -1949,7 +2032,7 @@ def nurbs_arc_parameters(start_angle: float, end_angle: float, segments: int = 1
             quarter (π/2)
 
     Returns:
-        control_points, weights, knots
+        Tuple of control points, weights and knot values.
 
     Raises:
         TypeError: an argument has an invalid type
@@ -1963,11 +2046,13 @@ def nurbs_arc_parameters(start_angle: float, end_angle: float, segments: int = 1
     if segments < 1:
         raise ValueError("Invalid argument segments (>= 1).")
     delta_angle = end_angle - start_angle
-    arc_count = max(math.ceil(delta_angle / PI_2), segments)
+    arc_count = max(math.ceil(abs(delta_angle) / PI_2), segments)
 
     segment_angle = delta_angle / arc_count
     segment_angle_2 = segment_angle / 2
     arc_weight = math.cos(segment_angle_2)
+    if arc_weight <= 0.0:
+        raise ValueError("invalid arc segment angle")
 
     # First control point
     control_points = [Vec3(math.cos(start_angle), math.sin(start_angle))]
@@ -1990,12 +2075,12 @@ def nurbs_arc_parameters(start_angle: float, end_angle: float, segments: int = 1
     # Clamped B-Spline starts with `order` 0.0 knots and
     # ends with `order` 1.0 knots
     knots = [0.0, 0.0, 0.0]
-    step = 1.0 / ((max(len(control_points) + 1, 4) - 4) / 2.0 + 1.0)
-    g = step
-    while g < 1.0:
-        knots.extend((g, g))
-        g += step
-    knots.extend([1.0] * (required_knot_values(len(control_points), 3) - len(knots)))
+    for index in range(1, arc_count):
+        knot = index / arc_count
+        knots.extend((knot, knot))
+    knots.extend([1.0, 1.0, 1.0])
+    if len(knots) != required_knot_values(len(control_points), 3):
+        raise ValueError("invalid knot count")
 
     return control_points, weights, knots
 
@@ -2107,21 +2192,43 @@ def bspline_basis_vector(
 
 @no_type_check
 def degree_elevation(spline: BSpline, t: int) -> BSpline:
-    """Returns a new :class:`BSpline` with a t-times elevated degree.
+    """Returns a new :class:`BSpline` with a `t`-times elevated degree.
 
-    Degree elevation increases the degree of a curve without changing the shape of the
-    curve. This function implements the algorithm A5.9 of the "The NURBS Book" by
-    Piegl & Tiller.
+    Degree elevation increases the degree of a curve without changing the shape
+    of the curve. This function implements algorithm A5.9 of "The NURBS Book"
+    by Piegl and Tiller. The function supports clamped B-splines only.
+    Knot values that differ by less than 1e-12 times the knot span are treated
+    as equal.
+
+    Args:
+        spline: clamped B-spline curve
+        t: integer elevation count; values less than 1 return `spline`
+
+    Returns:
+        New :class:`BSpline` object with elevated degree.
+
+    Raises:
+        TypeError: `spline` is not a :class:`BSpline` or `t` is not an
+            integer
+        ValueError: `spline` is not clamped, a weight is zero or non-finite,
+            or the elevated order is greater than 12
 
     .. versionadded:: 1.4
 
     """
     # Naming and structure have been retained to facilitate comparison with the original
     # algorithm during debugging.
+    if not isinstance(spline, BSpline):
+        raise TypeError(f"BSpline instance expected, got {type(spline)}")
     t = _as_int(t, "t")
     if t < 1:
         return spline
+    if not spline.is_clamped:
+        raise ValueError("only clamped B-splines are supported")
     p = spline.degree  # degree of spline
+    if p + t + 1 > MAX_SPLINE_ORDER:
+        raise ValueError(f"elevated order must be <= {MAX_SPLINE_ORDER}")
+    knot_tol = _knot_tolerance(spline.knots())
     # Pw: control points
     if spline.is_rational:
         # homogeneous point representation (x*w, y*w, z*w, w)
@@ -2193,7 +2300,7 @@ def degree_elevation(spline: BSpline, t: int) -> BSpline:
 
     while b < m:  # big loop thru knot vector
         i = b
-        while (b < m) and (math.isclose(U[b], U[b + 1])):
+        while (b < m) and _is_equal_knot(float(U[b]), float(U[b + 1]), knot_tol):
             b += 1
         mul = b - i + 1
         mh = mh + mul + t
@@ -2287,18 +2394,40 @@ def degree_elevation(spline: BSpline, t: int) -> BSpline:
     nh = mh - ph - 1
     count_cpts = nh + 1  # text book n+1 == count of control points
     order = ph + 1
+    knot_count = count_cpts + order
+    if count_cpts < 1 or count_cpts > len(Qw):
+        raise ValueError("invalid elevated control point count")
+    if cind != count_cpts:
+        raise ValueError("invalid elevated control point count")
+    if knot_count > len(Uh):
+        raise ValueError("invalid elevated knot count")
+    elevated_knots = Uh[:knot_count]
+    if any(
+        elevated_knots[i] > elevated_knots[i + 1] for i in range(knot_count - 1)
+    ):
+        raise ValueError("invalid elevated knot vector")
 
     weights = None
-    cpoints = Qw[:count_cpts, :3]
     if dim == 4:
         # homogeneous point representation (x*w, y*w, z*w, w)
-        weights = Qw[:count_cpts, 3]
-        cpoints = [p / w for p, w in zip(cpoints, weights)]
-        # if weights: ... not supported for numpy arrays
-        weights = weights.tolist()
-    return BSpline(
-        cpoints, order=order, weights=weights, knots=Uh[: count_cpts + order]
-    )
+        weight_values = Qw[:count_cpts, 3]
+        if not np.isfinite(weight_values).all():
+            raise ValueError("elevated weights must be finite")
+        if np.any(weight_values == 0.0):
+            raise ValueError("elevated weights must not be zero")
+        cpoints = [
+            Vec3(float(p[0]), float(p[1]), float(p[2])) / float(w)
+            for p, w in zip(Qw[:count_cpts, :3], weight_values)
+        ]
+        weights = [float(w) for w in weight_values]
+    else:
+        cpoints = [
+            Vec3(float(p[0]), float(p[1]), float(p[2]))
+            for p in Qw[:count_cpts, :3]
+        ]
+    if not all(point.is_finite for point in cpoints):
+        raise ValueError("elevated control points must have finite coordinates")
+    return BSpline(cpoints, order=order, weights=weights, knots=elevated_knots)
 
 
 def to_homogeneous_points(spline: BSpline) -> np.typing.NDArray:
@@ -2343,7 +2472,8 @@ def from_homogeneous_points(
 
     Raises:
         TypeError: an item is not an iterable of real numbers
-        ValueError: an item is non-finite or has fewer than four values
+        ValueError: an item is non-finite, has fewer than four values, or has
+            a zero weight
 
     """
     points: list[Vec3] = []
@@ -2353,6 +2483,8 @@ def from_homogeneous_points(
         if len(values) < 4:
             raise ValueError("homogeneous point requires 4 values")
         w = values[3]
+        if w == 0.0:
+            raise ValueError("homogeneous point weight must not be zero")
         points.append(Vec3(values[:3]) / w)
         weights.append(w)
     return points, weights
@@ -2361,18 +2493,20 @@ def from_homogeneous_points(
 def point_inversion(
     spline: BSpline, point: Vec3, *, epsilon=1e-8, max_iterations=100, init=8
 ) -> float:
-    """Returns the parameter t for a point on the curve that is closest to the input
-    point.
+    """Returns the parameter `t` for a point on the curve that is closest to
+    the input point.
 
     This is an iterative search using Newton's method, so there is no guarantee
-    of success, especially for splines with many turns.
+    of success, especially for splines with many turns. The search uses the
+    active parameter domain of `spline` and returns a finite parameter inside
+    this domain.
 
     Args:
-        spline(BSpline): curve
-        point(Vec3): point on the curve or near the curve
-        epsilon(float): desired precision (distance input point to point on curve)
-        max_iterations(int): max iterations for Newton's method
-        init(int): number of points to calculate in the initialization phase
+        spline: B-spline curve
+        point: point on the curve or near the curve
+        epsilon: desired precision (distance input point to point on curve)
+        max_iterations: maximum iteration count for Newton's method, at least 1
+        init: count of points for the initialization phase, at least 1
 
     Raises:
         TypeError: an argument has an invalid type
@@ -2391,12 +2525,13 @@ def point_inversion(
     init = _as_int(init, "init")
     if init < 1:
         raise ValueError("init must be >= 1")
-    max_t = spline.max_t
+    start_t, end_t = _spline_domain(spline)
+    span = end_t - start_t
     prev_distance = float("inf")
-    u = max_t / 2
+    u = start_t + span * 0.5
 
     # Initialization phase
-    t = np.linspace(0, max_t, init, endpoint=True)
+    t = np.linspace(start_t, end_t, init, endpoint=True)
     chk_points = list(spline.points(t))
     for u1, p in zip(t, chk_points):
         distance = point.distance(p)
@@ -2425,20 +2560,33 @@ def point_inversion(
         prev_distance = distance
 
         # Update the parameter value using Newton's method
-        u -= diff.dot(dpdu) / dpdu.dot(dpdu)
+        denominator = dpdu.dot(dpdu)
+        if denominator == 0.0 or not math.isfinite(denominator):
+            break
+        step = diff.dot(dpdu) / denominator
+        if not math.isfinite(step):
+            break
+        next_u = u - step
+        if not math.isfinite(next_u):
+            break
 
         # Clamp the parameter value within the valid range
-        if u < 0.0:
-            u = 0.0
-        elif u > max_t:
-            u = max_t
-    return u
+        if next_u <= start_t:
+            u = start_t
+        elif next_u >= end_t:
+            u = end_t
+        else:
+            u = next_u
+    if not math.isfinite(u):
+        return start_t
+    return min(max(u, start_t), end_t)
 
 
 class Measurement:
     """B-spline measurement tool.
 
-    All measurements are based on the approximated curve.
+    All measurements are based on the approximated curve. The approximation
+    uses parameters from the active domain of the B-spline.
 
     Args:
         spline: B-spline curve
@@ -2459,7 +2607,8 @@ class Measurement:
         if segments < 1:
             raise ValueError(f"invalid segment count: {segments}")
         self._spline = spline
-        self._parameters = np.linspace(0.0, spline.max_t, segments + 1, endpoint=True)
+        start_t, end_t = _spline_domain(spline)
+        self._parameters = np.linspace(start_t, end_t, segments + 1, endpoint=True)
         points = list(self._spline.points(self._parameters))
         bbox = BoundingBox(points)
         self.extmin = bbox.extmin
@@ -2485,27 +2634,33 @@ class Measurement:
         """Returns the distance along the curve from the start point for the
         given parameter `t`.
 
+        Parameters outside the active domain return 0.0 or the total length.
+
         Raises:
             TypeError: `t` is not a real number
             ValueError: `t` is non-finite
 
         """
         t = as_float(t, "t")
-        if t <= 0.0:
+        start_t, end_t = _spline_domain(self._spline)
+        if t <= start_t:
             return 0.0
-        if t >= self._spline.max_t:
+        if t >= end_t:
             return self.length
         params = self._parameters
         # params[index - 1] <= t < params[index]
-        index = np.searchsorted(params, t, side="right")
+        index = int(np.searchsorted(params, t, side="right"))
         t1 = params[index - 1]
         t2 = params[index]
         distance = self._distances[index] * (t - t1) / (t2 - t1)
         return float(self._offsets[index - 1] + distance)
 
     def param_at(self, distance: float) -> float:
-        """Returns the parameter t for a given distance along the curve from the
-        start point.
+        """Returns the parameter `t` for a given distance along the curve from
+        the start point.
+
+        Distances outside the curve length return the start or end parameter of
+        the active domain. The method skips zero-length segments.
 
         Raises:
             TypeError: `distance` is not a real number
@@ -2513,12 +2668,18 @@ class Measurement:
 
         """
         distance = as_float(distance, "distance")
-        index = np.searchsorted(self._offsets, distance, side="right")
+        start_t, end_t = _spline_domain(self._spline)
+        total_length = self.length
+        if distance <= 0.0:
+            return start_t
+        if total_length <= 0.0 or distance >= total_length:
+            return end_t
+        index = int(np.searchsorted(self._offsets, distance, side="left"))
         if index <= 0:
-            return 0.0
+            return start_t
         params = self._parameters
         if index >= len(params):
-            return self._spline.max_t
+            return end_t
         prev = index - 1
         prev_distance = distance - self._offsets[prev]
         t1 = params[prev]
@@ -2526,27 +2687,31 @@ class Measurement:
         return float(t1 + (t2 - t1) * (prev_distance / self._distances[index]))
 
     def divide(self, count: int) -> list[float]:
-        """Returns the interpolated B-spline parameters for dividing the curve into
-        `count` segments of equal length.
+        """Returns parameters for dividing the curve into `count` segments of
+        equal length.
 
-        The method yields only the dividing parameters, the first (0.0) and last parameter
-        (max_t) are not included e.g. dividing a B-spline by 3 yields two parameters
-        [t1, t2] that divides the B-spline into 3 parts of equal length.
+        The method returns only the dividing parameters. The start and end
+        parameters of the active domain are not included. For example,
+        dividing a B-spline by 3 returns two parameters [t1, t2] that divide
+        the B-spline into 3 parts of equal length.
+
+        Raises:
+            TypeError: `count` is not an integer
+            ValueError: `count` is less than 1
 
         """
         count = _as_int(count, "count")
         if count < 1:
             raise ValueError(f"invalid count: {count}")
         total_length: float = self.length
-        seg_length = total_length / count
-        distance = seg_length
-        max_t = self._spline.max_t
+        if total_length <= 0.0:
+            return []
+        _, end_t = _spline_domain(self._spline)
         result: list[float] = []
-        while distance < total_length:
-            t = self.param_at(distance)
-            if not math.isclose(max_t, t):
+        for index in range(1, count):
+            t = self.param_at(total_length * index / count)
+            if not math.isclose(end_t, t):
                 result.append(t)
-            distance += seg_length
         return result
 
 
@@ -2577,8 +2742,7 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
     if math.isclose(nearest, t, rel_tol=0.0, abs_tol=tol):
         t = nearest
 
-    start = source_knots[order - 1]
-    end = source_knots[spline.count]
+    start, end = _spline_domain(spline)
     if t <= start + tol or t >= end - tol:
         raise ValueError(f"t must be inside the spline domain: {start} < t < {end}")
 
@@ -2636,9 +2800,10 @@ def round_knots(knots: list[float], tolerance: float) -> list[float]:
 
     """
     tolerance = as_float(tolerance, "tolerance")
+    knot_values = as_float_list(knots)
     if tolerance <= 0.0:
         return knots
     ndigits = -int(math.log10(tolerance))  # e.g. log10(0.0001) = -4.0
     if ndigits <= 0:
         return knots
-    return [round(k, ndigits=ndigits) for k in as_float_list(knots)]
+    return [round(k, ndigits=ndigits) for k in knot_values]

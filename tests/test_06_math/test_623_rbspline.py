@@ -185,6 +185,42 @@ def test_nurbs_arc_parameter_full_circle():
     ]
 
 
+@pytest.mark.parametrize("segments", [6, 7, 10, 13])
+def test_nurbs_arc_parameters_produces_clamped_knots(segments):
+    control_points, weights, knots = nurbs_arc_parameters(
+        start_angle=0.0, end_angle=2.0 * math.pi, segments=segments
+    )
+    arc_count = max(math.ceil(math.tau / (math.pi / 2.0)), segments)
+    assert len(control_points) == 2 * arc_count + 1
+    assert len(knots) == required_knot_values(len(control_points), 3)
+    expected_knots = [0.0, 0.0, 0.0]
+    for index in range(1, arc_count):
+        knot = index / arc_count
+        expected_knots.extend((knot, knot))
+    expected_knots.extend([1.0, 1.0, 1.0])
+    assert knots == expected_knots
+    assert knots[-3:] == [1.0, 1.0, 1.0]
+    assert all(weight > 0.0 for weight in weights)
+    spline = BSpline(control_points, order=3, knots=knots, weights=weights)
+    assert spline.is_clamped is True
+
+
+def test_nurbs_arc_parameters_negative_angle_span():
+    control_points, weights, knots = nurbs_arc_parameters(
+        start_angle=math.pi / 2.0,
+        end_angle=-math.pi / 2.0,
+        segments=1,
+    )
+    assert len(control_points) == 5
+    assert len(knots) == required_knot_values(5, 3)
+    assert knots == [0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0]
+    assert all(weight > 0.0 for weight in weights)
+    assert control_points[0].isclose((0.0, 1.0, 0.0))
+    assert control_points[-1].isclose((0.0, -1.0, 0.0))
+    spline = BSpline(control_points, order=3, knots=knots, weights=weights)
+    assert spline.is_clamped is True
+
+
 RBSPLINE = [
     [0.0, 0.0, 0.0],
     [6.523511823865181, 12.435444414243, 12.618918184289209],
@@ -316,6 +352,19 @@ def test_rational_bspline_from_ellipse_validation():
         rational_bspline_from_ellipse(ellipse, segments=0)
     with pytest.raises(TypeError):
         rational_bspline_from_ellipse(ellipse, segments=1.5)
+
+
+def test_rational_bspline_from_arc_rejects_overflowed_control_points():
+    with pytest.raises(ValueError, match="finite"):
+        rational_bspline_from_arc(center=(1e308, 0), radius=1e308)
+
+
+def test_rational_bspline_from_ellipse_rejects_overflowed_control_points():
+    ellipse = ConstructionEllipse(
+        center=(1e308, 0), major_axis=(1e308, 0), ratio=0.5
+    )
+    with pytest.raises(ValueError, match="finite"):
+        rational_bspline_from_ellipse(ellipse)
 
 
 def test_flattening_issue():

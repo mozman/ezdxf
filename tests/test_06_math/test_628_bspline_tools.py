@@ -159,6 +159,10 @@ class TestHomogeneousPoints:
         with pytest.raises(TypeError):
             from_homogeneous_points([(1, "2", 3, 1)])
 
+    def test_revert_hg_points_rejects_zero_weight(self):
+        with pytest.raises(ValueError, match="zero"):
+            from_homogeneous_points([(1, 2, 3, 0)])
+
 
 class TestPointInversion:
     @pytest.fixture
@@ -328,6 +332,117 @@ def test_degree_elevation_validation():
         spline.degree_elevation(1.0)
     with pytest.raises(TypeError):
         spline.degree_elevation("1")
+
+
+def test_degree_elevation_rejects_unclamped_spline():
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)], order=4, knots=range(9)
+    )
+    with pytest.raises(ValueError, match="clamped"):
+        spline.degree_elevation(1)
+
+
+def test_degree_elevation_rejects_elevated_order_above_limit():
+    spline = BSpline(CONTROL_POINTS)
+    with pytest.raises(ValueError, match="order"):
+        spline.degree_elevation(9)
+    with pytest.raises(ValueError, match="order"):
+        spline.degree_elevation(10**6)
+
+
+def test_degree_elevation_handles_multiple_levels():
+    spline = BSpline(CONTROL_POINTS)
+    elevated = spline.degree_elevation(2)
+    assert elevated.order == spline.order + 2
+    for t in (0.0, 0.25, 0.5, 0.75, 1.0):
+        assert elevated.point(t).isclose(spline.point(t), abs_tol=1e-8)
+
+
+def test_degree_elevation_rejects_zero_weights():
+    spline = BSpline(CONTROL_POINTS, weights=[0.0] * len(CONTROL_POINTS))
+    with pytest.raises(ValueError, match="zero"):
+        spline.degree_elevation(1)
+
+
+def test_flattening_handles_degenerate_chord():
+    spline = BSpline([(0, 0), (2, 3), (-2, 3), (0, 0)])
+    points = list(spline.flattening(0.01, segments=1))
+    assert len(points) > 2
+    assert all(point.is_finite for point in points)
+    assert points[0].isclose((0, 0))
+    assert points[-1].isclose((0, 0))
+
+
+def test_flattening_keeps_minimum_segments_for_tiny_knot_spans():
+    knots = [0.0, 0.0, 0.0, 0.0, 1e-10, 2e-10, 3e-10, 3e-10, 3e-10, 3e-10]
+    spline = BSpline(
+        [(0, 0), (1, 0), (1, 1), (0, 1), (0, 0), (1, 1)],
+        order=4,
+        knots=knots,
+    )
+    points = list(spline.flattening(1e9, segments=4))
+    assert len(points) == 13
+
+
+def test_point_inversion_uses_active_domain_for_unclamped_spline():
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)], order=4, knots=range(9)
+    )
+    for t in (3.0, 3.5, 4.0, 4.5, 5.0):
+        result = spline.point_inversion(spline.point(t))
+        assert 3.0 <= result <= 5.0
+        assert spline.point(result).isclose(spline.point(t), abs_tol=1e-6)
+
+
+def test_point_inversion_handles_zero_derivative():
+    spline = BSpline([(1, 1), (1, 1), (1, 1), (1, 1)])
+    result = spline.point_inversion((2, 2))
+    assert math.isfinite(result)
+    assert 0.0 <= result <= spline.max_t
+
+
+def test_measurement_uses_active_domain_for_unclamped_spline():
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)], order=4, knots=range(9)
+    )
+    mtool = spline.measure(20)
+    assert mtool.distance(3.0) == 0.0
+    assert math.isclose(mtool.distance(5.0), mtool.length)
+    assert math.isclose(mtool.param_at(mtool.length), 5.0)
+    assert math.isclose(mtool.param_at(0.0), 3.0)
+    dividing = mtool.divide(3)
+    assert len(dividing) == 2
+    assert all(3.0 < t < 5.0 for t in dividing)
+
+
+def test_measurement_handles_zero_length_curve():
+    spline = BSpline([(0, 0), (0, 0), (0, 0), (0, 0)])
+    mtool = spline.measure(10)
+    assert mtool.length == 0.0
+    assert mtool.distance(0.5) == 0.0
+    assert mtool.param_at(0.0) == 0.0
+    assert mtool.param_at(1.0) == spline.max_t
+    assert mtool.divide(3) == []
+
+
+def test_measurement_handles_repeated_offsets():
+    spline = BSpline([(0, 0), (1, 0), (1, 0), (2, 0)], order=2)
+    mtool = spline.measure(3)
+    assert mtool.param_at(1.0) == pytest.approx(1.0 / 3.0)
+    for distance in (0.5, 1.0, 1.5):
+        assert math.isclose(mtool.distance(mtool.param_at(distance)), distance)
+
+
+def test_approximation_params_uses_active_domain_for_unclamped_spline():
+    spline = BSpline(
+        [(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)], order=4, knots=range(9)
+    )
+    params = spline.approximation_params(level=1)
+    assert params[0] == pytest.approx(3.0)
+    assert params[-1] == pytest.approx(5.0)
+    assert all(3.0 <= t <= 5.0 for t in params)
+    for earlier, later in zip(params, params[1:]):
+        assert earlier <= later
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e9])
