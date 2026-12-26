@@ -1,4 +1,4 @@
-# Copyright (c) 2012-2025, Manfred Moitzi
+# Copyright (c) 2012-2026, Manfred Moitzi
 # License: MIT License
 """
 B-Splines
