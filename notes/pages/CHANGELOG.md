@@ -122,6 +122,8 @@
 		- {{pr 1575}}
 	- BUGFIX: Fix knot values of reversed splines in `edgesmith`
 		- {{pr 1580}}
+	- BUGFIX: Fix the grid of `MINSERT` in `upright()`
+		- {{pr 1586}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
