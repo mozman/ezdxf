@@ -771,10 +771,12 @@ def _polygon_converter(
             continue
         polygon = cls.new(dxfattribs=_dxfattribs)
         boundaries = polygon.paths
-        external = group[0]
+        # The paths can be the source objects of the caller, do not modify them.
+        external = group[0].clone()
         external.close()
         add_boundary(boundaries, external, 1)
         for hole in group[1:]:
+            hole = hole.clone()
             hole.close()
             add_boundary(boundaries, hole, 0)
         yield polygon
