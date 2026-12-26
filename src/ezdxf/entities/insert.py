@@ -765,8 +765,15 @@ class Insert(LinkedEntities):
         """
 
         def transform_attached_attrib_entities(insert, offset):
+            if not insert.attribs or offset == NULLVEC:
+                return
+            # The grid offset is in the INSERT OCS. ATTRIBs can have their own OCS.
+            delta = insert.ocs().to_wcs(offset)
             for attrib in insert.attribs:
-                attrib.dxf.insert += offset
+                if attrib.has_embedded_mtext_entity:
+                    attrib.transform(Matrix44.translate(*delta))
+                else:
+                    attrib.translate(*delta)
 
         def adjust_dxf_attribs(insert, offset):
             dxf = insert.dxf

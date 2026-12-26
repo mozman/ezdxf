@@ -4,7 +4,8 @@ import math
 from typing import cast
 import pytest
 import ezdxf
-from ezdxf.entities import Insert, Point, Attrib
+from ezdxf.entities import Insert, Point, Attrib, MText
+from ezdxf.enums import TextEntityAlignment
 from ezdxf.entities.insert import ABS_TOL
 from ezdxf.math import Matrix44, Vec3, InsertTransformationError
 
@@ -113,6 +114,36 @@ class TestInsertAttributes:
         assert attribs[1].dxf.insert == (10, 0)
         assert attribs[2].dxf.insert == (0, 10)
         assert attribs[3].dxf.insert == (10, 10)
+
+    def test_explode_centered_attrib(self, insert):
+        insert.grid(size=(1, 2), spacing=(0, 10))
+        insert.attribs[0].set_placement((1, 2), align=TextEntityAlignment.MIDDLE_CENTER)
+
+        texts = insert.explode().query("TEXT")
+        assert [text.get_placement()[1] for text in texts] == [(1, 2), (11, 2)]
+
+    def test_fit_attrib_in_different_ocs(self, insert):
+        insert.dxf.extrusion = (0, 0, -1)  # Grid +X points along WCS -X.
+        insert.grid(size=(1, 2), spacing=(0, 10))
+        attrib = insert.attribs[0]
+        attrib.set_placement((1, 2), (4, 2), align=TextEntityAlignment.FIT)
+
+        first, second = insert.multi_insert()
+        assert second.attribs[0].get_placement()[1:] == ((-9, 2), (-6, 2))
+        assert first.attribs[0].get_placement() == attrib.get_placement()
+
+    def test_embedded_mtext_in_rotated_grid(self, insert):
+        insert.dxf.rotation = 90
+        insert.grid(size=(1, 2), spacing=(0, 10))
+        mtext = MText.new()
+        mtext.text = "A\nB"
+        mtext.set_location((1, 2))
+        insert.attribs[0].set_mtext(mtext)
+
+        first, second = insert.multi_insert()
+        label = second.attribs[0].virtual_mtext_entity()
+        assert label.dxf.insert.isclose((1, 12))
+        assert first.attribs[0].virtual_mtext_entity().dxf.insert.isclose((1, 2))
 
     def test_explode(self, insert, doc):
         db = doc.entitydb
