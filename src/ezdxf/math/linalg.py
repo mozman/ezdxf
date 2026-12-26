@@ -97,9 +97,13 @@ def _reshape_array(array: NDArray, shape: Shape) -> NDArray:
     return array.reshape(shape)
 
 
-def _copy_finite_array(array: NDArray, name: str) -> NDArray:
+def _validate_finite_array(array: NDArray, name: str) -> None:
     if not np.isfinite(array).all():
         raise ValueError(f"{name} must contain finite values")
+
+
+def _copy_finite_array(array: NDArray, name: str) -> NDArray:
+    _validate_finite_array(array, name)
     return np.array(array, dtype=np.float64, order="C", copy=True)
 
 
@@ -277,12 +281,8 @@ class Matrix:
             if data.ndim == 1:
                 if target_shape is None:
                     raise ValueError("shape is required for 1D matrix data")
-                if not np.isfinite(data).all():
-                    raise ValueError("items must contain finite values")
                 data = _reshape_array(data, target_shape)
             elif data.ndim == 2:
-                if not np.isfinite(data).all():
-                    raise ValueError("items must contain finite values")
                 if target_shape is not None:
                     data = _reshape_array(data, target_shape)
             else:
@@ -678,7 +678,7 @@ class Matrix:
         """
         if self.nrows != self.ncols:
             raise TypeError("Inverse of non-square matrix not supported.")
-        _copy_finite_array(self.matrix, "matrix")
+        _validate_finite_array(self.matrix, "matrix")
         try:
             with np.errstate(over="ignore", invalid="ignore"):
                 result = np.linalg.inv(self.matrix)
@@ -691,21 +691,23 @@ class Matrix:
     def determinant(self) -> float:
         """Returns determinant of matrix.
 
+        Returns ``0.0`` if the matrix is singular or the determinant
+        underflows to zero.
+
         Raises:
             TypeError: the matrix is not square.
             ValueError: the matrix or the determinant is not finite.
-            ZeroDivisionError: the matrix is singular.
 
         """
         if self.nrows != self.ncols:
             raise TypeError("Determinant of non-square matrix not supported.")
-        _copy_finite_array(self.matrix, "matrix")
+        _validate_finite_array(self.matrix, "matrix")
         with np.errstate(over="ignore", invalid="ignore"):
             det = float(np.linalg.det(self.matrix))
         if not math.isfinite(det):
             raise ValueError("determinant is not finite")
         if det == 0.0:
-            raise ZeroDivisionError("singular matrix")
+            return 0.0
         return det
 
 
@@ -741,8 +743,8 @@ def quadratic_equation(a: float, b: float, c: float, abs_tol=1e-12) -> Sequence[
 
     Raises:
         TypeError: a coefficient or `abs_tol` is not a real number.
-        ValueError: a coefficient or `abs_tol` is non-finite, or `abs_tol` is
-            negative.
+        ValueError: a coefficient or `abs_tol` is non-finite, `abs_tol` is
+            negative, or a root is not finite.
 
     """
     a_value = as_float(a, "a")
@@ -758,18 +760,27 @@ def quadratic_equation(a: float, b: float, c: float, abs_tol=1e-12) -> Sequence[
     if abs(a_norm) < tolerance or a_norm == 0.0:
         if abs(b_norm) < tolerance or b_norm == 0.0:
             return ()
-        return (-c_norm / b_norm,)
+        root = -c_norm / b_norm
+        if not math.isfinite(root):
+            raise ValueError("quadratic equation root is not finite")
+        return (root,)
     discriminant = b_norm * b_norm - 4.0 * a_norm * c_norm
     if discriminant < 0.0:
         return ()
     sqrt_disc = math.sqrt(discriminant)
     if sqrt_disc == 0.0:
         root = -b_norm / (2.0 * a_norm)
+        if not math.isfinite(root):
+            raise ValueError("quadratic equation root is not finite")
         return (root, root)
     q = -0.5 * (b_norm + math.copysign(sqrt_disc, b_norm))
     if math.copysign(1.0, b_norm) > 0.0:
-        return (c_norm / q, q / a_norm)
-    return (q / a_norm, c_norm / q)
+        roots = (c_norm / q, q / a_norm)
+    else:
+        roots = (q / a_norm, c_norm / q)
+    if not all(math.isfinite(root) for root in roots):
+        raise ValueError("quadratic equation root is not finite")
+    return roots
 
 
 _math_cbrt: Any = getattr(math, "cbrt", None)
@@ -781,6 +792,27 @@ def _cbrt(value: float) -> float:
     if _math_cbrt is not None:
         return float(_math_cbrt(value))
     return math.copysign(abs(value) ** (1.0 / 3.0), value)
+
+
+def _scale_depressed_cubic(Q: float, R: float) -> tuple[float, float, float]:
+    """Rescale ``t**3 + 3*Q*t - 2*R = 0`` by ``t = scale * u``.
+
+    Returns the power-of-two `scale` and the scaled coefficients. The scaling
+    prevents underflow and overflow in the discriminant ``Q**3 + R**2``.
+    """
+    exponents: list[int] = []
+    if Q != 0.0:
+        exponents.append((math.frexp(abs(Q))[1] + 1) // 2)
+    if R != 0.0:
+        exponents.append((math.frexp(abs(R))[1] + 2) // 3)
+    if not exponents:
+        return 1.0, Q, R
+    exponent = max(exponents)
+    return (
+        math.ldexp(1.0, exponent),
+        math.ldexp(Q, -2 * exponent),
+        math.ldexp(R, -3 * exponent),
+    )
 
 
 # noinspection PyPep8Naming
@@ -831,28 +863,29 @@ def cubic_equation(a: float, b: float, c: float, d: float) -> Sequence[float]:
 
     Q = (3.0 * B - AA) / 9.0
     R = (9.0 * A * B - 27.0 * C - 2.0 * (AA * A)) / 54.0
-    QQQ = Q * Q * Q
-    D = QQQ + (R * R)  # polynomial discriminant
+    cubic_scale, Q_scaled, R_scaled = _scale_depressed_cubic(Q, R)
+    QQQ = Q_scaled * Q_scaled * Q_scaled
+    D = QQQ + (R_scaled * R_scaled)  # polynomial discriminant
 
     if D > 0.0:  # one real root and complex conjugate roots
         sqrtD = math.sqrt(D)
-        S = _cbrt(R + sqrtD)
-        T = _cbrt(R - sqrtD)
-        return (-A3 + S + T,)
+        S = _cbrt(R_scaled + sqrtD)
+        T = _cbrt(R_scaled - sqrtD)
+        return (-A3 + cubic_scale * (S + T),)
     if D == 0.0:  # duplicate roots
-        S = _cbrt(R)
-        root = -A3 + 2.0 * S
-        duplicate = -A3 - S
+        S = _cbrt(R_scaled)
+        root = -A3 + cubic_scale * 2.0 * S
+        duplicate = -A3 - cubic_scale * S
         return (root, duplicate, duplicate)
     if QQQ == 0.0:  # defensive guard, D < 0 implies Q < 0
         return ()
-    argument = max(-1.0, min(1.0, R / math.sqrt(-QQQ)))
+    argument = max(-1.0, min(1.0, R_scaled / math.sqrt(-QQQ)))
     th = math.acos(argument)
-    sqrtQ2 = math.sqrt(-Q) * 2.0
+    sqrtQ2 = math.sqrt(-Q_scaled) * 2.0
     return (
-        sqrtQ2 * math.cos(th / 3.0) - A3,
-        sqrtQ2 * math.cos((th + 2.0 * math.pi) / 3.0) - A3,
-        sqrtQ2 * math.cos((th + 4.0 * math.pi) / 3.0) - A3,
+        cubic_scale * sqrtQ2 * math.cos(th / 3.0) - A3,
+        cubic_scale * sqrtQ2 * math.cos((th + 2.0 * math.pi) / 3.0) - A3,
+        cubic_scale * sqrtQ2 * math.cos((th + 4.0 * math.pi) / 3.0) - A3,
     )
 
 
