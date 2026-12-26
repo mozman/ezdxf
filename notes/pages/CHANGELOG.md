@@ -106,6 +106,8 @@
 		- {{pr 1547}}
 	- BUGFIX: Fix `r12writer` for text outside of cp1252 and for format code v
 		- {{pr 1551}}
+	- BUGFIX: Fix missing arrows of polylines with varying widths
+		- {{pr 1553}}
 	- BUGFIX: Fix `dms2dd()` and `dd2dms()` for negative degrees
 		- {{pr 1554}}
 	- BUGFIX: Keep the pitch of `path.helix()` for less than 4 segments
