@@ -218,9 +218,50 @@ _CONTENT_TOKEN_TYPES = frozenset(
 )
 
 
-# AutoCAD places Western numbers like Latin text in horizontal MTEXT.
-# Map digits only for level analysis. Keep the original character offsets.
-_MTEXT_DIGITS = str.maketrans("0123456789", "AAAAAAAAAA")
+# AutoCAD horizontal MTEXT behaviour, not UAX #9. See AR_MIXED, HE_MIXED
+# and AR03/AR04 in create_mtext_rtl_examples.py. The paragraph base stays
+# LTR for all attachment points and alignments. ASCII digits act like letters.
+_AUTOCAD_MTEXT_BASE_LEVEL = 0
+_AUTOCAD_MTEXT_DIGITS = str.maketrans("0123456789", "AAAAAAAAAA")
+
+
+def _is_autocad_stroke_boundary(tokens: Sequence[MTextToken], index: int) -> bool:
+    # A plain space separates two decorated runs. See AR_STROKES and
+    # test_plain_gap_between_independent_strokes.
+    return (
+        0 < index < len(tokens) - 1
+        and not tokens[index].ctx.has_any_stroke
+        and tokens[index - 1].ctx.has_any_stroke
+        and tokens[index + 1].ctx.has_any_stroke
+    )
+
+
+def _autocad_mtext_analysis_text(
+    tokens: Sequence[MTextToken],
+) -> tuple[str, list[tuple[int, int]]]:
+    """Return the text for level resolution and the span of each source token."""
+    pieces: list[str] = []
+    spans: list[tuple[int, int]] = []
+    offset = 0
+    for i, token in enumerate(tokens):
+        if token.type == TokenType.SPACE:
+            piece = "\u200e" if _is_autocad_stroke_boundary(tokens, i) else " "
+        elif token.type == TokenType.NBSP:
+            piece = "\u00a0"
+        elif token.type == TokenType.TABULATOR:
+            piece = "\t"
+        elif token.type == TokenType.WORD:
+            piece = token.data
+        elif token.type == TokenType.STACK:
+            upr, lwr, type_ = token.data
+            piece = _stack_bidi_placeholder(upr, lwr) if type_ else upr
+        else:
+            piece = ""
+        pieces.append(piece)
+        spans.append((offset, offset + len(piece)))
+        offset += len(piece)
+    # One-to-one substitutions preserve offsets. Rendering uses the source tokens.
+    return "".join(pieces).translate(_AUTOCAD_MTEXT_DIGITS), spans
 
 
 def _stack_bidi_placeholder(upr: str, lwr: str) -> str:
@@ -368,41 +409,10 @@ class AbstractMTextRenderer(abc.ABC):
                     cells.append(self.fraction(token.data, ctx))
             return cells, 0
 
-        # Build the logical paragraph string for UAX #9 level resolution.
-        pieces: list[str] = []
-        spans: list[tuple[int, int]] = []
-        offset = 0
-        for i, token in enumerate(tokens):
-            if token.type == TokenType.SPACE:
-                piece = " "
-                # A plain gap between two decorated runs separates them
-                # in AutoCAD. A space inside one stroke stays in the run.
-                if (
-                    0 < i < len(tokens) - 1
-                    and not token.ctx.has_any_stroke
-                    and tokens[i - 1].ctx.has_any_stroke
-                    and tokens[i + 1].ctx.has_any_stroke
-                ):
-                    piece = "\u200e"  # LRM for analysis only
-            elif token.type == TokenType.NBSP:
-                piece = "\u00a0"
-            elif token.type == TokenType.TABULATOR:
-                piece = "\t"
-            elif token.type == TokenType.WORD:
-                piece = token.data
-            elif token.type == TokenType.STACK:
-                upr, lwr, type_ = token.data
-                piece = _stack_bidi_placeholder(upr, lwr) if type_ else upr
-            else:
-                piece = ""
-            pieces.append(piece)
-            spans.append((offset, offset + len(piece)))
-            offset += len(piece)
-
-        # Horizontal MTEXT in AutoCAD uses an LTR paragraph even when
-        # the first word is RTL. Alignment does not select the base direction.
-        analysis = "".join(pieces).translate(_MTEXT_DIGITS)
-        base_level, levels = _bidi.resolve_levels(analysis, base_level=0)
+        analysis, spans = _autocad_mtext_analysis_text(tokens)
+        base_level, levels = _bidi.resolve_levels(
+            analysis, base_level=_AUTOCAD_MTEXT_BASE_LEVEL
+        )
 
         def append_glue_between(next_level: int) -> None:
             if cells and isinstance(cells[-1], (tl.Text, tl.Fraction)):
@@ -421,7 +431,8 @@ class AbstractMTextRenderer(abc.ABC):
             run_level = levels[start]
             for idx in range(1, len(word_text) + 1):
                 if idx == len(word_text) or levels[start + idx] != run_level:
-                    sub = _bidi.strip_bidi_controls(word_text[run_start:idx])
+                    run = word_text[run_start:idx]
+                    sub = _bidi.strip_bidi_controls(run)
                     if sub:
                         if run_level % 2 == 1 and not _bidi.has_strong_rtl(sub):
                             sub = _bidi.mirror_neutral_rtl(sub)
@@ -434,6 +445,10 @@ class AbstractMTextRenderer(abc.ABC):
                             word_cell = self.word(part, ctx)
                             word_cell.bidi_level = run_level
                             cells.append(word_cell)
+                    else:
+                        # L2 needs the level between visible runs even when the
+                        # boundary itself produces no TEXT entity.
+                        cells.append(tl._BidiControl(run_level, run))
                     if idx < len(word_text):
                         run_start = idx
                         run_level = levels[start + idx]
@@ -470,6 +485,9 @@ class AbstractMTextRenderer(abc.ABC):
                     frac_cell.bidi_level = stack_level
                     cells.append(frac_cell)
 
+        # A paragraph with only controls still needs the empty line height.
+        if not any(cell.is_visible for cell in cells):
+            return [], base_level
         return cells, base_level
 
     def layout_engine(self, mtext: MText) -> tl.Layout:

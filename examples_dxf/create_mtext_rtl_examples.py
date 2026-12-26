@@ -1,6 +1,6 @@
 #  Copyright (c) 2026, Manfred Moitzi
 #  License: MIT License
-"""Create 20-case RTL/bidirectional MTEXT DXF examples for visual CAD checks.
+"""Create 40-case RTL/bidirectional MTEXT DXF examples for visual CAD checks.
 
 Generates ``mtext_rtl_source.dxf`` (original MTEXT entities) and
 ``mtext_rtl_exploded.dxf`` (exploded via :class:`ezdxf.addons.MTextExplode`)
@@ -41,6 +41,27 @@ ROWS: list[tuple[str, str, float]] = [
     ),
     ("EN_LRM", "Beam\u200e B-12 (250 mm)", 95),
     ("AR_JOIN", "تس\u200dليح B-12", 95),
+    # Additional Arabic cases from 05-arabic-native.dxf (AutoCAD 2027).
+    ("AR01", "تفاصيل تسليح الجسر", 95),
+    ("AR02", "تفاصيل الجسر (B-12) — 250 mm", 95),
+    ("AR03", "عرض الجسر 250 مم", 95),
+    ("AR04", "عرض الجسر ٢٥٠ مم", 95),
+    ("AR05", "تسليح الجسر 250 mm", 95),
+    ("AR06", "مقطع العمود C-04", 95),
+    ("AR07", "منسوب الطابق +3.25 m", 95),
+    ("AR08", "تباعد القضبان ١٢٫٥ سم", 95),
+    ("AR09", "قطر القضيب Ø16 mm", 95),
+    ("AR10", "الطابق الأوّل", 95),
+    ("AR11", "تَفَاصِيلُ التَّسْلِيحِ", 95),
+    ("AR12", "لا يوجد تداخل", 95),
+    ("AR13", "تس\u200dليح الجسر", 95),
+    ("AR14", "تس\u200cليح الجسر", 95),
+    ("AR15", r"تف{\C1;اص}يل الجسر", 95),
+    ("AR16", r"تفاصيل {\C1;تسليح} الجسر", 95),
+    ("AR17", "الجسر\tعرض المقطع", 95),
+    ("AR18", r"مقياس الرسم \S1/2;", 95),
+    ("AR19", r"\pxqr;تسليح الجسر 250 mm", 95),
+    ("AR20", "عرض المقطع 250 mm وارتفاعه 500 mm", 95),
 ]
 COLUMNS = ("AR_COLUMNS", ["تفاصيل الجسر B-12", "تسليح الجسر 250 mm"])
 
@@ -92,7 +113,7 @@ def create_source_dxf(output: Path) -> None:
     doc.saveas(output)
 
 
-def explode_dxf(source: Path, output: Path, use_harfbuzz: bool = False) -> None:
+def explode_dxf(source: Path, output: Path) -> None:
     doc = ezdxf.readfile(source)
     msp = doc.modelspace()
     fonts.build_system_font_cache()
@@ -101,7 +122,7 @@ def explode_dxf(source: Path, output: Path, use_harfbuzz: bool = False) -> None:
         raise RuntimeError(
             f"Expected DejaVu Sans, not {face!r}. Install DejaVuSans.ttf and rebuild font cache."
         )
-    with MTextExplode(msp, use_harfbuzz=use_harfbuzz) as xpl:
+    with MTextExplode(msp) as xpl:
         for entity in list(msp.query("MTEXT")):
             xpl.explode(entity)
     doc.saveas(output)
@@ -115,15 +136,12 @@ def main() -> None:
         default=Path("."),
         help="Directory for generated DXF files.",
     )
-    parser.add_argument(
-        "--harfbuzz", action="store_true", help="Measure Arabic words with uharfbuzz."
-    )
     args = parser.parse_args()
     args.outdir.mkdir(parents=True, exist_ok=True)
     source = args.outdir / "mtext_rtl_source.dxf"
     exploded = args.outdir / "mtext_rtl_exploded.dxf"
     create_source_dxf(source)
-    explode_dxf(source, exploded, args.harfbuzz)
+    explode_dxf(source, exploded)
     print(f"Created {source} and {exploded}")
 
 

@@ -7,13 +7,18 @@ import ezdxf
 from ezdxf.addons import MTextExplode
 from ezdxf.addons.drawing import RenderContext
 from ezdxf.addons.drawing.mtext_complex import ComplexMTextRenderer
+from ezdxf.entities import get_font_name
+from ezdxf.enums import MTextEntityAlignment
+from ezdxf.fonts import fonts
 from ezdxf.tools import _bidi
 from ezdxf.tools import text_layout as tl
 from ezdxf.tools.text_size import WordSizeDetector, mtext_size
 
 
-def _explode_entities(mtext_content: str, **dxfattribs):
+def _explode_entities(mtext_content: str, *, font: str = "", **dxfattribs):
     doc = ezdxf.new()
+    if font:
+        doc.styles.get("Standard").dxf.font = font
     msp = doc.modelspace()
     mtext = msp.add_mtext(mtext_content, dxfattribs=dxfattribs)
     with MTextExplode(msp) as explode:
@@ -43,6 +48,71 @@ def test_hebrew_single_line_word_order():
 def test_arabic_single_line_word_order():
     lines, _ = _explode_lines("القط في الحقيبة", char_height=1.0, width=100.0)
     assert lines == [["الحقيبة", "في", "القط"]]
+
+
+@pytest.mark.parametrize("attachment", list(MTextEntityAlignment))
+@pytest.mark.parametrize(
+    "prefix,alignment", [("", None), (r"\pxql;", 0), (r"\pxqc;", 1), (r"\pxqr;", 2)]
+)
+@pytest.mark.parametrize(
+    "content,expected",
+    [
+        ("פרטי קורת בטון", ["בטון", "קורת", "פרטי"]),
+        ("פרטי קורת בטון (B-12)", ["בטון", "קורת", "פרטי", "(B-12)"]),
+        ("تفاصيل تسليح الجسر", ["الجسر", "تسليح", "تفاصيل"]),
+        ("تفاصيل الجسر 250 mm", ["الجسر", "تفاصيل", "250", "mm"]),
+    ],
+    ids=["hebrew", "mixed-hebrew", "arabic", "mixed-arabic"],
+)
+def test_rtl_attachment_point(attachment, prefix, alignment, content, expected):
+    width, height = 60, 2
+    texts, _ = _explode_entities(
+        prefix + content,
+        insert=(100, 50),
+        width=width,
+        char_height=height,
+        attachment_point=attachment,
+    )
+    texts.sort(key=lambda e: e.dxf.insert.x)
+    assert [e.dxf.text for e in texts] == expected
+    font = fonts.make_font(get_font_name(texts[0]), height)
+    offsets = [0.0]
+    for word in expected[:-1]:
+        offsets.append(offsets[-1] + font.text_width(word) + font.space_width())
+    line_width = offsets[-1] + font.text_width(expected[-1])
+    row, column = divmod(attachment - 1, 3)
+    if alignment is None:
+        alignment = column
+    left = 100 - column * width / 2 + alignment * (width - line_width) / 2
+    baseline = 50 - height + row * height / 2
+    for entity, offset in zip(texts, offsets):
+        assert entity.dxf.insert.x == pytest.approx(left + offset)
+        assert entity.dxf.insert.y == pytest.approx(baseline)
+
+
+@pytest.mark.parametrize(
+    "content,expected",
+    [
+        ("א\u200eב", ["א", "ב"]),
+        ("\u2067אב\u2069\u2067גד\u2069", ["אב", "גד"]),
+    ],
+    ids=["lrm", "adjacent-rtl-isolates"],
+)
+def test_control_only_runs_separate_rtl_runs_without_adding_width(content, expected):
+    texts, _ = _explode_entities(content, char_height=1, width=100)
+    texts.sort(key=lambda e: e.dxf.insert.x)
+    assert [e.dxf.text for e in texts] == expected
+    font = fonts.make_font(get_font_name(texts[0]), 1)
+    assert texts[0].dxf.insert.x == pytest.approx(0)
+    assert texts[1].dxf.insert.x == pytest.approx(font.text_width(expected[0]))
+
+
+def test_control_only_paragraph_preserves_blank_line_height():
+    def baselines(middle):
+        texts, _ = _explode_entities(f"א\\P{middle}\\Pב", char_height=1, width=100)
+        return [e.dxf.insert.y for e in texts]
+
+    assert baselines("\u2067\u2069") == pytest.approx(baselines(""))
 
 
 def test_rtl_wrapping_preserves_logical_line_membership():
@@ -372,20 +442,27 @@ def test_drawing_addon_hebrew_word_placement_and_logical_cell_passthrough():
 def test_mixed_direction_rigid_connection_bbox_covers_all_children():
     doc = ezdxf.new()
     msp = doc.modelspace()
-    mtext = msp.add_mtext("\u05d0A B", dxfattribs={"char_height": 1.0, "width": 100.0})
+    mtext = msp.add_mtext("A\u05d0 \u05d1", dxfattribs={"char_height": 1, "width": 100})
     layout = WordSizeDetector().layout_engine(mtext)
     layout.place()
-    for col in layout:
-        for para in col:
-            for line in para:
-                for cell in line.cells():
-                    if isinstance(cell, tl.RigidConnection):
-                        box = cell.bbox()
-                        for child in cell:
-                            if child.is_visible:
-                                child_box = child.bbox()
-                                assert box.extmin.x <= child_box.extmin.x + 1e-6
-                                assert box.extmax.x >= child_box.extmax.x - 1e-6
+    groups = [
+        cell
+        for col in layout
+        for para in col
+        for line in para
+        for cell in line.cells()
+        if isinstance(cell, tl.RigidConnection)
+    ]
+    assert len(groups) == 1
+    group = groups[0]
+    box = group.bbox()
+    # The other Hebrew word lies between the children.
+    assert box.size.x > group.total_width
+    for child in group:
+        if child.is_visible:
+            child_box = child.bbox()
+            assert box.extmin.x <= child_box.extmin.x + 1e-6
+            assert box.extmax.x >= child_box.extmax.x - 1e-6
 
 
 def test_rtl_inline_color_split_word_and_rigid_connection_location():
@@ -594,121 +671,135 @@ def test_plain_gap_between_independent_strokes():
     assert lines == [["تسليح", "الجسر", "تفاصيل"]]
 
 
-def test_rtl_word_wraps_with_latin_label_only_if_the_pair_fits():
-    def layout(width):
-        para = tl.Paragraph(width=width)
-        words = [tl.Text(3, 1) for _ in range(3)]
-        words[0].bidi_level = words[1].bidi_level = 1
-        para.append_content([words[0], tl.Space(1), words[1], tl.Space(1), words[2]])
-        para.distribute_content()
-        return [sum(isinstance(c, tl.Text) for c in line) for line in para]
-
-    assert layout(8) == [1, 2]
-    assert layout(6) == [1, 1, 1]
-    assert layout(11) == [3]
-
-
-def test_optional_harfbuzz_measures_arabic_without_changing_text():
-    pytest.importorskip("uharfbuzz")
-
-    def positions(use_harfbuzz, text="تفاصيل الجسر 250 mm"):
-        doc = ezdxf.new()
-        doc.styles.new("Test", dxfattribs={"font": "DejaVuSans.ttf"})
-        msp = doc.modelspace()
-        label = msp.add_mtext(
-            text,
-            dxfattribs={"style": "Test", "width": 100, "char_height": 3},
-        )
-        with MTextExplode(msp, use_harfbuzz=use_harfbuzz) as xp:
-            xp.explode(label)
-        return {e.dxf.text: e.dxf.insert.x for e in msp.query("TEXT")}
-
-    plain, shaped = positions(False), positions(True)
-    assert plain.keys() == shaped.keys() == {"تفاصيل", "الجسر", "250", "mm"}
-    assert 0 < shaped["تفاصيل"] < plain["تفاصيل"]
-    assert shaped["250"] < plain["250"]
-    assert shaped["mm"] - shaped["250"] == pytest.approx(plain["mm"] - plain["250"])
-
-    marked = "تَفَاصِيلُ التَّسْلِيحِ"
-    assert positions(True, marked) == positions(False, marked)
-
-
-def test_arabic_label_with_arabic_indic_measurement():
-    lines, _ = _explode_lines("عرض الجسر ٢٥٠ مم", char_height=3, width=95)
-    assert lines == [["مم", "٢٥٠", "الجسر", "عرض"]]
-
-
-def _arabic_example(content, enabled=True):
-    pytest.importorskip("uharfbuzz")
-    doc = ezdxf.new("R2018")
-    doc.styles.new("Demo", dxfattribs={"font": "DejaVuSans.ttf"})
-    msp = doc.modelspace()
-    label = msp.add_mtext(
-        content, dxfattribs={"style": "Demo", "char_height": 3, "width": 100}
-    )
-    with MTextExplode(msp, use_harfbuzz=True, arabic_presentation_forms=enabled) as xp:
-        xp.explode(label)
-    return doc
-
-
-def test_colored_arabic_forms_survive_round_trip(tmp_path):
-    path = tmp_path / "arabic.dxf"
-    _arabic_example(r"تف{\C1;اص}يل").saveas(path)
-    doc = ezdxf.readfile(path)
-    assert "EZDXF_ARABIC" in doc.appids
-    audit = doc.audit()
-    assert not audit.errors and not audit.fixes
-    parts = sorted(doc.modelspace().query("TEXT"), key=lambda t: -t.dxf.insert.x)
-    assert [p.dxf.text for p in parts] == [
-        "\ufe97\ufed4",
-        "\ufe8e\ufebb",
-        "\ufef4\ufede",
-    ]
-    assert parts[1].dxf.color == 1
-    assert [t.get_xdata("EZDXF_ARABIC")[0].value for t in parts] == ["تف", "اص", "يل"]
-    assert all(t.dxf.insert.y == pytest.approx(-3) for t in parts)
-
-
-@pytest.mark.parametrize("control,form", [("\u200d", "\ufeb4"), ("\u200c", "\ufeb2")])
-def test_arabic_joiner_intent_and_original_text(control, form):
-    word = f"تس{control}ليح"
-    doc = _arabic_example(word)
-    entity = doc.modelspace().query("TEXT")[0]
-    assert entity.dxf.text[1] == form
-    assert entity.get_xdata("EZDXF_ARABIC")[0].value == word
-    assert unicodedata.normalize("NFKC", entity.dxf.text) == "تسليح"
+@pytest.mark.parametrize("align", list(tl.ParagraphAlignment))
+@pytest.mark.parametrize(
+    "width,indent,expected",
+    [
+        (8, (0, 0, 0), [1, 2]),
+        (6, (0, 0, 0), [1, 1, 1]),
+        (11, (0, 0, 0), [3]),
+        (7, (0, 0, 0), [1, 2]),
+        (8, (0, 2, 0), [2, 1]),
+    ],
+)
+def test_rtl_word_wraps_with_latin_label_only_if_the_pair_fits(
+    align, width, indent, expected
+):
+    para = tl.Paragraph(width=width, indent=indent, align=align)
+    words = [tl.Text(3, 1) for _ in range(3)]
+    words[0].bidi_level = words[1].bidi_level = 1
+    para.append_content([words[0], tl.Space(1), words[1], tl.Space(1), words[2]])
+    para.distribute_content()
+    assert [sum(isinstance(c, tl.Text) for c in line) for line in para] == expected
 
 
 @pytest.mark.parametrize(
-    "source",
-    [
-        "تسليح الجسر 250 mm",
-        "שלום עולם",
-        "Beam B-12",
-        r"ل{\C1;ا}",
-        r"تَف{\C1;اص}يل",
-        r"تف{\H1.3x;اص}يل",
-        r"تف\~اصيل",
-    ],
+    "split_rtl,split_label", [(True, False), (False, True), (True, True)]
 )
-def test_arabic_forms_leave_other_or_unsupported_runs_unchanged(source):
-    expected = _arabic_example(source, enabled=False)
-    actual = _arabic_example(source)
-    assert "EZDXF_ARABIC" not in actual.appids
+def test_inline_style_splits_do_not_change_rtl_wrapping(split_rtl, split_label):
+    def word(level, split):
+        parts = [tl.Text(1, 1), tl.NonBreakingSpace(0, max_width=0), tl.Text(2, 1)]
+        if not split:
+            parts = [tl.Text(3, 1)]
+        for part in parts:
+            part.bidi_level = level
+        return parts
 
-    def content(doc):
-        return [
-            (t.dxf.text, t.dxf.color, t.dxf.insert)
-            for t in doc.modelspace().query("TEXT")
+    para = tl.Paragraph(width=8)
+    para.append_content(
+        [
+            *word(1, False),
+            tl.Space(1),
+            *word(1, split_rtl),
+            tl.Space(1),
+            *word(0, split_label),
         ]
+    )
+    para.distribute_content()
+    assert [line.total_width for line in para] == [3, 7]
 
-    assert content(actual) == content(expected)
+
+@pytest.mark.parametrize("line_type", [tl.CenterLine, tl.RightLine])
+def test_exact_fit_preserves_ltr_no_tab_line_behavior(line_type):
+    line = line_type(6)
+    assert line.append(tl.Text(3, 1)) == tl.AppendType.SUCCESS
+    assert line.append(tl.Text(3, 1)) == tl.AppendType.FAIL
 
 
-def test_arabic_forms_are_opt_in():
-    doc = _arabic_example(r"تف{\C1;اص}يل", enabled=False)
-    assert "EZDXF_ARABIC" not in doc.appids
-    assert {t.dxf.text for t in doc.modelspace()} == {"تف", "اص", "يل"}
+def test_arabic_label_with_arabic_indic_measurement():
+    # AR04 in create_mtext_rtl_examples.py
+    lines, _ = _explode_lines(
+        "عرض الجسر ٢٥٠ مم", char_height=3, width=95, font="DejaVuSans.ttf"
+    )
+    assert lines == [["مم", "٢٥٠", "الجسر", "عرض"]]
+
+
+@pytest.mark.parametrize(
+    "content,expected",
+    [
+        ("عرض الجسر 250 مم", ["الجسر", "عرض", "250", "مم"]),
+        ("منسوب الطابق +3.25 m", ["الطابق", "منسوب", "+3.25", "m"]),
+        ("تباعد القضبان ١٢٫٥ سم", ["سم", "١٢٫٥", "القضبان", "تباعد"]),
+        ("تس\u200dليح الجسر", ["الجسر", "تس\u200dليح"]),
+        ("تس\u200cليح الجسر", ["الجسر", "تس\u200cليح"]),
+        (
+            "عرض المقطع 250 mm وارتفاعه 500 mm",
+            ["المقطع", "عرض", "250", "mm", "وارتفاعه", "500", "mm"],
+        ),
+    ],
+    ids=["AR03", "AR07", "AR08", "AR13", "AR14", "AR20"],
+)
+def test_autocad_arabic_word_order(content, expected):
+    lines, _ = _explode_lines(content, char_height=3, width=95, font="DejaVuSans.ttf")
+    assert lines == [expected]
+
+
+@pytest.mark.parametrize(
+    "content,expected,red",
+    [
+        (r"تف{\C1;اص}يل الجسر", ["الجسر", "يل", "اص", "تف"], "اص"),
+        (r"تفاصيل {\C1;تسليح} الجسر", ["الجسر", "تسليح", "تفاصيل"], "تسليح"),
+    ],
+    ids=["AR15", "AR16"],
+)
+def test_autocad_arabic_color_changes(content, expected, red):
+    texts, _ = _explode_entities(
+        content, char_height=3, width=95, font="DejaVuSans.ttf"
+    )
+    texts.sort(key=lambda e: e.dxf.insert.x)
+    assert [e.dxf.text for e in texts] == expected
+    assert [e.dxf.text for e in texts if e.dxf.color == 1] == [red]
+
+
+def test_ar17_arabic_tab_fields():
+    texts, _ = _explode_entities(
+        "الجسر\tعرض المقطع", char_height=3, width=95, font="DejaVuSans.ttf"
+    )
+    texts.sort(key=lambda e: e.dxf.insert.x)
+    assert [e.dxf.text for e in texts] == ["الجسر", "المقطع", "عرض"]
+    # The first word extends past the first default tab stop at 12.
+    assert texts[1].dxf.insert.x == pytest.approx(24)
+
+
+def test_ar18_arabic_stacked_fraction():
+    texts, dividers = _explode_entities(
+        r"مقياس الرسم \S1/2;", char_height=3, width=95, font="DejaVuSans.ttf"
+    )
+    positions = {e.dxf.text: e.dxf.insert for e in texts}
+    assert positions["الرسم"].x < positions["مقياس"].x < positions["1"].x
+    assert positions["1"].x == pytest.approx(positions["2"].x)
+    assert len(dividers) == 1
+    assert positions["1"].y > dividers[0].dxf.start.y > positions["2"].y
+
+
+def test_ar19_arabic_right_aligned_measurement():
+    texts, _ = _explode_entities(
+        r"\pxqr;تسليح الجسر 250 mm", char_height=3, width=95, font="DejaVuSans.ttf"
+    )
+    texts.sort(key=lambda e: e.dxf.insert.x)
+    assert [e.dxf.text for e in texts] == ["الجسر", "تسليح", "250", "mm"]
+    font = fonts.make_font("DejaVuSans.ttf", 3)
+    assert texts[-1].dxf.insert.x + font.text_width("mm") == pytest.approx(95)
 
 
 if __name__ == "__main__":

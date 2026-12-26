@@ -24,7 +24,7 @@
 		- {{pr 1439}}
 	- BUGFIX: Detect circle overlap with boxes whose corners lie outside
 		- {{pr 1443}}
-	- CHANGE: `RigidConnection.bbox()` now unions the placed bounding boxes of all visible child cells instead of only the first/last cell
+	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
 	- NEW: Support RTL and bidirectional word placement in `MTextExplode` and horizontal MTEXT layout (UAX #9 with Unicode 16.0.0 bracket/mirroring tables)
 		- {{issue 1259}}
 		- Uses an LTR paragraph base and treats ASCII digits as LTR for MTEXT layout. Tabs retain segment boundaries without a tab stop.

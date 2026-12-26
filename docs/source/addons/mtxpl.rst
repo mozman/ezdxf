@@ -51,6 +51,8 @@ There are also many limitations:
       RTL words. A tab without a stop acts as a space and keeps its segment boundary.
    -  The CAD application orders and shapes the glyphs in each TEXT entity.
       Separate entities cannot share Arabic joining or ligatures.
+   -  The layout measures isolated Arabic glyphs. This can increase the space
+      between words and change the line breaks.
    -  The layout removes explicit bidi controls from active paragraphs.
       It keeps the shaping joiners ``ZWJ`` and ``ZWNJ``.
    -  Direction marks alone do not activate this layout. The same applies to
@@ -65,41 +67,7 @@ There are also many limitations:
    but not precisely. This behavior maybe will improve in the future.
 -  FIELDS are not evaluated by *ezdxf*.
 
-The default font metrics use isolated glyphs. This can increase the space
-between Arabic words and change the line breaks. Install ``ezdxf[rtl]`` and
-set ``use_harfbuzz=True`` to measure connected Arabic glyphs in TrueType fonts.
-Words with combining marks keep the default width to reduce the risk of
-overlap. This option changes the advances only. The CAD application still renders
-the original text. The drawing add-on and the text size tools use their
-existing metrics.
-
-Arabic joining across TEXT entities
------------------------------------
-
-A color change inside an Arabic word can split it into multiple TEXT entities.
-The CAD application shapes each entity separately. To keep the contextual
-letter forms, install ``ezdxf[rtl]`` and use this option.
-
-.. code-block:: python
-
-    with MTextExplode(msp, arabic_presentation_forms=True) as xpl:
-        xpl.explode(mtext)
-
-This option enables HarfBuzz measurements. It also converts eligible Arabic
-fragments to Unicode presentation forms. It handles explicit joiners and
-non-joiners in Arabic words. It does not change ordinary unsplit words.
-
-The visible TEXT string can differ from the input. This affects search and
-editing. The first group code 1000 in ``EZDXF_ARABIC`` XDATA stores the
-original fragment, including any joiners. It records the text at export time.
-Later edits do not update the stored value.
-
-Use the same TrueType font for export and display. The tool keeps the
-original fragments if the font has no reversible forms or the sizes differ.
-The same fallback applies to combining marks and ligatures that cross style
-boundaries. A single lam-alef glyph cannot have two TEXT colors.
-
-.. autoclass:: ezdxf.addons.MTextExplode(layout, doc=None, spacing_factor = 1.0, *, use_harfbuzz=False, arabic_presentation_forms=False)
+.. autoclass:: ezdxf.addons.MTextExplode(layout, doc=None, spacing_factor = 1.0)
 
     .. automethod:: explode
 

@@ -315,6 +315,7 @@ class Box(abc.ABC):
 
 class Cell(Box):  # ABC
     is_visible = False
+    _is_bidi_whitespace = False
     bidi_level: int = 0
 
     def place(self, x: float, y: float):
@@ -332,6 +333,7 @@ class Cell(Box):  # ABC
 
 
 class Glue(Cell):  # ABC
+    _is_bidi_whitespace = True
     EMPTY: tuple = tuple()
 
     def __init__(
@@ -383,6 +385,19 @@ class NonBreakingSpace(Glue):
 
 class Tabulator(Glue):
     pass
+
+
+class _BidiControl(Glue):
+    """Keep a control-only run in its word until line reordering."""
+
+    def __init__(self, level: int, controls: str):
+        super().__init__(width=0, max_width=0)
+        self.bidi_level = level
+        # L1 resets trailing isolates and formatting codes, but directional
+        # marks (LRM, RLM and ALM) have strong types.
+        self._is_bidi_whitespace = not any(
+            ch in "\u200e\u200f\u061c" for ch in controls
+        )
 
 
 class ContentCell(Cell):  # ABC
@@ -699,7 +714,7 @@ class Fraction(ContentCell):
 
 _content = (Text, Fraction)
 _glue = (Space, NonBreakingSpace, Tabulator)
-_no_break = (Text, NonBreakingSpace)
+_no_break = (Text, NonBreakingSpace, _BidiControl)
 
 
 def normalize_cells(cells: Iterable[Cell]) -> list[Cell]:
@@ -941,6 +956,29 @@ class Paragraph(Container):
         indent += self._indent_first if first else self._indent_left
         return self.content_width - indent
 
+    def _autocad_keep_rtl_word_with_label(
+        self, line: AbstractLine, cells: list[Cell], index: int
+    ) -> bool:
+        """AutoCAD horizontal MTEXT behaviour, not UAX #9.
+
+        Move the last RTL word with its LTR label if both fit on the next
+        line. See AR_WRAP, HE_WRAP and AR_JUSTIFY in create_mtext_rtl_examples.py.
+        """
+        if not (
+            _is_word_at_level(cells[index], 1)
+            and line.has_content
+            and index + 2 < len(cells)
+            and isinstance(cells[index - 1], Space)
+            and isinstance(cells[index + 1], Space)
+            and _is_word_at_level(cells[index + 2], 0)
+        ):
+            return False
+        pair_width = content_width(cells[index : index + 3])
+        return (
+            line.total_width + pair_width > line.line_width
+            and pair_width <= self.line_width(first=False)
+        )
+
     def place_content(self):
         x, y = self.final_location()
         x += self.left_margin
@@ -1031,24 +1069,10 @@ class Paragraph(Container):
             while index < count:
                 # core loop of paragraph processing and the whole layout engine:
                 cell = cells[index]
-                # AutoCAD keeps the last RTL word with a following LTR
-                # label if the pair fits on a fresh line.
-                if (
-                    cell.bidi_level == 1
-                    and line.has_content
-                    and index + 2 < count
-                    and isinstance(cells[index - 1], Space)
-                    and isinstance(cells[index + 1], Space)
-                    and isinstance(cells[index + 2], Text)
-                    and cells[index + 2].bidi_level == 0
+                if _cell_has_bidi(cell) and self._autocad_keep_rtl_word_with_label(
+                    line, cells, index
                 ):
-                    pair_width = content_width(cells[index : index + 3])
-                    if (
-                        line.line_width - line.total_width
-                        < pair_width
-                        <= line.line_width
-                    ):
-                        break
+                    break
                 if isinstance(cell, Tabulator) and has_tab_support:
                     append_state = line.append_with_tab(
                         # a tabulator cell has always a following cell,
@@ -1421,6 +1445,22 @@ class RigidConnection(ContentCell):
         )
 
 
+def _is_word_at_level(cell: Cell, level: int) -> bool:
+    if isinstance(cell, RigidConnection):
+        # Inline formatting can split a word into multiple text cells.
+        parts = [part for part in cell if part.is_visible]
+        return bool(parts) and all(
+            isinstance(part, Text) and part.bidi_level == level for part in parts
+        )
+    return isinstance(cell, Text) and cell.bidi_level == level
+
+
+def _cell_has_bidi(cell: Cell) -> bool:
+    if isinstance(cell, RigidConnection):
+        return any(c.bidi_level != 0 for c in cell)
+    return cell.bidi_level != 0
+
+
 def group_non_breakable_cells(cells: list[Cell]) -> list[Cell]:
     def append_rigid_content(s: int, e: int):
         _rigid_content = cells[s:e]
@@ -1509,10 +1549,7 @@ class AbstractLine(ContentCell):  # ABC
         ``RigidConnection``) before appending the cell to a line.
         """
         if not self._has_bidi_cells:
-            if isinstance(cell, RigidConnection):
-                self._has_bidi_cells = any(c.bidi_level != 0 for c in cell)
-            elif cell.bidi_level != 0:
-                self._has_bidi_cells = True
+            self._has_bidi_cells = _cell_has_bidi(cell)
 
     def _has_bidi(self) -> bool:
         return self._has_bidi_cells
@@ -1544,7 +1581,7 @@ class AbstractLine(ContentCell):  # ABC
         result: list[tuple[Cell, float]] = []
         for start_offset, span_cells in spans:
             levels = [c.bidi_level for c in span_cells]
-            is_ws = [isinstance(c, Glue) for c in span_cells]
+            is_ws = [c._is_bidi_whitespace for c in span_cells]
             order = _bidi.reorder_visual_indices(
                 levels,
                 is_ws,
@@ -1824,7 +1861,11 @@ class NoTabLine(AbstractLine):
         if isinstance(cell, Tabulator):
             cell = cell.to_space()
         width = cell.total_width
-        if self._current_offset + width < self.line_width:
+        end = self._current_offset + width
+        # Match LeftLine for bidi lines. Keep the strict LTR fit test.
+        if end < self.line_width or (
+            end == self.line_width and (self._has_bidi() or _cell_has_bidi(cell))
+        ):
             self._track_bidi_cell(cell)
             self._cells.append(LineCell(cell, self._current_offset, False))
             self._current_offset += width
