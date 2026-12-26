@@ -1,10 +1,17 @@
 # Copyright (c) 2020, Manfred Moitzi
 # License: MIT License
+from typing import Iterable
 import pytest
 import ezdxf
-from ezdxf.render.trace import TraceBuilder, LinearTrace, CurvedTrace
+from ezdxf import bbox
+from ezdxf.render.trace import (
+    MIN_MITER_RATIO,
+    TraceBuilder,
+    LinearTrace,
+    CurvedTrace,
+)
 from ezdxf.entities import LWPolyline
-from ezdxf.math import BSpline, Vec2, BoundingBox, close_vectors
+from ezdxf.math import BSpline, UVec, Vec2, BoundingBox, close_vectors
 
 
 def test_trace_builder_init():
@@ -191,7 +198,7 @@ def test_nearly_vertical_parallel_lines_in_linear_trace_builder():
     assert bbox.extmin.y > -100
 
 
-def linear_trace(stations) -> LinearTrace:
+def linear_trace(stations: Iterable[tuple[UVec, float, float]]) -> LinearTrace:
     trace = LinearTrace()
     for point, start_width, end_width in stations:
         trace.add_station(point, start_width, end_width)
@@ -239,7 +246,7 @@ class TestWidthStepAtJoint:
         assert close_vectors(face, [(0, 0.5), (0, -0.5), (10, -0.5), (10, 0.5)])
 
     @pytest.mark.parametrize("angle", [43, -43])
-    def test_big_step_has_no_miter_up_to_45_degrees(self, angle):
+    def test_big_step_has_no_miter_below_45_degrees(self, angle):
         end = Vec2(10, 0) + Vec2.from_deg_angle(angle, 5)
         trace = linear_trace([((0, 0), 0.7, 0.7), ((10, 0), 1, 1), (end, 0, 0)])
         shaft, _ = trace.faces()
@@ -262,6 +269,31 @@ class TestWidthStepAtJoint:
         assert shaft[3].isclose(head[0])
         assert shaft[2].y == pytest.approx(-0.1)
         assert shaft[3].y == pytest.approx(0.1)
+
+    @pytest.mark.parametrize("direction", range(0, 360, 15))
+    @pytest.mark.parametrize("angle", [45, -45])
+    def test_big_step_has_a_miter_at_exact_45_degrees(self, direction, angle):
+        start = Vec2.from_deg_angle(direction, -10)
+        end = Vec2.from_deg_angle(direction + angle, 5)
+        trace = linear_trace([(start, 0.7, 0.7), ((0, 0), 1, 1), (end, 0, 0)])
+        shaft, head = trace.faces()
+        assert shaft[2].isclose(head[1])
+        assert shaft[3].isclose(head[0])
+
+    def test_exact_width_ratio_has_no_miter(self):
+        end = Vec2(10, 0) + Vec2.from_deg_angle(30, 5)
+        width = MIN_MITER_RATIO
+        trace = linear_trace([((0, 0), width, width), ((10, 0), 1, 1), (end, 0, 0)])
+        shaft, _ = trace.faces()
+        assert close_vectors(shaft[2:], [(10, -width / 2), (10, width / 2)])
+
+    def test_next_bigger_width_ratio_has_a_miter(self):
+        end = Vec2(10, 0) + Vec2.from_deg_angle(30, 5)
+        width = MIN_MITER_RATIO + 1e-12
+        trace = linear_trace([((0, 0), width, width), ((10, 0), 1, 1), (end, 0, 0)])
+        shaft, head = trace.faces()
+        assert shaft[2].isclose(head[1])
+        assert shaft[3].isclose(head[0])
 
     def test_closing_joint(self):
         # The path starts and ends in the middle of the bottom edge:
@@ -310,6 +342,35 @@ class TestHairlines:
     def test_trace_with_width(self):
         trace = linear_trace([((0, 0), 1, 0), ((5, 0), 0, 1), ((9, 0), 0, 0)])
         assert list(trace.hairlines()) == []
+
+    def test_small_width_at_large_coordinates(self):
+        trace = linear_trace(
+            [((1e8 + x, 1e8), 0.01, 0.01) for x in (0, 10, 20)],
+        )
+        assert list(trace.hairlines()) == []
+
+    def test_small_width_of_an_arc_at_large_coordinates(self):
+        polyline = LWPolyline()
+        polyline.set_points([(1e8, 1e8, 0.01, 0.01, 1), (1e8 + 10, 1e8)])
+        assert list(TraceBuilder.from_polyline(polyline).hairlines()) == []
+
+    def test_segment_without_width_at_large_coordinates(self):
+        # The widths shrink to 0 at (3, 1) and grow from 0 at (7, 2):
+        points = [(0, 0, 1, 0), (3, 1, 0, 0), (7, 2, 0, 1), (9, 7, 0, 0)]
+        trace = linear_trace(
+            [((1e8 + x, 1e8 + y), start, end) for x, y, start, end in points]
+        )
+        lines = list(trace.hairlines())
+        assert len(lines) == 1
+        assert close_vectors(lines[0], [(1e8 + 3, 1e8 + 1), (1e8 + 7, 1e8 + 2)])
+
+
+def test_bounding_box_includes_the_arrow_head():
+    arrow = LWPolyline()
+    arrow.set_points([(0, 0, 0, 0), (10, 0, 1, 0), (13, 0, 0, 0)])
+    extents = bbox.extents([arrow])
+    assert extents.extmin.isclose((0, -0.5))
+    assert extents.extmax.isclose((13, 0.5))
 
 
 if __name__ == "__main__":

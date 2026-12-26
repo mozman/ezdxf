@@ -41,11 +41,12 @@ LinearStation = namedtuple("LinearStation", ("vertex", "start_width", "end_width
 
 CurveStation = namedtuple("CurveStation", ("vertex0", "vertex1"))
 
-# Two segments with different widths at the joint require at least this change of
-# direction to get a miter.
+# The following two limits are temporary, until the refactoring of this module, #1352.
+# Segments with different widths get a miter at a joint only when the bend angle is
+# equal to or larger than this value.
 MIN_MITER_ANGLE = math.pi / 4
-# The smaller width has to be larger than this part of the larger width to get a miter
-# at any angle. Square ends would leave a hole at the inner side of the bend.
+# The smaller width has to be larger than this fraction of the larger width to get a
+# miter at any angle. Square ends would leave a hole at the inner side of the bend.
 MIN_MITER_RATIO = math.cos(MIN_MITER_ANGLE)
 
 Face: TypeAlias = Tuple[Vec2, Vec2, Vec2, Vec2]
@@ -85,16 +86,23 @@ class AbstractTrace:
         contour.extend(reversed(list(merge(backward_contour))))
         return contour
 
+    @abstractmethod
+    def _centerline(self) -> Iterable[tuple[Vec2, Vec2, bool]]:
+        """Yields the start point and the end point of each segment and ``True`` if
+        the segment does not have a width.
+        """
+        pass
+
     def hairlines(self) -> Iterable[Sequence[Vec2]]:
         """Yields the parts of the trace without a width as polylines. The faces of
         these parts do not have an area. (internal API)
         """
         line: list[Vec2] = []
-        for up1, down1, down2, up2 in self.faces():
-            if up1.isclose(down1) and up2.isclose(down2):
+        for start, end, is_hairline in self._centerline():
+            if is_hairline:
                 if not line:
-                    line.append(up1)
-                line.append(up2)
+                    line.append(start)
+                line.append(end)
             elif line:
                 yield line
                 line = []
@@ -186,6 +194,12 @@ class LinearTrace(AbstractTrace):
             stations.pop()
         stations.append(LinearStation(point, float(start_width), float(end_width)))
 
+    def _centerline(self) -> Iterable[tuple[Vec2, Vec2, bool]]:
+        # The face vertices are not exact enough at large coordinates, use the widths:
+        for station, next_station in zip(self._stations, self._stations[1:]):
+            width = max(abs(station.start_width), abs(station.end_width))
+            yield station.vertex, next_station.vertex, width <= self.abs_tol
+
     def faces(self) -> Iterable[Face]:
         """Yields all faces as 4-tuples of :class:`~ezdxf.math.Vec2` objects.
 
@@ -231,8 +245,8 @@ class LinearTrace(AbstractTrace):
                 return default
 
         def has_miter(segment: int, next_segment: int) -> bool:
-            """Returns ``False`` if the width changes in steps at the joint and the
-            offset rays do not define a useful corner, e.g. the head of an arrow.
+            """Returns ``False`` if the width changes abruptly at the joint and
+            the offset rays do not define a useful corner, e.g. the head of an arrow.
             """
             end_width = stations[segment].end_width
             start_width = stations[next_segment].start_width
@@ -249,7 +263,9 @@ class LinearTrace(AbstractTrace):
             next_direction = (
                 stations[next_segment + 1].vertex - stations[next_segment].vertex
             )
-            return direction.angle_between(next_direction) > MIN_MITER_ANGLE
+            # The tolerance includes all bends of exact 45 degrees:
+            angle = direction.angle_between(next_direction)
+            return angle > MIN_MITER_ANGLE - 1e-6
 
         # Path has to be explicit closed by vertices:
         is_closed = stations[0].vertex.isclose(stations[-1].vertex)
@@ -444,6 +460,19 @@ class CurvedTrace(AbstractTrace):
         else:
             normal = normal.normalize(width / 2)
         self._stations.append(CurveStation(point + normal, point - normal))
+
+    def _centerline(self) -> Iterable[tuple[Vec2, Vec2, bool]]:
+        # Both vertices of a station without a width are equal. The default relative
+        # tolerance is too big for small widths at large coordinates.
+        def has_width(station: CurveStation) -> bool:
+            return not station.vertex0.isclose(station.vertex1, rel_tol=0.0)
+
+        for station, next_station in zip(self._stations, self._stations[1:]):
+            yield (
+                station.vertex0.lerp(station.vertex1),
+                next_station.vertex0.lerp(next_station.vertex1),
+                not (has_width(station) or has_width(next_station)),
+            )
 
     def faces(self) -> Iterable[Face]:
         """Yields all faces as 4-tuples of :class:`~ezdxf.math.Vec2` objects."""

@@ -238,7 +238,7 @@ def test_segments_without_width_keep_the_elevation(msp, path_backend):
         ARROW, dxfattribs={"extrusion": (1, 0, 0), "elevation": 7}
     )
     shaft, _ = draw_arrow(path_backend, arrow)
-    assert shaft[1].start.isclose((7, 0))
+    assert shaft[1].start.isclose((7, 0, 0))
 
 
 def test_polyline_3d_basic(msp, basic):
