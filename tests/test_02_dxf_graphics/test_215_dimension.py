@@ -375,3 +375,49 @@ def test_audit_fake_dimensional_constraints(doc):
     auditor = doc.audit()
     assert len(auditor.fixes) == 0
     assert dim.dimension.is_alive is True, "dimensional constraint should be preserved"
+
+
+@pytest.mark.parametrize("extrusion", [(0, 0, -1), (0, -1, 0), (0, 1, 1), (2, 3, 4)])
+class TestMeasurementOfTiltedDimensions:
+    # DXF definition points are WCS points, angles are located in the OCS
+
+    @pytest.mark.parametrize("angle, expected", [(0, 3), (90, 4)])
+    def test_linear_dimension(self, extrusion, angle, expected):
+        ocs = OCS(extrusion)
+        dim = Dimension.new(
+            dxfattribs={
+                "dimtype": 32,
+                "defpoint2": ocs.to_wcs((7, -2, 3)),
+                "defpoint3": ocs.to_wcs((10, 2, 3)),
+                "angle": angle,
+                "extrusion": extrusion,
+            }
+        )
+        assert dim.get_measurement() == pytest.approx(expected)
+
+    def test_angular_dimension_from_2_lines(self, extrusion):
+        ocs = OCS(extrusion)
+        dim = Dimension.new(
+            dxfattribs={
+                "dimtype": 34,
+                "defpoint2": ocs.to_wcs((1, 1, 3)),
+                "defpoint3": ocs.to_wcs((6, 1, 3)),
+                "defpoint4": ocs.to_wcs((1, 1, 3)),
+                "defpoint": ocs.to_wcs((4, 5, 3)),
+                "extrusion": extrusion,
+            }
+        )
+        assert dim.get_measurement() == pytest.approx(53.130102)
+
+    def test_angular_dimension_from_3_points(self, extrusion):
+        ocs = OCS(extrusion)
+        dim = Dimension.new(
+            dxfattribs={
+                "dimtype": 37,
+                "defpoint4": ocs.to_wcs((1, 1, 3)),  # center
+                "defpoint2": ocs.to_wcs((6, 1, 3)),
+                "defpoint3": ocs.to_wcs((4, 5, 3)),
+                "extrusion": extrusion,
+            }
+        )
+        assert dim.get_measurement() == pytest.approx(53.130102)
