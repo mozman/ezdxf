@@ -51,6 +51,17 @@ of another change.
 Use `Vec2`/`Vec3` operators, methods and properties (`a + b`, `a - b`, `a * s`,
 `v.is_finite`) instead of rebuilding vectors from `.x`, `.y` and `.z`
 components. Component arithmetic bypasses the Cython fast paths.
+Read `notes/policies/policy_vector_operators.md` for the full policy.
+
+## NumPy usage
+
+Use NumPy only for real `ndarray` consumers and bulk array operations. Do not
+convert vectors or small point sets to NumPy arrays only to vectorize a loop.
+Use `as_vec2_list()` / `as_vec3_list()` for arbitrary point iterables and
+`as_vec2_array()` / `as_vec3_array()` only where an `ndarray` is required.
+Do not silence overflow warnings with `np.errstate()` on Cython paths, and keep
+the pure-Python fallback correct and warning-clean (`EZDXF_DISABLE_C_EXT=1`).
+Read `notes/policies/policy_numpy_usage.md` for the full policy.
 
 ## Docstrings
 
