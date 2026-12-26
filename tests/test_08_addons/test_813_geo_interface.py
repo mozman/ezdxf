@@ -423,6 +423,18 @@ def test_polygon_with_holes_to_dxf_polygon(dxftype, polygon):
     assert p.vertices == Vec3.list(HOLE2)
 
 
+@pytest.mark.parametrize(
+    "polygon", [geo.PolygonConversion.HATCH, geo.PolygonConversion.MPOLYGON]
+)
+def test_polygon_heights_are_not_bulges(polygon):
+    hole = [(x, y, 1) for x, y in HOLE1]
+    mapping = {"type": "Polygon", "coordinates": [EXTERIOR_Z, hole]}
+    (entity,) = geo.dxf_entities(mapping, polygon=polygon)
+
+    assert entity.paths[0].vertices == [(x, y, 0) for x, y in EXTERIOR]
+    assert entity.paths[1].vertices == [(x, y, 0) for x, y in HOLE1]
+
+
 def test_mpolygon_supports_fill_and_border_color():
     attribs = {"color": 2, "fill_color": 3}
     mpolygon = cast(

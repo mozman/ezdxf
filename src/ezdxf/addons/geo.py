@@ -504,11 +504,11 @@ class GeoProxy:
             dxf_polygon = cast(DXFPolygon, factory.new(dxftype, dxfattribs=dxfattribs))
             dxf_polygon.dxf.hatch_style = const.HATCH_STYLE_OUTERMOST
             dxf_polygon.paths.add_polyline_path(
-                exterior, flags=const.BOUNDARY_PATH_EXTERNAL
+                ((v.x, v.y) for v in exterior), flags=const.BOUNDARY_PATH_EXTERNAL
             )
             for hole in holes:
                 dxf_polygon.paths.add_polyline_path(
-                    hole, flags=const.BOUNDARY_PATH_OUTERMOST
+                    ((v.x, v.y) for v in hole), flags=const.BOUNDARY_PATH_OUTERMOST
                 )
             return dxf_polygon
 
