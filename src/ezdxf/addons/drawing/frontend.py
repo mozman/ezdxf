@@ -865,6 +865,11 @@ class UniversalFrontend:
             trace = TraceBuilder.from_polyline(
                 entity, segments=self.config.circle_approximation_count // 2
             )
+            # A polygon without an area is not visible, draw segments without a width
+            # as lines:
+            for line in trace.hairlines():
+                points = ocs.points_to_wcs(Vec3(v.x, v.y, elevation) for v in line)
+                self.pipeline.draw_path(from_vertices(points), properties)
             for polygon in trace.polygons():  # polygon is a sequence of Vec2()
                 if len(polygon) < 3:
                     continue

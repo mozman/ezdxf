@@ -207,6 +207,44 @@ def test_banded_polyline_2d(msp, basic):
     assert result[0][0] == "filled_polygon"
 
 
+def draw_arrow(frontend, arrow):
+    frontend.draw_entity(arrow, Properties())
+    return get_result(frontend)
+
+
+ARROW = [(0, 0, 0, 0), (10, 0, 1, 0), (13, 0, 0, 0)]
+
+
+def test_segments_without_width_are_lines(msp, path_backend):
+    """The shaft of an arrow was not visible, #1352."""
+    arrow = msp.add_lwpolyline(ARROW)
+    shaft, head = draw_arrow(path_backend, arrow)
+    assert shaft[0] == "path"
+    assert shaft[1].start.isclose((0, 0))
+    assert shaft[1].end.isclose((10, 0))
+    assert head[0] == "filled_polygon"
+
+
+def test_2d_polyline_segments_without_width_are_lines_in_wcs(msp, path_backend):
+    arrow = msp.add_polyline2d(
+        ARROW, format="xyse", dxfattribs={"extrusion": (0, 0, -1)}
+    )
+    shaft, head = draw_arrow(path_backend, arrow)
+    assert shaft[0] == "path"
+    assert shaft[1].start.isclose((0, 0))
+    assert shaft[1].end.isclose((-10, 0))
+    assert head[0] == "filled_polygon"
+
+
+def test_segments_without_width_keep_the_elevation(msp, path_backend):
+    # the elevation is the x-coordinate in WCS
+    arrow = msp.add_lwpolyline(
+        ARROW, dxfattribs={"extrusion": (1, 0, 0), "elevation": 7}
+    )
+    shaft, _ = draw_arrow(path_backend, arrow)
+    assert shaft[1].start.isclose((7, 0, 0))
+
+
 def test_polyline_3d_basic(msp, basic):
     msp.add_polyline3d([(0, 0, 0), (1, 0, 1), (2, 0, 5)])
     basic.draw_entities(msp)
