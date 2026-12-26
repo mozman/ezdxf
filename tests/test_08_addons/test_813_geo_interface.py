@@ -576,6 +576,23 @@ class TestFeatureWithoutGeometry:
         assert features[0]["geometry"]["type"] == "Point"
 
 
+@pytest.mark.parametrize("places", [2, 9])
+def test_places_are_used_for_all_types(places):
+    point = {"type": "Point", "coordinates": Vec3(9.123456789012, 47.123456789012)}
+    expected = (round(9.123456789012, places), round(47.123456789012, places))
+    feature = {"type": "Feature", "properties": {}, "geometry": point}
+    features = {"type": "FeatureCollection", "features": [feature]}
+    geometries = {"type": "GeometryCollection", "geometries": [point]}
+
+    def export(mapping):
+        return geo.GeoProxy(mapping, places=places).__geo_interface__
+
+    assert export(point)["coordinates"] == expected
+    assert export(feature)["geometry"]["coordinates"] == expected
+    assert export(features)["features"][0]["geometry"]["coordinates"] == expected
+    assert export(geometries)["geometries"][0]["coordinates"] == expected
+
+
 def test_polygon_from_hatch_hole_in_hole():
     hatch = factory.new("HATCH")
     paths = hatch.paths
