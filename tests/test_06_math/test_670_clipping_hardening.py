@@ -334,6 +334,66 @@ class TestAbsoluteTolerances:
             (Vec2(0, 1.5), Vec2(3, 1.5))
         ]
 
+    def test_convex_tolerance_huge_line_endpoints(self):
+        clipper = ConvexClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=1.0)
+        result = clipper.clip_line(Vec2(-1e308, -1e308), Vec2(1e308, 1e308))
+        assert len(result) == 1
+        assert result[0][0].isclose((-1, -1), abs_tol=1e-12)
+        assert result[0][1].isclose((3, 3), abs_tol=1e-12)
+        small = ConvexClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=0.1)
+        result = small.clip_line(Vec2(-1e12, -1e12), Vec2(1e12, 1e12))
+        assert len(result) == 1
+        assert result[0][0].isclose((-0.1, -0.1), abs_tol=1e-12)
+        assert result[0][1].isclose((2.1, 2.1), abs_tol=1e-12)
+
+    def test_clipping_rect_and_convex_tolerance_consistency(self):
+        convex = ConvexClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=0.1)
+        rect = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=0.1)
+        start = Vec2(-1e12, -1e12)
+        end = Vec2(1e12, 1e12)
+        convex_result = convex.clip_line(start, end)
+        rect_result = rect.clip_line(start, end)
+        assert len(convex_result) == len(rect_result) == 1
+        expected_segment = ((-0.1, -0.1), (2.1, 2.1))
+        for index, expected in enumerate(expected_segment):
+            assert convex_result[0][index].isclose(expected, abs_tol=1e-12)
+            assert rect_result[0][index].isclose(expected, abs_tol=1e-12)
+
+    def test_concave_tolerance_huge_line_endpoints(self):
+        clipper = ConcaveClippingPolygon2d(
+            [(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=1.0
+        )
+        for extent in (1e20, 1e200, 1e308):
+            result = clipper.clip_line(Vec2(-extent, 1), Vec2(extent, 1))
+            assert len(result) == 1
+            assert result[0][0].isclose((-1, 1), abs_tol=1e-12)
+            assert result[0][1].isclose((3, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(-1e308, -1e308), Vec2(1e308, 1e308))
+        offset = math.sqrt(0.5)
+        assert len(result) == 1
+        assert result[0][0].isclose((-offset, -offset), abs_tol=1e-12)
+        assert result[0][1].isclose((2 + offset, 2 + offset), abs_tol=1e-12)
+
+    def test_inverted_tolerance_huge_line_endpoints(self):
+        clipper = InvertedClippingPolygon2d(
+            [(1, 1), (2, 1), (2, 2), (1, 2)],
+            BoundingBox2d([(-2, -2), (4, 4)]),
+            abs_tol=0.1,
+        )
+        for extent in (1e20, 1e200, 1e308):
+            result = clipper.clip_line(Vec2(-extent, 1.5), Vec2(extent, 1.5))
+            assert len(result) == 2
+            assert result[0][0].isclose((-2.1, 1.5), abs_tol=1e-12)
+            assert result[0][1].isclose((1.1, 1.5), abs_tol=1e-12)
+            assert result[1][0].isclose((1.9, 1.5), abs_tol=1e-12)
+            assert result[1][1].isclose((4.1, 1.5), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(-1e308, -1e308), Vec2(1e308, 1e308))
+        assert len(result) == 2
+        assert result[0][0].isclose((-2.070710678, -2.070710678), abs_tol=1e-9)
+        assert result[0][1].isclose((1.1, 1.1), abs_tol=1e-12)
+        assert result[1][0].isclose((1.9, 1.9), abs_tol=1e-12)
+        assert result[1][1].isclose((4.070710678, 4.070710678), abs_tol=1e-9)
+
     def test_line_intersection_tolerance_is_distance_based(self):
         s1, s2 = Vec2(0, 0), Vec2(10, 0)
         c1, c2 = Vec2(5, -2), Vec2(5, 2)
@@ -522,6 +582,23 @@ class TestNumericStability:
             [Vec2(1e300, 0), Vec2(1e-300, 0)],
             [Vec2(1e-300, 0)],
         ) == (1, 0)
+
+    def test_huge_span_clipping_polygons_construct(self):
+        huge = [
+            (-1e308, -1e308),
+            (1e308, -1e308),
+            (1e308, 1e308),
+            (-1e308, 1e308),
+        ]
+        for clipper in (
+            ConvexClippingPolygon2d(huge, abs_tol=0.0),
+            ConcaveClippingPolygon2d(huge, abs_tol=0.0),
+        ):
+            assert len(clipper._clipping_polygon) == 4
+        assert len(list(GHPolygon.build(huge))) == 4
+        outer = BoundingBox2d([(-1.5e308, -1.5e308), (1.5e308, 1.5e308)])
+        inverted = InvertedClippingPolygon2d(huge, outer, abs_tol=0.0)
+        assert len(inverted._clipping_polygon) > 3
 
     def test_greiner_hormann_extreme_scales_and_far_origin(self):
         with warnings.catch_warnings():

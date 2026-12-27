@@ -235,6 +235,23 @@ def _zero_area(points: list[Vec2]) -> bool:
     return abs(area2) <= 8.0 * _MACHINE_EPSILON * len(points)
 
 
+def _scaled_span(low: float, high: float) -> tuple[float, int]:
+    """Return a normalized positive span as ``(mantissa, exponent)``."""
+    delta = high - low
+    if math.isfinite(delta):
+        if delta == 0.0:
+            return 0.0, 0
+        return math.frexp(delta)
+    max_abs = max(abs(low), abs(high))
+    if max_abs == 0.0:
+        return 0.0, 0
+    exponent = math.frexp(max_abs)[1]
+    scaled_low = math.ldexp(low, -exponent)
+    scaled_high = math.ldexp(high, -exponent)
+    mantissa, shift = math.frexp(scaled_high - scaled_low)
+    return mantissa, exponent + shift
+
+
 def _dedupe_tolerance(points: list[Vec2]) -> float:
     if not points:
         return _PARALLEL_REL_TOL
@@ -249,13 +266,68 @@ def _dedupe_tolerance(points: list[Vec2]) -> float:
             min_y = point.y
         elif point.y > max_y:
             max_y = point.y
-    span_x = max_x - min_x
-    span_y = max_y - min_y
-    if span_x > 0.0 and span_y > 0.0:
-        span = min(span_x, span_y)
-    else:
-        span = max(span_x, span_y)
-    return _PARALLEL_REL_TOL * span if span > 0.0 else _PARALLEL_REL_TOL
+    spans = []
+    for low, high in ((min_x, max_x), (min_y, max_y)):
+        mantissa, exponent = _scaled_span(low, high)
+        if mantissa > 0.0:
+            spans.append((exponent, mantissa))
+    if not spans:
+        return _PARALLEL_REL_TOL
+    exponent, mantissa = min(spans)
+    try:
+        tolerance = math.ldexp(_PARALLEL_REL_TOL * mantissa, exponent)
+    except OverflowError:
+        return _MAX_FLOAT
+    return tolerance if math.isfinite(tolerance) else _MAX_FLOAT
+
+
+def _finite_fsum(a: float, b: float) -> float:
+    try:
+        value = math.fsum((a, b))
+    except OverflowError:
+        value = math.inf if (a > 0.0 or b > 0.0) else -math.inf
+    if not math.isfinite(value):
+        return math.copysign(_MAX_FLOAT, value)
+    return value
+
+
+class _LocalLine:
+    """Normalized line equation ``n . p = c`` in local coordinates."""
+
+    __slots__ = ("ux", "uy", "nx", "ny", "c")
+
+    def __init__(self, ux: float, uy: float, c: float):
+        self.ux = ux
+        self.uy = uy
+        self.nx = -uy
+        self.ny = ux
+        self.c = c
+
+    @classmethod
+    def from_points(cls, start: Vec2, end: Vec2) -> Optional[_LocalLine]:
+        dx, dy, _ = _scaled_delta(start, end)
+        length = math.hypot(dx, dy)
+        if length == 0.0 or not math.isfinite(length):
+            return None
+        ux = dx / length
+        uy = dy / length
+        nx = -uy
+        ny = ux
+        c = _finite_fsum(nx * start.x, ny * start.y)
+        return cls(ux, uy, c)
+
+    def parameter(self, point: Vec2) -> float:
+        return _finite_fsum(self.ux * point.x, self.uy * point.y)
+
+    def point(self, parameter: float) -> Vec2:
+        return Vec2(
+            _finite_fsum(self.nx * self.c, self.ux * parameter),
+            _finite_fsum(self.ny * self.c, self.uy * parameter),
+        )
+
+    def signed_distance(self, point: Vec2) -> float:
+        projection = _finite_fsum(self.nx * point.x, self.ny * point.y)
+        return _finite_fsum(projection, -self.c)
 
 
 def _local_topology_tolerance(points: list[Vec2]) -> float:
@@ -729,28 +801,57 @@ class ConvexClippingPolygon2d:
         p1 = as_vec2(end, "end")
         local_start = self._space.to_local(p0)
         local_end = self._space.to_local(p1)
+        return self._clip_line_local(p0, p1, local_start, local_end)
+
+    def _clip_line_local(
+        self, p0: Vec2, p1: Vec2, local_start: Vec2, local_end: Vec2
+    ) -> Sequence[tuple[Vec2, Vec2]]:
+        """Clip a line against half-planes in a local frame."""
+        line = _LocalLine.from_points(local_start, local_end)
+        if line is None:
+            if self.is_inside(p0):
+                return ((p0, p1),)
+            return tuple()
+        s_start = line.parameter(local_start)
+        s_end = line.parameter(local_end)
+        forward = s_start <= s_end
+        low = s_start if forward else s_end
+        high = s_end if forward else s_start
+        tolerance = self._local_boundary_tolerance
         for edge in self._edges:
-            d0, d1, tolerance = _edge_distances(
-                edge, local_start, local_end, self._local_boundary_tolerance
-            )
-            e0 = d0 + tolerance
-            e1 = d1 + tolerance
-            inside0 = e0 >= 0.0
-            inside1 = e1 >= 0.0
-            if not inside0 and not inside1:
-                return tuple()
-            if inside0 and inside1:
+            ax, ay, edge_ux, edge_uy = edge
+            nx = -edge_uy
+            ny = edge_ux
+            beta = _finite_fsum(nx * line.ux, ny * line.uy)
+            base_x = _finite_fsum(line.nx * line.c, -ax)
+            base_y = _finite_fsum(line.ny * line.c, -ay)
+            alpha = _finite_fsum(nx * base_x, ny * base_y)
+            if abs(beta) <= _PARALLEL_REL_TOL:
+                if alpha < -tolerance:
+                    return tuple()
                 continue
-            intersection = _intersection_from_distances(p0, p1, e0, e1)
-            if intersection is None:
+            constraint = (-tolerance - alpha) / beta
+            if math.isnan(constraint):
                 return tuple()
-            if inside0:
-                p1 = intersection
-                local_end = self._space.to_local(p1)
+            if beta > 0.0:
+                low = max(low, constraint)
             else:
-                p0 = intersection
-                local_start = self._space.to_local(p0)
-        return ((p0, p1),)
+                high = min(high, constraint)
+            if low > high:
+                return tuple()
+
+        def point_at(parameter: float) -> Vec2:
+            if parameter == s_start:
+                return p0
+            if parameter == s_end:
+                return p1
+            return self._space.to_world(line.point(parameter))
+
+        start_point = point_at(low)
+        end_point = point_at(high)
+        if forward:
+            return ((start_point, end_point),)
+        return ((end_point, start_point),)
 
     def clip_polygon(self, polygon: Sequence[Vec2]) -> Sequence[Sequence[Vec2]]:
         """Return the parts of the clipped polygon.
@@ -973,6 +1074,8 @@ class ClippingRect2d:
             ValueError: a coordinate is not finite
 
         """
+        if self._boundary_tolerance > 0.0 and self._clipping_polygon is not None:
+            return self._clipping_polygon.clip_line(start, end)
         result = self._line_clipper.clip_line(start, end)
         if len(result) == 2:
             return (result,)  # type: ignore
@@ -1097,87 +1200,97 @@ class ConcaveClippingPolygon2d:
             return False
         return self._is_inside_local(self._space.to_local(p))
 
-    def _tolerant_line_intervals(
-        self, local_start: Vec2, local_end: Vec2
-    ) -> list[tuple[float, float]]:
-        """Return inside intervals for a line with an Euclidean tolerance."""
-        dx = local_end.x - local_start.x
-        dy = local_end.y - local_start.y
-        length_sq = dx * dx + dy * dy
-        if length_sq == 0.0:
+    def _tolerant_line_segments(
+        self, p0: Vec2, p1: Vec2, local_start: Vec2, local_end: Vec2
+    ) -> list[tuple[Vec2, Vec2]]:
+        """Return clipped segments for a Euclidean tolerance."""
+        line = _LocalLine.from_points(local_start, local_end)
+        if line is None:
+            if self._is_inside_local(local_start):
+                return [(p0, p1)]
+            return []
+        s_start = line.parameter(local_start)
+        s_end = line.parameter(local_end)
+        if not s_start < s_end:
+            if self._is_inside_local(local_start):
+                return [(p0, p1)]
             return []
         tolerance = self._local_tolerance
-        candidates = [0.0, 1.0]
+        candidates = [s_start, s_end]
         polygon = self._local_polygon
         size = len(polygon)
+
+        def add_candidate(value: float) -> None:
+            if s_start < value < s_end and math.isfinite(value):
+                candidates.append(value)
+
+        for vertex in polygon:
+            add_candidate(line.parameter(vertex))
+            distance = line.signed_distance(vertex)
+            if abs(distance) <= tolerance:
+                offset_sq = tolerance * tolerance - distance * distance
+                offset = math.sqrt(max(offset_sq, 0.0))
+                center = line.parameter(vertex)
+                add_candidate(center - offset)
+                add_candidate(center + offset)
         for index in range(size):
             start = polygon[index]
             end = polygon[(index + 1) % size]
-            projection = (
-                (start.x - local_start.x) * dx + (start.y - local_start.y) * dy
-            ) / length_sq
-            if 0.0 < projection < 1.0:
-                candidates.append(projection)
             edge_dx = end.x - start.x
             edge_dy = end.y - start.y
             edge_length = math.hypot(edge_dx, edge_dy)
             if edge_length == 0.0:
                 continue
-            ux = edge_dx / edge_length
-            uy = edge_dy / edge_length
-            nx = -uy
-            ny = ux
-            for sign in (-1.0, 1.0):
-                px = start.x + nx * tolerance * sign
-                py = start.y + ny * tolerance * sign
-                denominator = dx * uy - dy * ux
-                if abs(denominator) <= _PARALLEL_REL_TOL * math.sqrt(length_sq):
-                    continue
-                t = ((px - local_start.x) * uy - (py - local_start.y) * ux) / (
-                    denominator
-                )
-                if not 0.0 < t < 1.0:
-                    continue
-                point_x = local_start.x + dx * t
-                point_y = local_start.y + dy * t
-                along = (point_x - start.x) * ux + (point_y - start.y) * uy
-                if -tolerance <= along <= edge_length + tolerance:
-                    candidates.append(t)
-        for vertex in polygon:
-            fx = local_start.x - vertex.x
-            fy = local_start.y - vertex.y
-            b = 2.0 * (fx * dx + fy * dy)
-            c = fx * fx + fy * fy - tolerance * tolerance
-            discriminant = b * b - 4.0 * length_sq * c
-            if discriminant < 0.0:
+            edge_ux = edge_dx / edge_length
+            edge_uy = edge_dy / edge_length
+            edge_nx = -edge_uy
+            edge_ny = edge_ux
+            denominator = _finite_fsum(line.nx * edge_ux, line.ny * edge_uy)
+            if abs(denominator) <= _PARALLEL_REL_TOL:
                 continue
-            root = math.sqrt(max(discriminant, 0.0))
-            for t in (
-                (-b - root) / (2.0 * length_sq),
-                (-b + root) / (2.0 * length_sq),
-            ):
-                if 0.0 < t < 1.0:
-                    candidates.append(t)
+            for sign in (-1.0, 1.0):
+                offset = tolerance * sign
+                offset_x = start.x + edge_nx * offset
+                offset_y = start.y + edge_ny * offset
+                numerator = _finite_fsum(line.nx * offset_x, line.ny * offset_y)
+                along = (line.c - numerator) / denominator
+                if not (-tolerance <= along <= edge_length + tolerance):
+                    continue
+                point_x = offset_x + edge_ux * along
+                point_y = offset_y + edge_uy * along
+                if not (math.isfinite(point_x) and math.isfinite(point_y)):
+                    continue
+                add_candidate(line.parameter(Vec2(point_x, point_y)))
         candidates.sort()
         intervals: list[tuple[float, float]] = []
         interval_start: Optional[float] = None
         interval_end = 0.0
         for index in range(len(candidates) - 1):
-            t0 = candidates[index]
-            t1 = candidates[index + 1]
-            if t1 <= t0:
+            low = candidates[index]
+            high = candidates[index + 1]
+            if high <= low:
                 continue
-            midpoint = _lerp_point(local_start, local_end, (t0 + t1) * 0.5)
-            if self._is_inside_local(midpoint):
+            midpoint_s = low * 0.5 + high * 0.5
+            midpoint = line.point(midpoint_s)
+            if midpoint.is_finite and self._is_inside_local(midpoint):
                 if interval_start is None:
-                    interval_start = t0
-                interval_end = t1
+                    interval_start = low
+                interval_end = high
             elif interval_start is not None:
                 intervals.append((interval_start, interval_end))
                 interval_start = None
         if interval_start is not None:
             intervals.append((interval_start, interval_end))
-        return intervals
+        segments: list[tuple[Vec2, Vec2]] = []
+        for start_s, end_s in intervals:
+            start_point = (
+                p0 if start_s == s_start else self._space.to_world(line.point(start_s))
+            )
+            end_point = (
+                p1 if end_s == s_end else self._space.to_world(line.point(end_s))
+            )
+            segments.append((start_point, end_point))
+        return segments
 
     def clip_line(self, start: Vec2, end: Vec2) -> Sequence[tuple[Vec2, Vec2]]:
         """Return the parts of the clipped line.
@@ -1210,11 +1323,7 @@ class ConcaveClippingPolygon2d:
                 return ((p0, p1),)
             return tuple()
         if self._boundary_tolerance > 0.0:
-            intervals = self._tolerant_line_intervals(local_start, local_end)
-            return [
-                (_lerp_point(p0, p1, t0), _lerp_point(p0, p1, t1))
-                for t0, t1 in intervals
-            ]
+            return self._tolerant_line_segments(p0, p1, local_start, local_end)
         intersections_local = _polygon_line_intersections_validated(
             self._local_polygon,
             (local_start, local_end),
