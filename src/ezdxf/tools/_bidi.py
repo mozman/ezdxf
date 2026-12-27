@@ -1,9 +1,10 @@
-# Copyright (c) 2026, Manfred Moitzi
-# License: MIT License
+#  Copyright (c) 2026, Hasan Zayni
+#  License: MIT License
 """Unicode Bidirectional Algorithm helpers for horizontal MTEXT layout.
 
-Resolves paragraph embedding levels and per-line visual order using only the
-Python standard library ``unicodedata`` module.
+``has_rtl()`` and ``resolve_levels()`` use ``unicodedata.bidirectional()`` to
+classify characters. The Unicode database version bundled with Python determines
+these classes. The bracket and mirroring tables are pinned to Unicode 16.0.0.
 """
 
 from __future__ import annotations

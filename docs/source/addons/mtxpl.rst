@@ -41,14 +41,20 @@ There are also many limitations:
 
    -  The layout applies UAX #9 to paragraphs with strong RTL letters or
       explicit RTL directives (``RLE``, ``RLO``, ``RLI``).
+   -  ``unicodedata.bidirectional()`` gets each character's bidirectional class
+      from the Unicode database bundled with Python. The classes can differ
+      between Python versions. The bracket and mirroring tables are pinned to
+      Unicode 16.0.0.
    -  For layout, ASCII digits act like Latin letters. This keeps a measurement
       such as ``250 mm`` together in reading order after an Arabic label.
-      Arabic-Indic digits keep their Unicode class. The output keeps the original digits.
+      Arabic-Indic digits keep their Unicode class.
+      The output keeps the original digits.
    -  The layout can move the last RTL word to the next line with a
       following LTR label if both fit. Wrapping can differ between fonts.
    -  A plain space between two decorated runs separates their word order.
    -  Tab fields start at their left-to-right stops. Each field can contain
-      RTL words. A tab without a stop acts as a space and keeps its segment boundary.
+      RTL words. A tab without a stop acts as a space. It still separates
+      the fields.
    -  The CAD application orders and shapes the glyphs in each TEXT entity.
       Separate entities cannot share Arabic joining or ligatures.
    -  The layout measures isolated Arabic glyphs. This can increase the space
@@ -58,8 +64,7 @@ There are also many limitations:
    -  Direction marks alone do not activate this layout. The same applies to
       Arabic-Indic digits alone. These paragraphs keep their original characters.
    -  The layout reverses and mirrors standalone neutral runs at odd levels.
-      It keeps combining marks with their base characters. The bracket and
-      mirroring tables use Unicode 16.0.0.
+      It keeps combining marks with their base characters.
    -  A change in embedding level can split a word into multiple TEXT entities.
       This can change kerning and ligatures.
 -  The line spacing mostly corresponds to the "EXACT" style, except for

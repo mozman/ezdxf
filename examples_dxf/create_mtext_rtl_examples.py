@@ -1,4 +1,4 @@
-#  Copyright (c) 2026, Manfred Moitzi
+#  Copyright (c) 2026, Hasan Zayni
 #  License: MIT License
 """Create 40-case RTL/bidirectional MTEXT DXF examples for visual CAD checks.
 

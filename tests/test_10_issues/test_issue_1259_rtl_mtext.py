@@ -1,3 +1,4 @@
+#  Copyright (c) 2026, Hasan Zayni
 #  License: MIT License
 
 import os
@@ -204,6 +205,14 @@ def test_explicit_controls_stripped_and_zwj_preserved():
         f"{zwj_word} {zwnj_word} B-12", char_height=1.0, width=100.0
     )
     assert lines_zwj == [[zwnj_word, zwj_word, "B-12"]]
+
+
+def test_bidi_classification_uses_python_unicode_database():
+    # Unicode 16.0 added GARAY CAPITAL LETTER A.
+    letter = "\U00010d50"
+    is_rtl = unicodedata.bidirectional(letter) == "R"
+    assert _bidi.has_rtl(letter) is is_rtl
+    assert _bidi.resolve_levels(letter) == (int(is_rtl), [int(is_rtl)])
 
 
 def test_unicode_bidi_tables_completeness_and_symmetry():
@@ -437,6 +446,45 @@ def test_drawing_addon_hebrew_word_placement_and_logical_cell_passthrough():
     ordered = sorted(recorded, key=lambda item: item[1])
     assert [word for word, _ in ordered] == ["עולם", "שלום"]
     assert ordered[0][1] < ordered[1][1]
+
+
+@pytest.mark.parametrize("level,short_x,tall_x", [(0, 0, 1), (1, 1, 0)])
+def test_rigid_connection_aligns_mixed_heights_at_the_top(level, short_x, tall_x):
+    short = tl.Text(1, 1)
+    gap = tl.NonBreakingSpace(0)
+    tall = tl.Text(1, 2)
+    short.bidi_level = gap.bidi_level = tall.bidi_level = level
+    group = tl.RigidConnection([short, gap, tall])
+    line = tl.LeftLine(10)
+    line.append(group)
+    line.place(0, 10)
+
+    assert group.final_location() == (0, 10)
+    assert short.final_location() == (short_x, 10)
+    assert tall.final_location() == (tall_x, 10)
+
+
+def test_bidi_uses_outer_rigid_connection_alignment():
+    short = tl.Text(1, 1, valign=tl.CellAlignment.TOP)
+    mid = tl.Text(1, 2)
+    tall = tl.Text(1, 3)
+    short.bidi_level = mid.bidi_level = tall.bidi_level = 1
+    nested = tl.RigidConnection([short, mid])
+    group = tl.RigidConnection([nested, tall], valign=tl.CellAlignment.CENTER)
+    filler = tl.Text(1, 5)
+    line = tl.LeftLine(10)
+    line.append(group)
+    line.append(filler)
+    line.place(0, 10)
+
+    assert group.final_location() == tall.final_location() == (0, 9)
+    assert nested.final_location() == mid.final_location() == (1, 9)
+    assert short.final_location() == (2, 9)
+    assert nested.bbox().extmin.isclose((1, 7))
+    assert nested.bbox().extmax.isclose((3, 9))
+    assert group.bbox().extmin.isclose((0, 6))
+    assert group.bbox().extmax.isclose((3, 9))
+    assert list(line.flatten()) == [short, mid, tall, filler]
 
 
 def test_mixed_direction_rigid_connection_bbox_covers_all_children():

@@ -1,7 +1,7 @@
 # Copyright (c) 2021-2023, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Sequence, Iterable, Optional, Tuple, NamedTuple
+from typing import Sequence, Iterable, Iterator, Optional, Tuple, NamedTuple
 from typing_extensions import TypeAlias
 import abc
 import itertools
@@ -1441,24 +1441,67 @@ class RigidConnection(ContentCell):
 
     def growable_glue(self) -> Iterable[Glue]:
         return (
-            cell for cell in self._cells if isinstance(cell, Glue) and cell.can_grow
+            cell
+            for cell in _iter_leaf_cells(self)
+            if isinstance(cell, Glue) and cell.can_grow
         )
+
+
+def _iter_leaf_cells(cell: Cell) -> Iterator[Cell]:
+    if isinstance(cell, RigidConnection):
+        for child in cell:
+            yield from _iter_leaf_cells(child)
+    else:
+        yield cell
+
+
+def _iter_leaf_cells_with_level(
+    cell: Cell, inherited_level: int = 0
+) -> Iterator[tuple[Cell, int]]:
+    level = cell.bidi_level if "bidi_level" in cell.__dict__ else inherited_level
+    if isinstance(cell, RigidConnection):
+        for child in cell:
+            yield from _iter_leaf_cells_with_level(child, level)
+    else:
+        yield cell, level
+
+
+def _place_bidi_cell(
+    cell: Cell, visual_x: dict[int, float], cy: float
+) -> Optional[float]:
+    if isinstance(cell, RigidConnection):
+        # All children share the top edge as in RigidConnection.place().
+        child_xs = [
+            cx
+            for child in cell
+            if (cx := _place_bidi_cell(child, visual_x, cy)) is not None
+        ]
+        if not child_xs:
+            return None
+        min_x = min(child_xs)
+        cell.set_final_location(min_x, cy)
+        return min_x
+    cx = visual_x[id(cell)]
+    cell.place(cx, cy)
+    return cx
 
 
 def _is_word_at_level(cell: Cell, level: int) -> bool:
     if isinstance(cell, RigidConnection):
         # Inline formatting can split a word into multiple text cells.
-        parts = [part for part in cell if part.is_visible]
+        parts = [
+            (part, part_level)
+            for part, part_level in _iter_leaf_cells_with_level(cell)
+            if part.is_visible
+        ]
         return bool(parts) and all(
-            isinstance(part, Text) and part.bidi_level == level for part in parts
+            isinstance(part, Text) and part_level == level for part, part_level in parts
         )
     return isinstance(cell, Text) and cell.bidi_level == level
 
 
 def _cell_has_bidi(cell: Cell) -> bool:
-    if isinstance(cell, RigidConnection):
-        return any(c.bidi_level != 0 for c in cell)
-    return cell.bidi_level != 0
+    return any(level != 0 for _, level in _iter_leaf_cells_with_level(cell))
 
 
 def group_non_breakable_cells(cells: list[Cell]) -> list[Cell]:
@@ -1557,66 +1600,49 @@ class AbstractLine(ContentCell):  # ABC
     def _visual_layout(self) -> list[tuple[Cell, float]]:
         """Return flattened ``(cell, visual_offset)`` pairs without mutating stored cells."""
         # Each locked tab cell starts a new tab-delimited visual field anchored at its tab offset.
-        spans: list[tuple[float, list[Cell]]] = []
-        current_span: list[Cell] = []
+        spans: list[tuple[float, list[tuple[Cell, int]]]] = []
+        current_span: list[tuple[Cell, int]] = []
         span_start = 0.0
         for lc in self._cells:
+            leaves = list(_iter_leaf_cells_with_level(lc.cell))
             if lc.locked:
                 if current_span:
                     spans.append((span_start, current_span))
                 span_start = lc.offset
-                current_span = (
-                    list(lc.cell) if isinstance(lc.cell, RigidConnection) else [lc.cell]
-                )
+                current_span = leaves
             else:
                 if not current_span:
                     span_start = lc.offset
-                if isinstance(lc.cell, RigidConnection):
-                    current_span.extend(lc.cell)
-                else:
-                    current_span.append(lc.cell)
+                current_span.extend(leaves)
         if current_span:
             spans.append((span_start, current_span))
 
         result: list[tuple[Cell, float]] = []
         for start_offset, span_cells in spans:
-            levels = [c.bidi_level for c in span_cells]
-            is_ws = [c._is_bidi_whitespace for c in span_cells]
+            levels = [level for _, level in span_cells]
+            is_ws = [c._is_bidi_whitespace for c, _ in span_cells]
             order = _bidi.reorder_visual_indices(
                 levels,
                 is_ws,
                 self._base_bidi_level,
-                is_separator=[isinstance(c, Space) and c.is_tab for c in span_cells],
+                is_separator=[isinstance(c, Space) and c.is_tab for c, _ in span_cells],
             )
             offset = start_offset
             for idx in order:
-                cell = span_cells[idx]
+                cell, _ = span_cells[idx]
                 result.append((cell, offset))
                 offset += cell.total_width
         return result
 
     def place(self, x: float, y: float):
         group_height = self.total_height
-        if self._has_bidi():
-            visual_cells = self._visual_layout()
-            super().place(x, y)
-            placed_x: dict[int, float] = {}
-            for cell, offset in visual_cells:
-                cx = x + offset
-                cy = y + vertical_cell_shift(cell, group_height)
-                cell.place(cx, cy)
-                placed_x[id(cell)] = cx
-            # Keep RigidConnection container locations coherent for bbox() / final_location().
-            for lc in self._cells:
-                if isinstance(lc.cell, RigidConnection):
-                    child_xs = [placed_x[id(c)] for c in lc.cell if id(c) in placed_x]
-                    if child_xs:
-                        lc.cell.set_final_location(
-                            min(child_xs),
-                            y + vertical_cell_shift(lc.cell, group_height),
-                        )
-            return
         super().place(x, y)
+        if self._has_bidi():
+            visual_x = {id(cell): x + offset for cell, offset in self._visual_layout()}
+            for cell in self.cells():
+                cy = y + vertical_cell_shift(cell, group_height)
+                _place_bidi_cell(cell, visual_x, cy)
+            return
         for line_cell in self._cells:
             cell = line_cell.cell
             cx = x + line_cell.offset
@@ -1648,10 +1674,7 @@ class AbstractLine(ContentCell):  # ABC
     def flatten(self) -> Iterable[Cell]:
         """Yield line content with resolved RigidConnections."""
         for cell in self.cells():
-            if isinstance(cell, RigidConnection):
-                yield from cell
-            else:
-                yield cell
+            yield from _iter_leaf_cells(cell)
 
     def render(self, m: Matrix44 = None) -> None:
         if self._has_bidi():

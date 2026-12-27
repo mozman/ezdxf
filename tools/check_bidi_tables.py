@@ -1,5 +1,5 @@
-# Copyright (c) 2026, Manfred Moitzi
-# License: MIT License
+#  Copyright (c) 2026, Hasan Zayni
+#  License: MIT License
 """Check the embedded bidi tables against a local Unicode 16.0.0 directory.
 
 Run python tools/check_bidi_tables.py UCD_DIR with BidiBrackets.txt and
