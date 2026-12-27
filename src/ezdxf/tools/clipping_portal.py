@@ -336,7 +336,7 @@ class ClippingRect(ClippingPolygon):
         size: Vec2 = bbox.size
         self.remove_all = size.x * size.y < 1e-9
 
-        super().__init__(bbox, ClippingRect2d(bbox.extmin, bbox.extmax))
+        super().__init__(bbox, ClippingRect2d(bbox.extmin, bbox.extmax, abs_tol=0.0))
 
     def is_completely_inside(self, other: BoundingBox2d) -> bool:
         return self._bbox.contains(other)

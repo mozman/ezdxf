@@ -148,6 +148,8 @@
 	- CHANGE: `ezdxf.math.curvetools` functions validate curves and arguments, reject non-finite results, handle extreme coordinate scales and degenerate geometry, and reject zero-length rays
 	- CHANGE: `ezdxf.math.clipping` classes and functions validate points, polygons, bounds and tolerances, use absolute tolerances consistently, handle extreme coordinate scales and reject degenerate clipping polygons
 	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates finite coordinates and handles far-from-origin and extreme-scale polygons in the Python and Cython implementations
+	- CHANGE: `ezdxf.math.clipping` intersects geometry at the tolerance-expanded clipping boundary, accepts thin polygons and zero-size `ClippingRect2d` rectangles, and keeps short clipped segments
+	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates `abs_tol` and all polygon vertices before any early return in the Python and Cython implementations
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)

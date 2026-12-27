@@ -113,7 +113,7 @@ class TestValidation:
         with pytest.raises(ValueError):
             factory(vertices)
 
-    def test_clipping_rect_rejects_non_finite_and_degenerate_corners(self):
+    def test_clipping_rect_rejects_non_finite_corners(self):
         for corner in (
             Vec2(math.nan, 0),
             Vec2(math.inf, 0),
@@ -121,12 +121,28 @@ class TestValidation:
         ):
             with pytest.raises(ValueError):
                 ClippingRect2d(corner, Vec2(1, 1))
-        with pytest.raises(ValueError):
-            ClippingRect2d(Vec2(1, 1), Vec2(1, 2))
-        with pytest.raises(ValueError):
-            ClippingRect2d(Vec2(1, 1), Vec2(2, 1))
         with pytest.raises(TypeError):
             ClippingRect2d((0, 0), object())  # type: ignore
+
+    def test_clipping_rect_accepts_degenerate_rectangles(self):
+        vertical = ClippingRect2d(Vec2(0, 0), Vec2(0, 1), abs_tol=0.0)
+        assert vertical.clip_line(Vec2(-1, 0.5), Vec2(1, 0.5)) == (
+            (Vec2(0, 0.5), Vec2(0, 0.5)),
+        )
+        assert vertical.clip_polygon(square(Vec2(-1, 0.25), 0.5)) == ([],)
+        horizontal = ClippingRect2d(Vec2(0, 0), Vec2(1, 0), abs_tol=0.0)
+        assert horizontal.clip_line(Vec2(0.5, -1), Vec2(0.5, 1)) == (
+            (Vec2(0.5, 0), Vec2(0.5, 0)),
+        )
+        point = ClippingRect2d(Vec2(0, 0), Vec2(0, 0), abs_tol=0.0)
+        assert point.clip_line(Vec2(-1, -1), Vec2(1, 1)) == ((Vec2(0, 0), Vec2(0, 0)),)
+
+    def test_clipping_portal_accepts_collapsed_rect(self):
+        from ezdxf.tools.clipping_portal import ClippingRect
+
+        portal = ClippingRect([(0, 0), (0, 1)])
+        assert portal.remove_all is True
+        assert portal.clip_line(Vec2(-1, 0.5), Vec2(1, 0.5)) == tuple()
 
     def test_clipping_rect_accepts_swapped_corners(self):
         clipper = ClippingRect2d(Vec2(2, 2), Vec2(0, 0))
@@ -134,6 +150,8 @@ class TestValidation:
         assert not clipper.is_inside(Vec2(3, 1))
 
     def test_clipping_rect_has_intersection_uses_tolerance(self):
+        raw = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=0.0)
+        assert not raw.has_intersection(BoundingBox2d([(2, 0), (3, 1)]))
         clipper = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=1.0)
         assert clipper.has_intersection(BoundingBox2d([(2.5, 0), (3, 1)]))
         assert not clipper.has_intersection(BoundingBox2d([(3.5, 0), (4, 1)]))
@@ -212,27 +230,56 @@ class TestAbsoluteTolerances:
         assert not clipper.is_inside(Vec2(-1.5, 1.0))
         result = clipper.clip_line(Vec2(-0.5, 1), Vec2(1, 1))
         assert len(result) == 1
-        assert result[0][0].isclose((-0.5, 1))
-        assert result[0][1].isclose((1, 1))
+        assert result[0][0].isclose((-0.5, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((1, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(-0.5, 1), Vec2(-2, 1))
+        assert len(result) == 1
+        assert result[0][0].isclose((-0.5, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((-1, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(-1.5, 1), Vec2(1, 1))
+        assert len(result) == 1
+        assert result[0][0].isclose((-1, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((1, 1), abs_tol=1e-12)
+        subject = Vec2.list([(-0.5, 0.5), (0.5, 0.5), (0.5, 1.5), (-0.5, 1.5)])
+        result = clipper.clip_polygon(subject)[0]
+        assert len(result) == 4
+        assert set(result) == set(subject)
 
-    def test_clipping_rect_and_polyline_tolerance(self):
+    def test_clipping_rect_tolerance_intersections(self):
         clipper = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=1.0)
         assert clipper.is_inside(Vec2(-0.5, 1.0))
         result = clipper.clip_line(Vec2(-0.5, 1), Vec2(1, 1))
         assert len(result) == 1
-        assert result[0][0].isclose((-0.5, 1))
+        assert result[0][0].isclose((-0.5, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((1, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(2.9, 1), Vec2(3.5, 1))
+        assert len(result) == 1
+        assert result[0][0].isclose((2.9, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((3, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(2, 1), Vec2(2, 4))
+        assert len(result) == 1
+        assert result[0][0].isclose((2, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((2, 3), abs_tol=1e-12)
         polyline = clipper.clip_polyline(Vec2.list([(1, 1), (2, 2), (2, 3), (1, 3)]))
         assert len(polyline) == 1
-        assert polyline[0][-1].isclose((1, 2.5), abs_tol=0.5)
+        assert polyline[0][-1].isclose((1, 3), abs_tol=1e-12)
 
-    def test_concave_tolerance_is_passed_to_helpers(self):
+    def test_concave_tolerance_intersections(self):
         clipper = ConcaveClippingPolygon2d(
             [(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=1.0
         )
         result = clipper.clip_line(Vec2(-0.5, 1), Vec2(1, 1))
         assert len(result) == 1
-        assert result[0][0].isclose((-0.5, 1))
-        assert result[0][1].isclose((1, 1))
+        assert result[0][0].isclose((-0.5, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((1, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(-0.5, 1), Vec2(-2, 1))
+        assert len(result) == 1
+        assert result[0][0].isclose((-0.5, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((-1, 1), abs_tol=1e-12)
+        result = clipper.clip_line(Vec2(-1.5, 1), Vec2(1, 1))
+        assert len(result) == 1
+        assert result[0][0].isclose((-1, 1), abs_tol=1e-12)
+        assert result[0][1].isclose((1, 1), abs_tol=1e-12)
         polygon = [Vec2(0, 0), Vec2(1, 0), Vec2(1, 1)]
         assert has_collinear_edge(polygon, Vec2(0, 1e-4), Vec2(1, 1e-4), abs_tol=1e-3)
         assert not has_collinear_edge(
@@ -252,6 +299,18 @@ class TestAbsoluteTolerances:
             0.0,
             0.0,
         )
+
+    def test_thin_polygons_are_valid(self):
+        thin = ConvexClippingPolygon2d([(0, 0), (1e10, 0), (1e10, 1e-6), (0, 1e-6)])
+        assert len(thin._clipping_polygon) == 4
+        assert thin.is_inside(Vec2(5e9, 5e-7))
+        mixed = ConcaveClippingPolygon2d(
+            [(1e-300, 0), (1e300, 0), (1e300, 1), (1e-300, 1)],
+            abs_tol=0.0,
+        )
+        assert len(mixed._clipping_polygon) == 4
+        assert mixed.is_inside(Vec2(1e299, 0.5))
+        assert sum(1 for _ in GHPolygon.build([(0, 0), (1e10, 0), (1e10, 1e-6)])) == 3
 
 
 class TestNumericStability:
@@ -321,7 +380,9 @@ class TestNumericStability:
                 )
 
     def test_concave_extreme_line_overflow(self):
-        clipper = ConcaveClippingPolygon2d([(0, 0), (1, 0), (1, 1), (0, 1)])
+        clipper = ConcaveClippingPolygon2d(
+            [(0, 0), (1, 0), (1, 1), (0, 1)], abs_tol=0.0
+        )
         result = clipper.clip_line(Vec2(-1e308, -1e308), Vec2(1e308, 1e308))
         assert len(result) == 1
         assert result[0][0].isclose((0, 0), abs_tol=1e-12)
@@ -511,6 +572,31 @@ class TestSharedPointInPolygon:
             construct.is_point_in_polygon_2d(Vec2(offset + 0.5, offset + 0.5), closed)
             == 1
         )
+
+    @pytest.mark.parametrize(
+        "abs_tol",
+        [math.nan, math.inf, -math.inf, -1.0],
+        ids=["nan", "inf", "-inf", "negative"],
+    )
+    def test_rejects_invalid_tolerance(self, construct, abs_tol):
+        with pytest.raises(ValueError):
+            construct.is_point_in_polygon_2d(
+                Vec2(0.5, 0.5), square(Vec2(), 1.0), abs_tol=abs_tol
+            )
+        with pytest.raises(TypeError):
+            construct.is_point_in_polygon_2d(
+                Vec2(0.5, 0.5), square(Vec2(), 1.0), abs_tol="1"
+            )
+
+    def test_validates_all_vertices_before_early_return(self, construct):
+        polygon = [Vec2(0, 0), Vec2(1, 0), Vec2(1, 1), Vec2(math.nan, 0)]
+        with pytest.raises(ValueError):
+            construct.is_point_in_polygon_2d(Vec2(0, 0), polygon)
+        polygon = [Vec2(0, 0), Vec2(1, 0), Vec2(1, 1), Vec2(math.inf, 0)]
+        with pytest.raises(ValueError):
+            construct.is_point_in_polygon_2d(Vec2(0.5, 0), polygon)
+        with pytest.raises(ValueError):
+            construct.is_point_in_polygon_2d(Vec2(math.nan, 0), square(Vec2(), 1.0))
 
     def test_matches_public_dispatch(self, construct):
         polygon = square(Vec2(), 1.0)

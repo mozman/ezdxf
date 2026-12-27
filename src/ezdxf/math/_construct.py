@@ -482,14 +482,16 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
     Args:
         point: 2D point to test as :class:`Vec2` compatible object
         polygon: list of 2D points as :class:`Vec2` compatible objects
-        abs_tol: absolute distance tolerance for the boundary test
+        abs_tol: non-negative absolute distance tolerance for the boundary test
 
     Returns:
         +1 for inside, 0 for on the boundary, or -1 for outside
 
     Raises:
-        TypeError: `polygon` is not a list
-        ValueError: a point has non-finite coordinates
+        TypeError: `polygon` is not a list, or an input is not a point
+            compatible object
+        ValueError: a point has non-finite coordinates, or `abs_tol` is not
+            finite or negative
 
     """
     # Source: http://www.faqs.org/faqs/graphics/algorithms-faq/
@@ -497,18 +499,21 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
     # polygon: the Cython implementation needs a list as input to be fast!
     if not isinstance(polygon, list):
         raise TypeError("polygon must be a list of Vec2 compatible objects")
-    size = len(polygon)
-    if size < 3:  # fewer than 3 vertices
-        return -1
-
+    tolerance = as_tolerance(abs_tol)
     p = _as_point(point)
     if not p.is_finite:
         raise ValueError("point must have finite coordinates")
-    first = _as_point(polygon[0])
-    last = _as_point(polygon[size - 1])
-    if not first.is_finite or not last.is_finite:
-        raise ValueError("polygon must have finite coordinates")
-    tolerance = abs_tol if abs_tol >= 0.0 else 0.0
+    points = []
+    for item in polygon:
+        vertex = _as_point(item)
+        if not vertex.is_finite:
+            raise ValueError("polygon must have finite coordinates")
+        points.append(vertex)
+    size = len(points)
+    if size < 3:  # fewer than 3 vertices
+        return -1
+    first = points[0]
+    last = points[size - 1]
     if math.isclose(first.x, last.x, rel_tol=0.0, abs_tol=tolerance) and math.isclose(
         first.y, last.y, rel_tol=0.0, abs_tol=tolerance
     ):
@@ -519,17 +524,15 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
     x = p.x
     y = p.y
     inside = False
-    prev = _as_point(polygon[size - 1])
+    prev = points[size - 1]
     x1 = prev.x
     y1 = prev.y
     for index in range(size):
-        cur = _as_point(polygon[index])
-        if not cur.is_finite:
-            raise ValueError("polygon must have finite coordinates")
+        cur = points[index]
         x2 = cur.x
         y2 = cur.y
         # is the point on the polygon boundary line?
-        if _is_on_segment(x, y, x1, y1, x2, y2, abs_tol):
+        if _is_on_segment(x, y, x1, y1, x2, y2, tolerance):
             return 0  # on boundary line
         if (y1 <= y < y2) or (y2 <= y < y1):
             if _ray_crosses_point(x, y, x1, y1, x2, y2):

@@ -92,7 +92,7 @@ INNER_POLYGON = Vec2.list(
 @pytest.fixture(scope="module")
 def inverted_polygon():
     #                                         4       5
-    return ICP(INNER_POLYGON, BoundingBox2d([(1, 1), (8, 8)]))
+    return ICP(INNER_POLYGON, BoundingBox2d([(1, 1), (8, 8)]), abs_tol=0.0)
 
 
 #    0123456789

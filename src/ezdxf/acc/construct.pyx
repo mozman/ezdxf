@@ -477,28 +477,28 @@ cdef list _as_vec2_polygon(object polygon):
     return vertices
 
 
-cdef double _as_convex_tolerance(object value):
+cdef double _as_tolerance(object value, str name):
     cdef double result
     if isinstance(value, (str, bytes, bytearray)):
         raise TypeError(
-            f"epsilon must be real number, not {type(value).__name__}"
+            f"{name} must be real number, not {type(value).__name__}"
         )
     try:
         result = float(value)
     except TypeError:
         raise TypeError(
-            f"epsilon must be real number, not {type(value).__name__}"
+            f"{name} must be real number, not {type(value).__name__}"
         ) from None
     except OverflowError:
         raise ValueError(
-            "epsilon must be real number, not infinite value"
+            f"{name} must be real number, not infinite value"
         ) from None
     if not isfinite(result):
         if result != result:
-            raise ValueError("epsilon must be real number, not NaN")
-        raise ValueError("epsilon must be real number, not infinite value")
+            raise ValueError(f"{name} must be real number, not NaN")
+        raise ValueError(f"{name} must be real number, not infinite value")
     if result < 0.0:
-        raise ValueError("epsilon must be non-negative")
+        raise ValueError(f"{name} must be non-negative")
     return result
 
 
@@ -529,7 +529,7 @@ def is_convex_polygon_2d(
             not finite or negative
 
     """
-    cdef double tolerance = _as_convex_tolerance(epsilon)
+    cdef double tolerance = _as_tolerance(epsilon, "epsilon")
     cdef bint _strict = bool(strict)
     cdef list vertices = _as_vec2_polygon(polygon)
     cdef list filtered = []
@@ -628,7 +628,7 @@ def is_convex_polygon_2d(
 
 
 def is_point_in_polygon_2d(
-    point, polygon: list[Vec2], double abs_tol=TOLERANCE
+    point, polygon: list[Vec2], abs_tol=TOLERANCE
 ) -> int:
     """Test if `point` is inside `polygon`.
 
@@ -643,19 +643,21 @@ def is_point_in_polygon_2d(
     Args:
         point: 2D point to test as :class:`Vec2` compatible object
         polygon: list of 2D points as :class:`Vec2` compatible objects
-        abs_tol: absolute distance tolerance for the boundary test
+        abs_tol: non-negative absolute distance tolerance for the boundary test
 
     Returns:
         +1 for inside, 0 for on the boundary, or -1 for outside
 
     Raises:
-        TypeError: `polygon` is not a list
-        ValueError: a point has non-finite coordinates
+        TypeError: `polygon` is not a list, or an input is not a point
+            compatible object
+        ValueError: a point has non-finite coordinates, or `abs_tol` is not
+            finite or negative
 
     """
     # Source: http://www.faqs.org/faqs/graphics/algorithms-faq/
     # Subject 2.03: How do I find if a point lies within a polygon?
-    cdef list source
+    cdef list source, vertices
     cdef Py_ssize_t size, i
     cdef bint inside = 0
     cdef Vec2 point_v, first, last_v, prev, cur
@@ -664,18 +666,21 @@ def is_point_in_polygon_2d(
     if not isinstance(polygon, list):
         raise TypeError("polygon must be a list of Vec2 compatible objects")
     source = <list> polygon
-    size = len(source)
-    if size < 3:  # fewer than 3 vertices
-        return -1
-
+    tolerance = _as_tolerance(abs_tol, "abs_tol")
     point_v = _as_vec2(point)
     if not v2_is_finite(point_v):
         raise ValueError("point must have finite coordinates")
-    first = _as_vec2(source[0])
-    last_v = _as_vec2(source[size - 1])
-    if not v2_is_finite(first) or not v2_is_finite(last_v):
-        raise ValueError("polygon must have finite coordinates")
-    tolerance = abs_tol if abs_tol >= 0.0 else 0.0
+    vertices = []
+    for i in range(len(source)):
+        cur = _as_vec2(source[i])
+        if not v2_is_finite(cur):
+            raise ValueError("polygon must have finite coordinates")
+        vertices.append(cur)
+    size = len(vertices)
+    if size < 3:  # fewer than 3 vertices
+        return -1
+    first = <Vec2> vertices[0]
+    last_v = <Vec2> vertices[size - 1]
     if fabs(last_v.x - first.x) <= tolerance and \
             fabs(last_v.y - first.y) <= tolerance:  # open polygon is required
         size -= 1
@@ -684,18 +689,16 @@ def is_point_in_polygon_2d(
 
     x = point_v.x
     y = point_v.y
-    prev = _as_vec2(source[size - 1])
+    prev = <Vec2> vertices[size - 1]
     x1 = prev.x
     y1 = prev.y
     for i in range(size):
-        cur = _as_vec2(source[i])
-        if not v2_is_finite(cur):
-            raise ValueError("polygon must have finite coordinates")
+        cur = <Vec2> vertices[i]
         x2 = cur.x
         y2 = cur.y
 
         # is the point on the polygon boundary line?
-        if _is_on_segment(x, y, x1, y1, x2, y2, abs_tol):
+        if _is_on_segment(x, y, x1, y1, x2, y2, tolerance):
             return 0  # on boundary line
         if ((y1 <= y < y2) or (y2 <= y < y1)) and \
                 _ray_crosses_point(x, y, x1, y1, x2, y2):

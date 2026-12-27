@@ -160,24 +160,134 @@ def _dedupe_consecutive(points: list[Vec2], abs_tol: float) -> list[Vec2]:
     return result
 
 
-def _area2_local(points: list[Vec2]) -> float:
+def _normalized_area2(points: list[Vec2]) -> float:
+    """Return the signed area in an anisotropically normalized frame."""
     if len(points) < 3:
         return 0.0
+    first = points[0]
+    ox = first.x
+    oy = first.y
+    relative_ok = True
+    relative: list[tuple[float, float]] = []
+    for point in points:
+        dx = point.x - ox
+        dy = point.y - oy
+        if not (math.isfinite(dx) and math.isfinite(dy)):
+            relative_ok = False
+            break
+        if (ox != 0.0 and abs(point.x) < abs(ox) * 1e-4) or (
+            oy != 0.0 and abs(point.y) < abs(oy) * 1e-4
+        ):
+            relative_ok = False
+            break
+        relative.append((dx, dy))
+    if not relative_ok:
+        relative = [(point.x, point.y) for point in points]
+    max_x = max(abs(x) for x, _ in relative)
+    max_y = max(abs(y) for _, y in relative)
+    if max_x == 0.0 or max_y == 0.0:
+        return 0.0
+    exponent_x = math.frexp(max_x)[1]
+    exponent_y = math.frexp(max_y)[1]
+    scaled = [
+        (math.ldexp(x, -exponent_x), math.ldexp(y, -exponent_y)) for x, y in relative
+    ]
     area2 = 0.0
-    previous = points[-1]
-    for current in points:
-        area2 += previous.x * current.y - previous.y * current.x
-        previous = current
+    previous_x, previous_y = scaled[-1]
+    for current_x, current_y in scaled:
+        area2 += previous_x * current_y - previous_y * current_x
+        previous_x, previous_y = current_x, current_y
     return area2
 
 
 def _zero_area(points: list[Vec2]) -> bool:
     if len(points) < 3:
         return True
-    space = _LocalSpace.from_points(points)
-    local = [space.to_local(point) for point in points]
-    area2 = _area2_local(local)
-    return abs(area2) <= 8.0 * _MACHINE_EPSILON * len(local)
+    area2 = _normalized_area2(points)
+    return abs(area2) <= 8.0 * _MACHINE_EPSILON * len(points)
+
+
+def _local_topology_tolerance(points: list[Vec2]) -> float:
+    if not points:
+        return _PARALLEL_REL_TOL
+    min_x = max_x = points[0].x
+    min_y = max_y = points[0].y
+    for point in points[1:]:
+        if point.x < min_x:
+            min_x = point.x
+        elif point.x > max_x:
+            max_x = point.x
+        if point.y < min_y:
+            min_y = point.y
+        elif point.y > max_y:
+            max_y = point.y
+    span = max(max_x - min_x, max_y - min_y)
+    return _PARALLEL_REL_TOL * span if span > 0.0 else _PARALLEL_REL_TOL
+
+
+def _topology_tolerance(space: _LocalSpace, abs_tol: float) -> float:
+    try:
+        relative = math.ldexp(_PARALLEL_REL_TOL, space.exponent)
+    except OverflowError:
+        relative = math.inf
+    return min(abs_tol, relative)
+
+
+def _offset_polygon(
+    points: list[Vec2], offset: float, orientation: float
+) -> list[Vec2]:
+    """Offset an open polygon outward by `offset` using miter joins."""
+    size = len(points)
+    if offset == 0.0 or size < 3:
+        return list(points)
+    edges: list[Optional[tuple[float, float, float, float]]] = []
+    for index in range(size):
+        start = points[index]
+        end = points[(index + 1) % size]
+        dx = end.x - start.x
+        dy = end.y - start.y
+        length = math.hypot(dx, dy)
+        if length == 0.0:
+            edges.append(None)
+            continue
+        ux = dx / length
+        uy = dy / length
+        nx = orientation * uy
+        ny = -orientation * ux
+        edges.append((ux, uy, nx, ny))
+    if all(edge is None for edge in edges):
+        return list(points)
+    result: list[Vec2] = []
+    for index in range(size):
+        vertex = points[index]
+        incoming = None
+        outgoing = None
+        for step in range(1, size + 1):
+            candidate = edges[(index - step) % size]
+            if candidate is not None:
+                incoming = candidate
+                break
+        for step in range(size):
+            candidate = edges[(index + step) % size]
+            if candidate is not None:
+                outgoing = candidate
+                break
+        if incoming is None or outgoing is None:
+            result.append(vertex)
+            continue
+        u1x, u1y, n1x, n1y = incoming
+        u2x, u2y, n2x, n2y = outgoing
+        p1 = Vec2(vertex.x + n1x * offset, vertex.y + n1y * offset)
+        p2 = Vec2(vertex.x + n2x * offset, vertex.y + n2y * offset)
+        denominator = u1x * u2y - u1y * u2x
+        if abs(denominator) <= _PARALLEL_REL_TOL:
+            result.append(p1)
+            continue
+        diff_x = p2.x - p1.x
+        diff_y = p2.y - p1.y
+        parameter = (diff_x * u2y - diff_y * u2x) / denominator
+        result.append(Vec2(p1.x + u1x * parameter, p1.y + u1y * parameter))
+    return result
 
 
 def _normalize_clipping_polygon(
@@ -190,14 +300,14 @@ def _normalize_clipping_polygon(
     clip = _dedupe_consecutive(validated, abs_tol)
     if len(clip) < 3:
         raise ValueError(f"at least 3 distinct vertices as {name} required")
-    space = _LocalSpace.from_points(clip)
-    local = [space.to_local(vertex) for vertex in clip]
-    area2 = _area2_local(local)
-    if abs(area2) <= 8.0 * _MACHINE_EPSILON * len(local):
+    area2 = _normalized_area2(clip)
+    if abs(area2) <= 8.0 * _MACHINE_EPSILON * len(clip):
         raise ValueError(f"{name} must have non-zero area")
     if ccw is True and area2 < 0.0:
         clip.reverse()
-        local.reverse()
+        area2 = -area2
+    space = _LocalSpace.from_points(clip)
+    local = [space.to_local(vertex) for vertex in clip]
     return clip, space, local
 
 
@@ -313,18 +423,33 @@ class _LineFrame:
         return self.signed_value_local(self.space.to_local(point))
 
 
-def _point_line_relation_from_frame(
-    frame: _LineFrame, point: Vec2, abs_tol: float
+def _point_line_relation_from_local(
+    frame: _LineFrame, local_point: Vec2, local_tolerance: float
 ) -> int:
     if frame.length == 0.0:
         raise ZeroDivisionError("Line has zero length.")
-    rel = frame.signed_value(point)
-    tolerance = frame.space.scale_tolerance(abs_tol)
-    if abs(rel) <= tolerance * frame.length:
+    rel = frame.signed_value_local(local_point)
+    if abs(rel) <= local_tolerance * frame.length:
         return 0
     if rel < 0.0:
         return +1
     return -1
+
+
+def _point_line_relation_from_frame_local(
+    frame: _LineFrame, point: Vec2, local_tolerance: float
+) -> int:
+    return _point_line_relation_from_local(
+        frame, frame.space.to_local(point), local_tolerance
+    )
+
+
+def _point_line_relation_from_frame(
+    frame: _LineFrame, point: Vec2, abs_tol: float
+) -> int:
+    return _point_line_relation_from_frame_local(
+        frame, point, frame.space.scale_tolerance(abs_tol)
+    )
 
 
 def _point_line_relation_validated(
@@ -377,11 +502,7 @@ def _edge_distances(
     return d0, d1, tolerance
 
 
-def _inside_half_plane(
-    distance: float, tolerance: float, strict_boundary: bool
-) -> bool:
-    if strict_boundary:
-        return distance > -tolerance and distance != 0.0
+def _inside_half_plane(distance: float, tolerance: float) -> bool:
     return distance >= -tolerance
 
 
@@ -489,6 +610,7 @@ def _clip_polyline(
     points = as_vec2_list(polyline, "polyline")
     if len(points) < 2:
         return []
+    merge_tolerance = min(abs_tol, _local_topology_tolerance(points))
     result: list[Vec2] = []
     parts: list[list[Vec2]] = []
     next_start = points[0]
@@ -500,7 +622,7 @@ def _clip_polyline(
                 continue
             if result:
                 clip_start, clip_end = clipped_line
-                if _isclose(result[-1], clip_start, abs_tol):
+                if _isclose(result[-1], clip_start, merge_tolerance):
                     result.append(clip_end)
                     continue
                 parts.append(result)
@@ -513,9 +635,9 @@ def _clip_polyline(
 class ConvexClippingPolygon2d:
     """Clip geometry at an arbitrary convex 2D polygon.
 
-    The clipping boundary counts as inside for :meth:`is_inside` and
-    :meth:`clip_line`. :meth:`clip_polygon` treats subject vertices exactly
-    on the boundary as outside.
+    The clipping boundary counts as inside for all clipping operations.
+    The `abs_tol` argument expands every clipping edge outward by an absolute
+    distance.
 
     Args:
         vertices: vertices of the convex clipping polygon as an iterable of
@@ -603,13 +725,15 @@ class ConvexClippingPolygon2d:
             d0, d1, tolerance = _edge_distances(
                 edge, local_start, local_end, self._local_tolerance
             )
-            inside0 = _inside_half_plane(d0, tolerance, False)
-            inside1 = _inside_half_plane(d1, tolerance, False)
+            e0 = d0 + tolerance
+            e1 = d1 + tolerance
+            inside0 = e0 >= 0.0
+            inside1 = e1 >= 0.0
             if not inside0 and not inside1:
                 return tuple()
             if inside0 and inside1:
                 continue
-            intersection = _intersection_from_distances(p0, p1, d0, d1)
+            intersection = _intersection_from_distances(p0, p1, e0, e1)
             if intersection is None:
                 return tuple()
             if inside0:
@@ -643,11 +767,14 @@ class ConvexClippingPolygon2d:
         edges = self._edges
         local_space = self._space
         tolerance = self._local_tolerance
+        topology_tolerance = _topology_tolerance(local_space, self.abs_tol)
         for edge in edges:
             if not clipped:
                 break
             vertices = clipped.copy()
-            if len(vertices) > 1 and _isclose(vertices[0], vertices[-1], self.abs_tol):
+            if len(vertices) > 1 and _isclose(
+                vertices[0], vertices[-1], topology_tolerance
+            ):
                 vertices.pop()
             if not vertices:
                 clipped = []
@@ -660,24 +787,30 @@ class ConvexClippingPolygon2d:
                 d0, d1, scaled_tolerance = _edge_distances(
                     edge, local_start, local_end, tolerance
                 )
-                inside0 = _inside_half_plane(d0, scaled_tolerance, True)
-                inside1 = _inside_half_plane(d1, scaled_tolerance, True)
+                e0 = d0 + scaled_tolerance
+                e1 = d1 + scaled_tolerance
+                inside0 = e0 >= 0.0
+                inside1 = e1 >= 0.0
                 if inside1:
                     if not inside0:
                         intersection = _intersection_from_distances(
-                            edge_start, edge_end, d0, d1
+                            edge_start, edge_end, e0, e1
                         )
                         if intersection is not None:
                             clipped.append(intersection)
                     clipped.append(edge_end)
                 elif inside0:
                     intersection = _intersection_from_distances(
-                        edge_start, edge_end, d0, d1
+                        edge_start, edge_end, e0, e1
                     )
                     if intersection is not None:
                         clipped.append(intersection)
                 edge_start = edge_end
                 local_start = local_end
+        if clipped:
+            clipped = _dedupe_consecutive(clipped, topology_tolerance)
+        if len(clipped) < 3 or _zero_area(clipped):
+            return ([],)
         return (clipped,)
 
     def is_inside(self, point: Vec2) -> bool:
@@ -703,7 +836,7 @@ class ConvexClippingPolygon2d:
             distance, _, scaled_tolerance = _edge_distances(
                 edge, local_point, local_point, tolerance
             )
-            if not _inside_half_plane(distance, scaled_tolerance, False):
+            if not _inside_half_plane(distance, scaled_tolerance):
                 return False
         return True
 
@@ -712,7 +845,8 @@ class ClippingRect2d:
     """Clip geometry at an axis-aligned rectangle.
 
     All rectangle sides are parallel to the x-axis and the y-axis. The clipping
-    boundary counts as inside for :meth:`is_inside` and :meth:`clip_line`.
+    boundary counts as inside for all clipping operations. The `abs_tol`
+    argument expands the clipping rectangle outward by an absolute distance.
 
     Args:
         bottom_left: bottom-left or top-right corner of the clipping rectangle
@@ -722,8 +856,8 @@ class ClippingRect2d:
 
     Raises:
         TypeError: a corner is not a point compatible object
-        ValueError: a corner coordinate is not finite, the rectangle has zero
-            area, or `abs_tol` is not finite or negative
+        ValueError: a corner coordinate is not finite, or `abs_tol` is not
+            finite or negative
 
     """
 
@@ -734,18 +868,40 @@ class ClippingRect2d:
         self._bbox = BoundingBox2d((corner0, corner1))
         bottom_left_vec = self._bbox.extmin
         top_right_vec = self._bbox.extmax
-        if bottom_left_vec.x == top_right_vec.x or bottom_left_vec.y == top_right_vec.y:
-            raise ValueError("clipping rectangle must have non-zero width and height")
-        self._clipping_polygon = ConvexClippingPolygon2d(
-            [
-                bottom_left_vec,
-                Vec2(top_right_vec.x, bottom_left_vec.y),
-                top_right_vec,
-                Vec2(bottom_left_vec.x, top_right_vec.y),
-            ],
-            ccw_check=False,
-            abs_tol=self.abs_tol,
-        )
+        self._clipping_polygon: Optional[ConvexClippingPolygon2d] = None
+        if (
+            bottom_left_vec.x != top_right_vec.x
+            and bottom_left_vec.y != top_right_vec.y
+        ):
+            self._clipping_polygon = ConvexClippingPolygon2d(
+                [
+                    bottom_left_vec,
+                    Vec2(top_right_vec.x, bottom_left_vec.y),
+                    top_right_vec,
+                    Vec2(bottom_left_vec.x, top_right_vec.y),
+                ],
+                ccw_check=False,
+                abs_tol=self.abs_tol,
+            )
+        elif self.abs_tol > 0.0:
+            extmin = Vec2(
+                bottom_left_vec.x - self.abs_tol,
+                bottom_left_vec.y - self.abs_tol,
+            )
+            extmax = Vec2(
+                top_right_vec.x + self.abs_tol,
+                top_right_vec.y + self.abs_tol,
+            )
+            self._clipping_polygon = ConvexClippingPolygon2d(
+                [
+                    extmin,
+                    Vec2(extmax.x, extmin.y),
+                    extmax,
+                    Vec2(extmin.x, extmax.y),
+                ],
+                ccw_check=False,
+                abs_tol=0.0,
+            )
         self._line_clipper = CohenSutherlandLineClipping2d(
             self._bbox.extmin, self._bbox.extmax
         )
@@ -769,6 +925,9 @@ class ClippingRect2d:
                 not finite
 
         """
+        if self._clipping_polygon is None:
+            as_vec2_list(polygon, "polygon")
+            return ([],)
         return self._clipping_polygon.clip_polygon(polygon)
 
     def clip_polyline(self, polyline: Sequence[Vec2]) -> Sequence[Sequence[Vec2]]:
@@ -842,14 +1001,25 @@ class ClippingRect2d:
         """
         if not isinstance(other, BoundingBox2d):
             raise TypeError("other must be a BoundingBox2d object")
-        return _bbox_overlaps(self._bbox, other, self.abs_tol)
+        if self.abs_tol == 0.0:
+            return self._bbox.has_intersection(other)
+        extmin = self._bbox.extmin
+        extmax = self._bbox.extmax
+        expanded = BoundingBox2d(
+            (
+                Vec2(extmin.x - self.abs_tol, extmin.y - self.abs_tol),
+                Vec2(extmax.x + self.abs_tol, extmax.y + self.abs_tol),
+            )
+        )
+        return expanded.has_intersection(other)
 
 
 class ConcaveClippingPolygon2d:
     """Clip geometry at an arbitrary concave 2D polygon.
 
-    The clipping boundary counts as inside for :meth:`is_inside` and
-    :meth:`clip_line`.
+    The clipping boundary counts as inside for all clipping operations. The
+    `abs_tol` argument expands each clipping edge outward by an absolute
+    distance using miter joins.
 
     Args:
         vertices: vertices of the concave clipping polygon as an iterable of
@@ -870,14 +1040,27 @@ class ConcaveClippingPolygon2d:
         clip, space, local = _normalize_clipping_polygon(vertices, self.abs_tol)
         self._clipping_polygon: list[Vec2] = clip
         self._space = space
-        self._local_polygon = local
+        self._local_raw_polygon = local
         self._local_tolerance = space.scale_tolerance(self.abs_tol)
+        self._local_topology_tolerance = _local_topology_tolerance(local)
+        orientation = 1.0 if _normalized_area2(clip) > 0.0 else -1.0
+        self._local_polygon = _offset_polygon(local, self._local_tolerance, orientation)
+        if self.abs_tol == 0.0:
+            self._expanded_polygon = list(clip)
+            self._expanded_bbox = BoundingBox2d(clip)
+        else:
+            self._expanded_polygon = [
+                space.to_world(vertex) for vertex in self._local_polygon
+            ]
+            self._expanded_bbox = BoundingBox2d(self._expanded_polygon)
         self._bbox = BoundingBox2d(clip)
 
     def _is_inside_local(self, local_point: Vec2) -> bool:
         return (
             is_point_in_polygon_2d(
-                local_point, self._local_polygon, abs_tol=self._local_tolerance
+                local_point,
+                self._local_polygon,
+                abs_tol=self._local_topology_tolerance,
             )
             >= 0
         )
@@ -899,7 +1082,8 @@ class ConcaveClippingPolygon2d:
 
         """
         p = as_vec2(point, "point")
-        if not _bbox_contains_point(self._bbox, p, self.abs_tol):
+        topology_tolerance = _topology_tolerance(self._space, self.abs_tol)
+        if not _bbox_contains_point(self._expanded_bbox, p, topology_tolerance):
             return False
         return self._is_inside_local(self._space.to_local(p))
 
@@ -918,11 +1102,10 @@ class ConcaveClippingPolygon2d:
             ValueError: a coordinate is not finite, or a result is not finite
 
         """
-        abs_tol = self.abs_tol
         p0 = as_vec2(start, "start")
         p1 = as_vec2(end, "end")
         line_box = BoundingBox2d((p0, p1))
-        if not _bbox_overlaps(self._bbox, line_box, abs_tol):
+        if not _bbox_overlaps(self._expanded_bbox, line_box, 0.0):
             return tuple()
         if p0 == p1:
             if self.is_inside(p0):
@@ -934,41 +1117,54 @@ class ConcaveClippingPolygon2d:
             if self._is_inside_local(local_start):
                 return ((p0, p1),)
             return tuple()
-        local_line = (local_start, local_end)
         intersections_local = _polygon_line_intersections_validated(
-            self._local_polygon, local_line, self._local_tolerance
+            self._local_polygon,
+            (local_start, local_end),
+            self._local_tolerance,
         )
-        intersections = [
-            self._space.to_world(local_point) for local_point in intersections_local
-        ]
         start_is_inside = self._is_inside_local(local_start)
-        if len(intersections) == 0:
+        if len(intersections_local) == 0:
             if start_is_inside:
                 return ((p0, p1),)
             return tuple()
         end_is_inside = self._is_inside_local(local_end)
-        if end_is_inside and not _isclose(intersections[-1], p1, abs_tol):
-            intersections.append(p1)
-        if start_is_inside and not _isclose(intersections[0], p0, abs_tol):
-            intersections.insert(0, p0)
-        if len(intersections) > 1 and _isclose(
-            intersections[0], intersections[1], abs_tol
+        topology_tolerance = self._local_topology_tolerance
+        if end_is_inside and not _isclose(
+            intersections_local[-1], local_end, topology_tolerance
         ):
-            intersections.pop(0)
-        if len(intersections) > 1 and _isclose(
-            intersections[-1], intersections[-2], abs_tol
+            intersections_local.append(local_end)
+        if start_is_inside and not _isclose(
+            intersections_local[0], local_start, topology_tolerance
         ):
-            intersections.pop()
-        if _has_collinear_edge_validated(self._clipping_polygon, p0, p1, abs_tol):
+            intersections_local.insert(0, local_start)
+        if len(intersections_local) > 1 and _isclose(
+            intersections_local[0], intersections_local[1], topology_tolerance
+        ):
+            intersections_local.pop(0)
+        if len(intersections_local) > 1 and _isclose(
+            intersections_local[-1], intersections_local[-2], topology_tolerance
+        ):
+            intersections_local.pop()
+        if _has_collinear_edge_validated(
+            self._local_polygon,
+            local_start,
+            local_end,
+            topology_tolerance,
+        ):
             segments: list[tuple[Vec2, Vec2]] = []
-            for a, b in pairwise(intersections):
-                if _isclose(a, b, abs_tol):
+            for a, b in pairwise(intersections_local):
+                if _isclose(a, b, topology_tolerance):
                     continue
                 midpoint = _lerp_point(a, b, 0.5)
-                if self.is_inside(midpoint):
-                    segments.append((a, b))
+                if self._is_inside_local(midpoint):
+                    segments.append((self._space.to_world(a), self._space.to_world(b)))
             return segments
-        return list(take2(intersections))
+        segments = []
+        for a, b in take2(intersections_local):
+            if _isclose(a, b, topology_tolerance):
+                continue
+            segments.append((self._space.to_world(a), self._space.to_world(b)))
+        return segments
 
     def clip_polyline(self, polyline: Sequence[Vec2]) -> Sequence[Sequence[Vec2]]:
         """Return the parts of the clipped polyline.
@@ -1006,16 +1202,17 @@ class ConcaveClippingPolygon2d:
         """
         vertices = as_vec2_list(polygon, "polygon")
         abs_tol = self.abs_tol
-        if len(vertices) > 1 and _isclose(vertices[0], vertices[-1], abs_tol):
+        closing_tolerance = min(abs_tol, _local_topology_tolerance(vertices))
+        if len(vertices) > 1 and _isclose(vertices[0], vertices[-1], closing_tolerance):
             vertices.pop()
         if len(vertices) < 3:
             return tuple()
         if _zero_area(vertices):
             return tuple()
         polygon_box = BoundingBox2d(vertices)
-        if not _bbox_overlaps(self._bbox, polygon_box, abs_tol):
+        if not _bbox_overlaps(self._expanded_bbox, polygon_box, 0.0):
             return tuple()
-        result = _gh_intersection(self._clipping_polygon, vertices)
+        result = _gh_intersection(self._expanded_polygon, vertices)
         if len(result) == 0:
             is_outside = any(not self.is_inside(v) for v in vertices)
             if is_outside:
@@ -1104,11 +1301,25 @@ def _polygon_line_intersections_validated(
     frame = _LineFrame(start, end, polygon)
     if frame.length == 0.0:
         return []
+    local_polygon = [frame.space.to_local(point) for point in polygon]
+    min_x = max_x = local_polygon[0].x
+    min_y = max_y = local_polygon[0].y
+    for local_point in local_polygon[1:]:
+        if local_point.x < min_x:
+            min_x = local_point.x
+        elif local_point.x > max_x:
+            max_x = local_point.x
+        if local_point.y < min_y:
+            min_y = local_point.y
+        elif local_point.y > max_y:
+            max_y = local_point.y
+    span = max(max_x - min_x, max_y - min_y)
+    topology_tolerance = _PARALLEL_REL_TOL * span if span > 0.0 else _PARALLEL_REL_TOL
     for index in range(size):
         a = polygon[index - 1]
         b = polygon[index]
-        local_a = frame.space.to_local(a)
-        local_b = frame.space.to_local(b)
+        local_a = local_polygon[index - 1]
+        local_b = local_polygon[index]
         va = frame.signed_value_local(local_a)
         vb = frame.signed_value_local(local_b)
         edge_dx = local_b.x - local_a.x
@@ -1133,16 +1344,24 @@ def _polygon_line_intersections_validated(
         if not 0.0 <= line_parameter <= 1.0:
             continue
         projection = frame.dx * ip_local.x + frame.dy * ip_local.y
-        if _isclose(ip, a, abs_tol):
-            a_prev = polygon[index - 2]
-            rel_prev = _point_line_relation_from_frame(frame, a_prev, abs_tol)
-            rel_next = _point_line_relation_from_frame(frame, b, abs_tol)
+        if us <= _PARALLEL_REL_TOL:
+            a_prev_local = local_polygon[index - 2]
+            rel_prev = _point_line_relation_from_local(
+                frame, a_prev_local, topology_tolerance
+            )
+            rel_next = _point_line_relation_from_local(
+                frame, local_b, topology_tolerance
+            )
             if rel_prev == rel_next:
                 continue
-        elif _isclose(ip, b, abs_tol):
-            b_next = polygon[(index + 1) % size]
-            rel_prev = _point_line_relation_from_frame(frame, a, abs_tol)
-            rel_next = _point_line_relation_from_frame(frame, b_next, abs_tol)
+        elif us >= 1.0 - _PARALLEL_REL_TOL:
+            b_next_local = local_polygon[(index + 1) % size]
+            rel_prev = _point_line_relation_from_local(
+                frame, local_a, topology_tolerance
+            )
+            rel_next = _point_line_relation_from_local(
+                frame, b_next_local, topology_tolerance
+            )
             if rel_prev == rel_next:
                 continue
         intersections.append((projection, ip))
@@ -1226,7 +1445,9 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
 
     Everything between the inner polygon and the outer extents counts as
     inside. The inner clipping path is an arbitrary 2D polygon. The inner
-    polygon must be completely inside `outer_bounds`.
+    polygon must be completely inside `outer_bounds`. The `abs_tol` argument
+    expands each clipping edge outward by an absolute distance using miter
+    joins.
 
     Args:
         inner_polygon: vertices of the inner polygon as an iterable of
@@ -1258,8 +1479,20 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         self._bbox = outer_bounds
         open_clip = self._clipping_polygon[:-1]
         self._space = _LocalSpace.from_points(self._clipping_polygon)
-        self._local_polygon = [self._space.to_local(v) for v in open_clip]
+        local = [self._space.to_local(v) for v in open_clip]
+        self._local_raw_polygon = local
         self._local_tolerance = self._space.scale_tolerance(self.abs_tol)
+        self._local_topology_tolerance = _local_topology_tolerance(local)
+        orientation = 1.0 if _normalized_area2(open_clip) > 0.0 else -1.0
+        self._local_polygon = _offset_polygon(local, self._local_tolerance, orientation)
+        if self.abs_tol == 0.0:
+            self._expanded_polygon = list(open_clip)
+            self._expanded_bbox = BoundingBox2d(open_clip)
+        else:
+            self._expanded_polygon = [
+                self._space.to_world(vertex) for vertex in self._local_polygon
+            ]
+            self._expanded_bbox = BoundingBox2d(self._expanded_polygon)
 
 
 def make_inverted_clipping_polygon(
@@ -2022,12 +2255,12 @@ class CohenSutherlandLineClipping2d:
             code = code1 if code1 > code0 else code0
 
             if code & (TOP | BOTTOM):
-                y = self.y_max if code & TOP else self.y_min
+                y = self.y_max + tolerance if code & TOP else self.y_min - tolerance
                 x = _clip_intersection_coordinate(y0, y1, y, x0, x1)
                 if x is None:
                     return tuple()
             else:
-                x = self.x_max if code & RIGHT else self.x_min
+                x = self.x_max + tolerance if code & RIGHT else self.x_min - tolerance
                 y = _clip_intersection_coordinate(x0, x1, x, y0, y1)
                 if y is None:
                     return tuple()
