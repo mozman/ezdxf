@@ -107,7 +107,9 @@ def create_t_vector(fit_points: Iterable[UVec], method: str) -> list[float]:
     The function returns one parameter for each point with a start value of
     ``0.0`` and an end value of ``1.0``. It returns an empty list for fewer
     than 2 points. The length-based methods also return an empty list if the
-    total length is zero.
+    total length is zero. For the length-based methods, a tiny segment can
+    produce a repeated parameter value if its length ratio to the total length
+    is below float resolution.
 
     Available parametrization methods:
 
@@ -128,7 +130,7 @@ def create_t_vector(fit_points: Iterable[UVec], method: str) -> list[float]:
         TypeError: if an item is not a point compatible object, a NumPy array
             does not contain real numbers, or `method` is not a string
         ValueError: if coordinates are non-finite, a NumPy array has an
-            invalid shape, or `method` is unknown
+            invalid shape, a distance is not finite, or `method` is unknown
 
     """
     points = as_vec3_list(fit_points, "fit_points")
@@ -331,7 +333,9 @@ def chord_length(points: Iterable[UVec]) -> float:
 def arc_t_vector(fit_points: Iterable[UVec]) -> list[float]:
     """Returns an arc length based parameter vector for `fit_points`.
 
-    The function returns an empty list if the total length is zero.
+    The function returns an empty list if the total length is zero. A tiny
+    segment can produce a repeated parameter value if its length ratio to the
+    total length is below float resolution.
 
     Args:
         fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
@@ -343,75 +347,85 @@ def arc_t_vector(fit_points: Iterable[UVec]) -> list[float]:
     Raises:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
-        ValueError: if coordinates are non-finite, or a NumPy array has an
-            invalid shape
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, or an arc distance is not finite
 
     """
     points = as_vec3_list(fit_points, "fit_points")
-    local_points, _ = localize_points(points)
-    distances = list(_arc_distances_local(local_points))
+    distances = list(_arc_distances_world(points))
     return _normalize_distances(distances)
 
 
-def _circle_radius_3p_local(a: Vec3, b: Vec3, c: Vec3) -> float:
-    """Returns the circle radius of three local points or ``0.0``.
+def _unit_delta(p0: Vec3, p1: Vec3) -> Vec3 | None:
+    """Returns the unit direction vector from `p0` to `p1` or ``None``.
 
-    A zero radius marks a degenerate, collinear or overflowing configuration.
+    The function rescales the points before subtraction if the difference
+    overflows.
     """
-    ba = b - a
-    ca = c - a
-    cb = c - b
-    upper = ba.magnitude * ca.magnitude * cb.magnitude
-    lower = ba.cross(ca).magnitude * 2.0
-    if lower == 0.0 or not math.isfinite(lower) or not math.isfinite(upper):
-        return 0.0
-    radius = upper / lower
-    if not math.isfinite(radius):
-        return 0.0
-    return radius
+    delta = p1 - p0
+    if not delta.is_finite:
+        scale = max_abs_coordinate((p0, p1))
+        if scale == 0.0:
+            return None
+        delta = p1 / scale - p0 / scale
+    if delta == Vec3():
+        return None
+    return delta.normalize()
 
 
-def _arc_distances_local(p: Sequence[Vec3]) -> Iterable[float]:
+def _arc_chord(p0: Vec3, p1: Vec3) -> float:
+    distance = p0.distance(p1)
+    if not math.isfinite(distance):
+        raise ValueError("arc distance is not finite")
+    return distance
+
+
+def _arc_distance_world(a: Vec3, b: Vec3, opposite: Vec3) -> float:
+    """Returns the approximate arc distance from `a` to `b`.
+
+    The point `opposite` defines the circle through all three world points.
+    """
+    chord = _arc_chord(a, b)
+    if chord == 0.0:
+        return 0.0
+    u = _unit_delta(opposite, a)
+    v = _unit_delta(opposite, b)
+    if u is None or v is None:
+        return chord
+    ratio = u.cross(v).magnitude
+    if not math.isfinite(ratio) or ratio < 1e-8:
+        return chord
+    if ratio >= 1.0:
+        if ratio <= 1.0 + 1e-12:
+            ratio = 1.0
+        else:
+            return chord
+    arc = chord * math.asin(ratio) / ratio
+    if math.isfinite(arc):
+        return arc
+    raise ValueError("arc distance is not finite")
+
+
+def _arc_distances_world(p: Sequence[Vec3]) -> Iterable[float]:
     n = len(p)
     if n < 2:
         return
     if n == 2:
-        yield (p[1] - p[0]).magnitude
+        yield _arc_chord(p[0], p[1])
         return
-
-    radii = [_circle_radius_3p_local(p[i], p[i + 1], p[i + 2]) for i in range(n - 2)]
-    radii.append(radii[-1])  # 2x last radius
-    for k in range(n - 1):
-        distance = (p[k + 1] - p[k]).magnitude
-        rk = radii[k]
-        if distance == 0.0 or rk == 0.0 or not math.isfinite(rk):
-            yield distance
-            continue
-        ratio = distance / rk * 0.5
-        if ratio >= 1.0:
-            if ratio <= 1.0 + 1e-12:
-                ratio = 1.0
-            else:
-                yield distance
-                continue
-        if ratio < 1e-8:
-            yield distance
-            continue
-        angle = 2.0 * math.asin(ratio)
-        arc = angle * rk
-        if math.isfinite(arc):
-            yield arc
-        else:
-            yield distance
+    for k in range(n - 2):
+        yield _arc_distance_world(p[k], p[k + 1], p[k + 2])
+    yield _arc_distance_world(p[-2], p[-1], p[-3])
 
 
 def arc_distances(fit_points: Iterable[UVec]) -> Iterable[float]:
     """Yields the approximate arc distances between consecutive `fit_points`.
 
-    The function validates all points and converts all distances when
+    The function validates all points and computes all distances when
     iteration starts, before it yields the first distance. It yields the chord
-    distance for collinear triples, non-finite radii and tiny arc angles. Two
-    points yield one chord distance.
+    distance for collinear or degenerate triples and tiny arc angles. Two
+    points yield one chord distance. A nonzero chord yields a nonzero distance
+    for mixed extreme coordinate scales.
 
     Args:
         fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
@@ -424,15 +438,11 @@ def arc_distances(fit_points: Iterable[UVec]) -> Iterable[float]:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
         ValueError: if coordinates are non-finite, a NumPy array has an
-            invalid shape, or a mapped distance is not finite
+            invalid shape, or an arc distance is not finite
 
     """
     points = as_vec3_list(fit_points, "fit_points")
-    local_points, mapping = localize_points(points)
-    distances = [
-        mapping.scalar_to_world(distance, "arc distance is not finite")
-        for distance in _arc_distances_local(local_points)
-    ]
+    distances = list(_arc_distances_world(points))
     yield from distances
 
 

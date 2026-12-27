@@ -216,6 +216,18 @@ class TestParameterization:
         assert params[1] == pytest.approx(1e-300, rel=1e-9, abs=0.0)
         assert all(0.0 <= t <= 1.0 for t in params)
 
+    @pytest.mark.parametrize("tiny", [1e-200, 1e-300])
+    def test_arc_mixed_extreme_scales(self, tiny):
+        points = [(0, 0), (tiny, 0), (1e300, 0)]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            params = arc_t_vector(points)
+        assert len(params) == len(points)
+        assert params[0] == 0.0
+        assert params[-1] == 1.0
+        assert all(0.0 <= t <= 1.0 for t in params)
+        assert all(t0 <= t1 for t0, t1 in zip(params, params[1:]))
+
     def test_centripetal_overflowing_chords(self):
         with warnings.catch_warnings():
             warnings.simplefilter("error")
@@ -250,6 +262,30 @@ class TestArcDistances:
         distances = list(arc_distances([(0, 0), (1, 0), (2, 1e-13)]))
         assert all(math.isfinite(d) for d in distances)
         assert distances[1] == pytest.approx(1.0)
+
+    @pytest.mark.parametrize("tiny", [1e-100, 1e-200, 1e-300])
+    def test_mixed_extreme_scales_preserve_tiny_first_segment(self, tiny):
+        points = [(0, 0), (tiny, 0), (1e300, 0)]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            distances = list(arc_distances(points))
+        assert len(distances) == 2
+        assert all(math.isfinite(d) for d in distances)
+        assert distances[0] > 0.0
+        assert distances[0] == pytest.approx(tiny, rel=1e-9, abs=0.0)
+        assert distances[1] == pytest.approx(1e300, rel=1e-9)
+
+    @pytest.mark.parametrize("tiny", [1e-100, 1e-200, 1e-300])
+    def test_mixed_extreme_scales_preserve_tiny_last_segment(self, tiny):
+        points = [(0, 0), (1e300, 0), (1e300, tiny)]
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            distances = list(arc_distances(points))
+        assert len(distances) == 2
+        assert all(math.isfinite(d) for d in distances)
+        assert distances[-1] > 0.0
+        assert distances[-1] == pytest.approx(tiny, rel=1e-9, abs=0.0)
+        assert distances[0] == pytest.approx(math.pi / 2.0 * 1e300, rel=1e-6)
 
     def test_extreme_offsets_and_scales(self):
         for offset in (1e12, 1e15):
