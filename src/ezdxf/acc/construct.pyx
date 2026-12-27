@@ -16,6 +16,8 @@ from libc.math cimport (
     hypot,
     sqrt,
     isfinite,
+    frexp,
+    ldexp,
 )
 from .vector cimport (
     isclose,
@@ -58,6 +60,29 @@ cdef inline Vec2 _as_vec2(object point):
     return Vec2(point)
 
 
+cdef inline bint _is_on_segment_fast(
+    double dx,
+    double dy,
+    double dxp,
+    double dyp,
+    double abs_tol,
+):
+    cdef double len_sq = dx * dx + dy * dy
+    cdef double tol_sq = abs_tol * abs_tol
+    cdef double proj, cross
+    if len_sq == 0.0:
+        return dxp * dxp + dyp * dyp <= tol_sq
+    proj = dxp * dx + dyp * dy
+    if proj <= 0.0:
+        return dxp * dxp + dyp * dyp <= tol_sq
+    if proj >= len_sq:
+        dxp -= dx
+        dyp -= dy
+        return dxp * dxp + dyp * dyp <= tol_sq
+    cross = dxp * dy - dyp * dx
+    return fabs(cross) <= abs_tol * sqrt(len_sq)
+
+
 cdef inline bint _is_on_segment(
     double x,
     double y,
@@ -67,27 +92,110 @@ cdef inline bint _is_on_segment(
     double y2,
     double abs_tol,
 ):
-    cdef double dx, dy, dxp, dyp, len_sq, proj, cross, tol_sq
+    cdef double dx, dy, dxp, dyp, max_abs, coord_max, tolerance
+    cdef double sx, sy, sx1, sy1, sx2, sy2
+    cdef int exponent
     if abs_tol < 0.0:
         return False
     dx = x2 - x1
     dy = y2 - y1
     dxp = x - x1
     dyp = y - y1
-    len_sq = dx * dx + dy * dy
-    tol_sq = abs_tol * abs_tol
-    if len_sq == 0.0:
-        return dxp * dxp + dyp * dyp <= tol_sq
-    proj = dxp * dx + dyp * dy
-    if proj <= 0.0:
-        return dxp * dxp + dyp * dyp <= tol_sq
-    if proj >= len_sq:
-        dxp = x - x2
-        dyp = y - y2
-        return dxp * dxp + dyp * dyp <= tol_sq
-    cross = dxp * dy - dyp * dx
-    return fabs(cross) <= abs_tol * sqrt(len_sq)
+    max_abs = fabs(dx)
+    if fabs(dy) > max_abs:
+        max_abs = fabs(dy)
+    if fabs(dxp) > max_abs:
+        max_abs = fabs(dxp)
+    if fabs(dyp) > max_abs:
+        max_abs = fabs(dyp)
+    if fabs(abs_tol) > max_abs:
+        max_abs = fabs(abs_tol)
+    if 1e-100 < max_abs < 1e100:
+        return _is_on_segment_fast(dx, dy, dxp, dyp, abs_tol)
+    coord_max = fabs(x)
+    if fabs(y) > coord_max:
+        coord_max = fabs(y)
+    if fabs(x1) > coord_max:
+        coord_max = fabs(x1)
+    if fabs(y1) > coord_max:
+        coord_max = fabs(y1)
+    if fabs(x2) > coord_max:
+        coord_max = fabs(x2)
+    if fabs(y2) > coord_max:
+        coord_max = fabs(y2)
+    if fabs(abs_tol) > coord_max:
+        coord_max = fabs(abs_tol)
+    if not isfinite(coord_max):
+        return abs_tol > 0.0
+    if coord_max == 0.0:
+        return True
+    frexp(coord_max, &exponent)
+    sx = ldexp(x, -exponent)
+    sy = ldexp(y, -exponent)
+    sx1 = ldexp(x1, -exponent)
+    sy1 = ldexp(y1, -exponent)
+    sx2 = ldexp(x2, -exponent)
+    sy2 = ldexp(y2, -exponent)
+    tolerance = ldexp(abs_tol, -exponent)
+    return _is_on_segment_fast(
+        sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1, tolerance
+    )
 
+
+cdef inline bint _ray_crosses_fast(
+    double dx, double dy, double px, double py
+):
+    cdef double cross = dx * py - dy * px
+    return cross != 0.0 and ((cross > 0.0) == (dy > 0.0))
+
+
+cdef inline bint _ray_crosses_point(
+    double x,
+    double y,
+    double x1,
+    double y1,
+    double x2,
+    double y2,
+):
+    cdef double dx, dy, px, py, max_abs, coord_max
+    cdef double sx, sy, sx1, sy1, sx2, sy2
+    cdef int exponent
+    dx = x2 - x1
+    dy = y2 - y1
+    px = x - x1
+    py = y - y1
+    max_abs = fabs(dx)
+    if fabs(dy) > max_abs:
+        max_abs = fabs(dy)
+    if fabs(px) > max_abs:
+        max_abs = fabs(px)
+    if fabs(py) > max_abs:
+        max_abs = fabs(py)
+    if 1e-100 < max_abs < 1e100:
+        return _ray_crosses_fast(dx, dy, px, py)
+    coord_max = fabs(x)
+    if fabs(y) > coord_max:
+        coord_max = fabs(y)
+    if fabs(x1) > coord_max:
+        coord_max = fabs(x1)
+    if fabs(y1) > coord_max:
+        coord_max = fabs(y1)
+    if fabs(x2) > coord_max:
+        coord_max = fabs(x2)
+    if fabs(y2) > coord_max:
+        coord_max = fabs(y2)
+    if coord_max == 0.0:
+        return False
+    frexp(coord_max, &exponent)
+    sx = ldexp(x, -exponent)
+    sy = ldexp(y, -exponent)
+    sx1 = ldexp(x1, -exponent)
+    sy1 = ldexp(y1, -exponent)
+    sx2 = ldexp(x2, -exponent)
+    sy2 = ldexp(y2, -exponent)
+    return _ray_crosses_fast(
+        sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1
+    )
 
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
     """Return ``True`` if the 2D `vertices` have clockwise orientation.
@@ -525,7 +633,8 @@ def is_point_in_polygon_2d(
     """Test if `point` is inside `polygon`.
 
     Returns ``+1`` for inside, ``0`` for on the boundary, and ``-1`` for
-    outside.
+    outside. The function uses an absolute distance tolerance for the boundary
+    test and works for far-from-origin and extreme coordinate scales.
 
     Supports convex and concave polygons with clockwise or counter-clockwise
     orientation. Does not raise an exception for degenerated polygons with
@@ -541,48 +650,55 @@ def is_point_in_polygon_2d(
 
     Raises:
         TypeError: `polygon` is not a list
+        ValueError: a point has non-finite coordinates
 
     """
     # Source: http://www.faqs.org/faqs/graphics/algorithms-faq/
     # Subject 2.03: How do I find if a point lies within a polygon?
-    cdef list vertices
+    cdef list source
     cdef Py_ssize_t size, i
     cdef bint inside = 0
-    cdef Vec2 point_v, first, last_v, p1, p2
-    cdef double x, y, x1, y1, x2, y2
+    cdef Vec2 point_v, first, last_v, prev, cur
+    cdef double x, y, x1, y1, x2, y2, tolerance
 
     if not isinstance(polygon, list):
         raise TypeError("polygon must be a list of Vec2 compatible objects")
-    vertices = <list> polygon
-    size = len(vertices)
+    source = <list> polygon
+    size = len(source)
     if size < 3:  # fewer than 3 vertices
         return -1
 
     point_v = _as_vec2(point)
-    first = _as_vec2(vertices[0])
-    last_v = _as_vec2(vertices[size - 1])
-    if v2_isclose(first, last_v, REL_TOL, ABS_TOL):  # open polygon
+    if not v2_is_finite(point_v):
+        raise ValueError("point must have finite coordinates")
+    first = _as_vec2(source[0])
+    last_v = _as_vec2(source[size - 1])
+    if not v2_is_finite(first) or not v2_is_finite(last_v):
+        raise ValueError("polygon must have finite coordinates")
+    tolerance = abs_tol if abs_tol >= 0.0 else 0.0
+    if fabs(last_v.x - first.x) <= tolerance and \
+            fabs(last_v.y - first.y) <= tolerance:  # open polygon is required
         size -= 1
     if size < 3:
         return -1
 
     x = point_v.x
     y = point_v.y
-    p1 = _as_vec2(vertices[size - 1])
-    x1 = p1.x
-    y1 = p1.y
-
+    prev = _as_vec2(source[size - 1])
+    x1 = prev.x
+    y1 = prev.y
     for i in range(size):
-        p2 = _as_vec2(vertices[i])
-        x2 = p2.x
-        y2 = p2.y
+        cur = _as_vec2(source[i])
+        if not v2_is_finite(cur):
+            raise ValueError("polygon must have finite coordinates")
+        x2 = cur.x
+        y2 = cur.y
 
         # is the point on the polygon boundary line?
         if _is_on_segment(x, y, x1, y1, x2, y2, abs_tol):
             return 0  # on boundary line
-        if ((y1 <= y < y2) or (y2 <= y < y1)) and (
-            x < (x2 - x1) * (y - y1) / (y2 - y1) + x1
-        ):
+        if ((y1 <= y < y2) or (y2 <= y < y1)) and \
+                _ray_crosses_point(x, y, x1, y1, x2, y2):
             inside = not inside
         x1 = x2
         y1 = y2
@@ -590,7 +706,6 @@ def is_point_in_polygon_2d(
         return 1  # inside polygon
     else:
         return -1  # outside polygon
-
 
 cdef double WGS84_SEMI_MAJOR_AXIS = 6378137
 # The eccentricity is derived from the GeoData axes a=6378137 and

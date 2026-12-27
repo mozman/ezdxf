@@ -31,6 +31,24 @@ def _as_point(point):
     return Vec2(point)
 
 
+def _is_on_segment_fast(
+    dx: float, dy: float, dxp: float, dyp: float, abs_tol: float
+) -> bool:
+    len_sq = dx * dx + dy * dy
+    tol_sq = abs_tol * abs_tol
+    if len_sq == 0.0:
+        return dxp * dxp + dyp * dyp <= tol_sq
+    proj = dxp * dx + dyp * dy
+    if proj <= 0.0:
+        return dxp * dxp + dyp * dyp <= tol_sq
+    if proj >= len_sq:
+        dxp -= dx
+        dyp -= dy
+        return dxp * dxp + dyp * dyp <= tol_sq
+    cross = dxp * dy - dyp * dx
+    return abs(cross) <= abs_tol * math.sqrt(len_sq)
+
+
 def _is_on_segment(
     x: float,
     y: float,
@@ -46,18 +64,51 @@ def _is_on_segment(
     dy = y2 - y1
     dxp = x - x1
     dyp = y - y1
-    len_sq = dx * dx + dy * dy
-    if len_sq == 0.0:
-        return dxp * dxp + dyp * dyp <= abs_tol * abs_tol
-    proj = dxp * dx + dyp * dy
-    if proj <= 0.0:
-        return dxp * dxp + dyp * dyp <= abs_tol * abs_tol
-    if proj >= len_sq:
-        dxp = x - x2
-        dyp = y - y2
-        return dxp * dxp + dyp * dyp <= abs_tol * abs_tol
-    cross = dxp * dy - dyp * dx
-    return math.fabs(cross) <= abs_tol * math.sqrt(len_sq)
+    max_abs = max(abs(dx), abs(dy), abs(dxp), abs(dyp), abs_tol)
+    if 1e-100 < max_abs < 1e100:
+        return _is_on_segment_fast(dx, dy, dxp, dyp, abs_tol)
+    coord_max = max(abs(x), abs(y), abs(x1), abs(y1), abs(x2), abs(y2), abs_tol)
+    if not math.isfinite(coord_max):
+        return abs_tol > 0.0
+    if coord_max == 0.0:
+        return True
+    exponent = math.frexp(coord_max)[1]
+    sx = math.ldexp(x, -exponent)
+    sy = math.ldexp(y, -exponent)
+    sx1 = math.ldexp(x1, -exponent)
+    sy1 = math.ldexp(y1, -exponent)
+    sx2 = math.ldexp(x2, -exponent)
+    sy2 = math.ldexp(y2, -exponent)
+    tolerance = math.ldexp(abs_tol, -exponent)
+    return _is_on_segment_fast(sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1, tolerance)
+
+
+def _ray_crosses_fast(dx: float, dy: float, px: float, py: float) -> bool:
+    cross = dx * py - dy * px
+    return cross != 0.0 and ((cross > 0.0) == (dy > 0.0))
+
+
+def _ray_crosses_point(
+    x: float, y: float, x1: float, y1: float, x2: float, y2: float
+) -> bool:
+    dx = x2 - x1
+    dy = y2 - y1
+    px = x - x1
+    py = y - y1
+    max_abs = max(abs(dx), abs(dy), abs(px), abs(py))
+    if 1e-100 < max_abs < 1e100:
+        return _ray_crosses_fast(dx, dy, px, py)
+    coord_max = max(abs(x), abs(y), abs(x1), abs(y1), abs(x2), abs(y2))
+    if coord_max == 0.0:
+        return False
+    exponent = math.frexp(coord_max)[1]
+    sx = math.ldexp(x, -exponent)
+    sy = math.ldexp(y, -exponent)
+    sx1 = math.ldexp(x1, -exponent)
+    sy1 = math.ldexp(y1, -exponent)
+    sx2 = math.ldexp(x2, -exponent)
+    sy2 = math.ldexp(y2, -exponent)
+    return _ray_crosses_fast(sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1)
 
 
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
@@ -421,7 +472,8 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
     """Test if `point` is inside `polygon`.
 
     Returns ``+1`` for inside, ``0`` for on the boundary, and ``-1`` for
-    outside.
+    outside. The function uses an absolute distance tolerance for the boundary
+    test and works for far-from-origin and extreme coordinate scales.
 
     Supports convex and concave polygons with clockwise or counter-clockwise
     orientation. Does not raise an exception for degenerated polygons with
@@ -437,6 +489,7 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
 
     Raises:
         TypeError: `polygon` is not a list
+        ValueError: a point has non-finite coordinates
 
     """
     # Source: http://www.faqs.org/faqs/graphics/algorithms-faq/
@@ -449,14 +502,17 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
         return -1
 
     p = _as_point(point)
+    if not p.is_finite:
+        raise ValueError("point must have finite coordinates")
     first = _as_point(polygon[0])
     last = _as_point(polygon[size - 1])
-    if math.isclose(
-        first.x, last.x, rel_tol=_CLOSE_REL_TOL, abs_tol=_CLOSE_ABS_TOL
-    ) and math.isclose(
-        first.y, last.y, rel_tol=_CLOSE_REL_TOL, abs_tol=_CLOSE_ABS_TOL
-    ):  # open polygon is required
-        size -= 1
+    if not first.is_finite or not last.is_finite:
+        raise ValueError("polygon must have finite coordinates")
+    tolerance = abs_tol if abs_tol >= 0.0 else 0.0
+    if math.isclose(first.x, last.x, rel_tol=0.0, abs_tol=tolerance) and math.isclose(
+        first.y, last.y, rel_tol=0.0, abs_tol=tolerance
+    ):
+        size -= 1  # open polygon is required
     if size < 3:
         return -1
 
@@ -468,15 +524,16 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
     y1 = prev.y
     for index in range(size):
         cur = _as_point(polygon[index])
+        if not cur.is_finite:
+            raise ValueError("polygon must have finite coordinates")
         x2 = cur.x
         y2 = cur.y
         # is the point on the polygon boundary line?
         if _is_on_segment(x, y, x1, y1, x2, y2, abs_tol):
             return 0  # on boundary line
-        if ((y1 <= y < y2) or (y2 <= y < y1)) and (
-            x < (x2 - x1) * (y - y1) / (y2 - y1) + x1
-        ):
-            inside = not inside
+        if (y1 <= y < y2) or (y2 <= y < y1):
+            if _ray_crosses_point(x, y, x1, y1, x2, y2):
+                inside = not inside
         x1 = x2
         y1 = y2
     if inside:
