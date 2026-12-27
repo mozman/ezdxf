@@ -3,6 +3,7 @@
 from __future__ import annotations
 from typing import Union, Sequence
 import os
+import re
 import struct
 import uuid
 import datetime
@@ -424,6 +425,22 @@ def _guid_compress(g: str) -> str:
     )
 
 
+def _ifc_string(s: str) -> str:
+    # Encoding of strings in STEP files, see ISO 10303-21:
+    # - apostrophes and backslashes are doubled
+    # - all characters beyond printable ASCII are encoded as \X2\...\X0\ (UTF-16) or
+    #   as \X4\...\X0\ (UTF-32) if located outside the basic multilingual plane
+    def encode(match: re.Match) -> str:
+        chars = match.group()
+        if ord(chars[0]) > 0xFFFF:
+            return f"\\X4\\{chars.encode('utf-32-be', 'replace').hex().upper()}\\X0\\"
+        # surrogate escaped bytes cannot be encoded
+        return f"\\X2\\{chars.encode('utf-16-be', 'replace').hex().upper()}\\X0\\"
+
+    s = s.replace("\\", "\\\\").replace("'", "''")
+    return re.sub("[^ -~\U00010000-\U0010ffff]+|[\U00010000-\U0010ffff]+", encode, s)
+
+
 class IfcEntityType(enum.Enum):
     POLYGON_FACE_SET = "POLY_FACE_SET"
     CLOSED_SHELL = "CLOSED_SHELL"
@@ -579,7 +596,7 @@ DATA;
         records.add(f"IFCSURFACESTYLE($,.POSITIVE.,(#{records.prev_num+1}));")
         records.add(f"IFCPRESENTATIONSTYLEASSIGNMENT((#{records.prev_num+1}));")
         records.add(f"IFCSTYLEDITEM($ENTITY$,(#{records.prev_num+1}),$);")
-        records.add(f"IFCPRESENTATIONLAYERWITHSTYLE('{layer}',$,({shape}),$,.T.,.F.,.F.,(#{records.next_num+1}));")
+        records.add(f"IFCPRESENTATIONLAYERWITHSTYLE('{_ifc_string(layer)}',$,({shape}),$,.T.,.F.,.F.,(#{records.next_num+1}));")
         records.add(f"IFCSURFACESTYLE($,.POSITIVE.,(#{records.next_num+1}));")
         records.add(f"IFCSURFACESTYLESHADING(#{records.next_num+1},0.);")
         records.add(color_str)

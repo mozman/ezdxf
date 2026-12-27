@@ -326,6 +326,23 @@ def test_ifc_guid_compression():
     assert ifc_guid == "2X87usqvzCOfvbHDoTRYV9"
 
 
+@pytest.mark.parametrize(
+    "layer, expected",
+    [
+        ("MeshExport", "MeshExport"),
+        ("Bob's", "Bob''s"),
+        ("A\\B", "A\\\\B"),
+        ("Wände", "W\\X2\\00E4\\X0\\nde"),
+        ("壁 1", "\\X2\\58C1\\X0\\ 1"),
+        ("😀ä", "\\X4\\0001F600\\X0\\\\X2\\00E4\\X0\\"),
+        ("\udcfc", "\\X2\\003F\\X0\\"),
+    ],
+)
+def test_ifc_layer_name_encoding(layer, expected):
+    result = meshex.ifc4_dumps(cube(), layer=layer)
+    assert f"IFCPRESENTATIONLAYERWITHSTYLE('{expected}'," in result
+
+
 class TestRecords:
     @pytest.fixture
     def records(self):
