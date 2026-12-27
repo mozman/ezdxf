@@ -533,6 +533,28 @@ class TestKeepPrecision:
         styles.save(filename)
         assert list(load(filename).lineweights[:4]) == lineweights
 
+    def test_default_values_keep_the_short_format(self, factory, extension):
+        fp = StringIO()
+        factory().write_content(fp)
+        lines = fp.getvalue().splitlines()
+        assert "scale_factor=1.0" in lines
+        start = lines.index("custom_lineweight_table{") + 1
+        assert lines[start:-1] == [
+            f" {index}={lineweight:.2f}"
+            for index, lineweight in enumerate(DEFAULT_LINE_WEIGHTS)
+        ]
+        assert lines[start + 4] == " 4=0.13"
+
+    def test_small_values_have_no_exponent(self, factory, extension):
+        styles = factory()
+        styles.scale_factor = 0.00001
+        styles.set_table_lineweight(0, 0.000025)
+        fp = StringIO()
+        styles.write_content(fp)
+        lines = fp.getvalue().splitlines()
+        assert "scale_factor=0.00001" in lines
+        assert " 0=0.000025" in lines
+
 
 if __name__ == "__main__":
     pytest.main([__file__])

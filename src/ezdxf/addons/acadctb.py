@@ -117,11 +117,15 @@ def get_bool(value: Union[str, bool]) -> bool:
 
 
 def float2str(value: float, decimals: int) -> str:
-    """Returns `value` with a fixed count of `decimals`, or with all required
-    decimals if the fixed count changes the value.
+    """Returns `value` with at least the given count of `decimals`. Adds decimals
+    until the text represents the exact value, but not more than 15. The result
+    never contains an exponent.
     """
     s = f"{value:.{decimals}f}"
-    return s if float(s) == value else str(value)
+    while float(s) != value and decimals < 15:
+        decimals += 1
+        s = f"{value:.{decimals}f}"
+    return s
 
 
 class PlotStyle:
