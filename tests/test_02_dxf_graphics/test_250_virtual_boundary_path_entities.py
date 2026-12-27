@@ -1,11 +1,13 @@
 #  Copyright (c) 2021, Manfred Moitzi
 #  License: MIT License
+from io import StringIO
 from typing import cast
 import pytest
 import math
 
+import ezdxf
 from ezdxf.explode import virtual_boundary_path_entities
-from ezdxf.entities import Spline
+from ezdxf.entities import Arc, Ellipse, Hatch, Spline
 from ezdxf.math import Vec3, Matrix44, OCSTransform
 
 
@@ -203,6 +205,69 @@ class TestSpatialTransformation:
         # only the center and the major axis are transformed:
         assert ellipse.dxf.start_param == pytest.approx(math.radians(0))
         assert ellipse.dxf.end_param == pytest.approx(math.radians(180))
+
+
+class TestElevatedArcEdge:
+    def test_arc_center_stores_ocs_elevation(self, all_edge_types_hatch):
+        all_edge_types_hatch.dxf.elevation = (0, 0, 5)
+        entities = virtual_boundary_path_entities(all_edge_types_hatch)[0]
+        arc_0 = cast(Arc, entities[0])
+        ellipse_1 = cast(Ellipse, entities[1])
+        arc_4 = cast(Arc, entities[4])
+        spline = cast(Spline, entities[5])
+
+        assert arc_0.dxf.center.isclose((0, 13, 5))
+        assert arc_4.dxf.center.isclose((10, 13, 5))
+        assert arc_0.dxf.hasattr("elevation") is False
+        assert arc_4.dxf.hasattr("elevation") is False
+        # Endpoints stay connected to the adjacent elevated boundary edges:
+        assert arc_0.start_point.isclose(ellipse_1.end_point)
+        assert arc_0.end_point.isclose(spline.control_points[-1])
+        assert arc_4.end_point.isclose(spline.control_points[0])
+
+    def test_arc_with_flipped_extrusion_and_elevation(self):
+        hatch = Hatch.new(dxfattribs={"elevation": (0, 0, 4), "extrusion": (0, 0, -1)})
+        ep = hatch.paths.add_edge_path()
+        ep.add_arc(center=(5, 5), radius=5, start_angle=0, end_angle=90, ccw=True)
+        arc = cast(Arc, virtual_boundary_path_entities(hatch)[0][0])
+
+        assert arc.dxf.center.isclose((5, 5, 4))
+        assert arc.dxf.extrusion.isclose((0, 0, -1))
+        assert arc.dxf.hasattr("elevation") is False
+        assert arc.start_point.isclose((-10, 5, -4))
+        assert arc.end_point.isclose((-5, 10, -4))
+
+    def test_transformed_hatch_with_nonzero_elevation(self, all_edge_types_hatch):
+        matrix = Matrix44.chain(
+            Matrix44.y_rotate(math.radians(-90)),
+            Matrix44.translate(3, 4, 5),
+        )
+        all_edge_types_hatch.transform(matrix)
+        entities = virtual_boundary_path_entities(all_edge_types_hatch)[0]
+        arc_0 = cast(Arc, entities[0])
+        arc_4 = cast(Arc, entities[4])
+        ocs = arc_0.ocs()
+
+        assert ocs.to_wcs(arc_0.dxf.center).isclose(matrix.transform((0, 13)))
+        assert ocs.to_wcs(arc_4.dxf.center).isclose(matrix.transform((10, 13)))
+        assert arc_0.start_point.isclose(matrix.transform((0, 10)))
+        assert arc_0.end_point.isclose(matrix.transform((0, 16)))
+
+    def test_elevated_arc_survives_dxf_roundtrip(self, all_edge_types_hatch):
+        all_edge_types_hatch.dxf.elevation = (0, 0, 5)
+        arc = cast(Arc, virtual_boundary_path_entities(all_edge_types_hatch)[0][0])
+
+        doc = ezdxf.new()
+        doc.modelspace().add_entity(arc)
+        stream = StringIO()
+        doc.write(stream)
+        stream.seek(0)
+        reloaded = ezdxf.read(stream)
+        reloaded_arc = cast(Arc, reloaded.modelspace()[0])
+
+        assert reloaded_arc.dxf.center.isclose((0, 13, 5))
+        assert reloaded_arc.start_point.isclose((0, 10, 5))
+        assert reloaded_arc.end_point.isclose((0, 16, 5))
 
 
 if __name__ == "__main__":
