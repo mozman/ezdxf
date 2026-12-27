@@ -193,6 +193,28 @@ def test_main_axis_points_of_zero_span_ellipse():
     assert list(e.main_axis_points()) == []
 
 
+def test_main_axis_points_of_partial_ellipse():
+    e = ConstructionEllipse(
+        major_axis=(2, 0), ratio=0.5, start_param=0.0, end_param=math.pi
+    )
+    points = list(e.main_axis_points())
+    assert len(points) == 3
+    assert points[0].isclose((2, 0, 0))
+    assert points[1].isclose((0, 1, 0))
+    assert points[2].isclose((-2, 0, 0))
+
+
+def test_main_axis_points_of_near_full_ellipse():
+    start = 0.5
+    e = ConstructionEllipse(
+        major_axis=(2, 0),
+        ratio=0.5,
+        start_param=start,
+        end_param=start + math.tau + 1e-14,
+    )
+    assert len(list(e.main_axis_points())) == 4
+
+
 def test_params_of_full_ellipse():
     e = ConstructionEllipse(major_axis=(3, 0), ratio=0.5)
     assert list(e.params(5)) == pytest.approx(
