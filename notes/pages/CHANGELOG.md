@@ -154,6 +154,7 @@
 	- BUGFIX: `ezdxf.math.clipping` keeps absolute tolerances for lines with huge endpoints and supports clipping polygons with overflowing coordinate spans
 	- BUGFIX: `ezdxf.math.clipping` line clipping precision is independent of far-to-near endpoint order
 	- BUGFIX: `ezdxf.math.clipping` keeps line offsets accurate when both line endpoints are far from the clipping polygon
+	- BUGFIX: `ezdxf.math.clipping` preserves tiny line offsets for mixed-scale far-endpoint lines
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)

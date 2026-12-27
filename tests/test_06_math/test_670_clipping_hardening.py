@@ -736,6 +736,52 @@ class TestNumericStability:
             assert result[0][0].isclose(expected_end, abs_tol=1e-9)
             assert result[0][1].isclose(expected_start, abs_tol=1e-9)
 
+    @pytest.mark.parametrize(
+        "x_scale,y_offset",
+        [
+            (x_scale, y_offset)
+            for x_scale in (1e20, 1e100, 1e308)
+            for y_offset in (1e-10, 1e-200, 1e-300)
+        ],
+        ids=lambda value: f"{value:.0e}",
+    )
+    def test_mixed_scale_tiny_line_offsets(self, x_scale, y_offset):
+        polygon = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        start = Vec2(-x_scale, y_offset)
+        end = Vec2(x_scale, y_offset)
+        inner = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        outer = BoundingBox2d([(-2, -2), (4, 4)])
+
+        def check(clipper, expected_start_x, expected_end_x):
+            result = clipper.clip_line(start, end)
+            assert len(result) == 1
+            assert math.isclose(
+                result[0][0].x, expected_start_x, rel_tol=1e-12, abs_tol=1e-12
+            )
+            assert math.isclose(result[0][1].x, expected_end_x, abs_tol=1e-12)
+            assert math.isclose(result[0][0].y, y_offset, rel_tol=1e-12, abs_tol=0.0)
+            assert math.isclose(result[0][1].y, y_offset, rel_tol=1e-12, abs_tol=0.0)
+            result = clipper.clip_line(end, start)
+            assert len(result) == 1
+            assert math.isclose(result[0][0].x, expected_end_x, abs_tol=1e-12)
+            assert math.isclose(result[0][1].x, expected_start_x, abs_tol=1e-12)
+            assert math.isclose(result[0][0].y, y_offset, rel_tol=1e-12, abs_tol=0.0)
+            assert math.isclose(result[0][1].y, y_offset, rel_tol=1e-12, abs_tol=0.0)
+
+        check(ConvexClippingPolygon2d(polygon), 0, 4)
+        check(ConvexClippingPolygon2d(polygon, abs_tol=1.0), -1, 5)
+        check(ConcaveClippingPolygon2d(polygon), 0, 4)
+        check(ConcaveClippingPolygon2d(polygon, abs_tol=1.0), -1, 5)
+        check(ClippingRect2d(Vec2(0, 0), Vec2(4, 4), abs_tol=1.0), -1, 5)
+        check(InvertedClippingPolygon2d(inner, outer), -2, 4)
+        check(InvertedClippingPolygon2d(inner, outer, abs_tol=0.1), -2.1, 4.1)
+        result = polygon_line_intersections_2d(polygon, (start, end))
+        assert len(result) == 2
+        assert math.isclose(result[0].x, 0, abs_tol=1e-12)
+        assert math.isclose(result[1].x, 4, abs_tol=1e-12)
+        for point in result:
+            assert math.isclose(point.y, y_offset, rel_tol=1e-12, abs_tol=0.0)
+
     def test_huge_span_clipping_polygons_construct(self):
         huge = [
             (-1e308, -1e308),

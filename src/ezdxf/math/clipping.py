@@ -99,8 +99,19 @@ class _LocalSpace:
     @classmethod
     def from_points(cls, points: Sequence[Vec2]) -> _LocalSpace:
         first = points[0]
-        ox = first.x
-        oy = first.y
+        min_x = max_x = first.x
+        min_y = max_y = first.y
+        for point in points[1:]:
+            if point.x < min_x:
+                min_x = point.x
+            elif point.x > max_x:
+                max_x = point.x
+            if point.y < min_y:
+                min_y = point.y
+            elif point.y > max_y:
+                max_y = point.y
+        ox = 0.0 if min_x <= 0.0 <= max_x else first.x
+        oy = 0.0 if min_y <= 0.0 <= max_y else first.y
         max_dx = 0.0
         max_dy = 0.0
         relative_ok = True
@@ -291,48 +302,49 @@ def _finite_fsum(a: float, b: float) -> float:
     return value
 
 
-_SPLITTER = 134217729.0  # 2**27 + 1
-
-
-def _two_product(a: float, b: float) -> tuple[float, float]:
-    """Return the product and its rounding error (Dekker split)."""
-    product = a * b
-    if product == 0.0:
-        return product, 0.0
-    split_a = _SPLITTER * a
-    a_high = split_a - (split_a - a)
-    a_low = a - a_high
-    split_b = _SPLITTER * b
-    b_high = split_b - (split_b - b)
-    b_low = b - b_high
-    error = (
-        (a_high * b_high - product) + a_high * b_low + a_low * b_high + a_low * b_low
-    )
-    return product, error
+def _double_parts(value: float) -> tuple[int, int]:
+    """Return exact integer significand and binary exponent of a float."""
+    if value == 0.0:
+        return 0, 0
+    mantissa, exponent = math.frexp(value)
+    significand = int(math.ldexp(mantissa, 53))
+    return significand, exponent - 53
 
 
 def _exact_line_constant(start: Vec2, end: Vec2, anchor: Vec2) -> float:
     """Return the unit-normal line offset relative to the local origin."""
-    max_abs = max(abs(start.x), abs(start.y), abs(end.x), abs(end.y))
-    if max_abs == 0.0:
+    sx_i, sx_e = _double_parts(start.x)
+    sy_i, sy_e = _double_parts(start.y)
+    ex_i, ex_e = _double_parts(end.x)
+    ey_i, ey_e = _double_parts(end.y)
+    ax_i, ax_e = _double_parts(anchor.x)
+    ay_i, ay_e = _double_parts(anchor.y)
+    terms = (
+        (ex_i * ay_i, ex_e + ay_e),
+        (-sx_i * ay_i, sx_e + ay_e),
+        (sy_i * ax_i, sy_e + ax_e),
+        (-ey_i * ax_i, ey_e + ax_e),
+    )
+    nonzero = [(value, exponent) for value, exponent in terms if value != 0]
+    if not nonzero:
         return 0.0
-    exponent = math.frexp(max_abs)[1]
-    sx = math.ldexp(start.x, -exponent)
-    sy = math.ldexp(start.y, -exponent)
-    ex = math.ldexp(end.x, -exponent)
-    ey = math.ldexp(end.y, -exponent)
-    ax = math.ldexp(anchor.x, -exponent)
-    ay = math.ldexp(anchor.y, -exponent)
-    p1, e1 = _two_product(ex, ay)
-    p2, e2 = _two_product(-sx, ay)
-    p3, e3 = _two_product(sy, ax)
-    p4, e4 = _two_product(-ey, ax)
-    determinant = math.fsum((p1, e1, p2, e2, p3, e3, p4, e4))
-    length = math.hypot(ex - sx, ey - sy)
+    min_exponent = min(exponent for _, exponent in nonzero)
+    determinant_int = 0
+    for value, exponent in nonzero:
+        determinant_int += value << (exponent - min_exponent)
+    if determinant_int == 0:
+        return 0.0
+    sign = -1.0 if determinant_int < 0 else 1.0
+    magnitude = abs(determinant_int)
+    bit_length = magnitude.bit_length()
+    shift = max(bit_length - 64, 0)
+    determinant = sign * float(magnitude >> shift)
+    determinant_exponent = min_exponent + shift
+    dx, dy, length_exponent = _scaled_delta(start, end)
+    length = math.hypot(dx, dy)
     if length == 0.0 or not math.isfinite(length):
         return 0.0
-    scaled = _ldexp_or_clamp(determinant, exponent)
-    return scaled / length
+    return _ldexp_or_clamp(determinant / length, determinant_exponent - length_exponent)
 
 
 class _LocalLine:
@@ -1575,9 +1587,8 @@ def _polygon_line_intersections_validated(
     topology_tolerance = _PARALLEL_REL_TOL * span if span > 0.0 else _PARALLEL_REL_TOL
     s_min = min(frame.s_start, frame.s_end)
     s_max = max(frame.s_start, frame.s_end)
+    local_line = frame.line
     for index in range(size):
-        a = polygon[index - 1]
-        b = polygon[index]
         local_a = local_polygon[index - 1]
         local_b = local_polygon[index]
         va = frame.signed_distance_local(local_a)
@@ -1585,6 +1596,8 @@ def _polygon_line_intersections_validated(
         edge_dx = local_b.x - local_a.x
         edge_dy = local_b.y - local_a.y
         edge_length = math.hypot(edge_dx, edge_dy)
+        if edge_length == 0.0:
+            continue
         if abs(vb - va) <= _PARALLEL_REL_TOL * edge_length:
             continue
         denominator = va - vb
@@ -1593,11 +1606,20 @@ def _polygon_line_intersections_validated(
         us = va / denominator
         if not 0.0 <= us <= 1.0:
             continue
-        ip = _lerp_point(a, b, us)
-        ip_local = frame.space.to_local(ip)
-        line_parameter = frame.line.parameter(ip_local)
+        edge_nx = -edge_dy / edge_length
+        edge_ny = edge_dx / edge_length
+        edge_constant = _finite_fsum(edge_nx * local_a.x, edge_ny * local_a.y)
+        determinant = local_line.nx * edge_ny - local_line.ny * edge_nx
+        if determinant == 0.0:
+            continue
+        ip_local = Vec2(
+            (local_line.c * edge_ny - local_line.ny * edge_constant) / determinant,
+            (local_line.nx * edge_constant - local_line.c * edge_nx) / determinant,
+        )
+        line_parameter = local_line.parameter(ip_local)
         if not s_min <= line_parameter <= s_max:
             continue
+        ip = frame.space.to_world(ip_local)
         if us <= _PARALLEL_REL_TOL:
             a_prev_local = local_polygon[index - 2]
             rel_prev = frame.relation_local(a_prev_local, topology_tolerance)
