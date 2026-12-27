@@ -30,7 +30,13 @@ jobs:
     - name: Install without C-extensions
       run: |
         python -m pip install --no-build-isolation .
+    - name: Install optional test dependencies
+      if: matrix.python-version == '3.12'
+      run: |
+        python -m pip install matplotlib
     - name: Test without C-extensions
+      env:
+        MPLBACKEND: Agg
       run: |
         # install test dependencies
         python -m pip install pytest Pillow

@@ -2,6 +2,7 @@
 #  License: MIT License
 from __future__ import annotations
 from typing import (
+    Any,
     Iterable,
     Iterator,
     Sequence,
@@ -13,14 +14,21 @@ from typing_extensions import Self, TypeAlias
 import copy
 import abc
 
+from ezdxf.entities import DXFGraphic
 from ezdxf.math import BoundingBox2d, Matrix44, Vec2, UVec
 from ezdxf.npshapes import NumpyPath2d, NumpyPoints2d, EmptyShapeError
 from ezdxf.tools import take2
 from ezdxf.tools.clipping_portal import ClippingRect
 
-from .backend import BackendInterface, ImageData
+from .backend import (
+    BackendInterface,
+    ImageData,
+    TEXT_ENTITY_TYPES,
+    _FilledPathContext,
+    filled_path_context,
+)
 from .config import Configuration
-from .properties import BackendProperties
+from .properties import BackendProperties, Properties
 from .type_hints import Color
 
 
@@ -86,9 +94,14 @@ class PathRecord(DataRecord):
 
 
 class FilledPathsRecord(DataRecord):
-    def __init__(self, paths: Sequence[NumpyPath2d]) -> None:
+    detect_holes: bool = True
+
+    def __init__(
+        self, paths: Sequence[NumpyPath2d], *, detect_holes: bool = True
+    ) -> None:
         super().__init__()
         self.paths: Sequence[NumpyPath2d] = paths
+        self.detect_holes: bool = detect_holes
 
     def bbox(self) -> BoundingBox2d:
         bbox = BoundingBox2d()
@@ -120,7 +133,7 @@ class ImageRecord(DataRecord):
         self.image_data.transform @= m
 
 
-class Recorder(BackendInterface):
+class Recorder(BackendInterface, _FilledPathContext):
     """Records the output of the Frontend class."""
 
     def __init__(self) -> None:
@@ -128,6 +141,11 @@ class Recorder(BackendInterface):
         self.background: Color = "#000000"
         self.records: list[DataRecord] = []
         self.properties: dict[int, BackendProperties] = dict()
+        self._detect_holes_stack: list[bool] = []
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        self.__dict__.update(state)
+        self.__dict__.setdefault("_detect_holes_stack", [])
 
     def player(self) -> Player:
         """Returns a :class:`Player` instance with the original recordings! Make a copy
@@ -193,7 +211,15 @@ class Recorder(BackendInterface):
             return
 
         assert isinstance(paths[0], NumpyPath2d)
-        self.store(FilledPathsRecord(paths), properties)
+        detect_holes = self._detect_holes_override
+        if detect_holes is None:
+            detect_holes = (
+                self._detect_holes_stack[-1] if self._detect_holes_stack else True
+            )
+        self.store(
+            FilledPathsRecord(paths, detect_holes=detect_holes),
+            properties,
+        )
 
     def draw_image(self, image_data: ImageData, properties: BackendProperties) -> None:
         # preserve the boundary in image_data in pixel coordinates
@@ -201,11 +227,13 @@ class Recorder(BackendInterface):
         boundary.transform_inplace(image_data.transform)
         self.store(ImageRecord(boundary, image_data), properties)
 
-    def enter_entity(self, entity, properties) -> None:
-        pass
+    def enter_entity(self, entity: DXFGraphic, properties: Properties) -> None:
+        is_text = entity.dxftype() in TEXT_ENTITY_TYPES
+        self._detect_holes_stack.append(not is_text)
 
-    def exit_entity(self, entity) -> None:
-        pass
+    def exit_entity(self, entity: DXFGraphic) -> None:
+        if self._detect_holes_stack:
+            self._detect_holes_stack.pop()
 
     def clear(self) -> None:
         raise NotImplementedError()
@@ -299,7 +327,8 @@ class Player:
             elif isinstance(record, PathRecord):
                 backend.draw_path(record.path, properties)
             elif isinstance(record, FilledPathsRecord):
-                backend.draw_filled_paths(record.paths, properties)
+                with filled_path_context(backend, detect_holes=record.detect_holes):
+                    backend.draw_filled_paths(record.paths, properties)
             elif isinstance(record, ImageRecord):
                 backend.draw_image(record.image_data, properties)
         backend.finalize()

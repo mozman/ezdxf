@@ -2,7 +2,8 @@
 # License: MIT License
 from __future__ import annotations
 from abc import ABC, abstractmethod, ABCMeta
-from typing import Optional, Iterable
+from contextlib import contextmanager
+from typing import Optional, Iterable, Iterator
 
 import numpy as np
 from typing_extensions import TypeAlias
@@ -17,6 +18,7 @@ from ezdxf.npshapes import NumpyPath2d, NumpyPoints2d, single_paths
 
 BkPath2d: TypeAlias = NumpyPath2d
 BkPoints2d: TypeAlias = NumpyPoints2d
+TEXT_ENTITY_TYPES = frozenset({"TEXT", "MTEXT", "ATTRIB", "ATTDEF"})
 
 # fmt: off
 _IMAGE_FLIP_MATRIX = [
@@ -124,6 +126,29 @@ class BackendInterface(ABC):
     @abstractmethod
     def finalize(self) -> None:
         raise NotImplementedError
+
+
+class _FilledPathContext:
+    """(internal class) Stores a temporary hole detection override."""
+
+    _detect_holes_override: Optional[bool] = None
+
+
+@contextmanager
+def filled_path_context(
+    backend: BackendInterface, *, detect_holes: bool
+) -> Iterator[None]:
+    """(internal API) Override hole detection for one filled-paths call."""
+    if not isinstance(backend, _FilledPathContext):
+        yield
+        return
+
+    previous = backend._detect_holes_override
+    backend._detect_holes_override = detect_holes
+    try:
+        yield
+    finally:
+        backend._detect_holes_override = previous
 
 
 class Backend(BackendInterface, metaclass=ABCMeta):

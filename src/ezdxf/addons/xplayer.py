@@ -6,13 +6,18 @@ from typing import Callable
 from ezdxf.math import Vec2
 from ezdxf.colors import RGB
 
-from ezdxf.addons.drawing.backend import BackendInterface, BkPath2d
+from ezdxf.addons.drawing.backend import (
+    BackendInterface,
+    BkPath2d,
+    filled_path_context,
+)
 from ezdxf.addons.drawing.properties import BackendProperties
 from ezdxf.addons.hpgl2 import api as hpgl2
 from ezdxf.addons.hpgl2.backend import (
     Properties as HPGL2Properties,
     RecordType as HPGL2RecordType,
 )
+from ezdxf.addons.hpgl2.properties import FillMethod
 
 
 def hpgl2_to_drawing(
@@ -38,7 +43,9 @@ def hpgl2_to_drawing(
             else:
                 backend.draw_path(BkPath2d.from_vertices(points), backend_properties)
         elif record_type == HPGL2RecordType.FILLED_PATHS:
-            backend.draw_filled_paths(record_data, backend_properties)
+            detect_holes = properties.fill_method != FillMethod.NON_ZERO_WINDING
+            with filled_path_context(backend, detect_holes=detect_holes):
+                backend.draw_filled_paths(record_data, backend_properties)
         elif record_type == HPGL2RecordType.OUTLINE_PATHS:
             for p in record_data:
                 backend.draw_path(p, backend_properties)

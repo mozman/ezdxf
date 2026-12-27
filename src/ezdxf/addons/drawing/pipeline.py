@@ -33,7 +33,13 @@ from ezdxf.tools.clipping_portal import (
     find_best_clipping_shape,
 )
 from ezdxf.layouts import Layout
-from .backend import BackendInterface, BkPath2d, BkPoints2d, ImageData
+from .backend import (
+    BackendInterface,
+    BkPath2d,
+    BkPoints2d,
+    ImageData,
+    filled_path_context,
+)
 from .config import LinePolicy, TextPolicy, ColorPolicy, Configuration
 from .properties import BackendProperties, Filling
 from .properties import Properties, RenderContext
@@ -366,7 +372,8 @@ class RenderPipeline2d(AbstractPipeline):
 
         if properties.filling is None:
             properties.filling = Filling()
-        pipeline.draw_filled_paths(transformed_paths, properties)
+        with filled_path_context(self.backend, detect_holes=False):
+            pipeline.draw_filled_paths(transformed_paths, properties)
 
     def finalize(self) -> None:
         self.backend.finalize()

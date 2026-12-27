@@ -1,12 +1,19 @@
 # Copyright (c) 2023, Manfred Moitzi
 # License: MIT License
 
+import pickle
 import pytest
 import ezdxf
 import ezdxf.path
 from ezdxf.npshapes import NumpyPath2d
 from ezdxf.math import Vec2
 from ezdxf.addons.drawing import RenderContext, Frontend
+from ezdxf.addons.drawing.backend import (
+    BackendInterface,
+    _FilledPathContext,
+    filled_path_context,
+)
+from ezdxf.addons.drawing.properties import Properties
 from ezdxf.addons.drawing.recorder import (
     Recorder,
     BackendProperties,
@@ -14,6 +21,7 @@ from ezdxf.addons.drawing.recorder import (
     FilledPathsRecord,
 )
 from ezdxf.addons.drawing.debug_backend import PathBackend
+from ezdxf.entities import DXFGraphic, factory
 
 
 class MyTestFrontend(Frontend):
@@ -279,3 +287,196 @@ class TestCroppingRecords:
         assert isinstance(record0, FilledPathsRecord)
 
         assert len(record0.paths) == 1, "hole should be removed"
+
+
+class TestFilledPathsHoleDetectionMetadata:
+    def test_filled_paths_record_defaults_to_hole_detection(self):
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        record = FilledPathsRecord((square,))
+        assert record.detect_holes is True
+
+    @pytest.mark.parametrize("dxftype", ["TEXT", "MTEXT", "ATTRIB", "ATTDEF"])
+    def test_recorder_preserves_text_winding(self, dxftype: str):
+        recorder = Recorder()
+        entity = factory.new(dxftype)
+        assert isinstance(entity, DXFGraphic)
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        recorder.enter_entity(entity, Properties())
+        recorder.draw_filled_paths([square], BackendProperties())
+        recorder.exit_entity(entity)
+
+        record = recorder.records[0]
+        assert isinstance(record, FilledPathsRecord)
+        assert record.detect_holes is False
+
+    def test_recorder_detects_hatch_holes_and_default_context(self):
+        recorder = Recorder()
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        hatch = factory.new("HATCH")
+        assert isinstance(hatch, DXFGraphic)
+
+        recorder.enter_entity(hatch, Properties())
+        recorder.draw_filled_paths([square], BackendProperties())
+        recorder.exit_entity(hatch)
+        recorder.draw_filled_paths([square], BackendProperties())
+
+        rec0, rec1 = recorder.records
+        assert isinstance(rec0, FilledPathsRecord) and rec0.detect_holes is True
+        assert isinstance(rec1, FilledPathsRecord) and rec1.detect_holes is True
+
+    def test_nested_entity_restores_parent_fill_rule(self):
+        recorder = Recorder()
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        hatch = factory.new("HATCH")
+        text = factory.new("TEXT")
+        assert isinstance(hatch, DXFGraphic) and isinstance(text, DXFGraphic)
+
+        recorder.enter_entity(hatch, Properties())
+        recorder.enter_entity(text, Properties())
+        recorder.draw_filled_paths([square], BackendProperties())
+        recorder.exit_entity(text)
+        recorder.draw_filled_paths([square], BackendProperties())
+        recorder.exit_entity(hatch)
+
+        rec_text, rec_hatch = recorder.records
+        assert (
+            isinstance(rec_text, FilledPathsRecord) and rec_text.detect_holes is False
+        )
+        assert (
+            isinstance(rec_hatch, FilledPathsRecord) and rec_hatch.detect_holes is True
+        )
+
+    def test_replay_copy_and_crop_preserve_fill_rule(self, msp, frontend):
+        msp.add_text(
+            "A", dxfattribs={"style": "DEJAVU", "insert": (10, 10), "height": 20}
+        )
+        hatch = msp.add_hatch(color=1)
+        hatch.paths.add_polyline_path(
+            [(0, 0), (50, 0), (50, 50), (0, 50)], is_closed=True
+        )
+        frontend.draw_entities(msp)
+
+        copied_player = frontend.out.player().copy()
+        copied_player.crop_rect((5, 5), (40, 40), 0.5)
+
+        target_recorder = Recorder()
+        copied_player.replay(
+            target_recorder,
+            override=lambda props: Override(properties=props, is_visible=True),
+        )
+        fill_rules = [
+            rec.detect_holes
+            for rec in target_recorder.records
+            if isinstance(rec, FilledPathsRecord)
+        ]
+        assert fill_rules == [False, True]
+
+    def test_replay_to_custom_backend_without_context_mixin(self):
+        class MinimalCustomBackend(BackendInterface):
+            def __init__(self) -> None:
+                self.filled_calls: list[
+                    tuple[tuple[NumpyPath2d, ...], BackendProperties]
+                ] = []
+
+            def configure(self, config) -> None:
+                pass
+
+            def enter_entity(self, entity, properties) -> None:
+                pass
+
+            def exit_entity(self, entity) -> None:
+                pass
+
+            def set_background(self, color) -> None:
+                pass
+
+            def draw_point(self, pos, properties) -> None:
+                pass
+
+            def draw_line(self, start, end, properties) -> None:
+                pass
+
+            def draw_solid_lines(self, lines, properties) -> None:
+                pass
+
+            def draw_path(self, path, properties) -> None:
+                pass
+
+            def draw_filled_paths(self, paths, properties) -> None:
+                self.filled_calls.append((tuple(paths), properties))
+
+            def draw_filled_polygon(self, points, properties) -> None:
+                pass
+
+            def draw_image(self, image_data, properties) -> None:
+                pass
+
+            def clear(self) -> None:
+                pass
+
+            def finalize(self) -> None:
+                pass
+
+        recorder = Recorder()
+        text = factory.new("TEXT")
+        assert isinstance(text, DXFGraphic)
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        recorder.enter_entity(text, Properties())
+        recorder.draw_filled_paths([square], BackendProperties())
+        recorder.exit_entity(text)
+
+        custom = MinimalCustomBackend()
+        assert not isinstance(custom, _FilledPathContext)
+        recorder.player().replay(custom)
+        assert len(custom.filled_calls) == 1
+
+    def test_filled_path_context_restores_override_after_exception(self):
+        recorder = Recorder()
+        assert recorder._detect_holes_override is None
+        with filled_path_context(recorder, detect_holes=True):
+            assert recorder._detect_holes_override is True
+            with pytest.raises(RuntimeError):
+                with filled_path_context(recorder, detect_holes=False):
+                    assert recorder._detect_holes_override is False
+                    raise RuntimeError("boom")
+            assert recorder._detect_holes_override is True
+        assert recorder._detect_holes_override is None
+
+    def test_legacy_unpickled_recorder_initializes_stack(self):
+        legacy = Recorder()
+        legacy_state = dict(legacy.__dict__)
+        del legacy_state["_detect_holes_stack"]
+
+        restored = Recorder.__new__(Recorder)
+        restored.__setstate__(legacy_state)
+        roundtripped = pickle.loads(pickle.dumps(restored))
+
+        text = factory.new("TEXT")
+        assert isinstance(text, DXFGraphic)
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        roundtripped.enter_entity(text, Properties())
+        roundtripped.draw_filled_paths([square], BackendProperties())
+        roundtripped.exit_entity(text)
+
+        rec = roundtripped.records[0]
+        assert isinstance(rec, FilledPathsRecord) and rec.detect_holes is False
+
+    def test_draw_entity_exception_still_exits_entity_on_recorder(
+        self, msp, ctx, monkeypatch
+    ):
+        recorder = Recorder()
+        fe = Frontend(ctx, recorder)
+        text = msp.add_text("A", dxfattribs={"style": "DEJAVU", "height": 2})
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("draw failed")
+
+        monkeypatch.setattr(fe, "draw_text_entity_2d", boom)
+        with pytest.raises(RuntimeError, match="draw failed"):
+            fe.draw_entity(text, ctx.resolve_all(text))
+
+        assert recorder._detect_holes_stack == []
+        square = NumpyPath2d(ezdxf.path.rect(10, 10))
+        recorder.draw_filled_paths([square], BackendProperties())
+        rec = recorder.records[0]
+        assert isinstance(rec, FilledPathsRecord) and rec.detect_holes is True

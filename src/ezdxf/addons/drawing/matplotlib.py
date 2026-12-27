@@ -16,7 +16,14 @@ from matplotlib.path import Path
 from matplotlib.transforms import Affine2D
 
 from ezdxf.npshapes import to_matplotlib_path
-from ezdxf.addons.drawing.backend import Backend, BkPath2d, BkPoints2d, ImageData
+from ezdxf.addons.drawing.backend import (
+    Backend,
+    BkPath2d,
+    BkPoints2d,
+    ImageData,
+    TEXT_ENTITY_TYPES,
+    _FilledPathContext,
+)
 from ezdxf.addons.drawing.properties import BackendProperties, LayoutProperties
 from ezdxf.addons.drawing.type_hints import FilterFunc
 from ezdxf.addons.drawing.type_hints import Color
@@ -50,7 +57,7 @@ def setup_axes(ax: plt.Axes):
     ax.set_aspect("equal", "datalim")
 
 
-class MatplotlibBackend(Backend):
+class MatplotlibBackend(Backend, _FilledPathContext):
     """Backend which uses the :mod:`Matplotlib` package for image export.
 
     Args:
@@ -177,20 +184,25 @@ class MatplotlibBackend(Backend):
     def draw_filled_paths(
         self, paths: Iterable[BkPath2d], properties: BackendProperties
     ):
+        """Draw filled paths.
+
+        Direct callers must wrap text glyph paths in :meth:`enter_entity` /
+        :meth:`exit_entity` with a text entity to preserve glyph contour
+        winding; calls without entity context fall back to hole detection.
+        Replayed recordings use the recorded hole-detection setting.
+        """
         linewidth = 0
-        entity = self.current_entity
-        is_text = entity is not None and entity.dxftype() in (
-            "TEXT",
-            "MTEXT",
-            "ATTRIB",
-            "ATTDEF",
-        )
+        detect_holes = self._detect_holes_override
+        if detect_holes is None:
+            entity = self.current_entity
+            is_text = entity is not None and entity.dxftype() in TEXT_ENTITY_TYPES
+            detect_holes = not is_text
 
         try:
             # Glyph contours already encode fill and holes (#1262).
             # HATCH boundaries still need hole detection (#939).
             patch = PathPatch(
-                to_matplotlib_path(paths, detect_holes=not is_text),
+                to_matplotlib_path(paths, detect_holes=detect_holes),
                 color=properties.color,
                 linewidth=linewidth,
                 fill=True,

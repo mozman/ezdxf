@@ -10,7 +10,13 @@ from ezdxf.math import Vec2, BoundingBox2d, Matrix44
 from ezdxf.path import Command
 
 from .type_hints import Color
-from .backend import BackendInterface, BkPath2d, BkPoints2d, ImageData
+from .backend import (
+    BackendInterface,
+    BkPath2d,
+    BkPoints2d,
+    ImageData,
+    _FilledPathContext,
+)
 from .config import Configuration, LineweightPolicy
 from .properties import BackendProperties
 from . import layout, recorder
@@ -190,7 +196,7 @@ def make_pc(pen: int, rgb: colors.RGB) -> bytes:
     return f"PC{pen},{rgb.r},{rgb.g},{rgb.b};".encode()
 
 
-class _RenderBackend(BackendInterface):
+class _RenderBackend(BackendInterface, _FilledPathContext):
     """Creates the HPGL/2 output.
 
     This backend requires some preliminary work, record the frontend output via the
@@ -293,8 +299,11 @@ class _RenderBackend(BackendInterface):
     def close_current_polygon(self) -> None:
         self.data.append(b"PM1;")
 
-    def fill_polygon(self) -> None:
-        self.data.append(b"PM2;FP;")  # even/odd fill method
+    def fill_polygon(self, *, detect_holes: bool = True) -> None:
+        if detect_holes:
+            self.data.append(b"PM2;FP;")  # even/odd fill method
+        else:
+            self.data.append(b"PM2;FP1;")  # non-zero winding fill method
 
     def set_properties(self, properties: BackendProperties) -> None:
         pen_number = properties.pen
@@ -386,7 +395,7 @@ class _RenderBackend(BackendInterface):
                     continue
                 self.add_path(sub_path, properties)
                 self.close_current_polygon()
-        self.fill_polygon()
+        self.fill_polygon(detect_holes=self._detect_holes_override is not False)
 
     def draw_filled_polygon(
         self, points: BkPoints2d, properties: BackendProperties
