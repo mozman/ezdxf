@@ -9,7 +9,7 @@ import math
 from collections import namedtuple
 
 from ezdxf.lldxf import const
-from ezdxf.lldxf.types import cast_value
+from ezdxf.lldxf.types import DXFTag, cast_value
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -35,7 +35,8 @@ from ezdxf.proxygraphic import ProxyGraphicError
 from ezdxf.tools.text import safe_string, scale_mtext_inline_commands
 from ezdxf.tools.handle import safe_handle
 
-from .dxfentity import base_class, SubclassProcessor
+from .dictionary import Dictionary
+from .dxfentity import DXFTagStorage, base_class, SubclassProcessor
 from .dxfobj import DXFObject
 from .dxfgfx import DXFGraphic, acdb_entity
 
@@ -49,7 +50,6 @@ if TYPE_CHECKING:
     from ezdxf.entities import DXFNamespace, DXFEntity
     from ezdxf.layouts import BaseLayout
     from ezdxf.lldxf.tagwriter import AbstractTagWriter
-    from ezdxf.lldxf.types import DXFTag
     from ezdxf.query import EntityQuery
     from ezdxf import xref
 
@@ -282,13 +282,57 @@ class MultiLeader(DXFGraphic):
             return mtext.default_content
         return ""
 
-    def set_mtext_content(self, text: str):
-        """Set MTEXT content as string, does nothing if MULTILEADER has
-        BLOCK content.
+    def set_mtext_content(self, text: str) -> None:
+        """Set the MTEXT content. This method does nothing for BLOCK content.
+
+        For an annotative MULTILEADER, this method also updates the MTEXT
+        content in the annotation scale contexts that the entity owns.
+        Call :code:`update_proxy_graphic()` after the last change to clear
+        the proxy graphic.
         """
         mtext = self.context.mtext
-        if mtext is not None:
-            mtext.default_content = safe_string(text, EXT_MAX_STR_LEN)
+        if mtext is None:
+            return
+        text = safe_string(text, EXT_MAX_STR_LEN)
+        mtext.default_content = text
+        if self.dxf.is_annotative:
+            self._update_annotative_mtext_content(text)
+
+    def _update_annotative_mtext_content(self, text: str) -> None:
+        xdict = self.extension_dict
+        if xdict is None or not xdict.has_valid_dictionary:
+            return
+        dictionary = xdict.dictionary
+        if (
+            not isinstance(dictionary, Dictionary)
+            or dictionary.dxf.owner != self.dxf.handle
+        ):
+            return
+        # A copy can still reference the original entity's scale data through
+        # a soft-owned dictionary. Only follow the chain of owners.
+        for key in ("AcDbContextDataManager", "ACDB_ANNOTATIONSCALES"):
+            entry = dictionary.get(key)
+            if (
+                not isinstance(entry, Dictionary)
+                or not entry.is_alive
+                or entry.dxf.owner != dictionary.dxf.handle
+            ):
+                return
+            dictionary = entry
+
+        for _, context in dictionary.items():
+            if (
+                not isinstance(context, DXFTagStorage)
+                or not context.is_alive
+                or context.dxf.owner != dictionary.dxf.handle
+                or context.dxftype() != "ACDB_MLEADEROBJECTCONTEXTDATA_CLASS"
+            ):
+                continue
+            try:
+                tags = context.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
+            except const.DXFKeyError:
+                continue
+            _set_scale_mtext(tags, text)
 
     @property
     def has_block_content(self) -> bool:
@@ -864,6 +908,25 @@ class MLeaderContext:
         self.char_height *= conversion_factor
         self.arrow_head_size *= conversion_factor
         self.landing_gap_size *= conversion_factor
+
+
+def _set_scale_mtext(tags: Tags, text: str) -> None:
+    # Leader data also uses group codes 290 and 304.
+    in_mtext = False
+    for index, (code, value) in enumerate(tags):
+        if code == 304:
+            if in_mtext and value != LEADER_LINE_STR:
+                tags[index] = DXFTag(304, text)
+            return
+        if in_mtext:
+            if code not in MTextData.ATTRIBS:
+                return
+        elif code == 290:
+            if value != 1:
+                return
+            in_mtext = True
+        elif code in (296, START_LEADER):
+            return
 
 
 class MTextData:
