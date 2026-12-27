@@ -474,6 +474,7 @@ class R12Exporter:
             "LWPOLYLINE": export_lwpolyline,
             "MESH": export_mesh,
             "SPLINE": export_spline,
+            "HELIX": export_spline,
             "ELLIPSE": export_ellipse,
             "MTEXT": export_mtext,
             "LEADER": export_virtual_entities,

@@ -199,7 +199,7 @@ class UniversalFrontend:
             dispatch_table[dxftype] = self.draw_line_entity
         for dxftype in ("TEXT", "ATTRIB", "ATTDEF"):
             dispatch_table[dxftype] = self.draw_text_entity
-        for dxftype in ("CIRCLE", "ARC", "ELLIPSE", "SPLINE"):
+        for dxftype in ("CIRCLE", "ARC", "ELLIPSE", "SPLINE", "HELIX"):
             dispatch_table[dxftype] = self.draw_curve_entity
         for dxftype in ("3DFACE", "SOLID", "TRACE"):
             dispatch_table[dxftype] = self.draw_solid_entity

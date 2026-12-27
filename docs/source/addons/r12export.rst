@@ -37,6 +37,7 @@ Converted Entity Types
 LWPOLYLINE      converted to 2D POLYLINE
 MESH            converted to POLYLINE (polyface mesh)
 SPLINE          flattened to 3D POLYLINE
+HELIX           flattened to 3D POLYLINE
 ELLIPSE         flattened to 3D POLYLINE
 MTEXT           exploded into DXF primitives
 LEADER          exploded into DXF primitives
