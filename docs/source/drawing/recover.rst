@@ -53,6 +53,13 @@ All these efforts cost some time, loading the DXF document with
     which raises an :class:`UnicodeDecodeError` exception for such binary data.
     Catch the exception and handle this DXF files as unrecoverable.
 
+.. warning::
+
+    The :func:`readfile` and :func:`read` functions repair malformed DXF files
+    but do not sandbox them. Loading a DXF file from an untrusted source can
+    consume excessive CPU time and memory. Run untrusted files in a separate
+    process with time and memory limits.
+
 Loading Scenarios
 -----------------
 

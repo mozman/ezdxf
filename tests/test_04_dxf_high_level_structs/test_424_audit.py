@@ -160,6 +160,34 @@ def test_broken_block_cycle_detector(doc):
     assert detector.has_cycle("b") is False
 
 
+def test_block_cycle_detector_examines_each_block_once(doc):
+    class Ledger(dict):
+        lookups = 0
+
+        def __getitem__(self, name):
+            self.lookups += 1
+            assert self.lookups <= 1000, "blocks are examined again and again"
+            return super().__getitem__(name)
+
+    levels = 40  # without a cycle, but with 2**40 paths
+    data = Ledger()
+    for i in range(levels):
+        data[f"a{i}"] = data[f"b{i}"] = {f"a{i + 1}", f"b{i + 1}"}
+    data[f"a{levels}"] = data[f"b{levels}"] = set()
+    detector = BlockCycleDetector(doc)
+    detector.blocks = data
+    for name in list(data):
+        assert detector.has_cycle(name) is False
+
+
+def test_block_cycle_detector_invalidates_cache_on_blocks_change(doc):
+    detector = BlockCycleDetector(doc)
+    detector.blocks = {"a": {"b"}, "b": set()}
+    assert detector.has_cycle("a") is False
+    detector.blocks = {"a": {"b"}, "b": {"a"}}
+    assert detector.has_cycle("a") is True
+
+
 def test_fix_invalid_leader(doc, auditor):
     msp = doc.modelspace()
     # no creator interface for LEADER (yet)

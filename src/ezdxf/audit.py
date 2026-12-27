@@ -516,7 +516,19 @@ class Auditor:
 class BlockCycleDetector:
     def __init__(self, doc: Drawing):
         self.key = doc.blocks.key
+        # Results of examined blocks: each block is examined only once.
+        self._results: dict[str, bool] = {}
+        self._blocks: dict[str, set[str]] = {}
         self.blocks = self._build_block_ledger(doc.blocks)
+
+    @property
+    def blocks(self) -> dict[str, set[str]]:
+        return self._blocks
+
+    @blocks.setter
+    def blocks(self, blocks: dict[str, set[str]]) -> None:
+        self._blocks = blocks
+        self._results.clear()
 
     def _build_block_ledger(self, blocks: BlocksSection) -> dict[str, set[str]]:
         ledger = {}
@@ -529,21 +541,24 @@ class BlockCycleDetector:
 
     def has_cycle(self, block_name: str) -> bool:
         def check(name):
+            if name in results:
+                return results[name]
             # block 'name' does not exist: ignore this error, because it is not
             # the task of this method to detect not existing block definitions
             try:
-                inserts = self.blocks[name]
+                inserts = self._blocks[name]
             except KeyError:
                 return False  # Not existing blocks can't create cycles.
             path.append(name)
             for n in inserts:
-                if n in path:
-                    return True
-                elif check(n):
+                if n in path or check(n):
+                    results[name] = True
                     return True
             path.pop()
+            results[name] = False
             return False
 
+        results = self._results
         path: list[str] = []
         block_name = self.key(block_name)
         return check(block_name)
