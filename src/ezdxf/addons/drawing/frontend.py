@@ -16,6 +16,7 @@ import math
 import os
 import pathlib
 import logging
+import sys
 import time
 
 import PIL.Image
@@ -556,9 +557,13 @@ class UniversalFrontend:
 
         t0 = time.perf_counter()
         max_time = self.config.hatching_timeout
-        max_segments = self.config.max_hatch_segments
-        # Each hatch line segment connects two boundary intersections.
-        max_intersections = None if max_segments is None else 2 * max_segments
+        if self.config.max_hatch_segments is None:
+            max_segments = sys.maxsize
+            max_intersections = sys.maxsize
+        else:
+            max_segments = self.config.max_hatch_segments
+            # Each hatch line segment connects two boundary intersections.
+            max_intersections = 2 * max_segments
 
         def timeout() -> bool:
             if time.perf_counter() - t0 > max_time:
@@ -578,7 +583,7 @@ class UniversalFrontend:
             ):
                 line_pattern = baseline.pattern_renderer(line.distance)
                 for s, e in line_pattern.render(line.start, line.end):
-                    if max_segments is not None and len(lines) >= max_segments:
+                    if len(lines) >= max_segments:
                         raise hatching.DenseHatchingLinesError(
                             "hatch pattern exceeds the segment limit"
                         )

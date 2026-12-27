@@ -179,6 +179,60 @@ def test_hatch_paths_limits_intersections_across_paths():
         list(hatching.hatch_paths(baseline, paths * 2, max_intersections=4))
 
 
+def test_hatch_polygons_limits_intersections_across_polygons():
+    baseline = hatching.HatchBaseLine(Vec2(0, 0.5), Vec2(1, 0), Vec2(0, 1))
+    polygons = [Vec2.list(forms.square(2))]
+    assert (
+        len(list(hatching.hatch_polygons(baseline, polygons, max_intersections=4))) == 2
+    )
+    with pytest.raises(hatching.DenseHatchingLinesError):
+        list(hatching.hatch_polygons(baseline, polygons * 2, max_intersections=4))
+
+
+def test_intersect_polygon_streams_distances_without_building_full_list(monkeypatch):
+    baseline = hatching.HatchBaseLine(Vec2(0, 0.5), Vec2(1, 0), Vec2(0, 1))
+    tall_polygon = Vec2.list([(0, 0), (1, 0), (1, 1000), (0, 1000)])
+    monkeypatch.setattr(
+        hatching,
+        "hatch_line_distances",
+        lambda *args: pytest.fail(
+            "intersect_polygon should use lazy distance iterator"
+        ),
+    )
+    iter_distances = hatching._iter_hatch_line_distances
+    yielded_distances = 0
+
+    def counting_distances(point_distances, normal_distance):
+        nonlocal yielded_distances
+        for d in iter_distances(point_distances, normal_distance):
+            yielded_distances += 1
+            yield d
+
+    monkeypatch.setattr(hatching, "_iter_hatch_line_distances", counting_distances)
+    with pytest.raises(hatching.DenseHatchingLinesError):
+        list(hatching.hatch_polygons(baseline, [tall_polygon], max_intersections=4))
+    assert yielded_distances == 5
+
+
+@pytest.mark.parametrize("limit", [0, -1])
+def test_nonpositive_max_intersections_raises_on_first_intersection(limit):
+    baseline = hatching.HatchBaseLine(Vec2(0, 0.5), Vec2(1, 0), Vec2(0, 1))
+    polygon = Vec2.list(forms.square(2))
+    paths = [path.from_vertices(polygon, close=True)]
+    assert list(hatching.hatch_polygons(baseline, [], max_intersections=limit)) == []
+    assert list(hatching.hatch_paths(baseline, [], max_intersections=limit)) == []
+    with pytest.raises(hatching.DenseHatchingLinesError):
+        list(hatching.hatch_polygons(baseline, [polygon], max_intersections=limit))
+    with pytest.raises(hatching.DenseHatchingLinesError):
+        list(hatching.hatch_paths(baseline, paths, max_intersections=limit))
+
+
+def test_hatch_line_distances_returns_list():
+    distances = hatching.hatch_line_distances((-1.5, 2.0), 1.0)
+    assert isinstance(distances, list)
+    assert distances == pytest.approx([-1.0, 0.0, 1.0])
+
+
 def test_hatch_path_with_hole():
     baseline = hatching.HatchBaseLine(Vec2(), direction=Vec2(1, 0), offset=Vec2(0, 1))
     polygons = [

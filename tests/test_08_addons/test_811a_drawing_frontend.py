@@ -2,6 +2,7 @@
 # License: MIT License
 
 import math
+import sys
 
 import pytest
 import ezdxf
@@ -466,6 +467,79 @@ def test_hatch_segment_limit_stops_intersection_collection(msp, ctx, monkeypatch
 
     monkeypatch.setattr(hatching, "intersect_path", guarded_intersections)
     assert draw_hatches(msp, ctx, limit=3) == ["filled_path"]
+
+
+@pytest.mark.parametrize("limit", [None, 1, 100_000])
+def test_valid_max_hatch_segments_configuration(limit):
+    config = Configuration(max_hatch_segments=limit)
+    assert config.max_hatch_segments == limit
+
+
+@pytest.mark.parametrize(
+    "limit",
+    [0, -1, -100, False, True, 0.5, 1.5, float("nan"), float("inf")],
+)
+def test_invalid_max_hatch_segments_configuration(limit):
+    with pytest.raises(ValueError, match="max_hatch_segments"):
+        Configuration(max_hatch_segments=limit)
+    with pytest.raises(ValueError, match="max_hatch_segments"):
+        Configuration().with_changes(max_hatch_segments=limit)
+
+
+@pytest.mark.parametrize(
+    "limit, expected_max_intersections",
+    [(None, sys.maxsize), (3, 6)],
+)
+def test_frontend_maps_max_hatch_segments_to_max_intersections(
+    msp, ctx, monkeypatch, limit, expected_max_intersections
+):
+    add_dashed_hatch(msp)
+    orig_hatch_paths = hatching.hatch_paths
+    seen: list[int] = []
+
+    def recording_hatch_paths(
+        baseline, paths, terminate=None, *, max_intersections=sys.maxsize
+    ):
+        seen.append(max_intersections)
+        return orig_hatch_paths(
+            baseline, paths, terminate, max_intersections=max_intersections
+        )
+
+    monkeypatch.setattr(hatching, "hatch_paths", recording_hatch_paths)
+    assert draw_hatches(msp, ctx, limit=limit) == ["line"] * 3
+    assert seen == [expected_max_intersections]
+
+
+@pytest.mark.parametrize(
+    "extrusion, x_min, x_max",
+    [((0, 0, 1), 10, 16), ((0, 0, -1), -16, -10)],
+    ids=["wcs", "inverted_ocs"],
+)
+def test_mpolygon_dense_hatch_falls_back_to_solid_loops(
+    msp, ctx, extrusion, x_min, x_max
+):
+    polygon = msp.add_mpolygon(
+        dxfattribs={"offset_vector": (10, 20), "extrusion": extrusion}
+    )
+    polygon.paths.add_polyline_path([(0, 0), (6, 0), (6, 1), (0, 1)], flags=1)
+    polygon.set_pattern_fill("DASHED", definition=[(0, (0.5, 0.25), (0, 1), [1, -1])])
+
+    assert draw_hatches(msp, ctx, limit=3) == ["line", "line", "line", "path"]
+
+    backend = PathBackend()
+    Frontend(ctx, backend, config=Configuration(max_hatch_segments=2)).draw_entities(
+        msp
+    )
+    result = backend.collector
+    assert [e[0] for e in result] == ["filled_path", "path"]
+    (filled_loop,) = result[0][1]
+    outline = result[1][1]
+    vertices = list(filled_loop.control_vertices())
+    assert vertices == list(outline.control_vertices())
+    assert min(v.x for v in vertices) == pytest.approx(x_min)
+    assert max(v.x for v in vertices) == pytest.approx(x_max)
+    assert min(v.y for v in vertices) == pytest.approx(20)
+    assert max(v.y for v in vertices) == pytest.approx(21)
 
 
 def test_basic_spline(msp, basic):
