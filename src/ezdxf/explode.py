@@ -456,9 +456,10 @@ def _virtual_edge_path(
             attribs["end"] = pnt_to_wcs(edge.end)
             edges.append(Line.new(dxfattribs=attribs))
         elif isinstance(edge, ArcEdge):
-            attribs["center"] = edge.center
+            # ARC stores its OCS elevation in the z-axis of the center point.
+            # The legacy elevation attribute is ignored and not exported.
+            attribs["center"] = Vec3(edge.center).replace(z=elevation)
             attribs["radius"] = edge.radius
-            attribs["elevation"] = elevation
             # Arcs angles are always stored in counter-clockwise orientation
             # around the extrusion vector!
             attribs["start_angle"] = edge.start_angle
