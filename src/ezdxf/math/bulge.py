@@ -73,9 +73,8 @@ def arc_to_bulge(
     """
     start_point = _polar(center, start_angle, radius)
     end_point = _polar(center, end_angle, radius)
-    pi2 = math.pi * 2
-    a = math.fmod((pi2 + (end_angle - start_angle)), pi2) / 4.0
-    bulge = math.tan(a)
+    sweep = (end_angle - start_angle) % math.tau
+    bulge = math.tan(sweep / 4.0)
     return start_point, end_point, bulge
 
 

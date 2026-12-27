@@ -90,13 +90,13 @@ def test_arc_to_bulge_full_circle():
     assert bulge == 0.0
 
 
-def test_arc_to_bulge_clockwise_sweep_is_normalized():
-    # a clockwise sweep of -pi/2 covers the same points as the counter-clockwise
-    # sweep of 3 * pi / 2
-    assert math.isclose(
-        arc_to_bulge(center=(0, 0), start_angle=0, end_angle=-math.pi / 2, radius=1)[2],
-        math.tan(3 * math.pi / 8),
+@pytest.mark.parametrize("start_angle", [0, math.tau])
+def test_arc_to_bulge_clockwise_sweep_is_normalized(start_angle):
+    # Both start angles describe the same counter-clockwise sweep of 270 degrees.
+    _, _, bulge = arc_to_bulge(
+        center=(0, 0), start_angle=start_angle, end_angle=-math.pi / 2, radius=1
     )
+    assert math.isclose(bulge, math.tan(3 * math.pi / 8))
 
 
 class TestBulgeFromRadiusAndChord:
