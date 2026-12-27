@@ -56,6 +56,11 @@ Common Limitations to all Backends
   - OLE2FRAME entities (rendered as rectangles)
   - vertical text (will render as horizontal text)
   - rendering of additional MTEXT columns may be incorrect
+  - RTL and bidirectional text
+
+    The MTEXT layout places words in visual order. The glyph renderer in
+    :mod:`ezdxf.fonts.ttfonts` draws the characters in each cell in logical
+    order. It does not mirror brackets or apply Arabic contextual shaping.
 
 MatplotlibBackend
 -----------------

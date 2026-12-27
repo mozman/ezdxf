@@ -1,7 +1,7 @@
 # Copyright (c) 2021-2023, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Sequence, Iterable, Optional, Tuple, NamedTuple
+from typing import Sequence, Iterable, Iterator, Optional, Tuple, NamedTuple
 from typing_extensions import TypeAlias
 import abc
 import itertools
@@ -9,6 +9,7 @@ import enum
 
 from ezdxf.math import Matrix44, BoundingBox2d
 from ezdxf.tools.text import leading
+from ezdxf.tools import _bidi
 
 """
 
@@ -314,6 +315,8 @@ class Box(abc.ABC):
 
 class Cell(Box):  # ABC
     is_visible = False
+    _is_bidi_whitespace = False
+    bidi_level: int = 0
 
     def place(self, x: float, y: float):
         # Base cells do not render anything, therefore placing the content is
@@ -330,6 +333,7 @@ class Cell(Box):  # ABC
 
 
 class Glue(Cell):  # ABC
+    _is_bidi_whitespace = True
     EMPTY: tuple = tuple()
 
     def __init__(
@@ -365,11 +369,14 @@ class Glue(Cell):  # ABC
         return 0
 
     def to_space(self) -> Space:
-        return Space(self._width, self._min_width, self._max_width)
+        space = Space(self._width, self._min_width, self._max_width)
+        space.bidi_level = self.bidi_level
+        space.is_tab = isinstance(self, Tabulator)
+        return space
 
 
 class Space(Glue):
-    pass
+    is_tab = False  # Keep the segment boundary when a tab has no stop.
 
 
 class NonBreakingSpace(Glue):
@@ -378,6 +385,19 @@ class NonBreakingSpace(Glue):
 
 class Tabulator(Glue):
     pass
+
+
+class _BidiControl(Glue):
+    """Keep a control-only run in its word until line reordering."""
+
+    def __init__(self, level: int, controls: str):
+        super().__init__(width=0, max_width=0)
+        self.bidi_level = level
+        # L1 resets trailing isolates and formatting codes, but directional
+        # marks (LRM, RLM and ALM) have strong types.
+        self._is_bidi_whitespace = not any(
+            ch in "\u200e\u200f\u061c" for ch in controls
+        )
 
 
 class ContentCell(Cell):  # ABC
@@ -488,10 +508,10 @@ class Text(ContentCell):
         m: Matrix44 = None,
     ) -> None:
         left, top = self.final_location()
-        left -= extend_left
         height = self.total_height
         bottom = top - height
         right = left + self.total_width + extend_right
+        left -= extend_left
         renderer = self.renderer
         assert renderer is not None
 
@@ -514,13 +534,74 @@ def render_cells(cells: Iterable[Cell], m: Matrix44 = None) -> None:
             cell.render(m)
 
 
-def render_text_strokes(cells: list[Cell], m: Matrix44 = None) -> None:
-    """Render text cell strokes across glue cells."""
+def render_text_strokes(
+    cells: list[Cell],
+    m: Matrix44 = None,
+    logical_cells: Optional[list[Cell]] = None,
+) -> None:
+    """Render text cell strokes across adjacent glue cells.
+
+    Args:
+        cells: Horizontally ordered cells in visual left-to-right order.
+        m: Optional transformation matrix.
+        logical_cells: Optional cells in logical reading order for bidirectional
+            lines so continuation strokes follow logical formatting spans.
+    """
 
     # Should be called for container with horizontal arranged text cells
     # like HCellGroup to create underline, overline and strike through
     # features.
     # Can not render strokes across line breaks!
+    if logical_cells is not None:
+        glue_stroke: dict[int, int] = {}
+        logical_count = len(logical_cells)
+        for li, cell in enumerate(logical_cells):
+            if isinstance(cell, Text) and cell.stroke & Stroke.CONTINUE:
+                mask = cell.stroke & ~Stroke.CONTINUE
+                j = li + 1
+                while j < logical_count and isinstance(logical_cells[j], Glue):
+                    glue_stroke[id(logical_cells[j])] = mask
+                    j += 1
+
+        count = len(cells)
+        extend_left = [0.0] * count
+        extend_right = [0.0] * count
+        i = 0
+        while i < count:
+            if isinstance(cells[i], Glue) and id(cells[i]) in glue_stroke:
+                mask = glue_stroke[id(cells[i])]
+                j = i
+                span_width = 0.0
+                while (
+                    j < count
+                    and isinstance(cells[j], Glue)
+                    and glue_stroke.get(id(cells[j])) == mask
+                ):
+                    span_width += cells[j].total_width
+                    j += 1
+                left_idx = i - 1
+                right_idx = j
+                left_cell = cells[left_idx] if left_idx >= 0 else None
+                right_cell = cells[right_idx] if right_idx < count else None
+                if isinstance(left_cell, Text) and (left_cell.stroke & mask) == mask:
+                    extend_right[left_idx] += span_width
+                elif (
+                    isinstance(right_cell, Text) and (right_cell.stroke & mask) == mask
+                ):
+                    extend_left[right_idx] += span_width
+                i = j
+            else:
+                i += 1
+
+        for index, cell in enumerate(cells):
+            if isinstance(cell, Text) and cell.stroke:
+                cell.render_stroke(
+                    extend_left=extend_left[index],
+                    extend_right=extend_right[index],
+                    m=m,
+                )
+        return
+
     def stroke_extension():
         extend = 0
         i = index + 1
@@ -633,7 +714,7 @@ class Fraction(ContentCell):
 
 _content = (Text, Fraction)
 _glue = (Space, NonBreakingSpace, Tabulator)
-_no_break = (Text, NonBreakingSpace)
+_no_break = (Text, NonBreakingSpace, _BidiControl)
 
 
 def normalize_cells(cells: Iterable[Cell]) -> list[Cell]:
@@ -834,6 +915,7 @@ class Paragraph(Container):
         margins: Optional[Sequence[float]] = None,
         tab_stops: Optional[Sequence[TabStop]] = None,
         renderer: Optional[ContentRenderer] = None,
+        base_bidi_level: int = 0,
     ):
         super().__init__(width, None, margins, renderer)
         self._align = align
@@ -843,6 +925,7 @@ class Paragraph(Container):
         self._indent_right = right
         self._line_spacing = line_spacing
         self._tab_stops = tab_stops or []
+        self._base_bidi_level = int(base_bidi_level)
 
         # contains the raw and not distributed content:
         self._cells: list[Cell] = []
@@ -872,6 +955,29 @@ class Paragraph(Container):
         indent = self._indent_right
         indent += self._indent_first if first else self._indent_left
         return self.content_width - indent
+
+    def _autocad_keep_rtl_word_with_label(
+        self, line: AbstractLine, cells: list[Cell], index: int
+    ) -> bool:
+        """AutoCAD horizontal MTEXT behaviour, not UAX #9.
+
+        Move the last RTL word with its LTR label if both fit on the next
+        line. See AR_WRAP, HE_WRAP and AR_JUSTIFY in create_mtext_rtl_examples.py.
+        """
+        if not (
+            _is_word_at_level(cells[index], 1)
+            and line.has_content
+            and index + 2 < len(cells)
+            and isinstance(cells[index - 1], Space)
+            and isinstance(cells[index + 1], Space)
+            and _is_word_at_level(cells[index + 2], 0)
+        ):
+            return False
+        pair_width = content_width(cells[index : index + 3])
+        return (
+            line.total_width + pair_width > line.line_width
+            and pair_width <= self.line_width(first=False)
+        )
 
     def place_content(self):
         x, y = self.final_location()
@@ -925,14 +1031,16 @@ class Paragraph(Container):
                 indent = self._indent_first if first else self._indent_left
                 tab_stops = shift_tab_stops(self._tab_stops, -indent, width)
                 return (
-                    LeftLine(width, tab_stops)
+                    LeftLine(width, tab_stops, base_bidi_level=self._base_bidi_level)
                     if align == ParagraphAlignment.LEFT
-                    else JustifiedLine(width, tab_stops)
+                    else JustifiedLine(
+                        width, tab_stops, base_bidi_level=self._base_bidi_level
+                    )
                 )
             elif align == ParagraphAlignment.RIGHT:
-                return RightLine(width)
+                return RightLine(width, base_bidi_level=self._base_bidi_level)
             elif align == ParagraphAlignment.CENTER:
-                return CenterLine(width)
+                return CenterLine(width, base_bidi_level=self._base_bidi_level)
             else:
                 raise LayoutError(align)
 
@@ -961,6 +1069,10 @@ class Paragraph(Container):
             while index < count:
                 # core loop of paragraph processing and the whole layout engine:
                 cell = cells[index]
+                if _cell_has_bidi(cell) and self._autocad_keep_rtl_word_with_label(
+                    line, cells, index
+                ):
+                    break
                 if isinstance(cell, Tabulator) and has_tab_support:
                     append_state = line.append_with_tab(
                         # a tabulator cell has always a following cell,
@@ -1034,6 +1146,7 @@ class Paragraph(Container):
             self._margins,
             self._tab_stops,
             self.renderer,
+            base_bidi_level=self._base_bidi_level,
         )
         paragraph.append_content(cells)
         return paragraph
@@ -1310,10 +1423,85 @@ class RigidConnection(ContentCell):
         super().place(x, y)
         linear_placing(self._cells, x, y)
 
+    def bbox(self) -> BoundingBox2d:
+        """Return the 2D bounding box enclosing all placed child cells."""
+        visible_boxes = [
+            cell.bbox()
+            for cell in self._cells
+            if cell.is_visible
+            and cell.final_location()[0] is not None
+            and cell.final_location()[1] is not None
+        ]
+        if visible_boxes:
+            box = BoundingBox2d()
+            for child_box in visible_boxes:
+                box.extend(child_box)
+            return box
+        return super().bbox()
+
     def growable_glue(self) -> Iterable[Glue]:
         return (
-            cell for cell in self._cells if isinstance(cell, Glue) and cell.can_grow
+            cell
+            for cell in _iter_leaf_cells(self)
+            if isinstance(cell, Glue) and cell.can_grow
         )
+
+
+def _iter_leaf_cells(cell: Cell) -> Iterator[Cell]:
+    if isinstance(cell, RigidConnection):
+        for child in cell:
+            yield from _iter_leaf_cells(child)
+    else:
+        yield cell
+
+
+def _iter_leaf_cells_with_level(
+    cell: Cell, inherited_level: int = 0
+) -> Iterator[tuple[Cell, int]]:
+    level = cell.bidi_level if "bidi_level" in cell.__dict__ else inherited_level
+    if isinstance(cell, RigidConnection):
+        for child in cell:
+            yield from _iter_leaf_cells_with_level(child, level)
+    else:
+        yield cell, level
+
+
+def _place_bidi_cell(
+    cell: Cell, visual_x: dict[int, float], cy: float
+) -> Optional[float]:
+    if isinstance(cell, RigidConnection):
+        # All children share the top edge as in RigidConnection.place().
+        child_xs = [
+            cx
+            for child in cell
+            if (cx := _place_bidi_cell(child, visual_x, cy)) is not None
+        ]
+        if not child_xs:
+            return None
+        min_x = min(child_xs)
+        cell.set_final_location(min_x, cy)
+        return min_x
+    cx = visual_x[id(cell)]
+    cell.place(cx, cy)
+    return cx
+
+
+def _is_word_at_level(cell: Cell, level: int) -> bool:
+    if isinstance(cell, RigidConnection):
+        # Inline formatting can split a word into multiple text cells.
+        parts = [
+            (part, part_level)
+            for part, part_level in _iter_leaf_cells_with_level(cell)
+            if part.is_visible
+        ]
+        return bool(parts) and all(
+            isinstance(part, Text) and part_level == level for part, part_level in parts
+        )
+    return isinstance(cell, Text) and cell.bidi_level == level
+
+
+def _cell_has_bidi(cell: Cell) -> bool:
+    return any(level != 0 for _, level in _iter_leaf_cells_with_level(cell))
 
 
 def group_non_breakable_cells(cells: list[Cell]) -> list[Cell]:
@@ -1371,10 +1559,12 @@ class AppendType(enum.IntEnum):
 class AbstractLine(ContentCell):  # ABC
     has_tab_support = False
 
-    def __init__(self, width: float):
+    def __init__(self, width: float, base_bidi_level: int = 0):
         super().__init__(width=width, height=0, valign=CellAlignment.BOTTOM)
         self._cells: list[LineCell] = []
         self._current_offset: float = 0.0
+        self._base_bidi_level: int = int(base_bidi_level)
+        self._has_bidi_cells: bool = bool(self._base_bidi_level)
 
     def __iter__(self):
         return self.flatten()
@@ -1395,9 +1585,64 @@ class AbstractLine(ContentCell):  # ABC
     def has_content(self):
         return bool(self._cells)
 
+    def _track_bidi_cell(self, cell: Cell) -> None:
+        """Cache whether this line contains any non-zero bidi levels.
+
+        Callers must assign ``cell.bidi_level`` (and child levels inside any
+        ``RigidConnection``) before appending the cell to a line.
+        """
+        if not self._has_bidi_cells:
+            self._has_bidi_cells = _cell_has_bidi(cell)
+
+    def _has_bidi(self) -> bool:
+        return self._has_bidi_cells
+
+    def _visual_layout(self) -> list[tuple[Cell, float]]:
+        """Return flattened ``(cell, visual_offset)`` pairs without mutating stored cells."""
+        # Each locked tab cell starts a new tab-delimited visual field anchored at its tab offset.
+        spans: list[tuple[float, list[tuple[Cell, int]]]] = []
+        current_span: list[tuple[Cell, int]] = []
+        span_start = 0.0
+        for lc in self._cells:
+            leaves = list(_iter_leaf_cells_with_level(lc.cell))
+            if lc.locked:
+                if current_span:
+                    spans.append((span_start, current_span))
+                span_start = lc.offset
+                current_span = leaves
+            else:
+                if not current_span:
+                    span_start = lc.offset
+                current_span.extend(leaves)
+        if current_span:
+            spans.append((span_start, current_span))
+
+        result: list[tuple[Cell, float]] = []
+        for start_offset, span_cells in spans:
+            levels = [level for _, level in span_cells]
+            is_ws = [c._is_bidi_whitespace for c, _ in span_cells]
+            order = _bidi.reorder_visual_indices(
+                levels,
+                is_ws,
+                self._base_bidi_level,
+                is_separator=[isinstance(c, Space) and c.is_tab for c, _ in span_cells],
+            )
+            offset = start_offset
+            for idx in order:
+                cell, _ = span_cells[idx]
+                result.append((cell, offset))
+                offset += cell.total_width
+        return result
+
     def place(self, x: float, y: float):
-        super().place(x, y)
         group_height = self.total_height
+        super().place(x, y)
+        if self._has_bidi():
+            visual_x = {id(cell): x + offset for cell, offset in self._visual_layout()}
+            for cell in self.cells():
+                cy = y + vertical_cell_shift(cell, group_height)
+                _place_bidi_cell(cell, visual_x, cy)
+            return
         for line_cell in self._cells:
             cell = line_cell.cell
             cx = x + line_cell.offset
@@ -1429,12 +1674,14 @@ class AbstractLine(ContentCell):  # ABC
     def flatten(self) -> Iterable[Cell]:
         """Yield line content with resolved RigidConnections."""
         for cell in self.cells():
-            if isinstance(cell, RigidConnection):
-                yield from cell
-            else:
-                yield cell
+            yield from _iter_leaf_cells(cell)
 
     def render(self, m: Matrix44 = None) -> None:
+        if self._has_bidi():
+            visual_cells = [cell for cell, _ in self._visual_layout()]
+            render_cells(visual_cells, m)
+            render_text_strokes(visual_cells, m, logical_cells=list(self.flatten()))
+            return
         cells = list(self.cells())
         render_cells(cells, m)
         render_text_strokes(cells, m)
@@ -1453,13 +1700,19 @@ class AbstractLine(ContentCell):  # ABC
 class LeftLine(AbstractLine):
     has_tab_support = True
 
-    def __init__(self, width: float, tab_stops: Optional[Sequence[TabStop]] = None):
-        super().__init__(width=width)
+    def __init__(
+        self,
+        width: float,
+        tab_stops: Optional[Sequence[TabStop]] = None,
+        base_bidi_level: int = 0,
+    ):
+        super().__init__(width=width, base_bidi_level=base_bidi_level)
         self._tab_stops = tab_stops or []  # tab stops relative to line start
 
     def _append_line_cell(
         self, cell: Cell, offset: float, locked: bool = False
     ) -> None:
+        self._track_bidi_cell(cell)
         self._cells.append(LineCell(cell, offset, locked))
 
     def append(self, cell: Cell) -> AppendType:
@@ -1631,13 +1884,19 @@ class NoTabLine(AbstractLine):
         if isinstance(cell, Tabulator):
             cell = cell.to_space()
         width = cell.total_width
-        if self._current_offset + width < self.line_width:
+        end = self._current_offset + width
+        # Match LeftLine for bidi lines. Keep the strict LTR fit test.
+        if end < self.line_width or (
+            end == self.line_width and (self._has_bidi() or _cell_has_bidi(cell))
+        ):
+            self._track_bidi_cell(cell)
             self._cells.append(LineCell(cell, self._current_offset, False))
             self._current_offset += width
             return AppendType.SUCCESS
         if len(self._cells) == 0:
             # single cell is too wide for a line,
             # forced rendering with oversize
+            self._track_bidi_cell(cell)
             self._cells.append(LineCell(cell, 0, False))
             return AppendType.FORCED
         return AppendType.FAIL
