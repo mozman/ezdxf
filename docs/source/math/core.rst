@@ -204,6 +204,7 @@ additional vertices, and the first vertex has an unexpected location:
     intersect_polylines_3d
     intersection_line_line_3d
     intersection_line_polygon_3d
+    intersection_ray_cubic_bezier_2d
     intersection_ray_polygon_3d
     intersection_ray_ray_3d
     is_face_normal_pointing_outwards
@@ -218,6 +219,7 @@ additional vertices, and the first vertex has an unexpected location:
     quadratic_to_cubic_bezier
     rational_bspline_from_arc
     rational_bspline_from_ellipse
+    reverse_bezier_curves
     safe_normal_vector
     spherical_envelope
     split_bezier
@@ -282,6 +284,8 @@ additional vertices, and the first vertex has an unexpected location:
 
 .. autofunction:: intersection_line_polygon_3d
 
+.. autofunction:: intersection_ray_cubic_bezier_2d
+
 .. autofunction:: intersection_ray_polygon_3d
 
 .. autofunction:: intersection_ray_ray_3d
@@ -309,6 +313,8 @@ additional vertices, and the first vertex has an unexpected location:
 .. autofunction:: rational_bspline_from_arc
 
 .. autofunction:: rational_bspline_from_ellipse
+
+.. autofunction:: reverse_bezier_curves
 
 .. autofunction:: safe_normal_vector
 
