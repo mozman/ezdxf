@@ -244,8 +244,9 @@ class ConstructionEllipse:
         start = self.start_param
         end = self.end_param
         frame = self._frame()
+        full_span = _has_full_param_span(start, end)
         for param in QUARTER_PARAMS:
-            if enclosing_angles(param, start, end):
+            if full_span or enclosing_angles(param, start, end):
                 yield self.center + frame.vertex(param)
 
     def transform(self, m: Matrix44) -> None:

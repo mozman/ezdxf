@@ -175,6 +175,24 @@ def test_params_of_zero_span_ellipse():
     assert list(e.flattening(0.1)) == []
 
 
+@pytest.mark.parametrize("start", [0.0, 0.5])
+def test_main_axis_points_of_full_ellipse(start):
+    e = ConstructionEllipse(
+        major_axis=(2, 0), ratio=0.5, start_param=start, end_param=start + math.tau
+    )
+    points = list(e.main_axis_points())
+    assert len(points) == 4
+    assert points[0].isclose((2, 0, 0))
+    assert points[1].isclose((0, 1, 0))
+    assert points[2].isclose((-2, 0, 0))
+    assert points[3].isclose((0, -1, 0))
+
+
+def test_main_axis_points_of_zero_span_ellipse():
+    e = ConstructionEllipse(start_param=0.5, end_param=0.5)
+    assert list(e.main_axis_points()) == []
+
+
 def test_params_of_full_ellipse():
     e = ConstructionEllipse(major_axis=(3, 0), ratio=0.5)
     assert list(e.params(5)) == pytest.approx(
