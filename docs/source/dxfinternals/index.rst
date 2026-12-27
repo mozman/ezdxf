@@ -35,6 +35,7 @@ Management Structures
 
     block_management
     layout_management
+    annotation_scale
 
 Miscellaneous
 -------------
