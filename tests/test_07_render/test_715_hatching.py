@@ -2,7 +2,7 @@
 #  License: MIT License
 import pytest
 from ezdxf.math import Vec2, Bezier4P
-from ezdxf.entities import Hatch
+from ezdxf.entities import Hatch, MPolygon
 from ezdxf.render import hatching, forms
 from ezdxf import path
 
@@ -177,6 +177,54 @@ def test_hatch_paths_limits_intersections_across_paths():
     assert len(list(hatching.hatch_paths(baseline, paths, max_intersections=4))) == 2
     with pytest.raises(hatching.DenseHatchingLinesError):
         list(hatching.hatch_paths(baseline, paths * 2, max_intersections=4))
+
+
+@pytest.fixture(params=[Hatch, MPolygon])
+def patterned_polygon(request):
+    polygon = request.param.new()
+    polygon.paths.add_polyline_path([(0, 0), (6, 0), (6, 1), (0, 1)])
+    polygon.set_pattern_fill(
+        "DASHED",
+        definition=[
+            (0, (0.5, 0.25), (0, 1), [1, -1]),
+            (0, (0.5, 0.75), (0, 1), [1, -1]),
+        ],
+    )
+    return polygon
+
+
+def test_hatch_entity_limits_intersections_across_baselines(patterned_polygon):
+    polygon = patterned_polygon
+    expected = list(hatching.hatch_entity(polygon, True, False))
+    assert len(expected) == 6  # Two intersections produce three dashes per baseline.
+    assert (
+        list(hatching.hatch_entity(polygon, True, False, max_intersections=4))
+        == expected
+    )
+    lines = hatching.hatch_entity(polygon, True, False, max_intersections=3)
+    assert [next(lines) for _ in range(3)] == expected[:3]
+    with pytest.raises(hatching.DenseHatchingLinesError):
+        next(lines)
+
+
+def test_render_pattern_lines_stops_at_first_excess_intersection(
+    patterned_polygon, monkeypatch
+):
+    polygon = patterned_polygon
+    expected = list(polygon.render_pattern_lines())
+    assert list(polygon.render_pattern_lines(max_intersections=4)) == expected
+    intersect = hatching.intersect_path
+    count = 0
+
+    def counted_intersections(baseline, path):
+        nonlocal count
+        for item in intersect(baseline, path):
+            count += 1
+            yield item
+
+    monkeypatch.setattr(hatching, "intersect_path", counted_intersections)
+    assert list(polygon.render_pattern_lines(max_intersections=2)) == expected[:3]
+    assert count == 3
 
 
 def test_hatch_polygons_limits_intersections_across_polygons():

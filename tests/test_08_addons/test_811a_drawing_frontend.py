@@ -11,7 +11,7 @@ from ezdxf.lldxf import const
 from ezdxf.math import Vec2
 from ezdxf.addons.drawing import RenderContext, Frontend
 from ezdxf.addons.drawing.config import Configuration
-from ezdxf.addons.drawing.frontend import UniversalFrontend
+from ezdxf.addons.drawing.frontend import UniversalFrontend, max_hatch_intersections
 from ezdxf.addons.drawing.properties import BackendProperties, Properties
 
 from ezdxf.addons.drawing.backend import Backend, BkPath2d
@@ -455,6 +455,8 @@ def test_hatch_segment_limit_applies_per_entity(msp, ctx):
 
 
 def test_hatch_segment_limit_stops_intersection_collection(msp, ctx, monkeypatch):
+    limit = 3
+    max_intersections = max_hatch_intersections(limit)
     hatch = msp.add_hatch()
     hatch.paths.add_polyline_path([(0, 0), (1, 0), (1, 100), (0, 100)])
     hatch.set_pattern_fill("LINES", definition=[(0, (0, 0.5), (0, 1), [])])
@@ -462,11 +464,25 @@ def test_hatch_segment_limit_stops_intersection_collection(msp, ctx, monkeypatch
 
     def guarded_intersections(baseline, path):
         for index, item in enumerate(intersect(baseline, path)):
-            assert index <= 6, "collected too many intersections"
+            assert index <= max_intersections, "collected too many intersections"
             yield item
 
     monkeypatch.setattr(hatching, "intersect_path", guarded_intersections)
-    assert draw_hatches(msp, ctx, limit=3) == ["filled_path"]
+    assert draw_hatches(msp, ctx, limit=limit) == ["filled_path"]
+
+
+def test_hatch_intersection_limit_counts_baselines_without_dashes(msp, ctx):
+    hatch = msp.add_hatch()
+    hatch.paths.add_polyline_path([(0, 0), (6, 0), (6, 1), (0, 1)])
+    hatch.set_pattern_fill(
+        "GAP",
+        definition=[
+            (0, (-1, 0.25), (0, 1), [-10, 1]),
+            (0, (0, 0.75), (0, 1), []),
+        ],
+    )
+    assert draw_hatches(msp, ctx, limit=2) == ["line"]
+    assert draw_hatches(msp, ctx, limit=1) == ["filled_path"]
 
 
 @pytest.mark.parametrize("limit", [None, 1, 100_000])
@@ -486,28 +502,30 @@ def test_invalid_max_hatch_segments_configuration(limit):
         Configuration().with_changes(max_hatch_segments=limit)
 
 
-@pytest.mark.parametrize(
-    "limit, expected_max_intersections",
-    [(None, sys.maxsize), (3, 6)],
-)
+def test_max_hatch_intersections():
+    assert max_hatch_intersections(None) == sys.maxsize
+    assert max_hatch_intersections(3) == 6
+
+
+@pytest.mark.parametrize("limit", [None, 3])
 def test_frontend_maps_max_hatch_segments_to_max_intersections(
-    msp, ctx, monkeypatch, limit, expected_max_intersections
+    msp, ctx, monkeypatch, limit
 ):
     add_dashed_hatch(msp)
-    orig_hatch_paths = hatching.hatch_paths
+    orig_hatch_pattern_lines = hatching.hatch_pattern_lines
     seen: list[int] = []
 
-    def recording_hatch_paths(
-        baseline, paths, terminate=None, *, max_intersections=sys.maxsize
+    def recording_hatch_pattern_lines(
+        baselines, paths, terminate=None, *, max_intersections=sys.maxsize
     ):
         seen.append(max_intersections)
-        return orig_hatch_paths(
-            baseline, paths, terminate, max_intersections=max_intersections
+        return orig_hatch_pattern_lines(
+            baselines, paths, terminate, max_intersections=max_intersections
         )
 
-    monkeypatch.setattr(hatching, "hatch_paths", recording_hatch_paths)
+    monkeypatch.setattr(hatching, "hatch_pattern_lines", recording_hatch_pattern_lines)
     assert draw_hatches(msp, ctx, limit=limit) == ["line"] * 3
-    assert seen == [expected_max_intersections]
+    assert seen == [max_hatch_intersections(limit)]
 
 
 @pytest.mark.parametrize(

@@ -6,6 +6,8 @@ from typing import (
     TYPE_CHECKING,
     Callable,
     Any,
+    Generator,
+    Iterable,
     Iterator,
 )
 from typing_extensions import TypeAlias
@@ -557,8 +559,11 @@ def _hatch_geometry(
     intersection_func: IFuncType,
     terminate: Callable[[], bool] | None = None,
     max_intersections: int = sys.maxsize,
-) -> Iterator[Line]:
-    """Returns all pattern lines intersecting the given geometries.
+) -> Generator[Line, None, int]:
+    """Yields all pattern lines intersecting the given geometries.
+
+    The generator returns the number of intersections available for the
+    next baseline.
 
     The intersection_func() should yield all intersection points between a
     HatchBaseLine() and as given geometry.
@@ -570,7 +575,7 @@ def _hatch_geometry(
     points: dict[float, list[Intersection]] = defaultdict(list)
     for geometry in geometries:
         if terminate and terminate():
-            return
+            return max_intersections
         for ip, distance in intersection_func(baseline, geometry):
             assert ip.type != IntersectionType.NONE
             if max_intersections <= 0:
@@ -580,7 +585,7 @@ def _hatch_geometry(
 
     for distance, vertices in points.items():
         if terminate and terminate():
-            return
+            return max_intersections
         start = NONE_VEC2
         end = NONE_VEC2
         for line in _line_segments(vertices, distance):
@@ -597,6 +602,7 @@ def _hatch_geometry(
 
         if start is not NONE_VEC2:
             yield Line(start, end, distance)
+    return max_intersections
 
 
 def _line_segments(vertices: list[Intersection], distance: float) -> Iterator[Line]:
@@ -624,10 +630,36 @@ def _line_segments(vertices: list[Intersection], distance: float) -> Iterator[Li
         prev_point = point
 
 
+def hatch_pattern_lines(
+    baselines: Iterable[HatchBaseLine],
+    paths: Sequence[Path],
+    terminate: Callable[[], bool] | None = None,
+    *,
+    max_intersections: int = sys.maxsize,
+) -> Iterator[tuple[Vec2, Vec2]]:
+    """(internal API) Yields pattern segments for all baselines in the OCS."""
+    for baseline in baselines:
+        lines = _hatch_geometry(
+            baseline, paths, intersect_path, terminate, max_intersections
+        )
+        # A pair of intersections can produce zero or more pattern segments.
+        # Get the remaining limit from the generator when the baseline ends.
+        while True:
+            try:
+                line = next(lines)
+            except StopIteration as done:
+                max_intersections = done.value
+                break
+            renderer = baseline.pattern_renderer(line.distance)
+            yield from renderer.render(line.start, line.end)
+
+
 def hatch_entity(
     polygon: DXFPolygon,
     filter_text_boxes=True,
     jiggle_origin: bool = True,
+    *,
+    max_intersections: int = sys.maxsize,
 ) -> Iterator[tuple[Vec3, Vec3]]:
     """Yields the hatch pattern of the given HATCH or MPOLYGON entity as 3D lines.
     Each line is a pair of :class:`~ezdxf.math.Vec3` instances as start- and end
@@ -643,6 +675,12 @@ def hatch_entity(
         filter_text_boxes: ignore text boxes if ``True``
         jiggle_origin: move pattern line origins a small amount to avoid intersections
             in corner points which causes errors in patterns
+        max_intersections: maximum number of boundary intersections for all
+            baselines combined
+
+    Raises:
+        DenseHatchingLinesError: The number of intersections exceeds the limit
+            or the hatch lines are too close together.
 
     """
     if polygon.pattern is None or polygon.dxf.solid_fill:
@@ -657,19 +695,17 @@ def hatch_entity(
         offset = Vec2(polygon.dxf.offset_vector)
     apply_offset = bool(offset)
     # All paths in OCS!
-    for baseline in pattern_baselines(polygon, jiggle_origin=jiggle_origin):
-        for line in hatch_paths(baseline, paths):
-            line_pattern = baseline.pattern_renderer(line.distance)
-            for s, e in line_pattern.render(line.start, line.end):
-                if apply_offset:
-                    s += offset
-                    e += offset
-                if ocs.transform:
-                    yield ocs.to_wcs((s.x, s.y, elevation)), ocs.to_wcs(
-                        (e.x, e.y, elevation)
-                    )
-                else:
-                    yield Vec3(s.x, s.y, elevation), Vec3(e.x, e.y, elevation)
+    baselines = pattern_baselines(polygon, jiggle_origin=jiggle_origin)
+    for s, e in hatch_pattern_lines(
+        baselines, paths, max_intersections=max_intersections
+    ):
+        if apply_offset:
+            s += offset
+            e += offset
+        if ocs.transform:
+            yield ocs.to_wcs((s.x, s.y, elevation)), ocs.to_wcs((e.x, e.y, elevation))
+        else:
+            yield Vec3(s.x, s.y, elevation), Vec3(e.x, e.y, elevation)
 
 
 def hatch_boundary_paths(polygon: DXFPolygon, filter_text_boxes=True) -> list[Path]:

@@ -106,6 +106,11 @@ POST_ISSUE_MSG = (
 logger = logging.getLogger("ezdxf")
 
 
+def max_hatch_intersections(max_segments: int | None) -> int:
+    # Each hatch line segment connects two boundary intersections.
+    return sys.maxsize if max_segments is None else 2 * max_segments
+
+
 class UniversalFrontend:
     """Drawing frontend, responsible for decomposing entities into graphic
     primitives and resolving entity properties. Supports 2D and 3D backends.
@@ -557,13 +562,11 @@ class UniversalFrontend:
 
         t0 = time.perf_counter()
         max_time = self.config.hatching_timeout
-        if self.config.max_hatch_segments is None:
-            max_segments = sys.maxsize
-            max_intersections = sys.maxsize
-        else:
-            max_segments = self.config.max_hatch_segments
-            # Each hatch line segment connects two boundary intersections.
-            max_intersections = 2 * max_segments
+        config_max_segments = self.config.max_hatch_segments
+        max_segments = (
+            sys.maxsize if config_max_segments is None else config_max_segments
+        )
+        max_intersections = max_hatch_intersections(config_max_segments)
 
         def timeout() -> bool:
             if time.perf_counter() - t0 > max_time:
@@ -573,26 +576,24 @@ class UniversalFrontend:
                 return True
             return False
 
-        for baseline in hatching.pattern_baselines(
+        baselines = hatching.pattern_baselines(
             polygon,
             min_hatch_line_distance=self.config.min_hatch_line_distance,
             jiggle_origin=True,
+        )
+        for s, e in hatching.hatch_pattern_lines(
+            baselines, paths, timeout, max_intersections=max_intersections
         ):
-            for line in hatching.hatch_paths(
-                baseline, paths, timeout, max_intersections=max_intersections
-            ):
-                line_pattern = baseline.pattern_renderer(line.distance)
-                for s, e in line_pattern.render(line.start, line.end):
-                    if len(lines) >= max_segments:
-                        raise hatching.DenseHatchingLinesError(
-                            "hatch pattern exceeds the segment limit"
-                        )
-                    if ocs.transform:
-                        s, e = (
-                            ocs.to_wcs((s.x, s.y, elevation)),
-                            ocs.to_wcs((e.x, e.y, elevation)),
-                        )
-                    lines.append((s, e))
+            if len(lines) >= max_segments:
+                raise hatching.DenseHatchingLinesError(
+                    "hatch pattern exceeds the segment limit"
+                )
+            if ocs.transform:
+                s, e = (
+                    ocs.to_wcs((s.x, s.y, elevation)),
+                    ocs.to_wcs((e.x, e.y, elevation)),
+                )
+            lines.append((s, e))
         self.pipeline.draw_solid_lines(lines, properties)
 
     def draw_hatch_entity(
