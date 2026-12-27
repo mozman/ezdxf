@@ -1,15 +1,19 @@
-# Copyright (c) 2020-2023, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
+"""Parametrization and tangent estimation functions for interpolation curves."""
 from __future__ import annotations
-from typing import Iterable, Sequence
+from typing import Any, Iterable, Sequence
 import math
-from ezdxf.math import Vec3
+import operator
+
+from ezdxf.math import UVec, Vec3
 from .bezier_interpolation import (
     tangents_cubic_bezier_interpolation,
     cubic_bezier_interpolation,
 )
-from .construct2d import circle_radius_3p
-from ._local_mapping import localize_points
+from ._local_mapping import LocalMapping, localize_points
+from .typesafe import as_float
+from .typesafe_vectors import as_vec3_list
 
 __all__ = [
     "estimate_tangents",
@@ -18,32 +22,206 @@ __all__ = [
     "chord_length",
 ]
 
+_MAX_SEGMENTS = 1_000_000
 
-def create_t_vector(fit_points: list[Vec3], method: str) -> list[float]:
+
+def _as_int(value: Any, name: str) -> int:
+    try:
+        return operator.index(value)
+    except TypeError:
+        raise TypeError(f"{name} must be an integer") from None
+
+
+def _sum_distances(distances: Iterable[float]) -> float:
+    values = list(distances)
+    if not values:
+        return 0.0
+    if any(not math.isfinite(d) or d < 0.0 for d in values):
+        raise ValueError("distances must be finite and non-negative")
+    scale = max(values)
+    if scale == 0.0:
+        return 0.0
+    total = math.fsum(d / scale for d in values) * scale
+    if not math.isfinite(total):
+        raise ValueError("total distance is not finite")
+    return total
+
+
+def _validate_tangent_points(
+    fit_points: Iterable[UVec], min_count: int = 3
+) -> list[Vec3]:
+    points = as_vec3_list(fit_points, "fit_points")
+    if len(points) < min_count:
+        raise ValueError(f"At least {min_count} points required")
+    if any(p0 == p1 for p0, p1 in zip(points, points[1:])):
+        raise ValueError("consecutive fit points must be distinct")
+    return points
+
+
+def _finish_tangents(
+    local_tangents: Sequence[Vec3], mapping: LocalMapping, normalize: bool
+) -> list[Vec3]:
+    tangents: list[Vec3] = []
+    if normalize:
+        for tangent in local_tangents:
+            if not tangent.is_finite:
+                raise ValueError("tangent estimation produces non-finite values")
+            if tangent.magnitude == 0.0:
+                raise ValueError("zero tangent vector cannot be normalized")
+            candidate = tangent
+            try:
+                mapped = mapping.vector_to_world(tangent)
+            except ValueError:
+                mapped = Vec3()
+            if mapped.magnitude != 0.0:
+                candidate = mapped
+            result = candidate.normalize()
+            if not result.is_finite:
+                raise ValueError("tangent estimation produces non-finite values")
+            tangents.append(result)
+    else:
+        for tangent in local_tangents:
+            if not tangent.is_finite:
+                raise ValueError("tangent estimation produces non-finite values")
+            tangents.append(
+                mapping.vector_to_world(
+                    tangent, "tangent estimation produces non-finite values"
+                )
+            )
+    return tangents
+
+
+def _parse_bezier_count(method: str) -> int:
+    suffix = method[7:]
+    if not suffix or not suffix.isascii() or not suffix.isdigit():
+        raise ValueError(f"Unknown tangent magnitude calculation method: {method}")
+    try:
+        count = int(suffix)
+    except ValueError:
+        raise ValueError(
+            f"Unknown tangent magnitude calculation method: {method}"
+        ) from None
+    if count < 1:
+        raise ValueError("bezier segment count must be >= 1")
+    if count > _MAX_SEGMENTS:
+        raise ValueError(f"bezier segment count must be <= {_MAX_SEGMENTS}")
+    return count
+
+
+def create_t_vector(fit_points: Iterable[UVec], method: str) -> list[float]:
+    """Returns a normalized parameter vector for `fit_points`.
+
+    The function returns one parameter for each point with a start value of
+    ``0.0`` and an end value of ``1.0``. It returns an empty list if the total
+    length is zero.
+
+    Available parametrization methods:
+
+        - "uniform": equal parameter intervals
+        - "distance", "chord": chord length based parameters
+        - "centripetal", "sqrt_chord": square root of chord length parameters
+        - "arc": arc length approximate parameters
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+        method: parametrization method name
+
+    Returns:
+        list of parameter values as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, a NumPy array
+            does not contain real numbers, or `method` is not a string
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, or `method` is unknown
+
+    """
+    points = as_vec3_list(fit_points, "fit_points")
+    if not isinstance(method, str):
+        raise TypeError("method must be a string")
     if method == "uniform":
-        return uniform_t_vector(len(fit_points))
+        return uniform_t_vector(len(points))
     elif method in ("distance", "chord"):
-        return distance_t_vector(fit_points)
+        return distance_t_vector(points)
     elif method in ("centripetal", "sqrt_chord"):
-        return centripetal_t_vector(fit_points)
+        return centripetal_t_vector(points)
     elif method == "arc":
-        return arc_t_vector(fit_points)
+        return arc_t_vector(points)
     else:
         raise ValueError("Unknown method: {}".format(method))
 
 
 def uniform_t_vector(length: int) -> list[float]:
-    n = float(length - 1)
-    return [t / n for t in range(length)]
+    """Returns a uniform parameter vector with `length` values.
+
+    The function returns an empty list for less than 2 values.
+
+    Args:
+        length: count of parameter values as non-negative integer
+
+    Returns:
+        list of equally spaced parameter values as floats
+
+    Raises:
+        TypeError: if `length` is not an integer
+        ValueError: if `length` is negative
+
+    """
+    count = _as_int(length, "length")
+    if count < 0:
+        raise ValueError("length must be non-negative")
+    if count < 2:
+        return []
+    n = float(count - 1)
+    return [t / n for t in range(count)]
 
 
-def distance_t_vector(fit_points: list[Vec3]) -> list[float]:
-    local_points, _ = localize_points(fit_points)
-    return _normalize_distances(list(linear_distances(local_points)))
+def distance_t_vector(fit_points: Iterable[UVec]) -> list[float]:
+    """Returns a chord length based parameter vector for `fit_points`.
+
+    The function returns an empty list if the total length is zero.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+
+    Returns:
+        list of normalized parameter values as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, or a distance is not finite
+
+    """
+    points = as_vec3_list(fit_points, "fit_points")
+    local_points, _ = localize_points(points)
+    return _normalize_distances(list(_linear_distances(local_points)))
 
 
-def centripetal_t_vector(fit_points: list[Vec3]) -> list[float]:
-    local_points, _ = localize_points(fit_points)
+def centripetal_t_vector(fit_points: Iterable[UVec]) -> list[float]:
+    """Returns a centripetal parameter vector for `fit_points`.
+
+    The function returns an empty list if the total length is zero.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+
+    Returns:
+        list of normalized parameter values as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array has an
+            invalid shape
+
+    """
+    points = as_vec3_list(fit_points, "fit_points")
+    local_points, _ = localize_points(points)
     distances = [
         math.sqrt(p1.distance(p2)) for p1, p2 in zip(local_points, local_points[1:])
     ]
@@ -59,187 +237,397 @@ def _normalize_distances(distances: Sequence[float]) -> list[float]:
     if scale == 0.0:
         return []
     scaled = [distance / scale for distance in distances]
-    total_length = sum(scaled)
+    total_length = math.fsum(scaled)
     if total_length <= 0.0 or not math.isfinite(total_length):
         return []
     params: list[float] = [0.0]
     s = 0.0
+    compensation = 0.0
     for distance in scaled[:-1]:
-        s += distance
-        value = s / total_length
-        if not math.isfinite(value) or value < params[-1]:
+        t = s + distance
+        if abs(s) >= abs(distance):
+            compensation += (s - t) + distance
+        else:
+            compensation += (distance - t) + s
+        s = t
+        value = (s + compensation) / total_length
+        if not math.isfinite(value):
             raise ValueError("invalid parametrization values")
+        if value < params[-1]:
+            value = params[-1]
+        elif value > 1.0:
+            value = 1.0
         params.append(value)
     params.append(1.0)
     return params
 
 
-def linear_distances(points: Iterable[Vec3]) -> Iterable[float]:
-    prev = None
-    for p in points:
-        if prev is None:
-            prev = p
-            continue
-        yield prev.distance(p)
-        prev = p
+def _linear_distances(points: Sequence[Vec3]) -> Iterable[float]:
+    for p0, p1 in zip(points, points[1:]):
+        distance = p0.distance(p1)
+        if not math.isfinite(distance):
+            raise ValueError("distance is not finite")
+        yield distance
 
 
-def chord_length(points: Iterable[Vec3]) -> float:
-    return sum(linear_distances(points))
+def linear_distances(points: Iterable[UVec]) -> Iterable[float]:
+    """Yields the distances between consecutive `points`.
+
+    The function validates all points when iteration starts, before it yields
+    the first distance.
+
+    Args:
+        points: points as :class:`Vec2` or :class:`Vec3` compatible objects,
+            or a 2D NumPy array with at least 2 columns
+
+    Yields:
+        distances between consecutive points as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, or a distance is not finite
+
+    """
+    validated_points = as_vec3_list(points, "points")
+    yield from _linear_distances(validated_points)
 
 
-def arc_t_vector(fit_points: list[Vec3]) -> list[float]:
-    local_points, _ = localize_points(fit_points)
+def chord_length(points: Iterable[UVec]) -> float:
+    """Returns the total chord length of `points`.
+
+    Args:
+        points: points as :class:`Vec2` or :class:`Vec3` compatible objects,
+            or a 2D NumPy array with at least 2 columns
+
+    Returns:
+        total chord length as float
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, a distance is not finite, or the total length is
+            not finite
+
+    """
+    validated_points = as_vec3_list(points, "points")
+    return _sum_distances(_linear_distances(validated_points))
+
+
+def arc_t_vector(fit_points: Iterable[UVec]) -> list[float]:
+    """Returns an arc length based parameter vector for `fit_points`.
+
+    The function returns an empty list if the total length is zero.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+
+    Returns:
+        list of normalized parameter values as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array has an
+            invalid shape
+
+    """
+    points = as_vec3_list(fit_points, "fit_points")
+    local_points, _ = localize_points(points)
     distances = list(_arc_distances_local(local_points))
     return _normalize_distances(distances)
 
 
+def _circle_radius_3p_local(a: Vec3, b: Vec3, c: Vec3) -> float:
+    """Returns the circle radius of three local points or ``0.0``.
+
+    A zero radius marks a degenerate, collinear or overflowing configuration.
+    """
+    ba = b - a
+    ca = c - a
+    cb = c - b
+    upper = ba.magnitude * ca.magnitude * cb.magnitude
+    lower = ba.cross(ca).magnitude * 2.0
+    if lower == 0.0 or not math.isfinite(lower) or not math.isfinite(upper):
+        return 0.0
+    radius = upper / lower
+    if not math.isfinite(radius):
+        return 0.0
+    return radius
+
+
 def _arc_distances_local(p: Sequence[Vec3]) -> Iterable[float]:
-    if len(p) < 2:
+    n = len(p)
+    if n < 2:
+        return
+    if n == 2:
+        yield (p[1] - p[0]).magnitude
         return
 
-    def _radii() -> Iterable[float]:
-        for i in range(len(p) - 2):
-            try:
-                radius = circle_radius_3p(p[i], p[i + 1], p[i + 2])
-            except ZeroDivisionError:
-                radius = 0.0
-            yield radius
-
-    r: list[float] = list(_radii())
-    if len(r) == 0:
-        return
-    r.append(r[-1])  # 2x last radius
-    for k in range(0, len(p) - 1):
+    radii = [_circle_radius_3p_local(p[i], p[i + 1], p[i + 2]) for i in range(n - 2)]
+    radii.append(radii[-1])  # 2x last radius
+    for k in range(n - 1):
         distance = (p[k + 1] - p[k]).magnitude
-        rk = r[k]
-        if math.isclose(rk, 0):
+        rk = radii[k]
+        if distance == 0.0 or rk == 0.0 or not math.isfinite(rk):
             yield distance
+            continue
+        ratio = distance / rk * 0.5
+        if ratio >= 1.0:
+            if ratio <= 1.0 + 1e-12:
+                ratio = 1.0
+            else:
+                yield distance
+                continue
+        if ratio < 1e-8:
+            yield distance
+            continue
+        angle = 2.0 * math.asin(ratio)
+        arc = angle * rk
+        if math.isfinite(arc):
+            yield arc
         else:
-            yield math.asin(distance / 2.0 / rk) * 2.0 * rk
+            yield distance
 
 
-def arc_distances(fit_points: list[Vec3]) -> Iterable[float]:
-    local_points, mapping = localize_points(fit_points)
+def arc_distances(fit_points: Iterable[UVec]) -> Iterable[float]:
+    """Yields the approximate arc distances between consecutive `fit_points`.
+
+    The function validates all points when iteration starts, before it yields
+    the first distance. It yields the chord distance for collinear triples,
+    non-finite radii and tiny arc angles. Two points yield one chord distance.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+
+    Yields:
+        approximate arc distances as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, or a mapped distance is not finite
+
+    """
+    points = as_vec3_list(fit_points, "fit_points")
+    local_points, mapping = localize_points(points)
     for distance in _arc_distances_local(local_points):
         yield mapping.scalar_to_world(distance, "arc distance is not finite")
 
 
 def estimate_tangents(
-    points: list[Vec3], method: str = "5-points", normalize=True
+    points: Iterable[UVec], method: str = "5-points", normalize: bool = True
 ) -> list[Vec3]:
-    """Estimate tangents for curve defined by given fit points.
-    Calculated tangents are normalized (unit-vectors).
+    """Estimate tangents for a curve defined by fit `points`.
 
     Available tangent estimation methods:
 
         - "3-points": 3 point interpolation
         - "5-points": 5 point interpolation
-        - "bezier": tangents from an interpolated cubic bezier curve
+        - "bezier": tangents from an interpolated cubic Bézier curve
         - "diff": finite difference
 
+    The function rejects duplicate consecutive points. Zero tangents are
+    preserved if `normalize` is ``False``. A zero tangent raises
+    :class:`ValueError` if `normalize` is ``True``.
+
     Args:
-        points: start-, end- and passing points of curve
-        method: tangent estimation method
-        normalize: normalize tangents if ``True``
+        points: start-, end- and passing points as :class:`Vec2` or
+            :class:`Vec3` compatible objects, or a 2D NumPy array with at
+            least 2 columns
+        method: tangent estimation method name
+        normalize: normalize tangents to unit vectors if ``True``
 
     Returns:
         tangents as list of :class:`Vec3` objects
 
+    Raises:
+        TypeError: if an item is not a point compatible object, a NumPy array
+            does not contain real numbers, or `method` is not a string
+        ValueError: if coordinates are non-finite, fewer than 3 points are
+            provided, consecutive points are equal, `method` is unknown,
+            interpolation produces non-finite values, or a zero tangent is
+            normalized
+
     """
-    method = method.lower()
-    if method.startswith("bez"):
-        return tangents_cubic_bezier_interpolation(points, normalize=normalize)
-    elif method.startswith("3-p"):
-        return tangents_3_point_interpolation(points, normalize=normalize)
-    elif method.startswith("5-p"):
-        return tangents_5_point_interpolation(points, normalize=normalize)
-    elif method.startswith("dif"):
-        return finite_difference_interpolation(points, normalize=normalize)
+    validated_points = as_vec3_list(points, "points")
+    if not isinstance(method, str):
+        raise TypeError("method must be a string")
+    if any(p0 == p1 for p0, p1 in zip(validated_points, validated_points[1:])):
+        raise ValueError("consecutive fit points must be distinct")
+    name = method.lower()
+    if name.startswith("bez"):
+        return tangents_cubic_bezier_interpolation(
+            validated_points, normalize=normalize
+        )
+    elif name.startswith("3-p"):
+        return tangents_3_point_interpolation(validated_points, normalize=normalize)
+    elif name.startswith("5-p"):
+        return tangents_5_point_interpolation(validated_points, normalize=normalize)
+    elif name.startswith("dif"):
+        return finite_difference_interpolation(validated_points, normalize=normalize)
     else:
-        raise ValueError(f"Unknown method: {method}")
+        raise ValueError(f"Unknown method: {name}")
 
 
 def estimate_end_tangent_magnitude(
-    points: list[Vec3], method: str = "chord"
+    points: Iterable[UVec], method: str = "chord"
 ) -> tuple[float, float]:
-    """Estimate tangent magnitude of start- and end tangents.
+    """Estimate the tangent magnitude of the start and end tangents.
 
     Available estimation methods:
 
         - "chord": total chord length, curve approximation by straight segments
         - "arc": total arc length, curve approximation by arcs
-        - "bezier-n": total length from cubic bezier curve approximation, n
-          segments per section
+        - "bezier-n": total length from cubic Bézier curve approximation with
+          `n` segments per section
 
     Args:
-        points: start-, end- and passing points of curve
-        method: tangent magnitude estimation method
+        points: start-, end- and passing points as :class:`Vec2` or
+            :class:`Vec3` compatible objects, or a 2D NumPy array with at
+            least 2 columns
+        method: tangent magnitude estimation method name
+
+    Returns:
+        2-tuple of start- and end tangent magnitudes as floats
+
+    Raises:
+        TypeError: if an item is not a point compatible object, a NumPy array
+            does not contain real numbers, or `method` is not a string
+        ValueError: if coordinates are non-finite, a NumPy array has an
+            invalid shape, a distance or total length is not finite, or the
+            method or segment count is invalid
 
     """
+    validated_points = as_vec3_list(points, "points")
+    if not isinstance(method, str):
+        raise TypeError("method must be a string")
     if method == "chord":
-        total_length = sum(p0.distance(p1) for p0, p1 in zip(points, points[1:]))
+        total_length = _sum_distances(_linear_distances(validated_points))
         return total_length, total_length
     elif method == "arc":
-        total_length = sum(arc_distances(points))
+        total_length = _sum_distances(list(arc_distances(validated_points)))
         return total_length, total_length
     elif method.startswith("bezier-"):
-        count = int(method[7:])
-        s = 0.0
-        for curve in cubic_bezier_interpolation(points):
-            s += sum(linear_distances(curve.approximate(count)))
-        return s, s
+        count = _parse_bezier_count(method)
+        distances: list[float] = []
+        for curve in cubic_bezier_interpolation(validated_points):
+            distances.extend(_linear_distances(curve.approximate(count)))
+        total_length = _sum_distances(distances)
+        return total_length, total_length
     else:
         raise ValueError(f"Unknown tangent magnitude calculation method: {method}")
 
 
 def tangents_3_point_interpolation(
-    fit_points: list[Vec3], method: str = "chord", normalize=True
+    fit_points: Iterable[UVec], method: str = "chord", normalize: bool = True
 ) -> list[Vec3]:
-    """Returns from 3 points interpolated and optional normalized tangent
-    vectors.
+    """Returns tangents from the 3 point interpolation of `fit_points`.
+
+    Zero tangents are preserved if `normalize` is ``False``. A zero tangent
+    raises :class:`ValueError` if `normalize` is ``True``.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+        method: parametrization method for the interpolation
+        normalize: normalize tangents to unit vectors if ``True``
+
+    Returns:
+        list of tangent vectors as :class:`Vec3` objects
+
+    Raises:
+        TypeError: if an item is not a point compatible object, a NumPy array
+            does not contain real numbers, or `method` is not a string
+        ValueError: if coordinates are non-finite, fewer than 3 points are
+            provided, consecutive points are equal, `method` is unknown,
+            interpolation produces non-finite values, or a zero tangent is
+            normalized
+
     """
-    q = [Q1 - Q0 for Q0, Q1 in zip(fit_points, fit_points[1:])]
-    t = list(create_t_vector(fit_points, method))
+    points = _validate_tangent_points(fit_points)
+    local_points, mapping = localize_points(points)
+    t = create_t_vector(local_points, method)
+    if len(t) != len(local_points):
+        raise ValueError("invalid parametrization")
+    q = [p1 - p0 for p0, p1 in zip(local_points, local_points[1:])]
     delta_t = [t1 - t0 for t0, t1 in zip(t, t[1:])]
-    d = [qk / dtk for qk, dtk in zip(q, delta_t)]
-    alpha = [dt0 / (dt0 + dt1) for dt0, dt1 in zip(delta_t, delta_t[1:])]
+    d: list[Vec3] = []
+    for qk, dtk in zip(q, delta_t):
+        if dtk == 0.0:
+            raise ValueError("parametrization contains duplicate values")
+        d.append(qk / dtk)
+    alpha: list[float] = []
+    for dt0, dt1 in zip(delta_t, delta_t[1:]):
+        denominator = dt0 + dt1
+        if denominator == 0.0:
+            alpha.append(0.5)
+        else:
+            alpha.append(dt0 / denominator)
     tangents: list[Vec3] = [Vec3()]  # placeholder
     tangents.extend(
-        [(1.0 - alpha[k]) * d[k] + alpha[k] * d[k + 1] for k in range(len(d) - 1)]
+        [(1.0 - value) * d[k] + value * d[k + 1] for k, value in enumerate(alpha)]
     )
     tangents[0] = 2.0 * d[0] - tangents[1]
     tangents.append(2.0 * d[-1] - tangents[-1])
-    if normalize:
-        tangents = [v.normalize() for v in tangents]
-    return tangents
+    return _finish_tangents(tangents, mapping, normalize)
 
 
 def tangents_5_point_interpolation(
-    fit_points: list[Vec3], normalize=True
+    fit_points: Iterable[UVec], normalize: bool = True
 ) -> list[Vec3]:
-    """Returns from 5 points interpolated and optional normalized tangent
-    vectors.
-    """
-    n = len(fit_points)
-    q = _delta_q(fit_points)
+    """Returns tangents from the 5 point interpolation of `fit_points`.
 
-    alpha = list()
+    The function falls back to balanced weights for straight or collinear
+    sections. Zero tangents are preserved if `normalize` is ``False``. A zero
+    tangent raises :class:`ValueError` if `normalize` is ``True``.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+        normalize: normalize tangents to unit vectors if ``True``
+
+    Returns:
+        list of tangent vectors as :class:`Vec3` objects
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, fewer than 3 points are
+            provided, consecutive points are equal, interpolation produces
+            non-finite values, or a zero tangent is normalized
+
+    """
+    points = _validate_tangent_points(fit_points)
+    local_points, mapping = localize_points(points)
+    n = len(local_points)
+    q = _delta_q(local_points)
+    if any(not value.is_finite for value in q):
+        raise ValueError("tangent estimation produces non-finite values")
+
+    alpha: list[float] = []
     for k in range(n):
         v1 = (q[k - 1].cross(q[k])).magnitude
         v2 = (q[k + 1].cross(q[k + 2])).magnitude
-        alpha.append(v1 / (v1 + v2))
+        denominator = v1 + v2
+        if denominator == 0.0 or not math.isfinite(denominator):
+            alpha.append(0.5)
+        else:
+            alpha.append(v1 / denominator)
 
-    tangents = []
+    tangents: list[Vec3] = []
     for k in range(n):
-        vk = (1.0 - alpha[k]) * q[k] + alpha[k] * q[k + 1]
-        tangents.append(vk)
-    if normalize:
-        tangents = [v.normalize() for v in tangents]
-    return tangents
+        value = (1.0 - alpha[k]) * q[k] + alpha[k] * q[k + 1]
+        tangents.append(value)
+    return _finish_tangents(tangents, mapping, normalize)
 
 
-def _delta_q(points: list[Vec3]) -> list[Vec3]:
+def _delta_q(points: Sequence[Vec3]) -> list[Vec3]:
     n = len(points)
     q = [Vec3()]  # placeholder
     q.extend([points[k + 1] - points[k] for k in range(n - 1)])
@@ -251,27 +639,80 @@ def _delta_q(points: list[Vec3]) -> list[Vec3]:
 
 
 def finite_difference_interpolation(
-    fit_points: list[Vec3], normalize=True
+    fit_points: Iterable[UVec], normalize: bool = True
 ) -> list[Vec3]:
+    """Returns tangents by finite difference interpolation of `fit_points`.
+
+    Zero tangents are preserved if `normalize` is ``False``. A zero tangent
+    raises :class:`ValueError` if `normalize` is ``True``.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+        normalize: normalize tangents to unit vectors if ``True``
+
+    Returns:
+        list of tangent vectors as :class:`Vec3` objects
+
+    Raises:
+        TypeError: if an item is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, fewer than 3 points are
+            provided, consecutive points are equal, interpolation produces
+            non-finite values, or a zero tangent is normalized
+
+    """
+    points = _validate_tangent_points(fit_points)
+    local_points, mapping = localize_points(points)
     f = 2.0
-    p = fit_points
+    p = local_points
 
     t = [(p[1] - p[0]) / f]
-    for k in range(1, len(fit_points) - 1):
+    for k in range(1, len(p) - 1):
         t.append((p[k] - p[k - 1]) / f + (p[k + 1] - p[k]) / f)
     t.append((p[-1] - p[-2]) / f)
-    if normalize:
-        t = [v.normalize() for v in t]
-    return t
+    return _finish_tangents(t, mapping, normalize)
 
 
-def cardinal_interpolation(fit_points: list[Vec3], tension: float) -> list[Vec3]:
-    # https://en.wikipedia.org/wiki/Cubic_Hermite_spline
-    def tangent(p0, p1):
-        return (p0 - p1).normalize(1.0 - tension)
+def cardinal_interpolation(fit_points: Iterable[UVec], tension: float) -> list[Vec3]:
+    """Returns cardinal spline tangents for `fit_points`.
 
-    t = [tangent(fit_points[0], fit_points[1])]
-    for k in range(1, len(fit_points) - 1):
-        t.append(tangent(fit_points[k + 1], fit_points[k - 1]))
-    t.append(tangent(fit_points[-1], fit_points[-2]))
+    The start and end tangents point in the traversal direction. The magnitude
+    of each tangent is ``abs(1.0 - tension)``. The function is an internal
+    helper and is not exported from :mod:`ezdxf.math`.
+
+    Args:
+        fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
+            objects, or a 2D NumPy array with at least 2 columns
+        tension: finite cardinal tension value as real number
+
+    Returns:
+        list of tangent vectors as :class:`Vec3` objects
+
+    Raises:
+        TypeError: if an item is not a point compatible object, a NumPy array
+            does not contain real numbers, or `tension` is not a real number
+        ValueError: if coordinates or `tension` are non-finite, fewer than 3
+            points are provided, consecutive points are equal, or a tangent
+            is a zero vector
+
+    """
+    points = _validate_tangent_points(fit_points)
+    tension = as_float(tension, "tension")
+    local_points, _ = localize_points(points)
+    scale = 1.0 - tension
+
+    def tangent(p_next: Vec3, p_prev: Vec3) -> Vec3:
+        vector = p_next - p_prev
+        if vector == Vec3():
+            raise ValueError("zero tangent vector cannot be normalized")
+        result = vector.normalize(scale)
+        if not result.is_finite:
+            raise ValueError("tangent estimation produces non-finite values")
+        return result
+
+    t = [tangent(local_points[1], local_points[0])]
+    for k in range(1, len(local_points) - 1):
+        t.append(tangent(local_points[k + 1], local_points[k - 1]))
+    t.append(tangent(local_points[-1], local_points[-2]))
     return t

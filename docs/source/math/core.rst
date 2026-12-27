@@ -184,7 +184,9 @@ additional vertices, and the first vertex has an unexpected location:
     bending_angle
     best_fit_normal
     bezier_to_bspline
+    chord_length
     closed_uniform_bspline
+    create_t_vector
     cubic_bezier_arc_parameters
     cubic_bezier_bbox
     cubic_bezier_from_3p
@@ -240,7 +242,11 @@ additional vertices, and the first vertex has an unexpected location:
 
 .. autofunction:: bezier_to_bspline
 
+.. autofunction:: chord_length
+
 .. autofunction:: closed_uniform_bspline
+
+.. autofunction:: create_t_vector
 
 .. autofunction:: cubic_bezier_arc_parameters
 
