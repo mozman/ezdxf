@@ -1,2 +1,7 @@
-- [[GeoJSON]]  add-on: handling the optional height coordinate
+- [[ezdxf.addons.geo]]
+	- Handling of the optional height coordinate
 	- [[Note-Geo-Addon]]
+- [[ezdxf.addons.dxf2code]]
+	- Explain what this module is for.
+	- Creating a first draft to be exanded and polished by the user.
+	- Not to create blindly executed Python code.
