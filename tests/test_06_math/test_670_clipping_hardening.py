@@ -639,6 +639,103 @@ class TestNumericStability:
         assert len(result) == 1
         assert result[0].isclose((0, 2), abs_tol=1e-9)
 
+    @pytest.mark.parametrize("far", [1e12, 1e16], ids=["1e12", "1e16"])
+    def test_both_far_endpoint_offsets_diagonal(self, far):
+        polygon = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        start = Vec2(-far, -far + 2)
+        end = Vec2(far, far + 2)
+        inner = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        outer = BoundingBox2d([(-2, -2), (4, 4)])
+
+        def check(clipper, expected_start, expected_end):
+            result = clipper.clip_line(start, end)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_start, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_end, abs_tol=1e-9)
+            result = clipper.clip_line(end, start)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_end, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_start, abs_tol=1e-9)
+
+        check(ConvexClippingPolygon2d(polygon), (0, 2), (2, 4))
+        check(ConvexClippingPolygon2d(polygon, abs_tol=1.0), (-1, 1), (3, 5))
+        check(ConcaveClippingPolygon2d(polygon), (0, 2), (2, 4))
+        check(ConcaveClippingPolygon2d(polygon, abs_tol=1.0), (-1, 1), (3, 5))
+        check(ClippingRect2d(Vec2(0, 0), Vec2(4, 4)), (0, 2), (2, 4))
+        check(
+            ClippingRect2d(Vec2(0, 0), Vec2(4, 4), abs_tol=1.0),
+            (-1, 1),
+            (3, 5),
+        )
+        check(InvertedClippingPolygon2d(inner, outer), (-2, 0), (2, 4))
+        check(
+            InvertedClippingPolygon2d(inner, outer, abs_tol=0.1),
+            (-2.1, -0.1),
+            (2.1, 4.1),
+        )
+        result = polygon_line_intersections_2d(polygon, (start, end))
+        assert len(result) == 2
+        assert result[0].isclose((0, 2), abs_tol=1e-9)
+        assert result[1].isclose((2, 4), abs_tol=1e-9)
+        result = polygon_line_intersections_2d(polygon, (end, start))
+        assert len(result) == 2
+        assert result[0].isclose((2, 4), abs_tol=1e-9)
+        assert result[1].isclose((0, 2), abs_tol=1e-9)
+
+    def test_both_far_endpoint_offsets_at_1e100(self):
+        polygon = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        start = Vec2(-1e100, 1.0)
+        end = Vec2(1e100, 1.0)
+        inner = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        outer = BoundingBox2d([(-2, -2), (4, 4)])
+
+        def check(clipper, expected_start, expected_end):
+            result = clipper.clip_line(start, end)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_start, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_end, abs_tol=1e-9)
+            result = clipper.clip_line(end, start)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_end, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_start, abs_tol=1e-9)
+
+        check(ConvexClippingPolygon2d(polygon), (0, 1), (4, 1))
+        check(ConvexClippingPolygon2d(polygon, abs_tol=1.0), (-1, 1), (5, 1))
+        check(ConcaveClippingPolygon2d(polygon), (0, 1), (4, 1))
+        check(ConcaveClippingPolygon2d(polygon, abs_tol=1.0), (-1, 1), (5, 1))
+        check(
+            ClippingRect2d(Vec2(0, 0), Vec2(4, 4), abs_tol=1.0),
+            (-1, 1),
+            (5, 1),
+        )
+        result = polygon_line_intersections_2d(polygon, (start, end))
+        assert len(result) == 2
+        assert result[0].isclose((0, 1), abs_tol=1e-9)
+        assert result[1].isclose((4, 1), abs_tol=1e-9)
+
+        horizontal_start = Vec2(-1e100, 0.5)
+        horizontal_end = Vec2(1e100, 0.5)
+        for clipper, expected_start, expected_end in (
+            (
+                InvertedClippingPolygon2d(inner, outer),
+                (-2, 0.5),
+                (4, 0.5),
+            ),
+            (
+                InvertedClippingPolygon2d(inner, outer, abs_tol=0.1),
+                (-2.1, 0.5),
+                (4.1, 0.5),
+            ),
+        ):
+            result = clipper.clip_line(horizontal_start, horizontal_end)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_start, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_end, abs_tol=1e-9)
+            result = clipper.clip_line(horizontal_end, horizontal_start)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_end, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_start, abs_tol=1e-9)
+
     def test_huge_span_clipping_polygons_construct(self):
         huge = [
             (-1e308, -1e308),

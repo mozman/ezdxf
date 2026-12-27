@@ -291,6 +291,50 @@ def _finite_fsum(a: float, b: float) -> float:
     return value
 
 
+_SPLITTER = 134217729.0  # 2**27 + 1
+
+
+def _two_product(a: float, b: float) -> tuple[float, float]:
+    """Return the product and its rounding error (Dekker split)."""
+    product = a * b
+    if product == 0.0:
+        return product, 0.0
+    split_a = _SPLITTER * a
+    a_high = split_a - (split_a - a)
+    a_low = a - a_high
+    split_b = _SPLITTER * b
+    b_high = split_b - (split_b - b)
+    b_low = b - b_high
+    error = (
+        (a_high * b_high - product) + a_high * b_low + a_low * b_high + a_low * b_low
+    )
+    return product, error
+
+
+def _exact_line_constant(start: Vec2, end: Vec2, anchor: Vec2) -> float:
+    """Return the unit-normal line offset relative to the local origin."""
+    max_abs = max(abs(start.x), abs(start.y), abs(end.x), abs(end.y))
+    if max_abs == 0.0:
+        return 0.0
+    exponent = math.frexp(max_abs)[1]
+    sx = math.ldexp(start.x, -exponent)
+    sy = math.ldexp(start.y, -exponent)
+    ex = math.ldexp(end.x, -exponent)
+    ey = math.ldexp(end.y, -exponent)
+    ax = math.ldexp(anchor.x, -exponent)
+    ay = math.ldexp(anchor.y, -exponent)
+    p1, e1 = _two_product(ex, ay)
+    p2, e2 = _two_product(-sx, ay)
+    p3, e3 = _two_product(sy, ax)
+    p4, e4 = _two_product(-ey, ax)
+    determinant = math.fsum((p1, e1, p2, e2, p3, e3, p4, e4))
+    length = math.hypot(ex - sx, ey - sy)
+    if length == 0.0 or not math.isfinite(length):
+        return 0.0
+    scaled = _ldexp_or_clamp(determinant, exponent)
+    return scaled / length
+
+
 class _LocalLine:
     """Normalized line equation ``n . p = c`` in local coordinates."""
 
@@ -316,7 +360,7 @@ class _LocalLine:
         start_norm = max(abs(start.x), abs(start.y))
         end_norm = max(abs(end.x), abs(end.y))
         anchor = start if start_norm <= end_norm else end
-        c = _finite_fsum(nx * anchor.x, ny * anchor.y)
+        c = _exact_line_constant(start, end, anchor)
         return cls(ux, uy, c)
 
     def parameter(self, point: Vec2) -> float:
