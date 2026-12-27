@@ -76,7 +76,7 @@ POINTS_OUTSIDE = Vec2.list(
 
 @pytest.fixture(scope="module")
 def polygon_c():
-    return CCP(SHAPE_C, abs_tol=0.0)
+    return CCP(SHAPE_C)
 
 
 # see also test_613_is_point_in_polygon_2d
@@ -357,7 +357,7 @@ SHAPE_U = Vec2.list(
 
 @pytest.fixture(scope="module")
 def polygon_u():
-    return CCP(SHAPE_U, abs_tol=0.0)
+    return CCP(SHAPE_U)
 
 
 class TestPolylineClipping:

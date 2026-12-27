@@ -72,11 +72,9 @@ class TestClipSingleLineAtConvexBoundary:
     @classmethod
     def clipper(cls, request):
         if request.param == "polygon":
-            return ConvexClippingPolygon2d(
-                Vec2.list([(0, 0), (2, 0), (2, 2), (0, 2)]), abs_tol=0.0
-            )
+            return ConvexClippingPolygon2d(Vec2.list([(0, 0), (2, 0), (2, 2), (0, 2)]))
         else:
-            return ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=0.0)
+            return ClippingRect2d(Vec2(0, 0), Vec2(2, 2))
 
     def test_no_clipping(self, clipper):
         assert len(clipper.clip_line(Vec2(-1, 3), Vec2(3, 3))) == 0  # above
@@ -137,11 +135,9 @@ class TestClipPolylineAtConvexBoundary:
     @classmethod
     def clipper(cls, request):
         if request.param == "polygon":
-            return ConvexClippingPolygon2d(
-                Vec2.list([(0, 0), (8, 0), (8, 2), (0, 2)]), abs_tol=0.0
-            )
+            return ConvexClippingPolygon2d(Vec2.list([(0, 0), (8, 0), (8, 2), (0, 2)]))
         else:
-            return ClippingRect2d(Vec2(0, 0), Vec2(8, 2), abs_tol=0.0)
+            return ClippingRect2d(Vec2(0, 0), Vec2(8, 2))
 
     def test_crossing_zigzag(self, clipper: Clipping):
         p0, p1 = clipper.clip_polyline(Vec2.list([(0, -1), (4, 3), (8, -1)]))
@@ -184,10 +180,10 @@ class TestClipPolygonAtConvexBoundary:
     def clipper(cls, request):
         if request.param == "polygon":
             return ConvexClippingPolygon2d(
-                Vec2.list([(-1, -1), (1, -1), (1, 1), (-1, 1)]), abs_tol=0.0
+                Vec2.list([(-1, -1), (1, -1), (1, 1), (-1, 1)])
             )
         else:
-            return ClippingRect2d(Vec2(-1, -1), Vec2(1, 1), abs_tol=0.0)
+            return ClippingRect2d(Vec2(-1, -1), Vec2(1, 1))
 
     @pytest.fixture
     def rect(self):

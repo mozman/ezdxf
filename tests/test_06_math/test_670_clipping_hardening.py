@@ -150,7 +150,7 @@ class TestValidation:
         assert not clipper.is_inside(Vec2(3, 1))
 
     def test_clipping_rect_has_intersection_uses_tolerance(self):
-        raw = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=0.0)
+        raw = ClippingRect2d(Vec2(0, 0), Vec2(2, 2))
         assert not raw.has_intersection(BoundingBox2d([(2, 0), (3, 1)]))
         clipper = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=1.0)
         assert clipper.has_intersection(BoundingBox2d([(2.5, 0), (3, 1)]))
@@ -224,6 +224,14 @@ class TestAbsoluteTolerances:
         result = clipper.clip_polygon(square(Vec2(offset, offset), 2.0))[0]
         assert len(result) == 4
 
+    def test_default_tolerance_does_not_offset_intersections(self):
+        convex = ConvexClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)])
+        assert convex.clip_line(Vec2(-1, 1), Vec2(3, 1)) == ((Vec2(0, 1), Vec2(2, 1)),)
+        rect = ClippingRect2d(Vec2(0, 0), Vec2(2, 2))
+        assert rect.clip_line(Vec2(-1, 1), Vec2(3, 1)) == ((Vec2(0, 1), Vec2(2, 1)),)
+        concave = ConcaveClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)])
+        assert concave.clip_line(Vec2(-1, 1), Vec2(3, 1)) == [(Vec2(0, 1), Vec2(2, 1))]
+
     def test_convex_tolerance_expands_half_planes(self):
         clipper = ConvexClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=1.0)
         assert clipper.is_inside(Vec2(-0.5, 1.0))
@@ -286,6 +294,46 @@ class TestAbsoluteTolerances:
             polygon, Vec2(0, 1e-4), Vec2(1, 1e-4), abs_tol=1e-6
         )
 
+    def test_concave_tolerance_closes_narrow_notch(self):
+        polygon = [
+            (0, 0),
+            (10, 0),
+            (10, 10),
+            (6, 10),
+            (6, 2),
+            (4, 2),
+            (4, 10),
+            (0, 10),
+        ]
+        clipper = ConcaveClippingPolygon2d(polygon, abs_tol=1.1)
+        assert clipper.is_inside(Vec2(5, 5))
+        assert clipper.clip_line(Vec2(-1, 5), Vec2(11, 5)) == [
+            (Vec2(-1, 5), Vec2(11, 5))
+        ]
+        larger = ConcaveClippingPolygon2d(polygon, abs_tol=2.0)
+        assert larger.clip_line(Vec2(-1, 5), Vec2(11, 5)) == [
+            (Vec2(-1, 5), Vec2(11, 5))
+        ]
+
+    def test_short_polygon_edges_survive_large_tolerance(self):
+        polygon = [(0, 0), (10, 0), (10, 2), (2, 2), (2, 10), (0, 10)]
+        clipper = ConcaveClippingPolygon2d(polygon, abs_tol=2.5)
+        assert len(clipper._clipping_polygon) == 6
+        assert clipper.is_inside(Vec2(1, 1))
+        assert clipper.clip_line(Vec2(-1, 1), Vec2(11, 1)) == [
+            (Vec2(-1, 1), Vec2(11, 1))
+        ]
+
+    def test_inverted_tolerance_closes_narrow_hole(self):
+        clipper = InvertedClippingPolygon2d(
+            [(1, 1), (2, 1), (2, 2), (1, 2)],
+            BoundingBox2d([(0, 0), (3, 3)]),
+            abs_tol=0.6,
+        )
+        assert clipper.clip_line(Vec2(0, 1.5), Vec2(3, 1.5)) == [
+            (Vec2(0, 1.5), Vec2(3, 1.5))
+        ]
+
     def test_line_intersection_tolerance_is_distance_based(self):
         s1, s2 = Vec2(0, 0), Vec2(10, 0)
         c1, c2 = Vec2(5, -2), Vec2(5, 2)
@@ -304,6 +352,10 @@ class TestAbsoluteTolerances:
         thin = ConvexClippingPolygon2d([(0, 0), (1e10, 0), (1e10, 1e-6), (0, 1e-6)])
         assert len(thin._clipping_polygon) == 4
         assert thin.is_inside(Vec2(5e9, 5e-7))
+        result = thin.clip_line(Vec2(-1, 5e-7), Vec2(2e10, 5e-7))
+        assert len(result) == 1
+        assert result[0][0].isclose((0, 5e-7), abs_tol=1e-9)
+        assert result[0][1].isclose((1e10, 5e-7), abs_tol=1e-6)
         mixed = ConcaveClippingPolygon2d(
             [(1e-300, 0), (1e300, 0), (1e300, 1), (1e-300, 1)],
             abs_tol=0.0,
@@ -311,6 +363,19 @@ class TestAbsoluteTolerances:
         assert len(mixed._clipping_polygon) == 4
         assert mixed.is_inside(Vec2(1e299, 0.5))
         assert sum(1 for _ in GHPolygon.build([(0, 0), (1e10, 0), (1e10, 1e-6)])) == 3
+
+    def test_extreme_mixed_scale_clipping(self):
+        polygon = [(0, 0), (1e300, 0), (1e300, 1e-50), (0, 1e-50)]
+        for clipper in (
+            ConvexClippingPolygon2d(polygon, abs_tol=0.0),
+            ConcaveClippingPolygon2d(polygon, abs_tol=0.0),
+        ):
+            assert not clipper.is_inside(Vec2(2e300, 5e-51))
+            assert clipper.is_inside(Vec2(5e299, 5e-51))
+            result = clipper.clip_line(Vec2(0, 5e-51), Vec2(1.5e300, 5e-51))
+            assert len(result) == 1
+            assert result[0][0].isclose((0, 5e-51), abs_tol=1e-60)
+            assert result[0][1].isclose((1e300, 5e-51), rel_tol=1e-12, abs_tol=0.0)
 
 
 class TestNumericStability:
@@ -380,9 +445,7 @@ class TestNumericStability:
                 )
 
     def test_concave_extreme_line_overflow(self):
-        clipper = ConcaveClippingPolygon2d(
-            [(0, 0), (1, 0), (1, 1), (0, 1)], abs_tol=0.0
-        )
+        clipper = ConcaveClippingPolygon2d([(0, 0), (1, 0), (1, 1), (0, 1)])
         result = clipper.clip_line(Vec2(-1e308, -1e308), Vec2(1e308, 1e308))
         assert len(result) == 1
         assert result[0][0].isclose((0, 0), abs_tol=1e-12)
