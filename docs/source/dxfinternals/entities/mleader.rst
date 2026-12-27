@@ -19,7 +19,11 @@ unique properties.
     - :class:`ezdxf.entities.MLeaderStyle`
     - :class:`ezdxf.render.MultiLeaderBuilder`
     - :ref:`tut_mleader`
+    - :ref:`Annotation Scale`
     - DXF Reference: `MLEADER`_
+
+An annotative MULTILEADER can store a separate context for each annotation
+scale. The extension dictionary links the entity to these context objects.
 
 Example for :class:`ezdxf.entities.MLeaderContext` created by BricsCAD:
 
