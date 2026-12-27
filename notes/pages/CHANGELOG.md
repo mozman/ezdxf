@@ -132,10 +132,18 @@
 		- {{pr 1586}}
 	- BUGFIX: Fix `GeoProxy` crash for features without a geometry
 		- {{pr 1587}}
+	- BUGFIX: Transform turn_height, handedness, and radius of `HELIX`
+		- {{pr 1588}}
 	- BUGFIX: Fix the transformation of `SHAPE` entities
 		- {{pr 1589}}
 	- BUGFIX: Avoid exponential run time in block reference cycle check of the `audit` module
 		- reported by F1Security Team HLML (@HLMLSAMDO)
+	- BUGFIX: Fix the subdivision of closed mesh faces
+		- {{pr 1595}}
+	- BUGFIX: Fix dxf2code output for `INSERT` entities with `ATTRIB`s
+		- {{pr 1597}}
+	- BUGIX: Update `MTEXT` in annotative `MULTILEADER` scale contexts
+		- {{pr 1599}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
