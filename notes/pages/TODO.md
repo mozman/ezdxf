@@ -3,5 +3,13 @@
 	- [[Note-Geo-Addon]]
 - [[ezdxf.addons.dxf2code]]
 	- Explain what this module is for.
-	- Creating a first draft to be exanded and polished by the user.
-	- Not to create blindly executed Python code.
+	- Creating a first draft to be expanded and polished by the user.
+	- It is not designed to create blindly executed Python code.
+- AI assisted refactoring of subpackage [[ezdxf.math]]
+	- TODO [[ezdxf.math.clipping]]
+	- TODO [[ezdxf.math.curvetools]]
+	- TODO  [[ezdxf.math.eulerspiral]]
+	- TODO [[ezdxf.math.parametrize]]
+	- TODO [[ezdxf.math.polyline]]
+	- TODO [[ezdxf.math.rtree]]
+	- TODO [[ezdxf.math.shape]]
