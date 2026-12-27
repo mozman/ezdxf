@@ -724,7 +724,8 @@ class _SourceCodeGenerator:
 
     def _mpolygon(self, entity: MPolygon):
         dxfattribs = entity.dxfattribs()
-        # add_mpolygon() would overwrite "pattern_name"
+        # add_mpolygon() overwrites "color", "solid_fill", "pattern_name" and
+        # "pattern_type"
         self.add_source_code_lines(self.generic_api_call("MPOLYGON", dxfattribs))
         self._polygon(entity)
 

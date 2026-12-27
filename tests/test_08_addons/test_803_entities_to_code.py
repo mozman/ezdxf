@@ -502,17 +502,32 @@ def test_dimension_to_code():
 
 
 @pytest.mark.parametrize("factory", ["add_hatch", "add_mpolygon"])
-def test_pattern_fill_to_code(factory):
+@pytest.mark.parametrize("fill", ["pattern", "solid", "gradient"])
+def test_fill_to_code(factory, fill):
     entity = getattr(ezdxf.new().modelspace(), factory)()
-    entity.set_pattern_fill("ANSI31")
+    if fill == "pattern":
+        entity.set_pattern_fill("ANSI31")
+    elif fill == "solid":
+        entity.set_solid_fill(color=3)
+    else:
+        entity.set_gradient(color1=(255, 0, 0), color2=(0, 0, 255))
     entity.dxf.discard("color")  # color is BYLAYER
-    code = entities_to_code([entity])
-    layout = ezdxf.new().modelspace()
-    exec(code.import_str() + "\n" + code.code_str(), {"ezdxf": ezdxf, "layout": layout})
 
-    new_entity = layout[0]
-    assert new_entity.dxf.pattern_name == "ANSI31"
-    assert new_entity.dxf.color == 256
+    new_entity = execute_with_own_imports(entity)
+
+    assert new_entity.dxf.color == ezdxf.const.BYLAYER
+    if fill == "pattern":
+        assert new_entity.dxf.pattern_name == "ANSI31"
+        assert new_entity.has_pattern_fill
+    elif fill == "solid":
+        assert new_entity.dxf.pattern_name == "SOLID"
+        assert new_entity.has_solid_fill
+        if factory == "add_mpolygon":
+            assert new_entity.dxf.fill_color == 3
+    else:
+        assert new_entity.has_gradient_data
+        assert new_entity.gradient.color1 == (255, 0, 0)
+        assert new_entity.gradient.color2 == (0, 0, 255)
 
 
 def test_gradient_of_loaded_hatch_to_code():
