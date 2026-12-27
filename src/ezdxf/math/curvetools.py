@@ -58,25 +58,47 @@ def _power_of_two_scale(max_abs: float) -> float:
     return math.ldexp(1.0, min(exponent - 1, 1023))
 
 
+def _curve_control_points(curve: Any, name: str) -> Any:
+    try:
+        return curve.control_points
+    except AttributeError:
+        raise TypeError(f"{name} must be a Bézier curve") from None
+
+
+def _validate_control_point_count(
+    points: Sequence[Any],
+    expected_count: int | tuple[int, ...] | None,
+    name: str,
+) -> None:
+    if expected_count is None:
+        return
+    allowed = (expected_count,) if isinstance(expected_count, int) else expected_count
+    if len(points) not in allowed:
+        if len(allowed) == 1:
+            raise ValueError(f"{name} must have {allowed[0]} control points")
+        counts = " or ".join(str(count) for count in allowed)
+        raise ValueError(f"{name} must have {counts} control points")
+
+
 def _validate_curve(
     curve: Any,
     expected_count: int | tuple[int, ...] | None,
     name: str = "curve",
 ) -> tuple[Vec3, ...]:
-    try:
-        control_points = curve.control_points
-    except AttributeError:
-        raise TypeError(f"{name} must be a Bézier curve") from None
+    control_points = _curve_control_points(curve, name)
     points = tuple(as_vec3_list(control_points, f"{name}.control_points"))
-    if expected_count is not None:
-        allowed = (
-            (expected_count,) if isinstance(expected_count, int) else expected_count
-        )
-        if len(points) not in allowed:
-            if len(allowed) == 1:
-                raise ValueError(f"{name} must have {allowed[0]} control points")
-            counts = " or ".join(str(count) for count in allowed)
-            raise ValueError(f"{name} must have {counts} control points")
+    _validate_control_point_count(points, expected_count, name)
+    return points
+
+
+def _validate_curve_2d(
+    curve: Any,
+    expected_count: int | tuple[int, ...] | None,
+    name: str = "curve",
+) -> tuple[Vec2, ...]:
+    control_points = _curve_control_points(curve, name)
+    points = tuple(as_vec2_list(control_points, f"{name}.control_points"))
+    _validate_control_point_count(points, expected_count, name)
     return points
 
 
@@ -271,7 +293,8 @@ def have_bezier_curves_g1_continuity(
     Args:
         b1: first quadratic or cubic Bézier curve
         b2: second quadratic or cubic Bézier curve
-        g1_tol: non-negative tolerance for the tangent dot product
+        g1_tol: non-negative absolute tolerance for the tangent dot product
+            error
 
     Returns:
         ``True`` if the curves have G1 continuity, otherwise ``False``
@@ -302,7 +325,7 @@ def have_bezier_curves_g1_continuity(
     if not math.isfinite(dot):
         return False
     # 0 = normal; 1 = same direction; -1 = opposite direction
-    return math.isclose(dot, 1.0, abs_tol=tolerance)
+    return math.isclose(dot, 1.0, rel_tol=0.0, abs_tol=tolerance)
 
 
 def reverse_bezier_curves(curves: list[AnyBezier]) -> list[AnyBezier]:
@@ -327,13 +350,12 @@ def reverse_bezier_curves(curves: list[AnyBezier]) -> list[AnyBezier]:
     validated: list[tuple[AnyBezier, int]] = []
     for index, curve in enumerate(curves):
         points = _validate_curve(curve, (3, 4), f"curves[{index}]")
+        if not callable(getattr(curve, "reverse", None)):
+            raise TypeError(f"curves[{index}] must be a Bézier curve")
         validated.append((curve, len(points)))
     result: list[AnyBezier] = []
     for index, (curve, count) in enumerate(validated):
-        reverse = getattr(curve, "reverse", None)
-        if not callable(reverse):
-            raise TypeError(f"curves[{index}] must be a Bézier curve")
-        reversed_curve = reverse()
+        reversed_curve = curve.reverse()
         _validate_curve(reversed_curve, count, f"curves[{index}].reverse()")
         result.append(reversed_curve)
     result.reverse()
@@ -344,13 +366,19 @@ def _validate_split_points(control_points: Iterable[UVec]) -> list[AnyVec]:
     raw_points = list(control_points)
     if len(raw_points) < 2:
         raise ValueError("2 or more control points required")
-    has_vec2 = any(isinstance(point, Vec2) for point in raw_points)
-    has_vec3 = any(isinstance(point, Vec3) for point in raw_points)
-    if has_vec2 and has_vec3:
-        raise TypeError("control_points must not mix Vec2 and Vec3 objects")
-    if has_vec2:
+    if isinstance(raw_points[0], Vec2):
+        if not all(isinstance(point, Vec2) for point in raw_points):
+            raise TypeError(
+                "control_points must contain only Vec2 or only Vec3 objects"
+            )
         return list(as_vec2_list(raw_points, "control_points"))
-    return list(as_vec3_list(raw_points, "control_points"))
+    if isinstance(raw_points[0], Vec3):
+        if not all(isinstance(point, Vec3) for point in raw_points):
+            raise TypeError(
+                "control_points must contain only Vec2 or only Vec3 objects"
+            )
+        return list(as_vec3_list(raw_points, "control_points"))
+    raise TypeError("control_points must contain Vec2 or Vec3 objects")
 
 
 def split_bezier(control_points: Sequence[T], t: float) -> tuple[list[T], list[T]]:
@@ -361,7 +389,9 @@ def split_bezier(control_points: Sequence[T], t: float) -> tuple[list[T], list[T
 
     Args:
         control_points: control points of the Bézier curve as :class:`Vec2`
-            or :class:`Vec3` objects. A curve requires two or more points.
+            or :class:`Vec3` objects. The sequence must contain only
+            :class:`Vec2` objects or only :class:`Vec3` objects. A curve
+            requires two or more points.
         t: parameter where to split the curve in the range [0, 1]
 
     Returns:
@@ -688,9 +718,46 @@ def _intersection_params_2d(
     if scale == 0.0:
         return [0.0]
     coefficients = [value / scale for value in coefficients]
-    return sorted(
-        value for value in cubic_equation(*coefficients) if 0.0 <= value <= 1.0
-    )
+    return _intersection_roots(coefficients)
+
+
+def _intersection_roots(coefficients: Sequence[float]) -> list[float]:
+    roots = cubic_equation(*coefficients)
+    coefficient_scale = math.fsum(abs(value) for value in coefficients)
+    residual_tol = 64.0 * _MACHINE_EPSILON * coefficient_scale
+    has_start = abs(coefficients[3]) <= residual_tol
+    has_end = abs(math.fsum(coefficients)) <= residual_tol
+    snap_tol = 64.0 * _MACHINE_EPSILON
+    result: list[float] = []
+    has_start_root = False
+    has_end_root = False
+    for root in roots:
+        if not math.isfinite(root):
+            continue
+        if root < 0.0:
+            if has_start and root >= -snap_tol:
+                root = 0.0
+            else:
+                continue
+        elif root > 1.0:
+            if has_end and root <= 1.0 + snap_tol:
+                root = 1.0
+            else:
+                continue
+        elif has_start and root <= snap_tol:
+            root = 0.0
+        elif has_end and root >= 1.0 - snap_tol:
+            root = 1.0
+        result.append(root)
+        if root == 0.0:
+            has_start_root = True
+        elif root == 1.0:
+            has_end_root = True
+    if has_start and not has_start_root:
+        result.append(0.0)
+    if has_end and not has_end_root:
+        result.append(1.0)
+    return sorted(result)
 
 
 # noinspection PyPep8Naming
@@ -700,10 +767,11 @@ def intersection_params_ray_cubic_bezier(
     """Return curve parameters of intersections between a ray and a cubic
     Bézier curve.
 
-    The function uses the xy-plane and ignores the z-axis. The ray starts at
-    `p0` and points towards `p1`. The cubic Bézier curve is defined by four
-    control points `cp`. The result is sorted by curve parameter. A tangency
-    point can appear more than once in the result.
+    The function uses the xy-plane and ignores the z-axis of all points,
+    including non-finite z coordinates. The ray starts at `p0` and points
+    towards `p1`. The cubic Bézier curve is defined by four control points
+    `cp`. The result is sorted by curve parameter. A tangency point can
+    appear more than once in the result.
 
     Args:
         p0: start point of the ray
@@ -715,8 +783,8 @@ def intersection_params_ray_cubic_bezier(
 
     Raises:
         TypeError: a point has an invalid type.
-        ValueError: a point is not finite, `p0` equals `p1`, or `cp` does not
-            contain exactly four points.
+        ValueError: an x or y coordinate is not finite, `p0` equals `p1`, or
+            `cp` does not contain exactly four points.
 
     """
     start = as_vec2(p0, "p0")
@@ -734,10 +802,11 @@ def intersection_ray_cubic_bezier_2d(
 ) -> Sequence[Vec2]:
     """Return intersection points between a ray and a cubic Bézier curve.
 
-    The function uses the xy-plane and ignores the z-axis. The ray starts at
-    `p0` and points towards `p1`. The cubic Bézier curve is defined by
-    `curve`. The result is sorted from curve start to curve end. A tangency
-    point can appear more than once in the result.
+    The function uses the xy-plane and ignores the z-axis of all points,
+    including non-finite z coordinates. The ray starts at `p0` and points
+    towards `p1`. The cubic Bézier curve is defined by `curve`. The result is
+    sorted from curve start to curve end. A tangency point can appear more
+    than once in the result.
 
     Args:
         p0: start point of the ray
@@ -750,13 +819,12 @@ def intersection_ray_cubic_bezier_2d(
     Raises:
         TypeError: a point has an invalid type, `curve` is not a Bézier curve,
             or a control point has an invalid type.
-        ValueError: a point or control point is not finite, `p0` equals `p1`,
-            or `curve` has no four control points.
+        ValueError: an x or y coordinate is not finite, `p0` equals `p1`, or
+            `curve` has no four control points.
 
     """
     start = as_vec2(p0, "p0")
     direction_point = as_vec2(p1, "p1")
-    points = _validate_curve(curve, 4, "curve")
-    control_points = [Vec2(point.x, point.y) for point in points]
+    control_points = _validate_curve_2d(curve, 4, "curve")
     params = _intersection_params_2d(start, direction_point, control_points)
     return Vec2.tuple(_evaluate_bezier(control_points, t) for t in params)
