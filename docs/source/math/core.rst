@@ -1449,6 +1449,16 @@ EulerSpiral
 
 .. autoclass:: EulerSpiral
 
+    ``EulerSpiral`` validates the clothoid scale parameter ``A`` at
+    construction. The parameter must be a finite value greater than 0. The
+    radius of curvature at arc length `t` is ``A**2 / t``. The radius is
+    infinite at ``t = 0``, and ``circle_center()`` requires ``t > 0``.
+
+    The implementation evaluates the curve with the dimensionless parameter
+    ``q = t / A``. It uses a convergent series for moderate ``abs(q)`` and an
+    asymptotic expansion for large ``abs(q)``. Point coordinates preserve odd
+    symmetry and stay finite for finite `t` and `curvature`.
+
     .. automethod:: radius
 
     .. automethod:: tangent

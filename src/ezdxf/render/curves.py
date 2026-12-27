@@ -1,4 +1,4 @@
-# Copyright (c) 2010-2022, Manfred Moitzi
+# Copyright (c) 2010-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Optional
@@ -420,17 +420,29 @@ class EulerSpiral:
     as a 3D :class:`~ezdxf.entities.Polyline` or a
     :class:`~ezdxf.entities.Spline` entity.
 
-    This is a parametric curve, which always starts at the origin (0, 0).
+    The curve is intended for civil engineering transition curves between a
+    straight line and a circular arc. The `curvature` argument is the clothoid
+    scale parameter ``A``. The radius of curvature at distance `t` is
+    ``A**2 / t``.
+
+    DXF does not support Euler spirals directly, so the curve is approximated
+    as a Polyline or Spline entity. The parametric curve always starts at the
+    origin ``(0, 0)``.
 
     """
 
     def __init__(self, curvature: float = 1):
         """
         Args:
-            curvature: Radius of curvature
+            curvature: clothoid scale parameter ``A`` as a finite value greater
+                than 0
+
+        Raises:
+            TypeError: if `curvature` is not a real number
+            ValueError: if `curvature` is NaN, infinite or not greater than 0
 
         """
-        self.spiral = _EulerSpiral(float(curvature))
+        self.spiral = _EulerSpiral(curvature)
 
     def render_polyline(
         self,
@@ -451,6 +463,10 @@ class EulerSpiral:
 
         Returns:
             :class:`~ezdxf.entities.Polyline`
+
+        Raises:
+            TypeError: if an argument has an invalid type
+            ValueError: if an argument has an invalid value
 
         """
         points = self.spiral.approximate(length, segments)
@@ -480,6 +496,11 @@ class EulerSpiral:
 
         Returns:
             :class:`~ezdxf.entities.Spline`
+
+        Raises:
+            TypeError: if an argument has an invalid type
+            ValueError: if an argument has an invalid value, or the fit points
+                are not sufficient for the B-spline degree
 
         """
         spline = self.spiral.bspline(length, fit_points, degree=degree)

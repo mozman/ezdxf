@@ -1,4 +1,4 @@
-# Copyright (c) 2018-2022 Manfred Moitzi
+# Copyright (c) 2018-2026 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import Iterable, Sequence, Iterator, Callable, Optional
@@ -135,17 +135,30 @@ def euler_spiral(
     count: int, length: float = 1, curvature: float = 1, elevation: float = 0
 ) -> Iterable[Vec3]:
     """Create polygon vertices for an `euler spiral <https://en.wikipedia.org/wiki/Euler_spiral>`_
-    of a given `length` and radius of curvature. This is a parametric curve,
-    which always starts at the origin (0, 0).
+    of `length`.
+
+    The curve is intended for civil engineering transition curves between a
+    straight line and a circular arc. The `curvature` argument is the clothoid
+    scale parameter ``A``. The radius of curvature at distance `t` is
+    ``A**2 / t``.
+
+    The parametric curve always starts at the origin ``(0, 0)``.
 
     Args:
-        count: count of polygon vertices
-        length: length of curve in drawing units
-        curvature: radius of curvature
+        count: count of polygon vertices as an integer not less than 2
+        length: arc length of the curve in drawing units as a finite
+            non-negative value
+        curvature: clothoid scale parameter ``A`` as a finite value greater
+            than 0
         elevation: z-axis for all vertices
 
     Returns:
-        vertices as :class:`~ezdxf.math.Vec3` objects
+        iterable of :class:`~ezdxf.math.Vec3` objects
+
+    Raises:
+        TypeError: if `count` is not an integer or a scalar argument is not a
+            real number
+        ValueError: if a scalar argument is invalid or `count` is less than 2
 
     """
     spiral = EulerSpiral(curvature=curvature)
