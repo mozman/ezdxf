@@ -313,7 +313,10 @@ class _LocalLine:
         uy = dy / length
         nx = -uy
         ny = ux
-        c = _finite_fsum(nx * start.x, ny * start.y)
+        start_norm = max(abs(start.x), abs(start.y))
+        end_norm = max(abs(end.x), abs(end.y))
+        anchor = start if start_norm <= end_norm else end
+        c = _finite_fsum(nx * anchor.x, ny * anchor.y)
         return cls(ux, uy, c)
 
     def parameter(self, point: Vec2) -> float:
@@ -467,39 +470,43 @@ def _scaled_delta(start: Vec2, end: Vec2) -> tuple[float, float, int]:
 
 
 class _LineFrame:
-    """Line equation evaluator in a normalized line-local coordinate system."""
+    """Line equation evaluator in a frame anchored to reference points."""
 
-    __slots__ = ("space", "sx", "sy", "dx", "dy", "length", "constant")
+    __slots__ = ("space", "line", "s_start", "s_end")
 
     def __init__(self, start: Vec2, end: Vec2, extra_points: Sequence[Vec2] = ()):
-        self.space = _LocalSpace.from_points((start, end, *extra_points))
+        if extra_points:
+            self.space = _LocalSpace.from_points(extra_points)
+        else:
+            self.space = _LocalSpace.from_points((start, end))
         local_start = self.space.to_local(start)
         local_end = self.space.to_local(end)
-        self.sx = local_start.x
-        self.sy = local_start.y
-        self.dx = local_end.x - local_start.x
-        self.dy = local_end.y - local_start.y
-        self.length = math.hypot(self.dx, self.dy)
-        self.constant = self.dy * local_start.x - self.dx * local_start.y
+        self.line = _LocalLine.from_points(local_start, local_end)
+        if self.line is None:
+            self.s_start = 0.0
+            self.s_end = 0.0
+        else:
+            self.s_start = self.line.parameter(local_start)
+            self.s_end = self.line.parameter(local_end)
 
-    def signed_value_local(self, point: Vec2) -> float:
-        return self.dx * point.y - self.dy * point.x + self.constant
+    def signed_distance_local(self, local_point: Vec2) -> float:
+        if self.line is None:
+            raise ZeroDivisionError("Line has zero length.")
+        return self.line.signed_distance(local_point)
 
-    def signed_value(self, point: Vec2) -> float:
-        return self.signed_value_local(self.space.to_local(point))
+    def relation_local(self, local_point: Vec2, local_tolerance: float) -> int:
+        value = self.signed_distance_local(local_point)
+        if abs(value) <= local_tolerance:
+            return 0
+        if value < 0.0:
+            return +1
+        return -1
 
 
 def _point_line_relation_from_local(
     frame: _LineFrame, local_point: Vec2, local_tolerance: float
 ) -> int:
-    if frame.length == 0.0:
-        raise ZeroDivisionError("Line has zero length.")
-    rel = frame.signed_value_local(local_point)
-    if abs(rel) <= local_tolerance * frame.length:
-        return 0
-    if rel < 0.0:
-        return +1
-    return -1
+    return frame.relation_local(local_point, local_tolerance)
 
 
 def _point_line_relation_from_frame_local(
@@ -1506,7 +1513,7 @@ def _polygon_line_intersections_validated(
     if size < 3:
         return []
     frame = _LineFrame(start, end, polygon)
-    if frame.length == 0.0:
+    if frame.line is None:
         return []
     local_polygon = [frame.space.to_local(point) for point in polygon]
     min_x = max_x = local_polygon[0].x
@@ -1522,17 +1529,19 @@ def _polygon_line_intersections_validated(
             max_y = local_point.y
     span = max(max_x - min_x, max_y - min_y)
     topology_tolerance = _PARALLEL_REL_TOL * span if span > 0.0 else _PARALLEL_REL_TOL
+    s_min = min(frame.s_start, frame.s_end)
+    s_max = max(frame.s_start, frame.s_end)
     for index in range(size):
         a = polygon[index - 1]
         b = polygon[index]
         local_a = local_polygon[index - 1]
         local_b = local_polygon[index]
-        va = frame.signed_value_local(local_a)
-        vb = frame.signed_value_local(local_b)
+        va = frame.signed_distance_local(local_a)
+        vb = frame.signed_distance_local(local_b)
         edge_dx = local_b.x - local_a.x
         edge_dy = local_b.y - local_a.y
         edge_length = math.hypot(edge_dx, edge_dy)
-        if abs(vb - va) <= _PARALLEL_REL_TOL * frame.length * edge_length:
+        if abs(vb - va) <= _PARALLEL_REL_TOL * edge_length:
             continue
         denominator = va - vb
         if denominator == 0.0:
@@ -1542,36 +1551,22 @@ def _polygon_line_intersections_validated(
             continue
         ip = _lerp_point(a, b, us)
         ip_local = frame.space.to_local(ip)
-        if abs(frame.dx) >= abs(frame.dy):
-            if frame.dx == 0.0:
-                continue
-            line_parameter = (ip_local.x - frame.sx) / frame.dx
-        else:
-            line_parameter = (ip_local.y - frame.sy) / frame.dy
-        if not 0.0 <= line_parameter <= 1.0:
+        line_parameter = frame.line.parameter(ip_local)
+        if not s_min <= line_parameter <= s_max:
             continue
-        projection = frame.dx * ip_local.x + frame.dy * ip_local.y
         if us <= _PARALLEL_REL_TOL:
             a_prev_local = local_polygon[index - 2]
-            rel_prev = _point_line_relation_from_local(
-                frame, a_prev_local, topology_tolerance
-            )
-            rel_next = _point_line_relation_from_local(
-                frame, local_b, topology_tolerance
-            )
+            rel_prev = frame.relation_local(a_prev_local, topology_tolerance)
+            rel_next = frame.relation_local(local_b, topology_tolerance)
             if rel_prev == rel_next:
                 continue
         elif us >= 1.0 - _PARALLEL_REL_TOL:
             b_next_local = local_polygon[(index + 1) % size]
-            rel_prev = _point_line_relation_from_local(
-                frame, local_a, topology_tolerance
-            )
-            rel_next = _point_line_relation_from_local(
-                frame, b_next_local, topology_tolerance
-            )
+            rel_prev = frame.relation_local(local_a, topology_tolerance)
+            rel_next = frame.relation_local(b_next_local, topology_tolerance)
             if rel_prev == rel_next:
                 continue
-        intersections.append((projection, ip))
+        intersections.append((line_parameter, ip))
     intersections.sort(key=lambda item: item[0])
     return [item[1] for item in intersections]
 

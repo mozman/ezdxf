@@ -583,6 +583,62 @@ class TestNumericStability:
             [Vec2(1e-300, 0)],
         ) == (1, 0)
 
+    @pytest.mark.parametrize("far", [1e12, 1e16, 1e100], ids=["1e12", "1e16", "1e100"])
+    def test_endpoint_order_precision_convex_and_concave(self, far):
+        polygon = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        far_point = Vec2(-far, -far + 2)
+        near_point = Vec2(1, 3)
+
+        def check(clipper, start_expected, end_expected):
+            result = clipper.clip_line(far_point, near_point)
+            assert len(result) == 1
+            assert result[0][0].isclose(start_expected, abs_tol=1e-9)
+            assert result[0][1].isclose(end_expected, abs_tol=1e-9)
+            result = clipper.clip_line(near_point, far_point)
+            assert len(result) == 1
+            assert result[0][0].isclose(end_expected, abs_tol=1e-9)
+            assert result[0][1].isclose(start_expected, abs_tol=1e-9)
+
+        check(ConvexClippingPolygon2d(polygon), (0, 2), (1, 3))
+        check(ConvexClippingPolygon2d(polygon, abs_tol=1.0), (-1, 1), (1, 3))
+        check(ConcaveClippingPolygon2d(polygon), (0, 2), (1, 3))
+        check(ConcaveClippingPolygon2d(polygon, abs_tol=1.0), (-1, 1), (1, 3))
+        check(ClippingRect2d(Vec2(0, 0), Vec2(4, 4)), (0, 2), (1, 3))
+        check(
+            ClippingRect2d(Vec2(0, 0), Vec2(4, 4), abs_tol=1.0),
+            (-1, 1),
+            (1, 3),
+        )
+
+    @pytest.mark.parametrize("far", [1e12, 1e16, 1e100], ids=["1e12", "1e16", "1e100"])
+    def test_endpoint_order_precision_inverted(self, far):
+        far_point = Vec2(-far, -far + 2)
+        near_point = Vec2(1, 3)
+        inner = [(1, 1), (2, 1), (2, 2), (1, 2)]
+        outer = BoundingBox2d([(-2, -2), (4, 4)])
+        for abs_tol, expected_start in ((0.0, (-2, 0)), (0.1, (-2.1, -0.1))):
+            clipper = InvertedClippingPolygon2d(inner, outer, abs_tol=abs_tol)
+            result = clipper.clip_line(far_point, near_point)
+            assert len(result) == 1
+            assert result[0][0].isclose(expected_start, abs_tol=1e-9)
+            assert result[0][1].isclose(near_point, abs_tol=1e-9)
+            result = clipper.clip_line(near_point, far_point)
+            assert len(result) == 1
+            assert result[0][0].isclose(near_point, abs_tol=1e-9)
+            assert result[0][1].isclose(expected_start, abs_tol=1e-9)
+
+    @pytest.mark.parametrize("far", [1e12, 1e16, 1e100], ids=["1e12", "1e16", "1e100"])
+    def test_polygon_line_intersections_endpoint_order(self, far):
+        polygon = [(0, 0), (4, 0), (4, 4), (0, 4)]
+        far_point = Vec2(-far, -far + 2)
+        near_point = Vec2(1, 3)
+        result = polygon_line_intersections_2d(polygon, (far_point, near_point))
+        assert len(result) == 1
+        assert result[0].isclose((0, 2), abs_tol=1e-9)
+        result = polygon_line_intersections_2d(polygon, (near_point, far_point))
+        assert len(result) == 1
+        assert result[0].isclose((0, 2), abs_tol=1e-9)
+
     def test_huge_span_clipping_polygons_construct(self):
         huge = [
             (-1e308, -1e308),
