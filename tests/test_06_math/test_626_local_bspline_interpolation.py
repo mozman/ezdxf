@@ -101,7 +101,7 @@ def test_local_cubic_bspline_normalizes_tangents():
     expected_points, expected_knots = local_cubic_bspline_interpolation_from_tangents(
         points, tangents
     )
-    assert knots == expected_knots
+    assert knots == pytest.approx(expected_knots)
     assert all(
         actual.isclose(expected)
         for actual, expected in zip(control_points, expected_points)

@@ -164,6 +164,16 @@ class TestGenerators:
         assert len(list(linear)) == 3
         assert len(list(arc)) == 3
 
+    def test_linear_distances_rejects_late_overflow_before_first_yield(self):
+        generator = linear_distances([(0, 0), (-1e308, 0), (1e308, 0)])
+        with pytest.raises(ValueError):
+            next(generator)
+
+    def test_arc_distances_rejects_late_overflow_before_first_yield(self):
+        generator = arc_distances([(0, 0), (-1e308, 0), (0, 1.7e308), (1e308, 0)])
+        with pytest.raises(ValueError):
+            next(generator)
+
 
 class TestParameterization:
     @pytest.mark.parametrize(
@@ -191,6 +201,26 @@ class TestParameterization:
     def test_zero_length_segment_is_preserved(self):
         params = distance_t_vector([(0, 0), (0, 0), (1, 0)])
         assert params == [0.0, 0.0, 1.0]
+
+    @pytest.mark.parametrize(
+        "method", ["uniform", "distance", "chord", "centripetal", "sqrt_chord", "arc"]
+    )
+    def test_create_t_vector_single_point_returns_empty(self, method):
+        assert create_t_vector([(0, 0)], method) == []
+
+    def test_centripetal_mixed_extreme_scales(self):
+        params = centripetal_t_vector([(0, 0), (1e-300, 0), (1e300, 0)])
+        assert params[0] == 0.0
+        assert params[-1] == 1.0
+        assert params[1] > 0.0
+        assert params[1] == pytest.approx(1e-300, rel=1e-9, abs=0.0)
+        assert all(0.0 <= t <= 1.0 for t in params)
+
+    def test_centripetal_overflowing_chords(self):
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            params = centripetal_t_vector([(-1.5e308, 0), (0, 1.5e308), (1.5e308, 0)])
+        assert params == [0.0, 0.5, 1.0]
 
 
 class TestArcDistances:
@@ -237,10 +267,28 @@ class TestArcDistances:
 
 
 class TestTangentAlgorithms:
-    @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier", "diff"])
+    @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier"])
     def test_rejects_short_input(self, method):
         with pytest.raises(ValueError, match="At least 3 points required"):
             estimate_tangents([(0, 0), (1, 0)], method=method)
+
+    def test_finite_difference_accepts_two_points(self):
+        points = [(0, 0), (2, 2)]
+        unit = (math.sqrt(0.5), math.sqrt(0.5), 0.0)
+        tangents = estimate_tangents(points, method="diff")
+        assert len(tangents) == 2
+        assert all(tangent.isclose(unit) for tangent in tangents)
+        assert all(
+            tangent.isclose(unit) for tangent in finite_difference_interpolation(points)
+        )
+        assert all(
+            tangent.isclose((1, 1, 0))
+            for tangent in finite_difference_interpolation(points, normalize=False)
+        )
+
+    def test_finite_difference_rejects_single_point(self):
+        with pytest.raises(ValueError, match="At least 2 points required"):
+            estimate_tangents([(0, 0)], method="diff")
 
     @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier", "diff"])
     def test_rejects_duplicate_consecutive_points(self, method):
@@ -252,12 +300,23 @@ class TestTangentAlgorithms:
         [
             tangents_3_point_interpolation,
             tangents_5_point_interpolation,
+        ],
+    )
+    def test_rejects_short_input(self, function):
+        with pytest.raises(ValueError):
+            function([(0, 0), (1, 0)])
+
+    @pytest.mark.parametrize(
+        "function",
+        [
+            tangents_3_point_interpolation,
+            tangents_5_point_interpolation,
             finite_difference_interpolation,
         ],
     )
-    def test_rejects_invalid_and_short_input(self, function):
+    def test_rejects_single_and_non_finite_input(self, function):
         with pytest.raises(ValueError):
-            function([(0, 0), (1, 0)])
+            function([(0, 0)])
         with pytest.raises(ValueError):
             function([(0, 0), (1, 0), (math.nan, 0)])
 
@@ -293,7 +352,7 @@ class TestTangentAlgorithms:
         assert all(a.isclose(b, abs_tol=1e-9) for a, b in zip(actual, expected))
 
     @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier", "diff"])
-    @pytest.mark.parametrize("scale", [1e-320, 1e-300, 1e300])
+    @pytest.mark.parametrize("scale", [1e-320, 1e-300, 5e-324, 1e300])
     def test_extreme_scales_are_warning_clean(self, method, scale):
         points = [(x * scale, y * scale) for x, y in POINTS]
         with warnings.catch_warnings():
@@ -301,6 +360,19 @@ class TestTangentAlgorithms:
             tangents = estimate_tangents(points, method=method)
         assert len(tangents) == len(points)
         assert all(tangent.is_finite for tangent in tangents)
+
+    @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier", "diff"])
+    @pytest.mark.parametrize("scale", [1e-320, 5e-324])
+    def test_subnormal_scales_preserve_tangent_direction(self, method, scale):
+        points = [(x * scale, y * scale) for x, y in POINTS]
+        expected = estimate_tangents(POINTS, method=method)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            actual = estimate_tangents(points, method=method)
+        assert len(actual) == len(expected)
+        for tangent, reference in zip(actual, expected):
+            assert tangent.isclose(reference, abs_tol=1e-9)
+            assert tangent.magnitude == pytest.approx(1.0)
 
     def test_non_normalized_tangents_reject_overflowing_magnitude(self):
         points = [(-1e308, 0), (0, 0), (1e308, 0)]
@@ -361,6 +433,21 @@ class TestCardinalInterpolation:
     def test_tangent_direction(self):
         tangents = cardinal_interpolation([(0, 0), (1, 0), (2, 0)], 0.5)
         assert all(tangent.isclose((0.5, 0)) for tangent in tangents)
+
+    @pytest.mark.parametrize(
+        ("tension", "magnitude"),
+        [(0.0, 1.0), (0.5, 0.5), (1.0, 0.0), (2.0, 1.0), (-1.0, 2.0)],
+    )
+    def test_tension_magnitude_and_direction(self, tension, magnitude):
+        tangents = cardinal_interpolation([(0, 0), (1, 0), (2, 0)], tension)
+        assert len(tangents) == 3
+        assert all(
+            tangent.isclose((magnitude, 0), abs_tol=1e-12) for tangent in tangents
+        )
+
+    def test_rejects_zero_direction_vector(self):
+        with pytest.raises(ValueError, match="zero tangent direction"):
+            cardinal_interpolation([(0, 0), (1, 0), (0, 0)], 0.5)
 
     def test_tension_validation(self):
         points = [(0, 0), (1, 0), (2, 0)]
