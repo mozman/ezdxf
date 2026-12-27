@@ -23,6 +23,7 @@ __all__ = [
 ]
 
 _MAX_SEGMENTS = 1_000_000
+_STRAIGHT_TOLERANCE = 1e-12
 
 
 def _as_int(value: Any, name: str) -> int:
@@ -604,14 +605,41 @@ def tangents_3_point_interpolation(
     return _finish_tangents(tangents, mapping, normalize)
 
 
+def _is_straight_chord_pair(a: Vec3, b: Vec3) -> bool:
+    """Returns ``True`` if chords `a` and `b` are collinear and point in the
+    same direction.
+    """
+    a_length = a.magnitude
+    b_length = b.magnitude
+    if a_length == 0.0 or b_length == 0.0:
+        return False
+    a_unit = a / a_length
+    b_unit = b / b_length
+    return (
+        a_unit.cross(b_unit).magnitude <= _STRAIGHT_TOLERANCE
+        and a_unit.dot(b_unit) > 0.0
+    )
+
+
+def _endpoint_tangent(chord: Vec3, neighbor: Vec3, straight: bool) -> Vec3:
+    if straight:
+        return chord
+    extrapolated = 3.0 * chord - neighbor
+    if extrapolated.dot(chord) <= _STRAIGHT_TOLERANCE * chord.magnitude_square:
+        return chord
+    return extrapolated * 0.5
+
+
 def tangents_5_point_interpolation(
     fit_points: Iterable[UVec], normalize: bool = True
 ) -> list[Vec3]:
     """Returns tangents from the 5 point interpolation of `fit_points`.
 
-    The function falls back to balanced weights for straight or collinear
-    sections. Zero tangents are preserved if `normalize` is ``False``. A zero
-    tangent raises :class:`ValueError` if `normalize` is ``True``.
+    The function uses the chord direction for straight sections and balanced
+    weights for corners between straight sections. An end tangent uses the
+    first or last chord if the extrapolated tangent points backward. Zero
+    tangents are preserved if `normalize` is ``False``. A zero tangent raises
+    :class:`ValueError` if `normalize` is ``True``.
 
     Args:
         fit_points: fit points as :class:`Vec2` or :class:`Vec3` compatible
@@ -631,37 +659,31 @@ def tangents_5_point_interpolation(
     """
     points = _validate_tangent_points(fit_points)
     local_points, mapping = localize_points(points)
-    n = len(local_points)
-    q = _delta_q(local_points)
+    q = [p1 - p0 for p0, p1 in zip(local_points, local_points[1:])]
     if any(not value.is_finite for value in q):
         raise ValueError("tangent estimation produces non-finite values")
 
-    alpha: list[float] = []
-    for k in range(n):
-        v1 = (q[k - 1].cross(q[k])).magnitude
-        v2 = (q[k + 1].cross(q[k + 2])).magnitude
-        denominator = v1 + v2
-        if denominator == 0.0 or not math.isfinite(denominator):
-            alpha.append(0.5)
+    weights = [a.cross(b).magnitude for a, b in zip(q, q[1:])]
+    straight = [_is_straight_chord_pair(a, b) for a, b in zip(q, q[1:])]
+    # The extrapolated end chord 2*a - b has the same cross product magnitude
+    # with a as b, so reuse the first and last weights. At a straight end
+    # use the actual chord because 3*a - b can vanish or point backward.
+    weights = [weights[0], *weights, weights[-1]]
+    straight = [straight[0], *straight, straight[-1]]
+    tangents: list[Vec3] = [_endpoint_tangent(q[0], q[1], straight[0])]
+    for k in range(1, len(q)):
+        if straight[k - 1] and straight[k + 1]:
+            alpha = 0.5
         else:
-            alpha.append(v1 / denominator)
-
-    tangents: list[Vec3] = []
-    for k in range(n):
-        value = (1.0 - alpha[k]) * q[k] + alpha[k] * q[k + 1]
-        tangents.append(value)
+            v1, v2 = weights[k - 1], weights[k + 1]
+            denominator = v1 + v2
+            if denominator == 0.0 or not math.isfinite(denominator):
+                alpha = 0.5
+            else:
+                alpha = v1 / denominator
+        tangents.append((1.0 - alpha) * q[k - 1] + alpha * q[k])
+    tangents.append(_endpoint_tangent(q[-1], q[-2], straight[-1]))
     return _finish_tangents(tangents, mapping, normalize)
-
-
-def _delta_q(points: Sequence[Vec3]) -> list[Vec3]:
-    n = len(points)
-    q = [Vec3()]  # placeholder
-    q.extend([points[k + 1] - points[k] for k in range(n - 1)])
-    q[0] = 2.0 * q[1] - q[2]
-    q.append(2.0 * q[n - 1] - q[n - 2])  # q[n]
-    q.append(2.0 * q[n] - q[n - 1])  # q[n+1]
-    q.append(2.0 * q[0] - q[1])  # q[-1]
-    return q
 
 
 def finite_difference_interpolation(

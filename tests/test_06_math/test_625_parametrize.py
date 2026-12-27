@@ -378,6 +378,23 @@ class TestTangentAlgorithms:
         with pytest.raises(ValueError, match="zero tangent"):
             estimate_tangents(points, method=method, normalize=True)
 
+    def test_5_point_collinear_reversal(self):
+        points = Vec3.list([(0, 0), (1, 0), (2, 0), (1, 0), (0, 0)])
+        tangents = estimate_tangents(points, method="5-points", normalize=False)
+        assert any(tangent == Vec3() for tangent in tangents)
+        with pytest.raises(ValueError, match="zero tangent"):
+            estimate_tangents(points, method="5-points")
+
+    @pytest.mark.parametrize("scale", [1e-300, 1e300])
+    def test_5_point_straight_detection_is_scale_safe(self, scale):
+        base = [(0, 0), (1, 0), (2, 1), (3, 1), (4, 2)]
+        scaled = [(x * scale, y * scale) for x, y in base]
+        expected = estimate_tangents(base, method="5-points")
+        actual = estimate_tangents(scaled, method="5-points")
+        assert len(actual) == len(expected)
+        for tangent, reference in zip(actual, expected):
+            assert tangent.isclose(reference, abs_tol=1e-9)
+
     @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier", "diff"])
     @pytest.mark.parametrize("offset", [1e12, 1e15])
     def test_far_from_origin(self, method, offset):

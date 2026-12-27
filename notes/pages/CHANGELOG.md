@@ -1,4 +1,5 @@
 ## Version 1.5.0 - dev
+	- BUGFIX: Fix five-point tangent estimation and `local_cubic_bspline_interpolation()` for straight runs, corners and uneven chord spacing
 	- CHANGE: AI refactoring and hardening of many low level modules
 		- Interfaces, function and method signatures, and behavior have been preserved wherever possible.
 		- Certain specific requirements necessitated a change in behavior:
