@@ -5,6 +5,7 @@ from typing import Sequence, Optional, Union, TYPE_CHECKING, Iterator
 from typing_extensions import Self
 import abc
 import copy
+import sys
 
 from ezdxf.audit import Auditor, AuditError
 from ezdxf.lldxf import const
@@ -461,8 +462,13 @@ class DXFPolygon(DXFGraphic):
         for vertices in path.triangulate(boundary_paths, max_sagitta, min_segments):
             yield tuple(elevation + v for v in vertices)
 
-    def render_pattern_lines(self) -> Iterator[tuple[Vec3, Vec3]]:
+    def render_pattern_lines(
+        self, *, max_intersections: int = sys.maxsize
+    ) -> Iterator[tuple[Vec3, Vec3]]:
         """Yields the pattern lines in WCS coordinates.
+
+        If the number of boundary intersections exceeds `max_intersections`,
+        rendering stops after the last complete baseline.
 
         .. versionadded:: 1.1
 
@@ -471,7 +477,9 @@ class DXFPolygon(DXFGraphic):
 
         if self.has_pattern_fill:
             try:
-                yield from hatching.hatch_entity(self)
+                yield from hatching.hatch_entity(
+                    self, max_intersections=max_intersections
+                )
             except hatching.HatchingError:
                 return
 

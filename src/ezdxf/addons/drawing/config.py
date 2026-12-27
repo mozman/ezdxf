@@ -249,6 +249,11 @@ class Configuration:
         lineweight_policy:
         text_policy:
         image_policy: the method for drawing IMAGE entities
+        max_hatch_segments: Maximum number of pattern segments per HATCH or
+            MPOLYGON entity. The default is 100000. Set a positive integer
+            or use ``None`` to disable the limit. The frontend uses a solid fill
+            if the pattern exceeds the limit. If :attr:`hatching_timeout` expires,
+            the frontend draws the partial pattern.
 
     """
 
@@ -275,6 +280,14 @@ class Configuration:
     lineweight_policy: LineweightPolicy = LineweightPolicy.ABSOLUTE
     text_policy: TextPolicy = TextPolicy.FILLING
     image_policy: ImagePolicy = ImagePolicy.DISPLAY
+    max_hatch_segments: Optional[int] = 100_000
+
+    def __post_init__(self) -> None:
+        limit = self.max_hatch_segments
+        if limit is not None and (
+            isinstance(limit, bool) or not isinstance(limit, int) or limit < 1
+        ):
+            raise ValueError("max_hatch_segments must be a positive integer or None")
 
     @staticmethod
     def defaults() -> Configuration:
