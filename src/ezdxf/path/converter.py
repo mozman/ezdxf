@@ -116,7 +116,8 @@ def _from_lwpolyline(lwpolyline: LWPolyline, **kwargs) -> Path:
     path = Path()
     tools.add_2d_polyline(
         path,
-        lwpolyline.get_points("xyb"),
+        # Stream (x, y, bulge) and skip the two width values.
+        ((p[0], p[1], p[4]) for p in lwpolyline),
         close=lwpolyline.closed,
         ocs=lwpolyline.ocs(),
         elevation=lwpolyline.dxf.elevation,

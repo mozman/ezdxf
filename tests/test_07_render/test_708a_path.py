@@ -493,6 +493,17 @@ def test_make_path_from_lwpolyline_with_bulges():
     assert any(cmd.type == Command.CURVE4_TO for cmd in path)
 
 
+def test_lwpolyline_path_ignores_widths_and_keeps_bulges():
+    pline = LWPolyline()
+    pline.append_points([(0, 0, 2, 3, 0), (4, 0, 5, 6, -1), (8, 0, 0, 0, 0)])
+    path = make_path(pline)
+    assert path[0].type == Command.LINE_TO
+    assert path[0].end == (4, 0)
+    assert path[1].type == Command.CURVE4_TO
+    assert path[1].end.isclose((6, 2))
+    assert path.end.isclose((8, 0))
+
+
 def test_make_path_from_full_circle_lwpolyline():
     pline = LWPolyline()
     pline.closed = True
