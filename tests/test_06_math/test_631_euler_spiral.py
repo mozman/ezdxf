@@ -294,3 +294,69 @@ def test_forms_euler_spiral():
     assert points[0] == Vec3(0, 0, 3)
     for expected, result in zip(expected_points, points):
         assert Vec3(expected[0], expected[1], 3).isclose(result)
+
+
+class TestFormsEulerSpiralValidation:
+    @pytest.mark.parametrize("count", [1, 0, -1])
+    def test_invalid_count_value(self, count):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(count)
+        with pytest.raises(ValueError, match="count"):
+            next(generator)
+
+    @pytest.mark.parametrize("count", [True, False, 2.5, "3", None])
+    def test_invalid_count_type(self, count):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(count)
+        with pytest.raises(TypeError, match="count"):
+            next(generator)
+
+    @pytest.mark.parametrize("length", [-1.0, math.nan, math.inf, -math.inf])
+    def test_invalid_length_value(self, length):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(3, length=length)
+        with pytest.raises(ValueError, match="length"):
+            next(generator)
+
+    @pytest.mark.parametrize("length", ["1", None, object()])
+    def test_invalid_length_type(self, length):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(3, length=length)
+        with pytest.raises(TypeError, match="length"):
+            next(generator)
+
+    @pytest.mark.parametrize("curvature", [0.0, -1.0, math.nan, math.inf])
+    def test_invalid_curvature_value(self, curvature):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(3, curvature=curvature)
+        with pytest.raises(ValueError, match="curvature"):
+            next(generator)
+
+    @pytest.mark.parametrize("curvature", ["1", None, object()])
+    def test_invalid_curvature_type(self, curvature):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(3, curvature=curvature)
+        with pytest.raises(TypeError, match="curvature"):
+            next(generator)
+
+    @pytest.mark.parametrize("elevation", [math.nan, math.inf, -math.inf])
+    def test_invalid_elevation_value(self, elevation):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(3, elevation=elevation)
+        with pytest.raises(ValueError, match="elevation"):
+            next(generator)
+
+    @pytest.mark.parametrize("elevation", ["3", None, object()])
+    def test_invalid_elevation_type(self, elevation):
+        from ezdxf.render.forms import euler_spiral
+
+        generator = euler_spiral(3, elevation=elevation)
+        with pytest.raises(TypeError, match="elevation"):
+            next(generator)

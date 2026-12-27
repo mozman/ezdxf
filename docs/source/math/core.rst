@@ -1452,12 +1452,16 @@ EulerSpiral
     ``EulerSpiral`` validates the clothoid scale parameter ``A`` at
     construction. The parameter must be a finite value greater than 0. The
     radius of curvature at arc length `t` is ``A**2 / t``. The radius is
-    infinite at ``t = 0``, and ``circle_center()`` requires ``t > 0``.
+    infinite at ``t = 0``, and ``circle_center()`` requires ``t > 0``. Typical
+    civil engineering transition curves have lengths and radii between
+    millimetres and a few kilometres.
 
     The implementation evaluates the curve with the dimensionless parameter
     ``q = t / A``. It uses a convergent series for moderate ``abs(q)`` and an
     asymptotic expansion for large ``abs(q)``. Point coordinates preserve odd
-    symmetry and stay finite for finite `t` and `curvature`.
+    symmetry and stay finite for finite `t` and `curvature`. For very large
+    ``abs(q)``, the point approaches the Fresnel limit and the tangent phase
+    loses precision.
 
     .. automethod:: radius
 

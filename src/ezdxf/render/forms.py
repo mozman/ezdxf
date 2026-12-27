@@ -3,6 +3,7 @@
 from __future__ import annotations
 from typing import Iterable, Sequence, Iterator, Callable, Optional
 import math
+import operator
 from enum import IntEnum
 from ezdxf.math import (
     Vec2,
@@ -18,6 +19,7 @@ from ezdxf.math import (
     UCS,
     intersection_ray_ray_3d,
 )
+from ezdxf.math.typesafe import as_float
 from ezdxf.math.typesafe_vectors import as_non_null_vec3, as_vec3
 from ezdxf.render.mesh import MeshVertexMerger, MeshTransformer
 
@@ -131,6 +133,18 @@ def ellipse(
         yield Vec3(cos(alpha) * rx, sin(alpha) * ry, elevation)
 
 
+def _validate_vertex_count(count: int) -> int:
+    if isinstance(count, bool):
+        raise TypeError("count must be an integer")
+    try:
+        value = operator.index(count)
+    except TypeError:
+        raise TypeError("count must be an integer") from None
+    if value < 2:
+        raise ValueError("count must be >= 2")
+    return value
+
+
 def euler_spiral(
     count: int, length: float = 1, curvature: float = 1, elevation: float = 0
 ) -> Iterable[Vec3]:
@@ -138,11 +152,13 @@ def euler_spiral(
     of `length`.
 
     The curve is intended for civil engineering transition curves between a
-    straight line and a circular arc. The `curvature` argument is the clothoid
+    straight line and a circular arc with typical lengths and radii between
+    millimetres and a few kilometres. The `curvature` argument is the clothoid
     scale parameter ``A``. The radius of curvature at distance `t` is
     ``A**2 / t``.
 
-    The parametric curve always starts at the origin ``(0, 0)``.
+    The parametric curve always starts at the origin ``(0, 0)``. The function
+    validates all arguments before the first yield.
 
     Args:
         count: count of polygon vertices as an integer not less than 2
@@ -150,7 +166,7 @@ def euler_spiral(
             non-negative value
         curvature: clothoid scale parameter ``A`` as a finite value greater
             than 0
-        elevation: z-axis for all vertices
+        elevation: z-axis for all vertices as a finite value
 
     Returns:
         iterable of :class:`~ezdxf.math.Vec3` objects
@@ -161,6 +177,11 @@ def euler_spiral(
         ValueError: if a scalar argument is invalid or `count` is less than 2
 
     """
+    count = _validate_vertex_count(count)
+    length = as_float(length, "length")
+    if length < 0.0:
+        raise ValueError("length must be non-negative")
+    elevation = as_float(elevation, "elevation")
     spiral = EulerSpiral(curvature=curvature)
     for vertex in spiral.approximate(length, count - 1):
         yield vertex.replace(z=elevation)

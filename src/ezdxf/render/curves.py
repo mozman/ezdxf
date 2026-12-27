@@ -421,7 +421,8 @@ class EulerSpiral:
     :class:`~ezdxf.entities.Spline` entity.
 
     The curve is intended for civil engineering transition curves between a
-    straight line and a circular arc. The `curvature` argument is the clothoid
+    straight line and a circular arc with typical lengths and radii between
+    millimetres and a few kilometres. The `curvature` argument is the clothoid
     scale parameter ``A``. The radius of curvature at distance `t` is
     ``A**2 / t``.
 

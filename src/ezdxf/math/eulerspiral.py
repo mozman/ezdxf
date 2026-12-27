@@ -161,12 +161,14 @@ class EulerSpiral:
     The curve starts at the origin ``(0, 0)``. The `curvature` argument is the
     clothoid scale parameter ``A``. The radius of curvature at arc length `t`
     is ``A**2 / t`` for ``t > 0``. Typical civil engineering transition curves
-    use an ``A`` value between one third and one times the end radius.
+    have lengths and radii between millimetres and a few kilometres and use an
+    ``A`` value between one third and one times the end radius.
 
     The implementation evaluates the dimensionless parameter ``q = t / A``.
     It uses a convergent series for moderate ``abs(q)`` and an asymptotic
     expansion for large ``abs(q)``. The results are independent of the drawing
-    unit scale for finite `curvature` and `t`.
+    unit scale for finite `curvature` and `t`. For very large ``abs(q)``, the
+    point approaches the Fresnel limit and the tangent phase loses precision.
 
     Args:
         curvature: clothoid scale parameter ``A`` as a finite value greater
