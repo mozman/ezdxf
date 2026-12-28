@@ -3,7 +3,7 @@
 from __future__ import annotations
 import pytest
 
-from ezdxf.math import Vec2, BoundingBox2d, is_point_in_polygon_2d
+from ezdxf.math import Vec2, BoundingBox2d, area, is_point_in_polygon_2d
 from ezdxf.math.clipping import InvertedClippingPolygon2d as ICP
 from ezdxf.math.clipping import (
     find_closest_vertices,
@@ -297,6 +297,23 @@ class TestPolygonClipping:
         bbox = BoundingBox2d(clipped_polygon)
         assert bbox.extmin.isclose((3, 1))  # lower-left clipped vertex
         assert bbox.extmax.isclose((6, 2))  # vertex c
+
+
+@pytest.mark.parametrize("size", [0, 5], ids=["equal", "covering"])
+def test_clip_polygon_that_covers_the_outer_bounds(size):
+    outer_bounds = BoundingBox2d([(0, 0), (9, 9)])
+    clipper = ICP(Vec2.list([(6, 6), (8, 6), (8, 8), (6, 8)]), outer_bounds)
+    polygon = BoundingBox2d([(-size, -size), (9 + size, 9 + size)]).rect_vertices()
+
+    result = clipper.clip_polygon(polygon)
+    assert len(result) == 1
+    clipped = result[0]
+    # returns an open polygon like the ConcaveClippingPolygon2d
+    assert not clipped[0].isclose(clipped[-1])
+    # the hole is subtracted
+    assert abs(area(clipped)) == pytest.approx(81 - 4)
+    assert is_point_in_polygon_2d(Vec2(7, 7), clipped) == -1
+    assert is_point_in_polygon_2d(Vec2(3, 3), clipped) == 1
 
 
 if __name__ == "__main__":

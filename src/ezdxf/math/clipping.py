@@ -1177,7 +1177,9 @@ class ConcaveClippingPolygon2d:
     def clip_polygon(self, polygon: Sequence[Vec2]) -> Sequence[Sequence[Vec2]]:
         """Return the parts of the clipped polygon.
 
-        A polygon is a closed polyline.
+        A polygon is a closed and filled shape. The result is the filled
+        intersection of `polygon` and the clipping polygon. Use
+        :meth:`clip_polyline` for unfilled shapes.
 
         Args:
             polygon: closed polygon as a sequence of :class:`Vec2` compatible
@@ -1205,10 +1207,31 @@ class ConcaveClippingPolygon2d:
             return tuple()
         result = _gh_intersection(self._clipping_polygon, vertices)
         if len(result) == 0:
-            is_outside = any(not self.is_inside(v) for v in vertices)
-            if is_outside:
-                return tuple()
-            return (vertices,)
+            # The Greiner-Hormann algorithm found no boundary crossings: one polygon
+            # contains the other polygon or the polygons do not overlap. Therefore
+            # testing the vertices is sufficient.
+            clip = self._clipping_polygon
+            subject = GHPolygon._from_vec2_unchecked(vertices)
+            is_inside = all(self.is_inside(v) for v in vertices)
+            is_covering = all(is_inside_polygon(v, subject) for v in clip)
+            clip_area = _area2(clip)
+            subject_area = _area2(vertices)
+            if is_inside and is_covering:
+                # All vertices are located inside or on the boundary of the other
+                # polygon. The smaller polygon is the intersection.
+                is_covering = abs(clip_area) < abs(subject_area)
+            if is_covering:
+                clipped = clip.copy()
+                # The clipping polygon of an inverted clipper is closed.
+                if clipped[0] == clipped[-1]:
+                    clipped.pop()
+                # Preserve the orientation of the polygon, because it can be a hole.
+                if (clip_area > 0.0) != (subject_area > 0.0):
+                    clipped.reverse()
+                return (clipped,)
+            if is_inside:
+                return (vertices,)
+            return tuple()
         return result
 
 
