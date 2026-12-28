@@ -553,6 +553,17 @@ class TestPolygonClipping:
         clipper.clip_polygon(polygon)[0].clear()
         assert len(clipper.clip_polygon(polygon)[0]) == len(SHAPE_U)
 
+    def test_polygon_shares_vertices_with_clipping_polygon(self, polygon_u: CCP):
+        # The notch of the clipping polygon is not part of the intersection.
+        rect = Vec2.list([(1, 1), (13, 1), (13, 9), (1, 9)])
+        result = polygon_u.clip_polygon(rect)
+        assert len(result) == 1
+        assert all(a.isclose(b) for a, b in zip(result[0], SHAPE_U, strict=True))
+        # and vice versa
+        result = CCP(rect).clip_polygon(SHAPE_U)
+        assert len(result) == 1
+        assert all(a.isclose(b) for a, b in zip(result[0], SHAPE_U, strict=True))
+
     def test_polygon_beside_clipping_polygon(self, polygon_u: CCP):
         assert len(polygon_u.clip_polygon(Vec2.list([(6, 6), (8, 6), (7, 8)]))) == 0
 
