@@ -630,6 +630,10 @@ class TestCurveToolsValidation:
         assert have_bezier_curves_g1_continuity(b1, b2) is True
         assert have_bezier_curves_g1_continuity(b1, gap) is False
 
+    def test_g1_continuity_accepts_short_tangents(self):
+        b1 = Bezier3P([Vec2(0, 0), Vec2(0, 0), Vec2(1e-13, 0)])
+        b2 = Bezier3P([Vec2(1e-13, 0), Vec2(2e-13, 0), Vec2(2e-13, 0)])
+        assert have_bezier_curves_g1_continuity(b1, b2) is True
 
 
 class TestSplitBezierValidation:

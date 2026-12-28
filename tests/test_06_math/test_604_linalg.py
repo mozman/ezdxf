@@ -662,6 +662,11 @@ class TestBinomialCoefficient:
         assert binomial_coefficient(1_000_000, 1) == 1_000_000.0
         assert binomial_coefficient(1_000_000, 999_999) == 1_000_000.0
 
+    def test_overflow_raises_explicit_error(self):
+        with pytest.raises(OverflowError, match="too large"):
+            binomial_coefficient(1_000_000, 500_000)
+        with pytest.raises(OverflowError, match="too large"):
+            binomial_coefficient(10**400, 1)
 
     @pytest.mark.parametrize(
         "k, i, exception",

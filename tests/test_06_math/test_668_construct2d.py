@@ -387,6 +387,10 @@ class TestMatrixStretching:
 
 
 class TestConvexPolygon:
+    def test_tiny_convex_polygon(self):
+        size = 1e-4
+        polygon = Vec2.list([(0, 0), (size, 0), (size, size), (0, size)])
+        assert is_convex_polygon_2d(polygon) is True
 
     def test_translated_convex_polygon(self):
         offset = 1e9
@@ -400,6 +404,20 @@ class TestConvexPolygon:
         )
         assert is_convex_polygon_2d(polygon) is True
 
+    def test_duplicate_vertices_at_large_coordinates(self):
+        offset = 1e9
+        polygon = Vec2.list(
+            [
+                (offset, offset),
+                (offset + 1, offset),
+                (offset + 1, offset),
+                (offset + 1, offset + 1),
+                (offset, offset + 1),
+                (offset, offset),
+            ]
+        )
+        assert is_convex_polygon_2d(polygon) is True
+        assert is_convex_polygon_2d(polygon, strict=True) is True
 
     def test_rejects_non_finite_vertices(self):
         polygon = Vec2.list([(0, 0), (1, 0), (1, 1)])

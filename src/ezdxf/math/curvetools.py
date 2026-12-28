@@ -197,7 +197,7 @@ def _points_close_in_absolute_difference(a: Vec3, b: Vec3, tolerance: float) -> 
 
 def _unit_tangent(start: Vec3, end: Vec3) -> Vec3 | None:
     delta = end - start
-    if delta.is_null:
+    if delta == Vec3():
         return None
     try:
         return delta.normalize()

@@ -198,13 +198,24 @@ def binomial_coefficient(k: int, i: int) -> float:
     Raises:
         TypeError: `k` or `i` is not an integer.
         ValueError: `k` or `i` is negative.
+        OverflowError: the binomial coefficient is too large for a float.
 
     """
     k_value = _as_non_negative_index(k, "k", max_value=None)
     i_value = _as_non_negative_index(i, "i", max_value=None)
     if i_value > k_value:
         return 0.0
-    return float(math.comb(k_value, i_value))
+    i_value = min(i_value, k_value - i_value)
+    result = 1.0
+    for j in range(1, i_value + 1):
+        try:
+            factor = (k_value - i_value + j) / j
+        except OverflowError:
+            raise OverflowError("binomial coefficient is too large") from None
+        result *= factor
+        if not math.isfinite(result):
+            raise OverflowError("binomial coefficient is too large")
+    return result
 
 
 class Matrix:
