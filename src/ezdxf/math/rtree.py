@@ -84,12 +84,19 @@ class LeafNode(Node[T]):
     def _nearest_neighbor(
         self, target: T, nn: T | None = None, nn_dist: float = INF
     ) -> tuple[T, float]:
-        for point in self.points:
+        start = 0
+        if nn is None:
+            if not self.points:
+                raise ValueError("leaf node has no points")
+            nn = self.points[0]
+            nn_dist = target.distance(nn)
+            start = 1
+        for index in range(start, len(self.points)):
+            point = self.points[index]
             distance = target.distance(point)
             if distance < nn_dist:
                 nn = point
                 nn_dist = distance
-        assert nn is not None
         return nn, nn_dist
 
     def points_in_sphere(self, center: T, radius: float) -> Iterator[T]:
@@ -181,6 +188,13 @@ class RTree(Generic[T]):
     The tree stores the original point objects and preserves their type and
     identity. Queries return the original input objects.
 
+    Query points are converted to the dimension of the tree. A 2D tree ignores
+    the z-axis of query points. A 3D tree uses a z value of 0.0 for query
+    points without a z-axis.
+
+    A two-column NumPy array produces :class:`Vec2` points. Arrays with three
+    or more columns produce :class:`Vec3` points and ignore extra columns.
+
     Args:
         points: iterable of :class:`Vec2` or :class:`Vec3` objects, or a 2D
             NumPy array of finite coordinates
@@ -189,10 +203,11 @@ class RTree(Generic[T]):
 
     Raises:
         TypeError: `max_node_size` is not an integer, a point is not a
-            :class:`Vec2` or :class:`Vec3` object, or a tree mixes vector types
+            :class:`Vec2` or :class:`Vec3` object, a tree mixes vector types,
+            or a NumPy array does not contain real numbers
         ValueError: `max_node_size` is less than 2, no points are given, a
-            coordinate is not finite, or a NumPy array has an invalid shape or
-            dtype
+            coordinate is not finite, or a NumPy array is not 2D, has fewer
+            than 2 columns, or has non-finite values
 
     .. _R-trees: https://en.wikipedia.org/wiki/R-tree
 
@@ -200,7 +215,7 @@ class RTree(Generic[T]):
 
     __slots__ = ("_root", "_is_2d")
 
-    def __init__(self, points: Iterable[T], max_node_size: int = 5):
+    def __init__(self, points: Iterable[T] | np.ndarray, max_node_size: int = 5):
         max_node_size = as_int(max_node_size, "max_node_size")
         if max_node_size < 2:
             raise ValueError("max node size must be > 1")
@@ -284,7 +299,7 @@ class RTree(Generic[T]):
         radius = as_tolerance(radius, "radius")
         return self._root.points_in_sphere(center, radius)
 
-    def points_in_bbox(self, bbox: BoundingBox) -> Iterator[T]:
+    def points_in_bbox(self, bbox: AbstractBoundingBox) -> Iterator[T]:
         """Yield all stored points inside `bbox`.
 
         The query includes points at the boundary. The method validates all
@@ -383,11 +398,16 @@ class RTree(Generic[T]):
         return average_exclusive_outliers(distances, spread)
 
 
-def _validate_points(points: Iterable[T]) -> tuple[list[T], bool]:
+def _validate_points(
+    points: Iterable[T] | np.ndarray,
+) -> tuple[list[T], bool]:
     if isinstance(points, np.ndarray):
         if points.ndim != 2:
-            as_vec2_list(points, "points")  # raises ValueError
-        if points.shape[1] == 2:
+            raise ValueError("points must be a 2D array")
+        columns = points.shape[1]
+        if columns < 2:
+            raise ValueError("points must have at least 2 columns")
+        if columns == 2:
             return cast(list[T], as_vec2_list(points, "points")), True
         return cast(list[T], as_vec3_list(points, "points")), False
 
@@ -503,6 +523,11 @@ def box_split(points: list[T], max_size: int) -> Sequence[Node[T]]:
 def is_sphere_intersecting_bbox(
     centroid: Vec3, radius: float, center: Vec3, size: Vec3
 ) -> bool:
+    """Legacy sphere-bounding-box test retained for import compatibility.
+
+    (internal API) The RTree implementation uses the extent-based helper
+    ``_sphere_may_intersect_bbox()`` instead.
+    """
     distance = centroid - center
     intersection_distance = size * 0.5 + Vec3(radius, radius, radius)
     # non-intersection is more often likely:
@@ -539,6 +564,11 @@ def _distance_to_bbox_center(point: T, bbox: BoundingBox) -> float:
 
 
 def grow_box(box: BoundingBox, dist: float) -> BoundingBox:
+    """Legacy bounding-box growth helper retained for import compatibility.
+
+    (internal API) The RTree implementation uses the extent-based helper
+    ``_bbox_expanded_contains()`` instead.
+    """
     bbox = box.copy()
     bbox.grow(dist)
     return bbox

@@ -214,13 +214,27 @@ class TestValidation:
         assert all(isinstance(point, Vec3) for point in points3d)
         assert tree3d.contains(Vec3(1, 2, 3))
 
+        tree4col = RTree(np.array([[0.0, 0.0, 1.0, 99.0], [1.0, 2.0, 3.0, -5.0]]))
+        points4col = list(tree4col)
+        assert all(isinstance(point, Vec3) for point in points4col)
+        assert points4col[0].isclose(Vec3(0, 0, 1))
+        assert points4col[1].isclose(Vec3(1, 2, 3))
+
     def test_rejects_invalid_numpy_arrays(self):
         with pytest.raises(TypeError):
             RTree(np.array([["a", "b"]]))
         with pytest.raises(ValueError):
             RTree(np.array([1.0, 2.0]))
         with pytest.raises(ValueError):
+            RTree(np.array(["a", "b"]))
+        with pytest.raises(ValueError):
             RTree(np.array([[1.0], [2.0]]))
+        with pytest.raises(ValueError):
+            RTree(np.empty((2, 0)))
+        with pytest.raises(ValueError):
+            RTree(np.empty((0, 2)))
+        with pytest.raises(ValueError):
+            RTree(np.empty((0, 3)))
         with pytest.raises(ValueError):
             RTree(np.array([[0.0, 0.0], [math.nan, 1.0]]))
 
@@ -240,6 +254,35 @@ class TestValidation:
         assert tree2d.contains((1, 2)) is True  # type: ignore[arg-type]
         tree3d = RTree([Vec3(1, 2, 3)])
         assert tree3d.contains((1, 2, 3)) is True  # type: ignore[arg-type]
+
+        # A 2D tree ignores the query z-axis.
+        assert tree2d.contains(Vec3(1, 2, 99)) is True  # type: ignore[arg-type]
+        nearest, distance = tree2d.nearest_neighbor(  # type: ignore[arg-type]
+            Vec3(1, 2, 99)
+        )
+        assert nearest.isclose(Vec2(1, 2))
+        assert distance == pytest.approx(0.0)
+        found = list(tree2d.points_in_sphere(Vec3(1, 2, 99), 0.0))  # type: ignore[arg-type]
+        assert len(found) == 1
+
+        # A 3D tree pads a missing query z-axis with 0.0.
+        tree3d_zero = RTree([Vec3(1, 2, 0), Vec3(1, 2, 3)])
+        assert tree3d_zero.contains(Vec2(1, 2)) is True  # type: ignore[arg-type]
+        assert tree3d.contains(Vec2(1, 2)) is False  # type: ignore[arg-type]
+        nearest, distance = tree3d.nearest_neighbor(  # type: ignore[arg-type]
+            Vec2(1, 2)
+        )
+        assert nearest.isclose(Vec3(1, 2, 3))
+        assert distance == pytest.approx(3.0)
+        found = list(tree3d_zero.points_in_sphere(Vec2(1, 2), 0.0))  # type: ignore[arg-type]
+        assert len(found) == 1
+        assert found[0].isclose(Vec3(1, 2, 0))
+
+    def test_generator_input_validation(self):
+        tree = RTree(Vec3(x, 0, 0) for x in range(10))
+        assert len(tree) == 10
+        with pytest.raises(ValueError):
+            RTree(Vec3(x, 0, 0) for x in (0.0, math.nan))
 
     def test_sphere_validation_is_eager(self):
         tree = RTree([Vec3(0, 0, 0)])
@@ -349,8 +392,31 @@ def test_far_from_origin_spherical_envelope():
 def test_points_in_bbox_with_2d_bbox():
     tree = RTree([Vec2(x, 0) for x in range(10)], max_node_size=3)
     bbox = BoundingBox2d([(2, -1), (4, 1)])
-    points = list(tree.points_in_bbox(bbox))  # type: ignore[arg-type]
+    points = list(tree.points_in_bbox(bbox))
     assert [int(p.x) for p in points] == [2, 3, 4]
+
+
+def test_points_in_bbox_with_2d_bbox_in_3d_tree():
+    tree = RTree([Vec3(0, 0, 10), Vec3(1, 1, 20), Vec3(5, 5, 30)], max_node_size=2)
+    bbox = BoundingBox2d([(-1, -1), (2, 2)])
+    points = list(tree.points_in_bbox(bbox))
+    assert len(points) == 2
+    assert {int(point.z) for point in points} == {10, 20}
+
+
+def test_nearest_neighbor_with_duplicates_and_ties():
+    point = Vec3(1, 2, 3)
+    tree = RTree([point, point])
+    nearest, distance = tree.nearest_neighbor(Vec3(0, 0, 0))
+    assert nearest is point
+    assert distance == pytest.approx(math.sqrt(14.0))
+
+    p0 = Vec3(-1, 0, 0)
+    p1 = Vec3(1, 0, 0)
+    tree = RTree([p0, p1], max_node_size=2)
+    nearest, distance = tree.nearest_neighbor(Vec3(0, 0, 0))
+    assert nearest is p0 or nearest is p1
+    assert distance == pytest.approx(1.0)
 
 
 def test_nearest_neighbor_distances():
