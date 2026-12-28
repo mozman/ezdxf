@@ -1,4 +1,4 @@
-#  Copyright (c) 2023, Manfred Moitzi
+#  Copyright (c) 2023-2026, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
 from typing import Iterable, Optional, Iterator, Sequence
@@ -19,7 +19,14 @@ from ezdxf.math import (
     BoundingBox2d,
     BoundingBox,
 )
-from ezdxf.math.typesafe_vectors import as_vec2, as_vec2_array
+from ezdxf.math.typesafe import as_float, as_int
+from ezdxf.math.typesafe_vectors import (
+    as_vec2,
+    as_vec2_array,
+    as_vec2_list,
+    as_vec3_array,
+    as_vec3_list,
+)
 from ezdxf.path import (
     Path,
     Command,
@@ -65,58 +72,82 @@ class EmptyShapeError(NumpyShapesException):
 
 CommandNumpyType: TypeAlias = np.int8
 VertexNumpyType: TypeAlias = np.float64
-EMPTY_SHAPE = np.array([], dtype=VertexNumpyType)
-NO_COMMANDS = np.array([], dtype=CommandNumpyType)
 
 
 class NumpyShape2d(abc.ABC):
-    """This is an optimization to store many 2D paths and polylines in a compact way
-    without sacrificing basic functions like transformation and bounding box calculation.
+    """Base class for compact 2D paths and polylines stored in NumPy arrays.
+
+    The class provides vertex access, transformation and bounding box
+    calculation for many 2D paths and polylines.
     """
 
-    _vertices: npt.NDArray[VertexNumpyType] = EMPTY_SHAPE
+    _vertices: npt.NDArray[VertexNumpyType]
 
     def extents(self) -> tuple[Vec2, Vec2]:
-        """Returns the extents of the bounding box as tuple (extmin, extmax)."""
+        """Return the extents of the bounding box as a tuple (extmin, extmax).
+
+        Raises:
+            EmptyShapeError: if the shape has no vertices
+
+        """
         v = self._vertices
         if len(v) > 0:
             return Vec2(v.min(0)), Vec2(v.max(0))
-        else:
-            raise EmptyShapeError("empty shape has no extends")
+        raise EmptyShapeError("empty shape has no extends")
 
     @abc.abstractmethod
     def clone(self) -> Self: ...
 
     def np_vertices(self) -> npt.NDArray[VertexNumpyType]:
+        """Return the internal vertex array."""
         return self._vertices
 
     def transform_inplace(self, m: Matrix44) -> None:
-        """Transforms the vertices of the shape inplace."""
+        """Transform the shape vertices in place.
+
+        Args:
+            m: :class:`Matrix44` transformation matrix
+
+        """
         v = self._vertices
         if len(v) == 0:
             return
         m.transform_array_inplace(v, 2)
 
     def vertices(self) -> list[Vec2]:
-        """Returns the shape vertices as list of :class:`Vec2`
-        e.g. [Vec2(1, 2), Vec2(3, 4), ...]
+        """Return the shape vertices as a list of :class:`Vec2` objects.
+
+        The result is a list of :class:`Vec2` objects, for example
+        ``[Vec2(1, 2), Vec2(3, 4), ...]``.
+
         """
         return [Vec2(v) for v in self._vertices]
 
     def to_tuples(self) -> list[tuple[float, float]]:
-        """Returns the shape vertices as list of 2-tuples
-        e.g. [(1, 2), (3, 4), ...]
+        """Return the shape vertices as a list of 2-tuples.
+
+        The result is a list of 2-tuples, for example
+        ``[(1, 2), (3, 4), ...]``.
+
         """
-        return [tuple(v) for v in self._vertices]
+        return [(float(v[0]), float(v[1])) for v in self._vertices]
 
     def to_list(self) -> list[list[float]]:
-        """Returns the shape vertices as list of lists
-        e.g. [[1, 2], [3, 4], ...]
+        """Return the shape vertices as a list of lists.
+
+        The result is a list of lists, for example
+        ``[[1, 2], [3, 4], ...]``.
+
         """
         return self._vertices.tolist()  # type: ignore
 
     def bbox(self) -> BoundingBox2d:
-        """Returns the bounding box of all vertices."""
+        """Return the bounding box of all vertices.
+
+        Raises:
+            EmptyShapeError: if the shape has no vertices
+
+        """
         return BoundingBox2d(self.extents())
 
 
@@ -197,6 +228,7 @@ class NumpyPoints2d(NumpyShape2d):
         self._vertices = storage[:end]
 
     def clone(self) -> Self:
+        """Return a copy of the point set."""
         clone = self.__class__(None)
         clone._vertices = self._vertices.copy()
         clone._storage = clone._vertices
@@ -205,24 +237,32 @@ class NumpyPoints2d(NumpyShape2d):
     __copy__ = clone
 
     def __len__(self) -> int:
+        """Return the number of points."""
         return len(self._vertices)
 
 
 class NumpyPath2d(NumpyShape2d):
-    """Represents a 2D path, the path control vertices and commands are stored as ndarray.
+    """Represent a 2D path with control vertices and commands stored in NumPy
+    arrays.
 
-    This class cannot build paths from scratch and is therefore not a drop-in replacement
-    for the :class:`ezdxf.path.Path` class. Operations like transform and reverse are
-    done inplace to utilize the `numpy` capabilities. This behavior is different from the
-    :class:`ezdxf.path.Path` class!!!
+    This class cannot build paths from scratch. It is not a drop-in replacement
+    for the :class:`ezdxf.path.Path` class. Operations like transformation and
+    reversal work in place to use the NumPy capabilities. This behavior differs
+    from the :class:`ezdxf.path.Path` class.
 
-    Construct new paths by the :class:`Path` class and convert them to
-    :class:`NumpyPath2d` instances::
+    Construct new paths with the :class:`Path` class and convert them to
+    :class:`NumpyPath2d` objects::
 
         path = Path((0, 0))
         path.line_to((50, 70))
         ...
         path2d = NumpyPath2d(path)
+
+    Args:
+        path: :class:`Path` object or ``None`` for an empty path
+
+    Raises:
+        ValueError: if a control vertex has non-finite coordinates
 
     """
 
@@ -230,8 +270,8 @@ class NumpyPath2d(NumpyShape2d):
 
     def __init__(self, path: Optional[Path]) -> None:
         if path is None:
-            self._vertices = EMPTY_SHAPE
-            self._commands = NO_COMMANDS
+            self._vertices = np.empty((0, 2), dtype=VertexNumpyType)
+            self._commands = np.empty((0,), dtype=CommandNumpyType)
             return
         # (v.x, v.y) is 4x faster than Vec2(v), see profiling/numpy_array_setup.py
         vertices = [(v.x, v.y) for v in path.control_vertices()]
@@ -240,26 +280,44 @@ class NumpyPath2d(NumpyShape2d):
                 vertices = [Vec2(path.start)]
             except IndexError:
                 vertices = []
-        self._vertices = np.array(vertices, dtype=VertexNumpyType)
+        if vertices:
+            self._vertices = np.array(vertices, dtype=VertexNumpyType)
+            if not np.isfinite(self._vertices).all():
+                raise ValueError("vertices must have finite coordinates")
+        else:
+            self._vertices = np.empty((0, 2), dtype=VertexNumpyType)
         self._commands = np.array(path.command_codes(), dtype=CommandNumpyType)
 
     def __len__(self) -> int:
+        """Return the number of path commands."""
         return len(self._commands)
 
     @property
     def start(self) -> Vec2:
-        """Returns the start point as :class:`~ezdxf.math.Vec2` instance."""
+        """Return the start point as :class:`~ezdxf.math.Vec2` object.
+
+        Raises:
+            IndexError: if the path has no vertices
+
+        """
         return Vec2(self._vertices[0])
 
     @property
     def end(self) -> Vec2:
-        """Returns the end point as :class:`~ezdxf.math.Vec2` instance."""
+        """Return the end point as :class:`~ezdxf.math.Vec2` object.
+
+        Raises:
+            IndexError: if the path has no vertices
+
+        """
         return Vec2(self._vertices[-1])
 
     def control_vertices(self) -> list[Vec2]:
+        """Return the control vertices as a list of :class:`Vec2` objects."""
         return [Vec2(v) for v in self._vertices]
 
     def clone(self) -> Self:
+        """Return a copy of the path."""
         clone = self.__class__(None)
         clone._commands = self._commands.copy()
         clone._vertices = self._vertices.copy()
@@ -268,10 +326,11 @@ class NumpyPath2d(NumpyShape2d):
     __copy__ = clone
 
     def command_codes(self) -> list[int]:
-        """Internal API."""
+        """Return the command codes as a list of integers (internal API)."""
         return list(self._commands)
 
     def commands(self) -> Iterator[PathElement]:
+        """Yield the path elements as :class:`PathElement` objects."""
         vertices = self.vertices()
         index = 1
         for cmd in self._commands:
@@ -291,7 +350,7 @@ class NumpyPath2d(NumpyShape2d):
                 index += 1
 
     def to_path(self) -> Path:
-        """Returns a new :class:`ezdxf.path.Path` instance."""
+        """Return a new :class:`ezdxf.path.Path` instance."""
         vertices = [Vec3(v) for v in self._vertices]
         commands = [Command(c) for c in self._commands]
         return Path.from_vertices_and_commands(vertices, commands)
@@ -300,57 +359,75 @@ class NumpyPath2d(NumpyShape2d):
     def from_vertices(
         cls, vertices: Iterable[Vec2 | Vec3], close: bool = False
     ) -> Self:
+        """Return a new path from `vertices` connected by line segments.
+
+        Args:
+            vertices: iterable of :class:`Vec2` or :class:`Vec3` compatible
+                objects
+            close: ``True`` to add a closing line segment when the start and
+                end points are not equal
+
+        Returns:
+            new :class:`NumpyPath2d` object
+
+        Raises:
+            TypeError: if a vertex is not a point compatible object, or a
+                NumPy array does not contain real numbers
+            ValueError: if a vertex has non-finite coordinates or cannot be
+                represented as a finite float, or a NumPy array is not a 2D
+                array with at least 2 columns
+
+        """
         new_path = cls(None)
-        vertices = list(vertices)
-        if len(vertices) == 0:
+        points = as_vec2_list(vertices, "vertices")
+        if len(points) == 0:
             return new_path
-        if close and not vertices[0].isclose(vertices[-1]):
-            vertices.append(vertices[0])
+        if close and not points[0].isclose(points[-1]):
+            points.append(points[0])
         # (v.x, v.y) is 4x faster than Vec2(v), see profiling/numpy_array_setup.py
-        points = [(v.x, v.y) for v in vertices]
-        new_path._vertices = np.array(points, dtype=VertexNumpyType)
+        rows = [(v.x, v.y) for v in points]
+        new_path._vertices = np.array(rows, dtype=VertexNumpyType)
         new_path._commands = np.full(
-            len(points) - 1, fill_value=CMD_LINE_TO, dtype=CommandNumpyType
+            len(rows) - 1, fill_value=CMD_LINE_TO, dtype=CommandNumpyType
         )
         return new_path
 
     @property
     def has_sub_paths(self) -> bool:
-        """Returns ``True`` if the path is a :term:`Multi-Path` object that
+        """Return ``True`` if the path is a :term:`Multi-Path` object that
         contains multiple sub-paths.
-
         """
         return CMD_MOVE_TO in self._commands
 
     @property
     def is_closed(self) -> bool:
-        """Returns ``True`` if the start point is close to the end point."""
+        """Return ``True`` if the start point is close to the end point."""
         if len(self._vertices) > 1:
             return self.start.isclose(self.end)
         return False
 
     @property
     def has_lines(self) -> bool:
-        """Returns ``True`` if the path has any line segments."""
+        """Return ``True`` if the path has any line segments."""
         return CMD_LINE_TO in self._commands
 
     @property
     def has_curves(self) -> bool:
-        """Returns ``True`` if the path has any curve segments."""
+        """Return ``True`` if the path has any curve segments."""
         return CMD_CURVE3_TO in self._commands or CMD_CURVE4_TO in self._commands
 
     def sub_paths(self) -> list[Self]:
-        """Yield all sub-paths as :term:`Single-Path` objects.
+        """Return all sub-paths as a list of :term:`Single-Path` objects.
 
-        It's safe to call :meth:`sub_paths` on any path-type:
+        It is safe to call :meth:`sub_paths` on any path type:
         :term:`Single-Path`, :term:`Multi-Path` and :term:`Empty-Path`.
 
         """
 
         def append_sub_path() -> None:
             s: Self = self.__class__(None)
-            s._vertices = vertices[vtx_start_index : vtx_index + 1]  # .copy() ?
-            s._commands = commands[cmd_start_index:cmd_index]  # .copy() ?
+            s._vertices = vertices[vtx_start_index : vtx_index + 1].copy()
+            s._commands = commands[cmd_start_index:cmd_index].copy()
             sub_paths.append(s)
 
         commands = self._commands
@@ -385,10 +462,11 @@ class NumpyPath2d(NumpyShape2d):
         return sub_paths
 
     def has_clockwise_orientation(self) -> bool:
-        """Returns ``True`` if 2D path has clockwise orientation.
+        """Return ``True`` if the 2D path has clockwise orientation.
 
         Raises:
             TypeError: can't detect orientation of a :term:`Multi-Path` object
+            ValueError: if the path has fewer than 3 vertices
 
         """
         if self.has_sub_paths:
@@ -399,7 +477,12 @@ class NumpyPath2d(NumpyShape2d):
             return np_support.has_clockwise_orientation(self._vertices)
 
     def reverse(self) -> Self:
-        """Reverse path orientation inplace."""
+        """Reverse the path orientation in place.
+
+        Returns:
+            the path itself
+
+        """
         commands = self._commands
         if not len(self._commands):
             return self
@@ -416,10 +499,14 @@ class NumpyPath2d(NumpyShape2d):
         return self
 
     def clockwise(self) -> Self:
-        """Apply clockwise orientation inplace.
+        """Apply clockwise orientation in place.
+
+        Returns:
+            the path itself
 
         Raises:
             TypeError: can't detect orientation of a :term:`Multi-Path` object
+            ValueError: if the path has fewer than 3 vertices
 
         """
         if not self.has_clockwise_orientation():
@@ -427,10 +514,14 @@ class NumpyPath2d(NumpyShape2d):
         return self
 
     def counter_clockwise(self) -> Self:
-        """Apply counter-clockwise orientation inplace.
+        """Apply counter-clockwise orientation in place.
+
+        Returns:
+            the path itself
 
         Raises:
             TypeError: can't detect orientation of a :term:`Multi-Path` object
+            ValueError: if the path has fewer than 3 vertices
 
         """
 
@@ -439,7 +530,32 @@ class NumpyPath2d(NumpyShape2d):
         return self
 
     def flattening(self, distance: float, segments: int = 4) -> Iterator[Vec2]:
-        """Flatten path to vertices as :class:`Vec2` instances."""
+        """Flatten the path to vertices as :class:`Vec2` objects.
+
+        The method validates all arguments before it yields the first vertex.
+
+        Args:
+            distance: maximum distance from the curve midpoint to the chord
+                midpoint, must be a positive finite number
+            segments: minimum segment count per Bézier curve, must be an
+                integer greater than or equal to 1
+
+        Yields:
+            :class:`Vec2` vertices along the flattened path
+
+        Raises:
+            TypeError: if `distance` is not a real number or `segments` is not
+                an integer
+            ValueError: if `distance` is not positive and finite, `segments`
+                is less than 1, or a command is invalid
+
+        """
+        distance = as_float(distance, "distance")
+        if distance <= 0.0:
+            raise ValueError("distance must be a positive finite number")
+        segments = as_int(segments, "segments")
+        if segments < 1:
+            raise ValueError("segments must be >= 1")
         if not len(self._commands):
             return
 
@@ -481,25 +597,31 @@ class NumpyPath2d(NumpyShape2d):
     # Concatenation of NumpyPath2d objects is faster than extending Path objects
 
     def extend(self, paths: Sequence[NumpyPath2d]) -> None:
-        """Extend an existing path by appending additional paths. The paths are
-        connected by MOVE_TO commands if the end- and start point of sequential paths
-        are not coincident (multi-path).
+        """Extend the path by appending `paths`.
+
+        The method connects sequential paths with a ``MOVE_TO`` command when the
+        end point and start point are not coincident (multi-path). Empty paths
+        without commands are ignored.
+
+        Args:
+            paths: sequence of :class:`NumpyPath2d` objects to append
+
         """
-        if not len(paths):
+        non_empty_paths = [path for path in paths if len(path._commands) > 0]
+        if not non_empty_paths:
             return
         if not len(self._commands):
-            first = paths[0]
-            paths = paths[1:]
+            first = non_empty_paths[0]
+            paths = non_empty_paths[1:]
         else:
             first = self
+            paths = non_empty_paths
 
         vertices: list[np.ndarray] = [first._vertices]
         commands: list[np.ndarray] = [first._commands]
         end: Vec2 = first.end
 
         for next_path in paths:
-            if len(next_path._commands) == 0:
-                continue
             if not end.isclose(next_path.start):
                 commands.append(np.array((CMD_MOVE_TO,), dtype=CommandNumpyType))
                 vertices.append(next_path._vertices)
@@ -512,9 +634,17 @@ class NumpyPath2d(NumpyShape2d):
 
     @staticmethod
     def concatenate(paths: Sequence[NumpyPath2d]) -> NumpyPath2d:
-        """Returns a new path of concatenated paths. The paths are connected by
-        MOVE_TO commands if the end- and start point of sequential paths are not
-        coincident (multi-path).
+        """Return a new path of concatenated paths.
+
+        The function connects sequential paths with a ``MOVE_TO`` command when
+        the end point and start point are not coincident (multi-path).
+
+        Args:
+            paths: sequence of :class:`NumpyPath2d` objects to concatenate
+
+        Returns:
+            new :class:`NumpyPath2d` object
+
         """
 
         if not paths:
@@ -524,16 +654,41 @@ class NumpyPath2d(NumpyShape2d):
         return first
 
 
+def _validated_paths(paths: Iterable[NumpyPath2d]) -> list[NumpyPath2d]:
+    result: list[NumpyPath2d] = []
+    for path in paths:
+        if not isinstance(path, NumpyPath2d):
+            raise TypeError(
+                "paths must contain NumpyPath2d objects, " f"got {type(path).__name__}"
+            )
+        if len(path._commands) > 0:
+            result.append(path)
+    if not result:
+        raise ValueError("one or more paths required")
+    return result
+
+
 def to_qpainter_path(paths: Iterable[NumpyPath2d]):
-    """Convert the given `paths` into a single :class:`QPainterPath`."""
+    """Convert `paths` into a single :class:`QPainterPath`.
+
+    The function skips empty paths without commands.
+
+    Args:
+        paths: iterable of :class:`NumpyPath2d` objects
+
+    Returns:
+        a :class:`QPainterPath` object
+
+    Raises:
+        TypeError: if an item is not a :class:`NumpyPath2d` object
+        ValueError: if no path with commands is available
+
+    """
     from ezdxf.addons.xqt import QPainterPath, QPointF
 
-    paths = list(paths)
-    if len(paths) == 0:
-        raise ValueError("one or more paths required")
-
+    _paths = _validated_paths(paths)
     qpath = QPainterPath()
-    for path in paths:
+    for path in _paths:
         points = [QPointF(v.x, v.y) for v in path.vertices()]
         qpath.moveTo(points[0])
         index = 1
@@ -569,25 +724,36 @@ MPL_CODES = [
 
 
 def to_matplotlib_path(paths: Iterable[NumpyPath2d], *, detect_holes=False):
-    """Convert the given `paths` into a single :class:`matplotlib.path.Path`.
+    """Convert `paths` into a single :class:`matplotlib.path.Path`.
 
-    Matplotlib requires counter-clockwise oriented outside paths and clockwise oriented
-    holes. Set the `detect_holes` argument to ``True`` if this path orientation is not
-    yet satisfied.
+    The function skips empty paths without commands. Matplotlib requires
+    counter-clockwise oriented outside paths and clockwise oriented holes.
+    Set `detect_holes` to ``True`` if this path orientation is not satisfied.
+
+    Args:
+        paths: iterable of :class:`NumpyPath2d` objects
+        detect_holes: ``True`` to orient outside paths counter-clockwise and
+            holes clockwise
+
+    Returns:
+        a :class:`matplotlib.path.Path` object
+
+    Raises:
+        TypeError: if an item is not a :class:`NumpyPath2d` object
+        ValueError: if no path with commands is available, or matplotlib
+            rejects the path data
+
     """
     from matplotlib.path import Path
 
-    paths = list(paths)
-    if len(paths) == 0:
-        raise ValueError("one or more paths required")
-
+    _paths = _validated_paths(paths)
     if detect_holes:
         # path orientation for holes is important, see #939
-        paths = orient_paths(paths)
+        _paths = orient_paths(_paths)
 
     vertices: list[np.ndarray] = []
     codes: list[int] = []
-    for path in paths:
+    for path in _paths:
         vertices.append(path.np_vertices())
         codes.append(MPL_MOVETO)
         for cmd in path.command_codes():
@@ -596,10 +762,21 @@ def to_matplotlib_path(paths: Iterable[NumpyPath2d], *, detect_holes=False):
     try:
         return Path(points, codes)
     except Exception as e:
-        raise ValueError(f"matplotlib.path.Path({str(points)}, {str(codes)}): {str(e)}")
+        raise ValueError(f"matplotlib.path.Path creation failed: {e}") from None
 
 
 def single_paths(paths: Iterable[NumpyPath2d]) -> list[NumpyPath2d]:
+    """Return all sub-paths of `paths` as a flat list.
+
+    Empty paths without commands are ignored.
+
+    Args:
+        paths: iterable of :class:`NumpyPath2d` objects
+
+    Returns:
+        list of :term:`Single-Path` objects
+
+    """
     single_paths_: list[NumpyPath2d] = []
     for p in paths:
         sub_paths = p.sub_paths()
@@ -609,13 +786,23 @@ def single_paths(paths: Iterable[NumpyPath2d]) -> list[NumpyPath2d]:
 
 
 def orient_paths(paths: list[NumpyPath2d]) -> list[NumpyPath2d]:
-    """Returns a new list of paths, with outer paths oriented counter-clockwise and
-    holes oriented clockwise.
+    """Return a new list of paths with counter-clockwise outer paths and
+    clockwise holes.
+
+    The function does not modify the input paths.
+
+    Args:
+        paths: list of :class:`NumpyPath2d` objects
+
+    Returns:
+        new list of oriented :class:`NumpyPath2d` objects
+
     """
     sub_paths: list[NumpyPath2d] = single_paths(paths)
     if len(sub_paths) < 2:
-        return paths
+        return [path.clone() for path in paths]
 
+    sub_paths = [path.clone() for path in sub_paths]
     polygons = nesting.make_polygon_structure(sub_paths)
     outer_paths: list[NumpyPath2d]
     holes: list[NumpyPath2d]
@@ -630,52 +817,101 @@ def orient_paths(paths: list[NumpyPath2d]) -> list[NumpyPath2d]:
 
 
 class NumpyShape3d(abc.ABC):
-    """This is an optimization to store many 3D paths and polylines in a compact way
-    without sacrificing basic functions like transformation and bounding box calculation.
+    """Base class for compact 3D paths and polylines stored in NumPy arrays.
+
+    The class provides vertex access, transformation and bounding box
+    calculation for many 3D paths and polylines.
     """
 
-    _vertices: npt.NDArray[VertexNumpyType] = EMPTY_SHAPE
+    _vertices: npt.NDArray[VertexNumpyType]
 
     def extents(self) -> tuple[Vec3, Vec3]:
-        """Returns the extents of the bounding box as tuple (extmin, extmax)."""
+        """Return the extents of the bounding box as a tuple (extmin, extmax).
+
+        Raises:
+            EmptyShapeError: if the shape has no vertices
+
+        """
         v = self._vertices
         if len(v) > 0:
             return Vec3(v.min(0)), Vec3(v.max(0))
-        else:
-            raise EmptyShapeError("empty shape has no extends")
+        raise EmptyShapeError("empty shape has no extends")
 
     @abc.abstractmethod
     def clone(self) -> Self: ...
 
     def np_vertices(self) -> npt.NDArray[VertexNumpyType]:
+        """Return the internal vertex array."""
         return self._vertices
 
     def transform_inplace(self, m: Matrix44) -> None:
-        """Transforms the vertices of the shape inplace."""
+        """Transform the shape vertices in place.
+
+        Args:
+            m: :class:`Matrix44` transformation matrix
+
+        """
         v = self._vertices
         if len(v) == 0:
             return
         m.transform_array_inplace(v, 3)
 
     def vertices(self) -> list[Vec3]:
-        """Returns the shape vertices as list of :class:`Vec3`."""
+        """Return the shape vertices as a list of :class:`Vec3` objects."""
         return [Vec3(v) for v in self._vertices]
 
     def bbox(self) -> BoundingBox:
-        """Returns the bounding box of all vertices."""
+        """Return the bounding box of all vertices.
+
+        Raises:
+            EmptyShapeError: if the shape has no vertices
+
+        """
         return BoundingBox(self.extents())
 
 
 class NumpyPoints3d(NumpyShape3d):
-    """Represents an array of 3D points stored as a ndarray."""
+    """Represent an array of 3D points stored in a NumPy array.
+
+    Empty point sets use a ``float64`` array with shape ``(0, 3)``.
+
+    Args:
+        points: iterable of :class:`Vec2` or :class:`Vec3` compatible
+            objects, a 2D NumPy array with at least 2 columns, or ``None`` for
+            an empty point set
+
+    Raises:
+        TypeError: if a point is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array is not a
+            2D array with at least 2 columns
+
+    """
 
     def __init__(self, points: Optional[Iterable[UVec]]) -> None:
-        if points:
+        if points is None:
+            self._vertices = np.empty((0, 3), dtype=VertexNumpyType)
+            return
+        if isinstance(points, np.ndarray):
+            array = as_vec3_array(points, "points")
             self._vertices = np.array(
-                [Vec3(v).xyz for v in points], dtype=VertexNumpyType
+                array, dtype=VertexNumpyType, order="C", copy=True
             )
+            return
+        points_list = as_vec3_list(points, "points")
+        if points_list:
+            array = np.array(
+                [(point.x, point.y, point.z) for point in points_list],
+                dtype=VertexNumpyType,
+            )
+            if not np.isfinite(array).all():
+                raise ValueError("points must have finite coordinates")
+            self._vertices = array
+        else:
+            self._vertices = np.empty((0, 3), dtype=VertexNumpyType)
 
     def clone(self) -> Self:
+        """Return a copy of the point set."""
         clone = self.__class__(None)
         clone._vertices = self._vertices.copy()
         return clone
@@ -683,4 +919,5 @@ class NumpyPoints3d(NumpyShape3d):
     __copy__ = clone
 
     def __len__(self) -> int:
+        """Return the number of points."""
         return len(self._vertices)

@@ -166,6 +166,7 @@
 	- CHANGE: `ezdxf.math.intersect_polylines_2d()` and `intersect_polylines_3d()` validate points and tolerances, apply tolerances consistently to segment inclusion and duplicate removal, compute segment intersections in local coordinates, and skip zero-length segments
 	- CHANGE: `ezdxf.math.Shape2d` validates vertices, transform arguments and indices, keeps rotation precision around a center at large coordinates, normalizes empty storage to shape `(0, 2)`, and avoids repeated array rebuilds during append
 	- CHANGE: `ezdxf.npshapes.NumpyPoints2d` validates NumPy array and point inputs and normalizes empty storage to shape `(0, 2)`
+	- CHANGE: `ezdxf.npshapes.NumpyPoints3d`, `NumpyPath2d` and the path converters validate coordinates and arguments, normalize empty storage to shape `(0, 3)` and `(0, 2)`, avoid shared sub-path storage, clone paths in `orient_paths()`, skip empty paths, and shorten matplotlib error messages
 	- BUGFIX: `Matrix44.transform_array_inplace()` no longer emits overflow warnings in the pure-Python fallback
 	- BUGFIX: Fix filled text glyph rendering in the Matplotlib backend
 		- {{pr 1601}}

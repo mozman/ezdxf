@@ -6,10 +6,18 @@ import math
 import numpy as np
 import pytest
 
+from ezdxf import npshapes
 from ezdxf.npshapes import NumpyPoints2d, NumpyPath2d, NumpyPoints3d
 from ezdxf.math import Matrix44, BoundingBox2d, close_vectors, Vec2, Vec3
 from ezdxf.path import Command, from_vertices, Path
 from ezdxf.render import forms
+
+
+@pytest.fixture(params=["default", "pure-python"])
+def orientation_backend(request, monkeypatch):
+    if request.param == "pure-python":
+        monkeypatch.setattr(npshapes, "np_support", None)
+    return request.param
 
 
 class TestNumpyPoints2d:
@@ -42,6 +50,8 @@ class TestNumpyPoints2d:
         assert len(vertices) == len(points)
         assert isinstance(vertices[0], tuple)
         assert len(vertices[0]) == 2
+        assert type(vertices[0][0]) is float
+        assert type(vertices[0][1]) is float
 
     def test_to_list(self, points):
         pl = NumpyPoints2d(points)
@@ -157,6 +167,95 @@ class TestNumpyPoints3d:
         pl.transform_inplace(m)
         assert all(v0.isclose(v1) for v0, v1 in zip(pl.vertices(), t_pts))
 
+    @pytest.mark.parametrize(
+        "points", [None, [], (), np.empty((0, 3)), np.empty((0, 2))]
+    )
+    def test_empty_points_use_3d_storage(self, points):
+        pl = NumpyPoints3d(points)
+        assert len(pl) == 0
+        array = pl.np_vertices()
+        assert array.shape == (0, 3)
+        assert array.dtype == np.float64
+
+    def test_empty_instances_do_not_share_storage(self):
+        first = NumpyPoints3d(None)
+        second = NumpyPoints3d([])
+        assert first.np_vertices() is not second.np_vertices()
+
+    def test_clone_empty_points_uses_3d_storage(self):
+        pl = NumpyPoints3d(None)
+        clone = pl.clone()
+        assert clone.np_vertices().shape == (0, 3)
+        assert clone.np_vertices() is not pl.np_vertices()
+
+    def test_accepts_ndarray_with_multiple_rows(self):
+        data = np.array([(1, 2, 3, 9), (7, 4, 8, 8)], dtype=np.float64)
+        pl = NumpyPoints3d(data)
+        assert pl.vertices() == Vec3.list([(1, 2, 3), (7, 4, 8)])
+        data[0, 0] = 99
+        assert pl.vertices()[0] == Vec3(1, 2, 3)
+
+    def test_accepts_2d_ndarray_with_two_columns(self):
+        data = np.array([(1, 2), (7, 4)], dtype=np.float64)
+        pl = NumpyPoints3d(data)
+        assert pl.vertices() == Vec3.list([(1, 2, 0), (7, 4, 0)])
+
+    def test_accepts_point_compatible_iterable(self):
+        pl = NumpyPoints3d([(1, 2, 3), Vec2(7, 4)])
+        assert pl.vertices() == Vec3.list([(1, 2, 3), (7, 4, 0)])
+
+    @pytest.mark.parametrize(
+        "array",
+        [
+            np.array([1.0, 2.0, 3.0]),
+            np.array([]),
+            np.empty((0,), dtype=np.float64),
+        ],
+    )
+    def test_rejects_1d_ndarray(self, array):
+        with pytest.raises(ValueError, match="^points must be a 2D array$"):
+            NumpyPoints3d(array)
+
+    @pytest.mark.parametrize(
+        "array",
+        [
+            np.array([[1.0], [2.0]]),
+            np.empty((0, 1), dtype=np.float64),
+        ],
+    )
+    def test_rejects_ndarray_with_one_column(self, array):
+        with pytest.raises(ValueError, match="^points must have at least 2 columns$"):
+            NumpyPoints3d(array)
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            np.array([["0", "0"], ["1", "0"]], dtype=object),
+            np.array([["0", "0"], ["1", "0"]], dtype="U4"),
+            np.array([(0, 0), (1, 0)], dtype=np.complex128),
+        ],
+    )
+    def test_rejects_ndarray_with_invalid_dtype(self, data):
+        with pytest.raises(TypeError, match="^points must contain real numbers$"):
+            NumpyPoints3d(data)
+
+    @pytest.mark.parametrize(
+        "points",
+        [
+            np.array([(math.nan, 0)]),
+            np.array([(0, math.inf)]),
+            [Vec3(math.nan, 0, 0)],
+            [Vec2(0, math.inf)],
+        ],
+    )
+    def test_rejects_non_finite_points(self, points):
+        with pytest.raises(ValueError, match="^points must have finite coordinates$"):
+            NumpyPoints3d(points)
+
+    def test_rejects_invalid_point_type(self):
+        with pytest.raises(TypeError):
+            NumpyPoints3d(["12"])
+
 
 class TestNumpyPath2d:
     @pytest.fixture
@@ -254,6 +353,54 @@ class TestNumpyPath2d:
         # and back
         assert p.to_path().start == (0, 0)  # default start point
 
+    def test_empty_path_uses_2d_storage(self):
+        assert NumpyPath2d(None).np_vertices().shape == (0, 2)
+        assert NumpyPath2d(Path()).np_vertices().shape == (1, 2)
+        assert NumpyPath2d(None).np_vertices().dtype == np.float64
+        assert NumpyPath2d(Path()).np_vertices().dtype == np.float64
+
+    def test_none_path_uses_2d_storage(self):
+        p = NumpyPath2d(None)
+        assert p.np_vertices().shape == (0, 2)
+        assert p.np_vertices().dtype == np.float64
+
+    @pytest.mark.parametrize("point", [(math.nan, 0), (0, math.inf)])
+    def test_rejects_non_finite_control_vertices(self, point):
+        p = Path((0, 0))
+        p.line_to(point)
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            NumpyPath2d(p)
+
+    def test_rejects_non_finite_start_point(self):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            NumpyPath2d(Path((math.nan, 0)))
+
+    def test_from_vertices_accepts_tuples(self):
+        p = NumpyPath2d.from_vertices([(0, 0), (10, 0), (10, 10)], close=True)
+        assert p.command_codes() == [1, 1, 1]
+        assert p.vertices() == Vec2.list([(0, 0), (10, 0), (10, 10), (0, 0)])
+
+    def test_from_vertices_empty_uses_2d_storage(self):
+        p = NumpyPath2d.from_vertices([])
+        assert len(p) == 0
+        assert p.np_vertices().shape == (0, 2)
+
+    @pytest.mark.parametrize(
+        "vertices",
+        [
+            [(math.nan, 0), (1, 0)],
+            [(0, math.inf), (1, 0)],
+            [Vec3(math.inf, 0, 0), (1, 0)],
+        ],
+    )
+    def test_from_vertices_rejects_non_finite_vertices(self, vertices):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            NumpyPath2d.from_vertices(vertices)
+
+    def test_from_vertices_rejects_invalid_point_type(self):
+        with pytest.raises(TypeError):
+            NumpyPath2d.from_vertices(["12"])
+
 
 @pytest.fixture
 def first():
@@ -297,6 +444,31 @@ class TestNumpyPath2dExtend:
         assert len(empty) == 1
         assert empty.start.isclose((10, 0))
         assert empty.end.isclose((20, 0))
+
+    def test_extend_skips_leading_empty_paths(self, second):
+        target = NumpyPath2d(None)
+        target.extend(
+            [
+                NumpyPath2d(None),
+                NumpyPath2d(Path(Vec2(7, 7))),
+                second,
+            ]
+        )
+        assert len(target) == 1
+        assert target.start.isclose((10, 0))
+        assert target.end.isclose((20, 0))
+
+    def test_extend_all_empty_paths_keeps_target(self, first):
+        first.extend([NumpyPath2d(None), NumpyPath2d(Path(Vec2(7, 7)))])
+        assert len(first) == 1
+        assert first.start.isclose((0, 0))
+        assert first.end.isclose((10, 0))
+
+    def test_extend_empty_path_by_empty_path_keeps_empty_storage(self):
+        empty = NumpyPath2d(None)
+        empty.extend([NumpyPath2d(None)])
+        assert len(empty) == 0
+        assert empty.np_vertices().shape == (0, 2)
 
     def test_extend_by_empty_path(self, first):
         first.extend([NumpyPath2d(None)])
@@ -450,6 +622,14 @@ class TestSubPaths:
         assert vertices[0].isclose((10, 0))
         assert vertices[1].isclose((0, 0))
 
+    def test_sub_paths_do_not_share_storage_with_parent(self, first, third):
+        multi_path = NumpyPath2d.concatenate([first, third])
+        sub_path = multi_path.sub_paths()[0]
+        sub_path.transform_inplace(Matrix44.translate(10, 0, 0))
+        assert multi_path.sub_paths()[0].vertices() == Vec2.list([(0, 0), (10, 0)])
+        sub_path.reverse()
+        assert multi_path.command_codes() == [1, 4, 1]
+
 
 def test_path_conversion_methods():
     source_path = from_vertices(forms.circle(32))
@@ -496,6 +676,60 @@ def test_flatten_path(p1):
     v1 = list(p1.flattening(0.01))
     v2 = list(p2.flattening(0.01))
     assert close_vectors(v1, v2)
+
+
+def _line_path2d():
+    path = Path()
+    path.line_to((10, 0))
+    return NumpyPath2d(path)
+
+
+def _curve_path2d():
+    path = Path((0, 0))
+    path.curve3_to((10, 0), (5, 3))
+    return NumpyPath2d(path)
+
+
+@pytest.mark.parametrize(
+    "path_factory",
+    [
+        pytest.param(lambda: NumpyPath2d(None), id="empty"),
+        pytest.param(_line_path2d, id="line"),
+        pytest.param(_curve_path2d, id="curve"),
+    ],
+)
+class TestFlatteningValidation:
+    @pytest.mark.parametrize("distance", [math.nan, math.inf, -math.inf])
+    def test_rejects_non_finite_distance_before_yield(self, path_factory, distance):
+        gen = path_factory().flattening(distance)
+        with pytest.raises(ValueError):
+            next(gen)
+
+    @pytest.mark.parametrize("distance", [0.0, -1.0])
+    def test_rejects_non_positive_distance_before_yield(self, path_factory, distance):
+        gen = path_factory().flattening(distance)
+        with pytest.raises(
+            ValueError, match="^distance must be a positive finite number$"
+        ):
+            next(gen)
+
+    @pytest.mark.parametrize("distance", ["1.0", None])
+    def test_rejects_invalid_distance_type_before_yield(self, path_factory, distance):
+        gen = path_factory().flattening(distance)
+        with pytest.raises(TypeError):
+            next(gen)
+
+    @pytest.mark.parametrize("segments", [-3, 0])
+    def test_rejects_invalid_segment_count_before_yield(self, path_factory, segments):
+        gen = path_factory().flattening(1.0, segments)
+        with pytest.raises(ValueError, match="^segments must be >= 1$"):
+            next(gen)
+
+    @pytest.mark.parametrize("segments", [1.5, "4", None])
+    def test_rejects_invalid_segment_type_before_yield(self, path_factory, segments):
+        gen = path_factory().flattening(1.0, segments)
+        with pytest.raises(TypeError, match="^segments must be an integer$"):
+            next(gen)
 
 
 class TestReversePath:
@@ -562,15 +796,15 @@ class TestReversePath:
         assert r.end == (0, 0, 0)
         assert r.has_sub_paths is False
 
-    def test_has_clockwise_orientation(self, p1):
+    def test_has_clockwise_orientation(self, orientation_backend, p1):
         p2 = NumpyPath2d(p1)
         assert p2.has_clockwise_orientation() is True
 
-    def test_has_counter_clockwise_orientation(self, p1):
+    def test_has_counter_clockwise_orientation(self, orientation_backend, p1):
         p2 = NumpyPath2d(p1)
         assert p2.reverse().has_clockwise_orientation() is False
 
-    def test_cw_and_ccw_orientation(self, p1):
+    def test_cw_and_ccw_orientation(self, orientation_backend, p1):
         from ezdxf.math import has_clockwise_orientation
 
         p2 = NumpyPath2d(p1)
@@ -581,24 +815,107 @@ class TestReversePath:
         )
 
 
-def test_clockwise_orientation_of_implicit_closed_path():
+@pytest.mark.parametrize("path", [NumpyPath2d(None), NumpyPath2d(Path())])
+def test_orientation_of_empty_path_raises_same_error(orientation_backend, path):
+    with pytest.raises(ValueError, match=r"^At least 3 vertices required\.$"):
+        path.has_clockwise_orientation()
+
+
+def test_clockwise_orientation_of_implicit_closed_path(orientation_backend):
     p2 = NumpyPath2d(from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)]))
     assert p2.has_clockwise_orientation() is False
 
 
-def test_clockwise_orientation_of_explicit_closed_path():
+def test_clockwise_orientation_of_explicit_closed_path(orientation_backend):
     p2 = NumpyPath2d(from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)], close=True))
     assert p2.has_clockwise_orientation() is False
 
 
-def test_counter_clockwise_orientation_of_implicit_closed_path():
+def test_counter_clockwise_orientation_of_implicit_closed_path(orientation_backend):
     p2 = NumpyPath2d(from_vertices([(0, 10), (10, 10), (10, 0), (0, 0)]))
     assert p2.has_clockwise_orientation() is True
 
 
-def test_counter_clockwise_orientation_of_explicit_closed_path():
+def test_counter_clockwise_orientation_of_explicit_closed_path(orientation_backend):
     p2 = NumpyPath2d(from_vertices([(0, 10), (10, 10), (10, 0), (0, 0)], close=True))
     assert p2.has_clockwise_orientation() is True
+
+
+class TestOrientPaths:
+    def test_does_not_modify_input_paths(self):
+        outer = NumpyPath2d.from_vertices(
+            [(0, 0), (0, 10), (10, 10), (10, 0)], close=True
+        )
+        hole = NumpyPath2d.from_vertices([(2, 2), (8, 2), (8, 8), (2, 8)], close=True)
+        paths = [outer, hole]
+        oriented = npshapes.orient_paths(paths)
+        assert oriented is not paths
+        assert oriented[0] is not outer
+        assert oriented[1] is not hole
+        assert outer.has_clockwise_orientation() is True
+        assert hole.has_clockwise_orientation() is False
+        assert oriented[0].has_clockwise_orientation() is False
+        assert oriented[1].has_clockwise_orientation() is True
+
+    def test_returns_new_list_for_single_path(self):
+        path = NumpyPath2d.from_vertices([(0, 0), (10, 0), (10, 10)])
+        oriented = npshapes.orient_paths([path])
+        assert len(oriented) == 1
+        assert oriented[0] is not path
+        assert oriented[0].control_vertices() == path.control_vertices()
+
+
+class TestPathConverters:
+    @pytest.fixture
+    def line_path(self):
+        return NumpyPath2d.from_vertices([(0, 0), (10, 0)])
+
+    def test_matplotlib_skips_empty_paths(self, line_path):
+        pytest.importorskip("matplotlib")
+        mpath = npshapes.to_matplotlib_path(
+            [NumpyPath2d(None), NumpyPath2d(Path((5, 5))), line_path]
+        )
+        assert len(mpath.vertices) == 2
+        assert tuple(mpath.codes) == (1, 2)
+
+    def test_matplotlib_rejects_empty_paths_only(self):
+        pytest.importorskip("matplotlib")
+        with pytest.raises(ValueError, match="^one or more paths required$"):
+            npshapes.to_matplotlib_path([NumpyPath2d(None)])
+
+    def test_matplotlib_rejects_invalid_item(self):
+        pytest.importorskip("matplotlib")
+        with pytest.raises(TypeError):
+            npshapes.to_matplotlib_path([object()])
+
+    def test_matplotlib_error_message_has_no_vertex_dump(self, monkeypatch, line_path):
+        matplotlib_path = pytest.importorskip("matplotlib.path")
+
+        def fail(points, codes):
+            raise ValueError("bad path")
+
+        monkeypatch.setattr(matplotlib_path, "Path", fail)
+        with pytest.raises(
+            ValueError, match="^matplotlib.path.Path creation failed: bad path$"
+        ):
+            npshapes.to_matplotlib_path([line_path])
+
+    def test_qpainter_skips_empty_paths(self, line_path):
+        pytest.importorskip("PySide6")
+        qpath = npshapes.to_qpainter_path(
+            [NumpyPath2d(None), NumpyPath2d(Path((5, 5))), line_path]
+        )
+        assert qpath.elementCount() == 2
+
+    def test_qpainter_rejects_empty_paths_only(self):
+        pytest.importorskip("PySide6")
+        with pytest.raises(ValueError, match="^one or more paths required$"):
+            npshapes.to_qpainter_path([NumpyPath2d(None)])
+
+    def test_qpainter_rejects_invalid_item(self):
+        pytest.importorskip("PySide6")
+        with pytest.raises(TypeError):
+            npshapes.to_qpainter_path([object()])
 
 
 if __name__ == "__main__":
