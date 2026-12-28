@@ -78,8 +78,8 @@ def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
 
 def write(doc: Drawing, stream: TextIO, *, max_sagitta: float = MAX_SAGITTA) -> None:
     """Write a DXF document as DXF R12 to a text stream. The `max_sagitta`
-    argument determines the accuracy of the curve flattening for SPLINE and ELLIPSE
-    entities.
+    argument determines the accuracy of the curve flattening for HELIX, SPLINE and
+    ELLIPSE entities.
 
     Args:
         doc: DXF document to export
@@ -97,8 +97,8 @@ def saveas(
     doc: Drawing, filepath: str | os.PathLike, *, max_sagitta: float = MAX_SAGITTA
 ) -> None:
     """Write a DXF document as DXF R12 to a file. The `max_sagitta`
-    argument determines the accuracy of the curve flattening for SPLINE and ELLIPSE
-    entities.
+    argument determines the accuracy of the curve flattening for HELIX, SPLINE and
+    ELLIPSE entities.
 
     Args:
         doc: DXF document to export
@@ -462,8 +462,8 @@ class R12Exporter:
         assert isinstance(doc, Drawing)
         self._doc = doc
         self._tagwriter = R12TagWriter(StringIO())
-        self.max_sagitta = float(max_sagitta)  # flattening SPLINE, ELLIPSE
-        self.min_spline_segments: int = 4  # flattening SPLINE
+        self.max_sagitta = float(max_sagitta)  # flattening HELIX, SPLINE, ELLIPSE
+        self.min_spline_segments: int = 4  # flattening HELIX, SPLINE
         self.min_ellipse_segments: int = 8  # flattening ELLIPSE
         self._extra_doc = ezdxf.new("R12")
         self._next_block_number = 0
@@ -474,6 +474,7 @@ class R12Exporter:
             "LWPOLYLINE": export_lwpolyline,
             "MESH": export_mesh,
             "SPLINE": export_spline,
+            "HELIX": export_spline,
             "ELLIPSE": export_ellipse,
             "MTEXT": export_mtext,
             "LEADER": export_virtual_entities,

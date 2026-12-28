@@ -569,6 +569,20 @@ def test_basic_spline(msp, basic):
     assert entities == {"line"}
 
 
+def test_helix_is_drawn_as_curve(msp, ctx):
+    msp.add_helix(radius=2, pitch=1, turns=3)
+    backend = PathBackend()
+    Frontend(ctx, backend).draw_entities(msp)
+
+    assert [e[0] for e in backend.collector] == ["path"]
+    path = backend.collector[0][1]
+    vertices = list(path.flattening(0.01))
+    assert min(v.x for v in vertices) == pytest.approx(-2, abs=0.01)
+    assert max(v.x for v in vertices) == pytest.approx(2, abs=0.01)
+    assert min(v.y for v in vertices) == pytest.approx(-2, abs=0.01)
+    assert max(v.y for v in vertices) == pytest.approx(2, abs=0.01)
+
+
 def test_mesh(msp, basic):
     # draw mesh as wire frame
     c = cube()

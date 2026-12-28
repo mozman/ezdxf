@@ -112,6 +112,25 @@ def test_export_spline_as_3d_polyline():
     assert polyline.dxf.color == 144
 
 
+def test_export_helix_as_3d_polyline():
+    doc = ezdxf.new("R2018")
+    msp = doc.modelspace()
+    msp.add_helix(radius=2, pitch=1, turns=3, dxfattribs=DXFATTRIBS)
+
+    doc_r12 = r12export.convert(doc)
+    assert len(doc_r12.modelspace()) == 1
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    assert isinstance(polyline, ents.Polyline)
+    assert polyline.is_3d_polyline is True
+    assert polyline.dxf.layer == "EZDXF"
+    assert polyline.dxf.color == 144
+
+    points = list(polyline.points())
+    assert points[0].isclose((2, 0, 0))
+    assert points[-1].isclose((2, 0, 3))
+    assert all(math.hypot(p.x, p.y) == pytest.approx(2, abs=0.02) for p in points)
+
+
 def test_export_proxy_graphic():
     from ezdxf.lldxf.tags import Tags
     from ezdxf.proxygraphic import load_proxy_graphic

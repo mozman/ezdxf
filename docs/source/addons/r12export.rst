@@ -27,8 +27,8 @@ Usage
     r12export.saveas(doc, "r12.dxf")
 
 The `max_sagitta` argument of the :func:`write`, :func:`saveas` and :func:`convert`
-functions determines the accuracy of curve flattening for SPLINE and ELLIPSE entities.
-The default value is 0.01.
+functions determines the accuracy of curve flattening for HELIX, SPLINE and ELLIPSE
+entities. The default value is 0.01.
 
 Converted Entity Types
 ----------------------
@@ -37,6 +37,7 @@ Converted Entity Types
 LWPOLYLINE      converted to 2D POLYLINE
 MESH            converted to POLYLINE (polyface mesh)
 SPLINE          flattened to 3D POLYLINE
+HELIX           flattened to 3D POLYLINE
 ELLIPSE         flattened to 3D POLYLINE
 MTEXT           exploded into DXF primitives
 LEADER          exploded into DXF primitives
