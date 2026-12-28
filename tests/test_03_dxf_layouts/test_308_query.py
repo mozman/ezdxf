@@ -1,5 +1,6 @@
 # Copyright (c) 2013-2022, Manfred Moitzi
 # License: MIT-License
+import re
 import pytest
 import ezdxf
 
@@ -391,6 +392,34 @@ class TestRegexMatch:
         layers = base["layer"]
         layers.ignore_case = False
         assert len(layers.match("Lay_.*")) == 1
+
+    @pytest.mark.parametrize("ignore_case, count", [(True, 1), (False, 0)])
+    def test_selected_attribute_keeps_case_mode(
+        self, base: EntityQuery, ignore_case, count
+    ):
+        base.ignore_case = ignore_case
+        assert len(base["layer"].match("LAY_LINE")) == count
+        assert len(base["layer"] == "LAY_LINE") == count
+        assert len(base.layer == "LAY_LINE") == count
+
+    def test_result_has_default_case_mode(self, base: EntityQuery):
+        base.ignore_case = False
+        result = base["layer"] == "Lay_line"
+        assert len(result) == 1
+        assert result.ignore_case is True
+
+    @pytest.mark.parametrize(
+        "attribute, pattern, error",
+        [("layer", "[", re.error), ("color", "1", TypeError)],
+    )
+    def test_failed_match_keeps_case_mode(
+        self, base: EntityQuery, attribute, pattern, error
+    ):
+        selected = base[attribute]
+        with pytest.raises(error):
+            selected.match(pattern)
+        assert selected.ignore_case is True
+        assert len(selected["layer"] == "LAY_LINE") == 1
 
     def test_match_invalid_attributes_raise_type_error(self, base: EntityQuery):
         with pytest.raises(TypeError):
