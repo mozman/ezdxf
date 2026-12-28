@@ -1168,36 +1168,42 @@ def has_matrix_3d_stretching(m: Matrix44) -> bool:
 
 
 def _spherical_envelope_vec3(vertices: list[Vec3]) -> tuple[Vec3, float]:
+    origin = vertices[0]
     count = float(len(vertices))
     sx = 0.0
     sy = 0.0
     sz = 0.0
     for point in vertices:
-        sx += point.x
-        sy += point.y
-        sz += point.z
+        sx += point.x - origin.x
+        sy += point.y - origin.y
+        sz += point.z - origin.z
     cx = sx / count
     cy = sy / count
     cz = sz / count
     max_sq = 0.0
     for point in vertices:
-        dx = point.x - cx
-        dy = point.y - cy
-        dz = point.z - cz
+        dx = point.x - origin.x - cx
+        dy = point.y - origin.y - cy
+        dz = point.z - origin.z - cz
         dist_sq = dx * dx + dy * dy + dz * dz
         if dist_sq > max_sq:
             max_sq = dist_sq
-    return Vec3(cx, cy, cz), math.sqrt(max_sq)
+    return Vec3(origin.x + cx, origin.y + cy, origin.z + cz), math.sqrt(max_sq)
 
 
 def _spherical_envelope_array(vertices: np.ndarray) -> tuple[Vec3, float]:
-    centroid_array = np.mean(vertices, axis=0)
+    origin = vertices[0]
+    local = vertices - origin
+    centroid_array = np.mean(local, axis=0)
     cx = float(centroid_array[0])
     cy = float(centroid_array[1])
     cz = float(centroid_array[2])
-    delta = vertices - centroid_array
+    delta = local - centroid_array
     max_sq = float(np.max(np.sum(delta * delta, axis=1)))
-    return Vec3(cx, cy, cz), math.sqrt(max_sq)
+    return (
+        Vec3(origin[0] + cx, origin[1] + cy, origin[2] + cz),
+        math.sqrt(max_sq),
+    )
 
 
 def spherical_envelope(points: Sequence[UVec]) -> tuple[Vec3, float]:
