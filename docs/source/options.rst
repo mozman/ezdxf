@@ -194,7 +194,7 @@ Functions
 .. function:: read_file(filename: str)
 
     Append content from config file `filename`, but does not reset the
-    configuration.
+    configuration. The encoding of the file must be UTF-8.
 
 .. function:: print()
 
