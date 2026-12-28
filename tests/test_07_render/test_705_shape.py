@@ -198,6 +198,21 @@ def test_repeated_append_keeps_view_and_copy_independent():
     assert clone[100] == (999, 999)
 
 
+def test_append_reuses_storage_capacity():
+    shape = Shape2d([(0, 0)])
+    shape.append((1, 1))  # grows the backing storage from 1 to 4 rows
+    storage = shape.np_vertices._storage
+    assert len(storage) == 4
+    shape.append((2, 2))
+    shape.append((3, 3))
+    assert shape.np_vertices._storage is storage
+    assert shape.np_vertices.np_vertices().shape == (4, 2)
+    shape.append((4, 4))  # grows the backing storage from 4 to 8 rows
+    assert shape.np_vertices._storage is not storage
+    assert len(shape.np_vertices._storage) == 8
+    assert shape.np_vertices.np_vertices().shape == (5, 2)
+
+
 def test_translate(square):
     square.translate((1, 0))
     assert square[0] == (1, 0)
