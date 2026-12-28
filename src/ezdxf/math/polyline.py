@@ -216,8 +216,8 @@ class ConstructionPolyline(Sequence):
 
         total_length: float = self.length
         vertex_at = self._vertex_at
-        vertex = self._vertices[0]
-        yield vertex
+        last_station = 0.0
+        yield self._vertices[0]
         index = 1
         while True:
             distance = index * length
@@ -228,13 +228,13 @@ class ConstructionPolyline(Sequence):
                 return
             if not distance < total_length:
                 break
-            vertex = vertex_at(distance)
-            yield vertex
+            last_station = distance
+            yield vertex_at(distance)
             index += 1
 
-        # A relative coordinate tolerance grows with the distance from the origin.
-        if force_last and not vertex.isclose(
-            self._vertices[-1], rel_tol=0.0, abs_tol=self._abs_tol
+        # A loop can reach the same point at different stations.
+        if force_last and not math.isclose(
+            total_length - last_station, 0.0, abs_tol=self._abs_tol
         ):
             yield self._vertices[-1]
 
