@@ -27,6 +27,16 @@ These values are not a compatibility target. Out-of-range calculations can
 return ordinary floating-point limits, return no result, or raise a validation
 error. Do not rely on a specific result for unsupported ranges.
 
+## Performance and Scope
+
+Checking every geometry operation for extreme coordinate ranges adds branches
+and validation work to the normal path. Typical CAD drawings never reach these
+ranges, so this work costs all users without a practical benefit. `ezdxf`
+keeps the common path fast and treats extreme ranges as unsupported.
+
+If an application requires guaranteed precision or arbitrary coordinate ranges,
+use a dedicated numerical or geometry library for that calculation.
+
 ## Input Validation
 
 Public functions and constructors validate argument types and reject non-finite
