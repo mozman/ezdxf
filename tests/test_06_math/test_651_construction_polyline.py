@@ -294,6 +294,12 @@ class TestDivide:
         with pytest.raises(TypeError):
             poly1.divide(count)
 
+    @pytest.mark.parametrize("vertices", [[], [(0, 0)]])
+    def test_validates_vertex_count_before_returning_iterator(self, vertices):
+        polyline = ConstructionPolyline(vertices)
+        with pytest.raises(ValueError, match="not enough vertices"):
+            polyline.divide(2)
+
     def test_accepts_numpy_integer_count(self, poly1):
         vertices = list(poly1.divide(np.int64(3)))
         assert len(vertices) == 3

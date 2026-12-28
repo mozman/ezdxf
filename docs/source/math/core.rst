@@ -1161,7 +1161,7 @@ ConstructionPolyline
     tolerances at construction. Relative tolerance scales with local geometry:
     closure checks use the polyline span and station snapping uses the total
     polyline length. ``divide()`` and ``divide_by_length()`` validate their
-    arguments before they return an iterator.
+    arguments and require at least two vertices before they return an iterator.
 
     .. autoproperty:: length
 

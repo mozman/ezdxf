@@ -308,10 +308,9 @@ class ConstructionPolyline(Sequence):
         index0 = index1 - 1
         distance1 = distances[index1]
         distance0 = distances[index0]
-        # skip coincident vertices:
-        while index0 > 0 and distance0 == distance1:
-            index0 -= 1
-            distance0 = distances[index0]
+        # bisect_left() returns the first entry greater than or equal to the
+        # distance, so distance0 is smaller than distance1 for normalized
+        # stations. Keep the guard for coincident stations.
         if distance0 == distance1:
             return vertices[index1]
 
@@ -337,12 +336,15 @@ class ConstructionPolyline(Sequence):
 
         Raises:
             TypeError: if `count` is not an integer
-            ValueError: if `count` is less than 2
+            ValueError: if `count` is less than 2, or the polyline has fewer
+                than two vertices
 
         """
         count = as_int(count, "count")
         if count < 2:
             raise ValueError(f"invalid count: {count}")
+        if len(self._vertices) < 2:
+            raise ValueError("not enough vertices for interpolation")
         return self._divide(count)
 
     def _divide(self, count: int) -> Iterator[Vec3]:
@@ -843,15 +845,20 @@ class _PolylineIntersection2d(_PolylineIntersection):
         line2 = self.p2[s2], self.p2[e2]
         if line1[0] == line1[1] or line2[0] == line2[1]:
             return
-        p = intersection_line_line_2d(line1, line2, virtual=True, abs_tol=self.abs_tol)
+        origin = line1[0]
+        local1 = line1[0] - origin, line1[1] - origin
+        local2 = line2[0] - origin, line2[1] - origin
+        p = intersection_line_line_2d(
+            local1, local2, virtual=True, abs_tol=self.abs_tol
+        )
         if p is None:
             return
         tolerance = self._pair_tolerance(line1, line2)
-        if not _point_within_segment(p, line1[0], line1[1], tolerance):
+        if not _point_within_segment(p, local1[0], local1[1], tolerance):
             return
-        if not _point_within_segment(p, line2[0], line2[1], tolerance):
+        if not _point_within_segment(p, local2[0], local2[1], tolerance):
             return
-        self._add_intersection(p, tolerance)
+        self._add_intersection(p + origin, tolerance)
 
 
 class _PolylineIntersection3d(_PolylineIntersection):
@@ -883,12 +890,17 @@ class _PolylineIntersection3d(_PolylineIntersection):
         line2 = self.p2[s2], self.p2[e2]
         if line1[0] == line1[1] or line2[0] == line2[1]:
             return
-        p = intersection_line_line_3d(line1, line2, virtual=True, abs_tol=self.abs_tol)
+        origin = line1[0]
+        local1 = line1[0] - origin, line1[1] - origin
+        local2 = line2[0] - origin, line2[1] - origin
+        p = intersection_line_line_3d(
+            local1, local2, virtual=True, abs_tol=self.abs_tol
+        )
         if p is None:
             return
         tolerance = self._pair_tolerance(line1, line2)
-        if not _point_within_segment(p, line1[0], line1[1], tolerance):
+        if not _point_within_segment(p, local1[0], local1[1], tolerance):
             return
-        if not _point_within_segment(p, line2[0], line2[1], tolerance):
+        if not _point_within_segment(p, local2[0], local2[1], tolerance):
             return
-        self._add_intersection(p, tolerance)
+        self._add_intersection(p + origin, tolerance)

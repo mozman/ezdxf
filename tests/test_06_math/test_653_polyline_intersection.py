@@ -150,6 +150,15 @@ class TestIntersectPolylines2d:
         assert res[0].isclose((1, 0))
         assert intersect_polylines_2d(pline1, pline2, rel_tol=0.0, abs_tol=1e-14) == []
 
+    def test_local_origin_intersection_at_large_coordinates(self):
+        base = 1e7
+        pline1 = Vec2.list([(base, base), (base + 0.1, base + 0.05)])
+        pline2 = Vec2.list([(base + 0.02, base - 0.01), (base + 0.04, base + 0.03)])
+        res = intersect_polylines_2d(pline1, pline2)
+        assert len(res) == 1
+        expected = (base + 1.0 / 30.0, base + 1.0 / 60.0)
+        assert res[0].isclose(expected, rel_tol=0.0, abs_tol=1e-7)
+
     @pytest.mark.parametrize(
         "p1, p2, message",
         [
@@ -251,6 +260,17 @@ class TestIntersectPolylines3d:
         assert len(res) == 1
         assert res[0].isclose((1, 0, 0))
         assert intersect_polylines_3d(pline1, pline2, rel_tol=0.0, abs_tol=1e-14) == []
+
+    def test_local_origin_intersection_at_large_coordinates(self):
+        base = 1e7
+        pline1 = Vec3.list([(base, base, 0), (base + 0.1, base + 0.05, 0)])
+        pline2 = Vec3.list(
+            [(base + 0.02, base - 0.01, 0), (base + 0.04, base + 0.03, 0)]
+        )
+        res = intersect_polylines_3d(pline1, pline2)
+        assert len(res) == 1
+        expected = (base + 1.0 / 30.0, base + 1.0 / 60.0, 0.0)
+        assert res[0].isclose(expected, rel_tol=0.0, abs_tol=1e-7)
 
     def test_rejects_non_finite_points(self):
         with pytest.raises(ValueError, match="^p1 must have finite coordinates$"):
