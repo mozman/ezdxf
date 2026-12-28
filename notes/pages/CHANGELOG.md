@@ -165,6 +165,8 @@
 	- BUGFIX: `ezdxf.math.clipping` preserves tiny line offsets for mixed-scale far-endpoint lines
 	- CHANGE: `ezdxf.math.EulerSpiral` validates parameters, evaluates the curve independently of drawing units and rejects invalid radii and lengths; `radius(0)` returns `math.inf` and `circle_center()` requires `t > 0`
 	- CHANGE: `forms.euler_spiral()` validates `count`, `length`, `curvature` and `elevation` before the first yield
+	- NEW: support for `HELIX` in `drawing` and `r12export` add-ons
+		- {{pr 1610}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
