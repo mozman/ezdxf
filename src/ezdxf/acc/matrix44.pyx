@@ -12,7 +12,7 @@ Vec2, Vec3, v3_normalize, v3_isclose, v3_cross, v3_dot,
 )
 from .vector import X_AXIS, Y_AXIS, Z_AXIS, NULLVEC
 
-from libc.math cimport fabs, sin, cos, tan
+from libc.math cimport fabs, sin, cos, tan, isfinite
 
 if TYPE_CHECKING:
     from ezdxf.math import UVec
@@ -203,6 +203,15 @@ cdef class Matrix44:
         v.y = self.m[9]
         v.z = self.m[10]
         return v
+
+    @property
+    def is_finite(self) -> bool:
+        """Returns ``True`` if all matrix entries are finite."""
+        cdef int i
+        for i in range(16):
+            if not isfinite(self.m[i]):
+                return False
+        return True
 
     @property
     def is_cartesian(self) -> bool:

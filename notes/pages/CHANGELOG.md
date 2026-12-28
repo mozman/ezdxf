@@ -8,6 +8,7 @@
 			- Unification of Cython and pure Python implementations
 		- These refactorings are not mentioned in the changelog, but they are documented in the entries under `notes/journals` for the year 2026 and subsequent years.
 	- IMPROVEMENT: Add `Vec2.is_finite` and `Vec3.is_finite` properties
+	- NEW: Add `Matrix44.is_finite` property
 	- CHANGE: `ezdxf.math.offset_vertices_2d()` validates vertices and offset, skips exact duplicate vertices, and rejects inputs with fewer than two distinct vertices
 	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct far from the origin
 	- REMOVE: `ezdxf.math.clustering` module

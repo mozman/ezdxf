@@ -2,7 +2,7 @@
 # License: MIT License
 import pytest
 import pickle
-from math import radians, sin, cos, pi, isclose
+from math import radians, sin, cos, pi, isclose, nan, inf
 import numpy as np
 
 # Import from 'ezdxf.math._matrix44' to test Python implementation
@@ -251,6 +251,36 @@ class TestMatrix44:
 
     def test_is_cartesian(self, m44):
         assert m44().is_cartesian is True
+
+    def test_is_finite(self, m44):
+        assert m44().is_finite is True
+        assert m44.translate(1, 2, 3).is_finite is True
+        assert m44.scale(2, 3, 4).is_finite is True
+        assert m44.x_rotate(0.5).is_finite is True
+        assert m44.y_rotate(0.5).is_finite is True
+        assert m44.z_rotate(0.5).is_finite is True
+
+    @pytest.mark.parametrize("value", [nan, inf, -inf])
+    @pytest.mark.parametrize("index", [(0, 0), (1, 1), (3, 3)])
+    def test_is_finite_with_non_finite_entry(self, m44, value, index):
+        matrix = m44()
+        matrix[index] = value
+        assert matrix.is_finite is False
+
+    def test_is_finite_set_item(self, m44):
+        matrix = m44()
+        assert matrix.is_finite is True
+        matrix[2, 1] = nan
+        assert matrix.is_finite is False
+        matrix[2, 1] = 0.0
+        assert matrix.is_finite is True
+        matrix[0, 3] = inf
+        assert matrix.is_finite is False
+
+    def test_is_finite_is_read_only(self, m44):
+        matrix = m44()
+        with pytest.raises(AttributeError):
+            matrix.is_finite = False
 
     @pytest.mark.parametrize("axis", ["ux", "uy", "uz"])
     @pytest.mark.parametrize("attribute", ["is_orthogonal", "is_cartesian"])

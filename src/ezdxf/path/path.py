@@ -1,7 +1,6 @@
 # Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-import math
 from typing import (
     Optional,
     Iterator,
@@ -128,7 +127,7 @@ class Path:
             ValueError: if a matrix entry is NaN or infinite
 
         """
-        if not all(math.isfinite(value) for value in m):
+        if not m.is_finite:
             raise ValueError("m must have finite entries")
         new_path = self.clone()
         new_path._vertices = list(m.transform_vertices(self._vertices))

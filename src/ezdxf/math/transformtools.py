@@ -69,14 +69,10 @@ class InsertTransformationError(TransformError):
     """Raised when a transformation cannot be represented by an INSERT entity."""
 
 
-def _matrix_is_finite(matrix: Matrix44) -> bool:
-    return all(map(math.isfinite, matrix))
-
-
 def _validate_matrix(matrix: Matrix44, name: str = "m") -> None:
     if not isinstance(matrix, Matrix44):
         raise TypeError(f"{name} must be a Matrix44 object")
-    if not _matrix_is_finite(matrix):
+    if not matrix.is_finite:
         raise ValueError(f"{name} must have finite entries")
 
 

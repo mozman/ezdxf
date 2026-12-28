@@ -7,7 +7,6 @@ non-finite values.
 """
 from __future__ import annotations
 from typing import TYPE_CHECKING, Sequence, Iterable, Optional, Iterator, cast
-import math
 
 import numpy as np
 
@@ -750,10 +749,10 @@ class UCS:
         """
         if not isinstance(m, Matrix44):
             raise TypeError("m must be a Matrix44 object")
-        if not all(math.isfinite(value) for value in m):
+        if not m.is_finite:
             raise ValueError("matrix must have finite values")
         new_matrix = self.matrix * m
-        if not all(math.isfinite(value) for value in new_matrix):
+        if not new_matrix.is_finite:
             raise ValueError("transformed matrix has non-finite values")
         self.matrix = new_matrix
         return self

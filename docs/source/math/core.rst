@@ -512,6 +512,8 @@ Matrix44
 
     .. automethod:: inverse
 
+    .. autoproperty:: is_finite
+
     .. autoproperty:: is_cartesian
 
     .. autoproperty:: is_orthogonal

@@ -406,6 +406,11 @@ class Matrix44:
         return Vec3(self._matrix[8:11])
 
     @property
+    def is_finite(self) -> bool:
+        """Returns ``True`` if all matrix entries are finite."""
+        return bool(np.isfinite(self._matrix).all())
+
+    @property
     def is_cartesian(self) -> bool:
         """Returns ``True`` if the target coordinate system is a right-handed
         orthogonal coordinate system.
