@@ -659,7 +659,7 @@ def _validated_paths(paths: Iterable[NumpyPath2d]) -> list[NumpyPath2d]:
     for path in paths:
         if not isinstance(path, NumpyPath2d):
             raise TypeError(
-                "paths must contain NumpyPath2d objects, " f"got {type(path).__name__}"
+                f"paths must contain NumpyPath2d objects, got {type(path).__name__}"
             )
         if len(path._commands) > 0:
             result.append(path)
@@ -802,7 +802,10 @@ def orient_paths(paths: list[NumpyPath2d]) -> list[NumpyPath2d]:
     if len(sub_paths) < 2:
         return [path.clone() for path in paths]
 
-    sub_paths = [path.clone() for path in sub_paths]
+    # Sub-paths copied from multi-path objects already own their data. Clone
+    # only paths that are still the original single-path input objects.
+    input_ids = {id(path) for path in paths}
+    sub_paths = [path.clone() if id(path) in input_ids else path for path in sub_paths]
     polygons = nesting.make_polygon_structure(sub_paths)
     outer_paths: list[NumpyPath2d]
     holes: list[NumpyPath2d]
@@ -900,13 +903,10 @@ class NumpyPoints3d(NumpyShape3d):
             return
         points_list = as_vec3_list(points, "points")
         if points_list:
-            array = np.array(
+            self._vertices = np.array(
                 [(point.x, point.y, point.z) for point in points_list],
                 dtype=VertexNumpyType,
             )
-            if not np.isfinite(array).all():
-                raise ValueError("points must have finite coordinates")
-            self._vertices = array
         else:
             self._vertices = np.empty((0, 3), dtype=VertexNumpyType)
 
