@@ -311,9 +311,8 @@ class Player:
         for record in self.records:
             record.transform_inplace(m)
 
-        if self._bbox.has_data:
-            # works for 90-, 180- and 270-degree rotation
-            self._bbox = BoundingBox2d(m.fast_2d_transform(self._bbox.rect_vertices()))
+        # The corners of the old box can extend beyond the rotated records.
+        self._bbox = BoundingBox2d()
 
     def bbox(self) -> BoundingBox2d:
         """Returns the bounding box of all records as :class:`~ezdxf.math.BoundingBox2d`."""
