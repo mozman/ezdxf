@@ -1,5 +1,7 @@
-#  Copyright (c) 2023, Manfred Moitzi
+#  Copyright (c) 2023-2026, Manfred Moitzi
 #  License: MIT License
+
+import math
 
 import numpy as np
 import pytest
@@ -75,9 +77,61 @@ class TestNumpyPoints2d:
         data[0, 0] = 99
         assert pl.vertices()[0] == Vec2(1, 2)
 
-    def test_rejects_invalid_ndarray_shape(self):
-        with pytest.raises(ValueError, match="2D array with at least 2 columns"):
-            NumpyPoints2d(np.empty((0,)))
+    def test_accepts_point_compatible_iterable(self):
+        pl = NumpyPoints2d([(1, 2), (7, 4)])
+        assert pl.vertices() == Vec2.list([(1, 2), (7, 4)])
+
+    @pytest.mark.parametrize(
+        "array",
+        [
+            np.array([1.0, 2.0, 3.0]),
+            np.array([]),
+            np.empty((0,), dtype=np.float64),
+        ],
+    )
+    def test_rejects_1d_ndarray(self, array):
+        with pytest.raises(ValueError, match="^points must be a 2D array$"):
+            NumpyPoints2d(array)
+
+    @pytest.mark.parametrize(
+        "array",
+        [
+            np.array([[1.0], [2.0]]),
+            np.empty((0, 1), dtype=np.float64),
+        ],
+    )
+    def test_rejects_ndarray_with_one_column(self, array):
+        with pytest.raises(ValueError, match="^points must have at least 2 columns$"):
+            NumpyPoints2d(array)
+
+    @pytest.mark.parametrize(
+        "data",
+        [
+            np.array([["0", "0"], ["1", "0"]], dtype=object),
+            np.array([["0", "0"], ["1", "0"]], dtype="U4"),
+            np.array([(0, 0), (1, 0)], dtype=np.complex128),
+        ],
+    )
+    def test_rejects_ndarray_with_invalid_dtype(self, data):
+        with pytest.raises(TypeError, match="^points must contain real numbers$"):
+            NumpyPoints2d(data)
+
+    @pytest.mark.parametrize(
+        "points",
+        [
+            np.array([(math.nan, 0)]),
+            np.array([(0, math.inf)]),
+            [Vec2(math.nan, 0)],
+            [Vec2(0, math.inf)],
+        ],
+    )
+    def test_rejects_non_finite_points(self, points):
+        with pytest.raises(ValueError, match="^points must have finite coordinates$"):
+            NumpyPoints2d(points)
+
+    def test_rejects_invalid_point_type(self):
+        with pytest.raises(TypeError):
+            NumpyPoints2d(["12"])
 
 
 class TestNumpyPoints3d:

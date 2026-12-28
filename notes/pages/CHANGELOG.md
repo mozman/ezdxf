@@ -164,8 +164,8 @@
 	- CHANGE: `ezdxf.math.ConstructionPolyline` validates vertices and tolerances, scales relative tolerances with local geometry, normalizes negative `data()` indices and validates dividing arguments and vertex counts before iteration
 	- CHANGE: `ezdxf.math.ApproxParamT` validates the curve, `max_t` and `segments`, and handles distances and parameters at the curve boundaries without errors
 	- CHANGE: `ezdxf.math.intersect_polylines_2d()` and `intersect_polylines_3d()` validate points and tolerances, apply tolerances consistently to segment inclusion and duplicate removal, compute segment intersections in local coordinates, and skip zero-length segments
-	- CHANGE: `ezdxf.math.Shape2d` validates vertices, transform arguments and indices, keeps rotation precision around a center at large coordinates, and normalizes empty storage to shape `(0, 2)`
-	- CHANGE: `ezdxf.npshapes.NumpyPoints2d` accepts 2D NumPy arrays and normalizes empty storage to shape `(0, 2)`
+	- CHANGE: `ezdxf.math.Shape2d` validates vertices, transform arguments and indices, keeps rotation precision around a center at large coordinates, normalizes empty storage to shape `(0, 2)`, and avoids repeated array rebuilds during append
+	- CHANGE: `ezdxf.npshapes.NumpyPoints2d` validates NumPy array and point inputs and normalizes empty storage to shape `(0, 2)`
 	- BUGFIX: `Matrix44.transform_array_inplace()` no longer emits overflow warnings in the pure-Python fallback
 	- BUGFIX: Fix filled text glyph rendering in the Matplotlib backend
 		- {{pr 1601}}

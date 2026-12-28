@@ -19,6 +19,7 @@ from ezdxf.math import (
     BoundingBox2d,
     BoundingBox,
 )
+from ezdxf.math.typesafe_vectors import as_vec2, as_vec2_array
 from ezdxf.path import (
     Path,
     Command,
@@ -125,42 +126,80 @@ class NumpyPoints2d(NumpyShape2d):
     Empty point sets use a ``float64`` array with shape ``(0, 2)``.
 
     Args:
-        points: iterable of :class:`Vec2` or :class:`Vec3` objects, a 2D
-            NumPy array with at least 2 columns, or ``None`` for an empty
-            point set
+        points: iterable of :class:`Vec2` or :class:`Vec3` compatible
+            objects, a 2D NumPy array with at least 2 columns, or ``None`` for
+            an empty point set
 
     Raises:
-        ValueError: if a NumPy array is not a 2D array with at least 2 columns
+        TypeError: if a point is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if coordinates are non-finite, or a NumPy array is not a
+            2D array with at least 2 columns
 
     """
 
+    _storage: npt.NDArray[VertexNumpyType]
+
     def __init__(self, points: Optional[Iterable[Vec2 | Vec3]]) -> None:
         if points is None:
-            self._vertices = np.empty((0, 2), dtype=VertexNumpyType)
+            self._storage = np.empty((0, 2), dtype=VertexNumpyType)
+            self._vertices = self._storage
             return
         if isinstance(points, np.ndarray):
-            array = np.asarray(points, dtype=VertexNumpyType)
-            if array.ndim != 2 or array.shape[1] < 2:
-                raise ValueError("points must be a 2D array with at least 2 columns")
-            self._vertices = np.array(
-                array[:, :2], dtype=VertexNumpyType, order="C", copy=True
-            )
+            array = as_vec2_array(points, "points")
+            self._storage = np.array(array, dtype=VertexNumpyType, order="C", copy=True)
+            self._vertices = self._storage
             return
-        vertices = [(v.x, v.y) for v in points]
+        vertices: list[tuple[float, float]] = []
+        for point in points:
+            if not isinstance(point, (Vec2, Vec3)):
+                point = as_vec2(point, "points")
+            vertices.append((point.x, point.y))
         if vertices:
-            self._vertices = np.array(vertices, dtype=VertexNumpyType)
+            array = np.array(vertices, dtype=VertexNumpyType)
+            if not np.isfinite(array).all():
+                raise ValueError("points must have finite coordinates")
+            self._storage = array
+            self._vertices = array
         else:
-            self._vertices = np.empty((0, 2), dtype=VertexNumpyType)
+            self._storage = np.empty((0, 2), dtype=VertexNumpyType)
+            self._vertices = self._storage
 
     @classmethod
     def _from_array(cls, vertices: npt.NDArray[VertexNumpyType]) -> Self:
         points = cls(None)
+        points._storage = vertices
         points._vertices = vertices
         return points
+
+    def _reserve(self, required_size: int) -> npt.NDArray[VertexNumpyType]:
+        capacity = len(self._storage)
+        if required_size <= capacity:
+            return self._storage
+        new_capacity = max(required_size, capacity * 2, 4)
+        storage = np.empty((new_capacity, 2), dtype=VertexNumpyType)
+        active_size = len(self._vertices)
+        storage[:active_size] = self._vertices
+        self._storage = storage
+        self._vertices = storage[:active_size]
+        return storage
+
+    def _append_validated(
+        self, values: npt.NDArray[np.float64] | list[tuple[float, float]]
+    ) -> None:
+        count = len(values)
+        if count == 0:
+            return
+        start = len(self._vertices)
+        end = start + count
+        storage = self._reserve(end)
+        storage[start:end] = values
+        self._vertices = storage[:end]
 
     def clone(self) -> Self:
         clone = self.__class__(None)
         clone._vertices = self._vertices.copy()
+        clone._storage = clone._vertices
         return clone
 
     __copy__ = clone

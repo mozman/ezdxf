@@ -181,6 +181,23 @@ def test_extend_empty_arrays_keep_storage():
     assert shape.np_vertices.np_vertices().shape == (0, 2)
 
 
+def test_repeated_append_keeps_view_and_copy_independent():
+    shape = Shape2d()
+    for index in range(100):
+        shape.append((index, index))
+    array = shape.np_vertices.np_vertices()
+    assert array.shape == (100, 2)
+    assert len(shape) == 100
+    shape.translate((1, 1))
+    assert shape[99] == (100, 100)
+    clone = shape.copy()
+    clone.append((999, 999))
+    assert len(shape) == 100
+    assert len(clone) == 101
+    assert clone[99] == (100, 100)
+    assert clone[100] == (999, 999)
+
+
 def test_translate(square):
     square.translate((1, 0))
     assert square[0] == (1, 0)

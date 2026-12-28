@@ -208,7 +208,7 @@ class Shape2d:
 
         return self.__class__(
             offset_vertices_2d(
-                self.np_vertices.vertices(), offset=offset, closed=closed
+                self.np_vertices.np_vertices(), offset=offset, closed=closed
             )
         )
 
@@ -231,7 +231,7 @@ class Shape2d:
         """
         from ezdxf.math.construct2d import convex_hull_2d
 
-        return self.__class__(convex_hull_2d(self.np_vertices.vertices()))
+        return self.__class__(convex_hull_2d(self.np_vertices.np_vertices()))
 
     # Sequence interface
     def __len__(self) -> int:
@@ -294,21 +294,14 @@ class Shape2d:
                 array with at least 2 columns
 
         """
-        from ezdxf.npshapes import NumpyPoints2d
-
         if isinstance(vertices, np.ndarray):
             append_vertices = as_vec2_array(vertices, "vertices")
             if len(append_vertices) == 0:
                 return
-            array = np.concatenate(
-                (self.np_vertices.np_vertices(), append_vertices), axis=0
-            )
+            self.np_vertices._append_validated(append_vertices)
         else:
             points = as_vec2_list(vertices, "vertices")
             if not points:
                 return
-            current = self.np_vertices.np_vertices()
-            array = np.empty((len(current) + len(points), 2), dtype=np.float64)
-            array[: len(current)] = current
-            array[len(current) :] = [(point.x, point.y) for point in points]
-        self.np_vertices = NumpyPoints2d._from_array(array)
+            rows = [(point.x, point.y) for point in points]
+            self.np_vertices._append_validated(rows)
