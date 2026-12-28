@@ -37,18 +37,23 @@ __all__ = [
 
 _MAX_COORDINATE = 1e150
 
-# 3D Gradient vectors
+# 3D Gradient vector components
 # fmt: off
-_GRAD3 = (
-    (1, 1, 0), (-1, 1, 0), (1, -1, 0), (-1, -1, 0),
-    (1, 0, 1), (-1, 0, 1), (1, 0, -1), (-1, 0, -1),
-    (0, 1, 1), (0, -1, 1), (0, 1, -1), (0, -1, -1),
-    (1, 1, 0), (0, -1, 1), (-1, 1, 0), (0, -1, -1),
+_GRAD3_X = (
+    1, -1, 1, -1, 1, -1, 1, -1,
+    0, 0, 0, 0, 1, 0, -1, 0,
+)
+_GRAD3_Y = (
+    1, 1, -1, -1, 0, 0, 0, 0,
+    1, -1, 1, -1, 1, -1, 1, -1,
+)
+_GRAD3_Z = (
+    0, 0, 0, 0, 1, 1, -1, -1,
+    1, 1, -1, -1, 0, 1, 0, -1,
 )
 # fmt: on
-_GRAD3_X = tuple(g[0] for g in _GRAD3)
-_GRAD3_Y = tuple(g[1] for g in _GRAD3)
-_GRAD3_Z = tuple(g[2] for g in _GRAD3)
+# Keep the combined gradient table as a plain tuple of tuples for compatibility.
+_GRAD3 = tuple(zip(_GRAD3_X, _GRAD3_Y, _GRAD3_Z))
 
 # Simplex skew constants
 _F2 = 0.5 * (sqrt(3.0) - 1.0)

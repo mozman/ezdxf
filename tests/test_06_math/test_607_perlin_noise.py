@@ -345,6 +345,43 @@ def test_tileable_noise_accepts_maximum_base_and_repeat():
     assert -1.0 <= value <= 1.0
 
 
+@pytest.mark.parametrize(
+    "x, y, z",
+    [
+        (1e150, 1e150, 1e150),
+        (-1e150, 1e150, -1e150),
+        (1e150, -1e150, -1e150),
+        (-1e150, -1e150, 1e150),
+    ],
+)
+def test_noise_accepts_documented_coordinate_limit(x, y, z):
+    for value in (
+        snoise2(x, y),
+        snoise3(x, y, z),
+        tnoise3(x, y, z, 4),
+    ):
+        assert math.isfinite(value)
+        assert -1.0 <= value <= 1.0
+
+
+@pytest.mark.parametrize(
+    "x, y, z",
+    [
+        (1e9, -2e9, 3e9),
+        (-1e12, 2e12, -3e12),
+        (2**52, -(2**52), 2**52),
+    ],
+)
+def test_noise_far_from_origin_stays_in_range(x, y, z):
+    for value in (
+        snoise2(x, y),
+        snoise3(x, y, z),
+        tnoise3(x, y, z, 4),
+    ):
+        assert math.isfinite(value)
+        assert -1.0 <= value <= 1.0
+
+
 def test_lerp():
     assert lerp(0.0, 2.0, 6.0) == 2.0
     assert lerp(0.5, 2.0, 6.0) == 4.0
