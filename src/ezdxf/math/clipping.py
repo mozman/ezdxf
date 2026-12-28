@@ -1205,10 +1205,17 @@ class ConcaveClippingPolygon2d:
             return tuple()
         result = _gh_intersection(self._clipping_polygon, vertices)
         if len(result) == 0:
-            is_outside = any(not self.is_inside(v) for v in vertices)
-            if is_outside:
-                return tuple()
-            return (vertices,)
+            if all(self.is_inside(v) for v in vertices):
+                return (vertices,)
+            subject = GHPolygon._from_vec2_unchecked(vertices)
+            if all(is_inside_polygon(v, subject) for v in self._clipping_polygon):
+                # The polygon covers the whole clipping polygon. Preserve the
+                # orientation of the polygon, because it can be a hole.
+                clipped = self._clipping_polygon.copy()
+                if (_area2(clipped) > 0) != (_area2(vertices) > 0):
+                    clipped.reverse()
+                return (clipped,)
+            return tuple()
         return result
 
 

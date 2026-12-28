@@ -517,7 +517,7 @@ class TestPolygonClipping:
         assert polygon[0].isclose((2, 2))
         assert polygon[2].isclose((12, 4))
 
-    def test_polygon_outside_no_intersection(self, polygon_u: CCP):
+    def test_polygon_covers_clipping_polygon_u(self, polygon_u: CCP):
         # 10 d.............c
         # 9  .7---6...3---2.
         # 8  .|...|...|...|.
@@ -533,13 +533,36 @@ class TestPolygonClipping:
         #    012345678901234
         #                                           a       b        c         d
         result = polygon_u.clip_polygon(Vec2.list([(0, 0), (14, 0), (14, 10), (0, 10)]))
-        # returns an empty list
-        # For unfilled polygons (polylines) the result is correct. The subject is
-        # completely outside the clipping polygon.
-        # For filled polygons I expected the boolean intersection of both shapes, the
-        # clipping polygon in this case [0, 1, 2, 3, 4, 5, 6, 7]. This implementation
-        # can not handle this use case.
-        assert len(result) == 0
+        # The result is the boolean intersection of both shapes, the clipping polygon
+        # in this case [0, 1, 2, 3, 4, 5, 6, 7]. Use clip_polyline() for unfilled
+        # polygons.
+        assert len(result) == 1
+        assert len(result[0]) == len(SHAPE_U)
+        assert all(a.isclose(b) for a, b in zip(result[0], SHAPE_U))
+
+    def test_result_has_the_orientation_of_the_covering_polygon(self, polygon_u: CCP):
+        # The polygon can be a hole of a filled path.
+        polygon = Vec2.list([(-5, 20), (20, 20), (20, -5), (-5, -5)])
+        result = polygon_u.clip_polygon(polygon)
+        assert len(result) == 1
+        assert all(a.isclose(b) for a, b in zip(result[0], reversed(SHAPE_U)))
+
+    def test_covered_clipping_polygon_is_not_modified(self):
+        clipper = CCP(SHAPE_U)
+        polygon = Vec2.list([(0, 0), (14, 0), (14, 10), (0, 10)])
+        clipper.clip_polygon(polygon)[0].clear()
+        assert len(clipper.clip_polygon(polygon)[0]) == len(SHAPE_U)
+
+    def test_polygon_beside_clipping_polygon(self, polygon_u: CCP):
+        assert len(polygon_u.clip_polygon(Vec2.list([(6, 6), (8, 6), (7, 8)]))) == 0
+
+    def test_concave_polygon_surrounds_clipping_polygon(self):
+        # The clipping polygon is located in the notch and is not covered.
+        clipper = CCP(Vec2.list([(4, 4), (6, 4), (5, 6)]))
+        notched = Vec2.list(
+            [(0, 0), (10, 0), (10, 10), (7, 10), (7, 2), (3, 2), (3, 10), (0, 10)]
+        )
+        assert len(clipper.clip_polygon(notched)) == 0
 
     def test_polygon_inside_with_intersection(self, polygon_u: CCP):
         # 7  .|d++x...x++c|.
