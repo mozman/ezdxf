@@ -1183,9 +1183,14 @@ Shape2d
 
 .. autoclass:: Shape2d
 
-    .. attribute:: vertices
+    ``Shape2d`` validates finite 2D vertices at construction and extension.
+    Transform methods validate their arguments before they modify the shape.
+    Rotation around a center uses a local origin to preserve precision at
+    large coordinates. The stored vertices use a ``float64`` NumPy array with
+    shape ``(n, 2)``. The ``bounding_box`` property raises
+    ``EmptyShapeError`` for an empty shape.
 
-        List of :class:`Vec2` objects
+    .. autoproperty:: vertices
 
     .. autoattribute:: bounding_box
 

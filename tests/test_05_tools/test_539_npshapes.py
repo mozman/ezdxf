@@ -1,6 +1,7 @@
 #  Copyright (c) 2023, Manfred Moitzi
 #  License: MIT License
 
+import numpy as np
 import pytest
 
 from ezdxf.npshapes import NumpyPoints2d, NumpyPath2d, NumpyPoints3d
@@ -47,6 +48,36 @@ class TestNumpyPoints2d:
         assert len(vertices) == len(points)
         assert isinstance(vertices[0], list)
         assert len(vertices[0]) == 2
+
+    @pytest.mark.parametrize("points", [None, [], (), np.empty((0, 2))])
+    def test_empty_points_use_2d_storage(self, points):
+        pl = NumpyPoints2d(points)
+        assert len(pl) == 0
+        array = pl.np_vertices()
+        assert array.shape == (0, 2)
+        assert array.dtype == np.float64
+
+    def test_empty_instances_do_not_share_storage(self):
+        first = NumpyPoints2d(None)
+        second = NumpyPoints2d([])
+        assert first.np_vertices() is not second.np_vertices()
+
+    def test_clone_empty_points_uses_2d_storage(self):
+        pl = NumpyPoints2d(None)
+        clone = pl.clone()
+        assert clone.np_vertices().shape == (0, 2)
+        assert clone.np_vertices() is not pl.np_vertices()
+
+    def test_accepts_ndarray(self):
+        data = np.array([(1, 2, 9), (7, 4, 8)], dtype=np.float64)
+        pl = NumpyPoints2d(data)
+        assert pl.vertices() == Vec2.list([(1, 2), (7, 4)])
+        data[0, 0] = 99
+        assert pl.vertices()[0] == Vec2(1, 2)
+
+    def test_rejects_invalid_ndarray_shape(self):
+        with pytest.raises(ValueError, match="2D array with at least 2 columns"):
+            NumpyPoints2d(np.empty((0,)))
 
 
 class TestNumpyPoints3d:

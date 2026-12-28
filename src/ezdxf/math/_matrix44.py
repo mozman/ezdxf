@@ -909,10 +909,15 @@ class Matrix44:
                 f"expected 'double' but got '{array.dtype.name}'"
             )
 
-        v = np.matmul(
-            np.concatenate((array[:, :_ndim], np.ones((array.shape[0], 1))), axis=1),
-            m,
-        )
+        # Extreme coordinate ranges are unsupported. Suppress the expected
+        # floating-point limit warnings in this pure-Python fallback only.
+        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
+            v = np.matmul(
+                np.concatenate(
+                    (array[:, :_ndim], np.ones((array.shape[0], 1))), axis=1
+                ),
+                m,
+            )
         array[:, :_ndim] = v[:, :_ndim]
 
     def transform_directions(

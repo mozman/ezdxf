@@ -120,13 +120,43 @@ class NumpyShape2d(abc.ABC):
 
 
 class NumpyPoints2d(NumpyShape2d):
-    """Represents an array of 2D points stored as a ndarray."""
+    """Represent an array of 2D points stored in a NumPy array.
+
+    Empty point sets use a ``float64`` array with shape ``(0, 2)``.
+
+    Args:
+        points: iterable of :class:`Vec2` or :class:`Vec3` objects, a 2D
+            NumPy array with at least 2 columns, or ``None`` for an empty
+            point set
+
+    Raises:
+        ValueError: if a NumPy array is not a 2D array with at least 2 columns
+
+    """
 
     def __init__(self, points: Optional[Iterable[Vec2 | Vec3]]) -> None:
-        if points:
+        if points is None:
+            self._vertices = np.empty((0, 2), dtype=VertexNumpyType)
+            return
+        if isinstance(points, np.ndarray):
+            array = np.asarray(points, dtype=VertexNumpyType)
+            if array.ndim != 2 or array.shape[1] < 2:
+                raise ValueError("points must be a 2D array with at least 2 columns")
             self._vertices = np.array(
-                [(v.x, v.y) for v in points], dtype=VertexNumpyType
+                array[:, :2], dtype=VertexNumpyType, order="C", copy=True
             )
+            return
+        vertices = [(v.x, v.y) for v in points]
+        if vertices:
+            self._vertices = np.array(vertices, dtype=VertexNumpyType)
+        else:
+            self._vertices = np.empty((0, 2), dtype=VertexNumpyType)
+
+    @classmethod
+    def _from_array(cls, vertices: npt.NDArray[VertexNumpyType]) -> Self:
+        points = cls(None)
+        points._vertices = vertices
+        return points
 
     def clone(self) -> Self:
         clone = self.__class__(None)
