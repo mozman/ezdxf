@@ -161,6 +161,8 @@
 	- CHANGE: `ezdxf.math.clipping` preserves exact default clipping output, applies non-default `abs_tol` as Euclidean expansion for concave clipping, keeps short polygon edges and accepts thin polygons
 	- CHANGE: `ezdxf.math.EulerSpiral` validates parameters, evaluates the curve in the dimensionless parameter `q` and rejects invalid radii and lengths; `radius(0)` returns `math.inf` and `circle_center()` requires `t > 0`
 	- CHANGE: `forms.euler_spiral()` validates `count`, `length`, `curvature` and `elevation` before the first yield
+	- BUGFIX: Fix filled text glyph rendering in the Matplotlib backend
+		- {{pr 1601}}
 	- NEW: support for `HELIX` in `drawing` and `r12export` add-ons
 		- {{pr 1610}}
 - ## Version 1.4.5 - 2026-10-16
