@@ -126,7 +126,7 @@ class Circle(DXFGraphic):
         """
         radius = abs(self.dxf.radius)
         if radius > 0.0:
-            count = arc_segment_count(radius, math.tau, sagitta)
+            count = max(3, arc_segment_count(radius, math.tau, sagitta))
             yield from self.vertices(np.linspace(0.0, 360.0, count + 1))
 
     def transform(self, m: Matrix44) -> Circle:

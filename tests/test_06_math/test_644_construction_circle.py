@@ -268,6 +268,14 @@ def test_vertices():
     assert vertices[3].isclose((0, -1))
 
 
+@pytest.mark.parametrize("sagitta", [0.1, 0.2])
+def test_flattening_small_circle_yields_a_closed_polygon(sagitta):
+    circle = ConstructionCircle((0, 0), 0.1)
+    vertices = list(circle.flattening(sagitta))
+    assert vertices[0].isclose(vertices[-1])
+    assert len(set(vertices[:-1])) >= 3
+
+
 def test_flattening():
     circle = ConstructionCircle((0, 0), 1.0)
     vertices = list(circle.flattening(0.01))

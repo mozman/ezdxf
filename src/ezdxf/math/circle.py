@@ -133,7 +133,7 @@ class ConstructionCircle:
         """
         from .arc import arc_segment_count
 
-        count = arc_segment_count(self.radius, math.tau, sagitta)
+        count = max(3, arc_segment_count(self.radius, math.tau, sagitta))
         yield from self.vertices(np.linspace(0.0, math.tau, count + 1))
 
     def inside(self, point: UVec) -> bool:

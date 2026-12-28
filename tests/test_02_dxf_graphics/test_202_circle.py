@@ -216,6 +216,14 @@ def test_circle_user_ocs():
     assert circle.dxf.thickness == 8  # in WCS y-axis
 
 
+@pytest.mark.parametrize("sagitta", [0.1, 0.2])
+def test_flattening_small_circle_yields_a_closed_polygon(sagitta):
+    circle = Circle.new(dxfattribs={"radius": 0.1})
+    vertices = list(circle.flattening(sagitta))
+    assert vertices[0].isclose(vertices[-1])
+    assert len(set(vertices[:-1])) >= 3
+
+
 @pytest.mark.parametrize(
     "radius, sagitta, count",
     [
