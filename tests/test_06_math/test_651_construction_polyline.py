@@ -257,6 +257,18 @@ class TestDivide:
         assert len(vertices) == 5
         assert vertices[-1].isclose(poly1.vertex_at(2.8))
 
+    def test_force_last_includes_end_of_loop_shorter_than_step(self, poly2):
+        assert list(poly2.divide_by_length(5.0)) == [poly2[0]]
+        assert list(poly2.divide_by_length(5.0, force_last=True)) == [
+            poly2[0],
+            poly2[-1],
+        ]
+
+    def test_force_last_after_retracing_a_segment(self):
+        polyline = ConstructionPolyline([(0, 0), (4, 0), (3, 0)])
+        vertices = list(polyline.divide_by_length(3.0, force_last=True))
+        assert vertices == [polyline[0], polyline[-1], polyline[-1]]
+
     def test_force_last_keeps_short_final_interval_at_large_coordinates(self):
         polyline = ConstructionPolyline([(0, 6000000), (0, 6000001.001)])
         vertices = list(polyline.divide_by_length(1.0, force_last=True))
