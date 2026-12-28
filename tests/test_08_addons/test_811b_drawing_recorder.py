@@ -1,11 +1,12 @@
 # Copyright (c) 2023, Manfred Moitzi
 # License: MIT License
 
+import math
 import pytest
 import ezdxf
 import ezdxf.path
 from ezdxf.npshapes import NumpyPath2d
-from ezdxf.math import Vec2
+from ezdxf.math import Matrix44, Vec2
 from ezdxf.addons.drawing import RenderContext, Frontend
 from ezdxf.addons.drawing.recorder import (
     Recorder,
@@ -156,6 +157,19 @@ def test_bounding_box(msp, frontend):
     bbox = player.bbox()
     assert bbox.extmin.isclose((0, 0))
     assert bbox.extmax.isclose((200, 100))
+
+
+def test_cached_bounding_box_after_rotation():
+    recorder = Recorder()
+    recorder.draw_line(Vec2(0, 0), Vec2(1, 1), BackendProperties())
+    player = recorder.player()
+    assert player.bbox().extmax.isclose((1, 1))
+
+    player.transform(Matrix44.z_rotate(math.pi / 4))
+
+    bbox = player.bbox()
+    assert bbox.extmin.isclose((0, 0))
+    assert bbox.extmax.isclose((0, math.sqrt(2)))
 
 
 class TestCroppingRecords:
