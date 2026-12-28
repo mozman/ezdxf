@@ -134,8 +134,6 @@ def transform_thickness_and_extrusion_without_ocs(
         TypeError: `m` is not a :class:`Matrix44` object, or an input has an
             invalid type
         ValueError: `m` has non-finite entries, or an input is non-finite
-        TransformError: the transformed thickness or extrusion has non-finite
-            coordinates
 
     """
     _validate_matrix(m, "m")
@@ -153,23 +151,13 @@ def transform_thickness_and_extrusion_without_ocs(
         if thickness:
             reflection = 1.0 if thickness > 0.0 else -1.0
             thickness_vec = m.transform_direction(extrusion * thickness)
-            if not thickness_vec.is_finite:
-                raise TransformError(
-                    "transformed thickness direction has non-finite coordinates"
-                )
             new_thickness = thickness_vec.magnitude * reflection
-            if not math.isfinite(new_thickness):
-                raise TransformError("transformed thickness is not finite")
 
     new_extrusion = m.transform_direction(extrusion)
-    if not new_extrusion.is_finite:
-        raise TransformError("transformed extrusion has non-finite coordinates")
     if new_extrusion.magnitude == 0.0:
         final_extrusion = Z_AXIS
     else:
         final_extrusion = new_extrusion.normalize()
-        if not final_extrusion.is_finite:
-            raise TransformError("transformed extrusion is not finite")
 
     if new_thickness is not None:
         entity.dxf.thickness = new_thickness
@@ -179,12 +167,8 @@ def transform_thickness_and_extrusion_without_ocs(
 def _transform_extrusion_axes(old_ocs: OCS, m: Matrix44) -> tuple[Vec3, bool]:
     x_axis = m.transform_direction(old_ocs.ux)
     y_axis = m.transform_direction(old_ocs.uy)
-    if not (x_axis.is_finite and y_axis.is_finite):
-        raise TransformError("transformed extrusion axes are not finite")
     mag_x = x_axis.magnitude
     mag_y = y_axis.magnitude
-    if not (math.isfinite(mag_x) and math.isfinite(mag_y)):
-        raise TransformError("transformed extrusion axes are not finite")
     if mag_x == 0.0 or mag_y == 0.0:
         raise TransformError("transformed extrusion axes are degenerate")
     unit_x = x_axis.normalize()
@@ -194,11 +178,9 @@ def _transform_extrusion_axes(old_ocs: OCS, m: Matrix44) -> tuple[Vec3, bool]:
     )
     normal = unit_x.cross(unit_y)
     normal_magnitude = normal.magnitude
-    if not math.isfinite(normal_magnitude) or _is_degenerate_cross(normal_magnitude):
+    if _is_degenerate_cross(normal_magnitude):
         raise TransformError("transformed extrusion axes are degenerate")
     new_extrusion = normal.normalize()
-    if not new_extrusion.is_finite:
-        raise TransformError("transformed extrusion is not finite")
     return new_extrusion, is_uniform
 
 
@@ -223,8 +205,7 @@ def transform_extrusion(extrusion: UVec, m: Matrix44) -> tuple[Vec3, bool]:
             a :class:`Matrix44` object
         ValueError: `extrusion` is a null vector or has non-finite coordinates,
             or `m` has non-finite entries
-        TransformError: the transformed axes are degenerate or have non-finite
-            coordinates
+        TransformError: the transformed axes are degenerate
 
     """
     _validate_matrix(m, "m")
@@ -251,7 +232,7 @@ class OCSTransform:
             a :class:`Matrix44` object
         ValueError: `extrusion` is a null vector or has non-finite coordinates,
             or `m` has non-finite entries
-        TransformError: `m` produces degenerate or non-finite transformed axes
+        TransformError: `m` produces degenerate transformed axes
 
     """
 
@@ -276,8 +257,6 @@ class OCSTransform:
         new_inverse = new_ocs.matrix.copy()
         new_inverse.transpose()
         matrix = world_transform * new_inverse
-        if not (_matrix_is_finite(world_transform) and _matrix_is_finite(matrix)):
-            raise TransformError("transformed coordinate system has non-finite values")
         self._matrix = matrix
         self._world_transform = world_transform
         self._scale_vector_axes_cache: tuple[float, float, float] | None = None
@@ -313,7 +292,6 @@ class OCSTransform:
         Raises:
             TypeError: `m` is not a :class:`Matrix44` object
             ValueError: `m` has non-finite entries
-            TransformError: the combined transformation has non-finite values
 
         """
         ocs = cls.__new__(cls)
@@ -324,8 +302,6 @@ class OCSTransform:
 
     def _transform_direction(self, direction: Vec3, *, reject_null: bool) -> Vec3:
         result = self._matrix.transform_direction(direction)
-        if not result.is_finite:
-            raise TransformError("transformed direction has non-finite coordinates")
         if reject_null and result.x == 0.0 and result.y == 0.0 and result.z == 0.0:
             raise TransformError("transformed direction is a null vector")
         return result
@@ -347,16 +323,13 @@ class OCSTransform:
             TypeError: an input has an invalid type
             ValueError: `length` has non-finite coordinates, or `reflection` is
                 not finite
-            TransformError: a non-null direction collapses to a null vector or
-                has non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector
 
         """
         direction = as_vec3(length, "length")
         reflection_value = as_float(reflection, "reflection")
         reflection_sign = -1.0 if reflection_value < 0.0 else 1.0
         result = self._world_transform.transform_direction(direction)
-        if not result.is_finite:
-            raise TransformError("transformed direction has non-finite coordinates")
         if (
             (direction.x != 0.0 or direction.y != 0.0 or direction.z != 0.0)
             and result.x == 0.0
@@ -381,8 +354,7 @@ class OCSTransform:
         Raises:
             TypeError: `width` is not a real number
             ValueError: `width` is not finite
-            TransformError: a non-null direction collapses to a null vector or
-                has non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector
 
         """
         width_value = as_float(width, "width")
@@ -408,8 +380,7 @@ class OCSTransform:
         Raises:
             TypeError: `direction` is not a point compatible object
             ValueError: `direction` has non-finite coordinates
-            TransformError: a non-null direction collapses to a null vector or
-                has non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector
 
         """
         direction_vec = as_vec3(direction, "direction")
@@ -433,8 +404,7 @@ class OCSTransform:
         Raises:
             TypeError: `thickness` is not a real number
             ValueError: `thickness` is not finite
-            TransformError: a non-null direction collapses to a null vector or
-                has non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector
 
         """
         thickness_value = as_float(thickness, "thickness")
@@ -460,14 +430,10 @@ class OCSTransform:
         Raises:
             TypeError: `vertex` is not a point compatible object
             ValueError: `vertex` has non-finite coordinates
-            TransformError: the transformed vertex has non-finite coordinates
 
         """
         point = as_vec3(vertex, "vertex")
-        result = self._matrix.transform(point)
-        if not result.is_finite:
-            raise TransformError("transformed vertex has non-finite coordinates")
-        return result
+        return self._matrix.transform(point)
 
     def transform_2d_vertex(self, vertex: UVec, elevation: float) -> Vec2:
         """Transform a 2D vertex from the old OCS into the new OCS.
@@ -483,14 +449,11 @@ class OCSTransform:
             TypeError: an input has an invalid type
             ValueError: `vertex` has non-finite coordinates, or `elevation` is
                 not finite
-            TransformError: the transformed vertex has non-finite coordinates
 
         """
         point = as_vec2(vertex, "vertex")
         elevation_value = as_float(elevation, "elevation")
         result = self._matrix.transform(Vec3(point.x, point.y, elevation_value))
-        if not result.is_finite:
-            raise TransformError("transformed vertex has non-finite coordinates")
         return Vec2(result.x, result.y)
 
     def transform_direction(self, direction: UVec) -> Vec3:
@@ -505,8 +468,7 @@ class OCSTransform:
         Raises:
             TypeError: `direction` is not a point compatible object
             ValueError: `direction` has non-finite coordinates
-            TransformError: a non-null direction collapses to a null vector or
-                has non-finite coordinates
+            TransformError: a non-null direction collapses to a null vector
 
         """
         direction_vec = as_vec3(direction, "direction")
@@ -527,8 +489,7 @@ class OCSTransform:
         Raises:
             TypeError: `angle` is not a real number
             ValueError: `angle` is not finite
-            TransformError: the transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: the transformed direction is a null vector
 
         """
         angle_value = as_float(angle, "angle")
@@ -547,8 +508,7 @@ class OCSTransform:
         Raises:
             TypeError: `angle` is not a real number
             ValueError: `angle` is not finite
-            TransformError: the transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: the transformed direction is a null vector
 
         """
         angle_value = as_float(angle, "angle")
@@ -568,8 +528,7 @@ class OCSTransform:
         Raises:
             TypeError: an angle is not a real number
             ValueError: an angle is not finite
-            TransformError: a transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: a transformed direction is a null vector
 
         """
         start_value = as_float(start, "start")
@@ -623,8 +582,7 @@ class OCSTransform:
         Raises:
             TypeError: an angle is not a real number
             ValueError: an angle is not finite
-            TransformError: a transformed direction is a null vector or has
-                non-finite coordinates
+            TransformError: a transformed direction is a null vector
 
         """
         start_value = as_float(start, "start")
@@ -640,11 +598,7 @@ class OCSTransform:
             return cached
         world = self._world_transform
         raw_axes = (world.ux, world.uy, world.uz)
-        if not all(axis.is_finite for axis in raw_axes):
-            raise TransformError("transformed coordinate system has non-finite values")
         magnitudes = tuple(axis.magnitude for axis in raw_axes)
-        if not all(math.isfinite(value) for value in magnitudes):
-            raise TransformError("transformed coordinate system has non-finite values")
         if any(value == 0.0 for value in magnitudes):
             raise TransformError("transformed coordinate system is degenerate")
         ux, uy, uz = (axis.normalize() for axis in raw_axes)
@@ -675,20 +629,16 @@ class OCSTransform:
         Raises:
             TypeError: `vec` is not a point compatible object
             ValueError: `vec` has non-finite coordinates
-            TransformError: a transformed axis is degenerate or has non-finite
-                values
+            TransformError: a transformed axis is degenerate
 
         """
         scale_vec = as_vec3(vec, "vec")
         mag_x, mag_y, mag_z = self._scale_vector_axes()
-        x_scale = mag_x * scale_vec.x
-        y_scale = mag_y * scale_vec.y
-        z_scale = mag_z * scale_vec.z
-        if not (
-            math.isfinite(x_scale) and math.isfinite(y_scale) and math.isfinite(z_scale)
-        ):
-            raise TransformError("transformed scale vector has non-finite values")
-        return Vec3(x_scale, y_scale, z_scale)
+        return Vec3(
+            mag_x * scale_vec.x,
+            mag_y * scale_vec.y,
+            mag_z * scale_vec.z,
+        )
 
 
 class WCSTransform:
@@ -706,8 +656,7 @@ class WCSTransform:
     Raises:
         TypeError: `m` is not a :class:`Matrix44` object
         ValueError: `m` has non-finite entries
-        TransformError: the transformed axes are degenerate or have non-finite
-            coordinates
+        TransformError: the transformed axes are degenerate
 
     Attributes:
         has_uniform_xy_scaling: ``True`` if the transformed x- and y-axis have
@@ -724,15 +673,11 @@ class WCSTransform:
         new_x = m.transform_direction(X_AXIS)
         new_y = m.transform_direction(Y_AXIS)
         new_z = m.transform_direction(Z_AXIS)
-        if not (new_x.is_finite and new_y.is_finite and new_z.is_finite):
-            raise TransformError("transformed axes are not finite")
         magnitudes = (
             new_x.magnitude,
             new_y.magnitude,
             new_z.magnitude,
         )
-        if not all(math.isfinite(value) for value in magnitudes):
-            raise TransformError("transformed axes are not finite")
         if any(value == 0.0 for value in magnitudes):
             raise TransformError("transformed axes are degenerate")
         mag_x, mag_y, mag_z = magnitudes
@@ -849,7 +794,7 @@ class InsertCoordinateSystem:
             ValueError: `m` has non-finite entries, `tol` is not finite or is
                 negative, or an attribute is non-finite
             InsertTransformationError: the transformed coordinate system is
-                degenerate, non-orthogonal or has non-finite values
+                degenerate or non-orthogonal
 
         """
         _validate_matrix(m, "m")
@@ -876,15 +821,7 @@ class InsertCoordinateSystem:
             m.transform_direction(uy),
             m.transform_direction(old_ocs.uz),
         )
-        if not all(axis.is_finite for axis in raw_axes):
-            raise InsertTransformationError(
-                "target coordinate system has non-finite axes"
-            )
         magnitudes = tuple(axis.magnitude for axis in raw_axes)
-        if not all(math.isfinite(value) for value in magnitudes):
-            raise InsertTransformationError(
-                "target coordinate system has non-finite axes"
-            )
         if any(value == 0.0 for value in magnitudes):
             raise InsertTransformationError("target coordinate system is degenerate")
         ux, uy, uz = (axis.normalize() for axis in raw_axes)
@@ -900,12 +837,6 @@ class InsertCoordinateSystem:
         x_scale = magnitudes[0] * scale_x
         y_scale = magnitudes[1] * scale_y
         z_scale = magnitudes[2] * scale_z
-        if not (
-            math.isfinite(x_scale) and math.isfinite(y_scale) and math.isfinite(z_scale)
-        ):
-            raise InsertTransformationError(
-                "target coordinate system has non-finite scale factors"
-            )
         # expected y-axis for an orthogonal right-handed coordinate system:
         expected_uy = uz.cross(ux)
         if _is_degenerate_cross(expected_uy.magnitude):

@@ -289,7 +289,7 @@ class Basis:
             TypeError: `span` is not an integer.
             ValueError: `span` is outside the valid range, the basis has no
                 weights, the basis function count is invalid, or the weighted
-                sum is non-finite or zero.
+                sum is zero.
 
         """
         span = _as_int(span)
@@ -305,17 +305,8 @@ class Basis:
         if len(weights) != size:
             raise ValueError("invalid basis function count")
 
-        max_abs_weight = max(abs(w) for w in weights)
-        if not math.isfinite(max_abs_weight):
-            raise ValueError("weighted basis sum is not finite")
-        if max_abs_weight == 0.0:
-            raise ValueError("weighted basis sum must not be zero")
-        products = [nb * (w / max_abs_weight) for nb, w in zip(nbasis, weights)]
-        if any(not math.isfinite(value) for value in products):
-            raise ValueError("weighted basis sum is not finite")
+        products = [nb * w for nb, w in zip(nbasis, weights)]
         s = sum(products)
-        if not math.isfinite(s):
-            raise ValueError("weighted basis sum is not finite")
         if s == 0.0:
             raise ValueError("weighted basis sum must not be zero")
         return [value / s for value in products]
@@ -529,7 +520,7 @@ class Evaluator:
         Raises:
             TypeError: an argument has an invalid type.
             ValueError: `u` is non-finite, `n` is negative, or a rational
-                weighted sum is non-finite or zero.
+                weighted sum is zero.
 
         """
         # Source: The NURBS Book: Algorithm A3.2
@@ -552,13 +543,6 @@ class Evaluator:
             # Homogeneous point representation required:
             # (x*w, y*w, z*w, w)
             weights = basis.weights
-            active_weights = weights[span - p : span + 1]
-            max_abs_weight = max(abs(w) for w in active_weights)
-            if not math.isfinite(max_abs_weight):
-                raise ValueError("weighted basis sum is not finite")
-            if max_abs_weight == 0.0:
-                raise ValueError("weighted basis sum must not be zero")
-            normalized_weights = [weight / max_abs_weight for weight in active_weights]
             CKw: list[Vec3] = []
             wders: list[float] = []
             for k in range(n + 1):
@@ -566,13 +550,9 @@ class Evaluator:
                 wder = 0.0
                 for j in range(p + 1):
                     index = span - p + j
-                    bas_func_weight = basis_funcs_ders[k][j] * normalized_weights[j]
-                    if not math.isfinite(bas_func_weight):
-                        raise ValueError("weighted basis sum is not finite")
+                    bas_func_weight = basis_funcs_ders[k][j] * weights[index]
                     v += control_points[index] * bas_func_weight
                     wder += bas_func_weight
-                if not v.is_finite or not math.isfinite(wder):
-                    raise ValueError("weighted basis sum is not finite")
                 CKw.append(v)
                 wders.append(wder)
             if wders[0] == 0.0:
@@ -584,12 +564,8 @@ class Evaluator:
                 v = CKw[k]
                 for i in range(1, k + 1):
                     coefficient = binomial_coefficient(k, i) * wders[i]
-                    if not math.isfinite(coefficient):
-                        raise ValueError("weighted basis sum is not finite")
                     v -= coefficient * CK[k - i]
                 v = v / wders[0]
-                if not v.is_finite:
-                    raise ValueError("derivative is not finite")
                 CK.append(v)
         else:
             CK = [

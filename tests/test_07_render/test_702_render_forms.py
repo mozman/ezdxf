@@ -330,24 +330,7 @@ class TestReferenceFrame:
         with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
             forms.reference_frame_z(Vec3(1, 0, 0), origin)
 
-    def test_make_next_reference_frame_subnormal_heading(self):
-        frame = forms.make_next_reference_frame(
-            UCS(), Vec3(1e-320, 0, 0), Vec3(0, 0, 0)
-        )
-        assert all(math.isfinite(value) for value in frame.matrix)
-        assert frame.ux.isclose((0, 0, -1))
-        assert frame.uy.isclose((0, 1, 0))
-        assert frame.uz.isclose((1, 0, 0))
 
-    def test_make_next_reference_frame_huge_heading(self):
-        frame = forms.make_next_reference_frame(
-            UCS(), Vec3(1.5e308, 1.5e308, 0), Vec3(0, 0, 0)
-        )
-        expected = forms.make_next_reference_frame(UCS(), Vec3(1, 1, 0), Vec3(0, 0, 0))
-        assert all(math.isfinite(value) for value in frame.matrix)
-        assert frame.ux.isclose(expected.ux)
-        assert frame.uy.isclose(expected.uy)
-        assert frame.uz.isclose(expected.uz)
 
     @pytest.mark.parametrize(
         "heading, message",

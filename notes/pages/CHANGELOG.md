@@ -8,8 +8,8 @@
 			- Unification of Cython and pure Python implementations
 		- These refactorings are not mentioned in the changelog, but they are documented in the entries under `notes/journals` for the year 2026 and subsequent years.
 	- IMPROVEMENT: Add `Vec2.is_finite` and `Vec3.is_finite` properties
-	- CHANGE: `ezdxf.math.offset_vertices_2d()` validates vertices and offset, skips exact duplicate vertices, and rejects non-finite results and non-zero offsets that underflow to zero
-	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct at large coordinates
+	- CHANGE: `ezdxf.math.offset_vertices_2d()` validates vertices and offset, skips exact duplicate vertices, and rejects inputs with fewer than two distinct vertices
+	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct far from the origin
 	- REMOVE: `ezdxf.math.clustering` module
 	- REMOVE: `ezdxf.math.cspline` module
 	- REMOVE: `ezdxf.math.bezier` module
@@ -152,18 +152,14 @@
 		- {{pr 1597}}
 	- BUGIX: Update `MTEXT` in annotative `MULTILEADER` scale contexts
 		- {{pr 1599}}
-	- CHANGE: `ezdxf.math.parametrize` functions validate points and arguments, reject non-finite results and handle extreme coordinate scales and degenerate geometry
-	- CHANGE: `ezdxf.math.curvetools` functions validate curves and arguments, reject non-finite results, handle extreme coordinate scales and degenerate geometry, and reject zero-length rays
-	- CHANGE: `ezdxf.math.clipping` classes and functions validate points, polygons, bounds and tolerances, use absolute tolerances consistently, handle extreme coordinate scales and reject degenerate clipping polygons
-	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates finite coordinates and handles far-from-origin and extreme-scale polygons in the Python and Cython implementations
+	- CHANGE: `ezdxf.math.parametrize` functions validate points and arguments and handle degenerate geometry
+	- CHANGE: `ezdxf.math.curvetools` functions validate curves and arguments, handle degenerate geometry, and reject zero-length rays
+	- CHANGE: `ezdxf.math.clipping` classes and functions validate points, polygons, bounds and tolerances, use absolute tolerances consistently, and reject degenerate clipping polygons
+	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates finite coordinates and handles far-from-origin polygons in the Python and Cython implementations
 	- CHANGE: `ezdxf.math.clipping` intersects geometry at the tolerance-expanded clipping boundary, accepts thin polygons and zero-size `ClippingRect2d` rectangles, and keeps short clipped segments
 	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates `abs_tol` and all polygon vertices before any early return in the Python and Cython implementations
-	- CHANGE: `ezdxf.math.clipping` preserves exact default clipping output, applies non-default `abs_tol` as Euclidean expansion for concave clipping, keeps short polygon edges and supports extreme aspect ratios with anisotropic scaling
-	- BUGFIX: `ezdxf.math.clipping` keeps absolute tolerances for lines with huge endpoints and supports clipping polygons with overflowing coordinate spans
-	- BUGFIX: `ezdxf.math.clipping` line clipping precision is independent of far-to-near endpoint order
-	- BUGFIX: `ezdxf.math.clipping` keeps line offsets accurate when both line endpoints are far from the clipping polygon
-	- BUGFIX: `ezdxf.math.clipping` preserves tiny line offsets for mixed-scale far-endpoint lines
-	- CHANGE: `ezdxf.math.EulerSpiral` validates parameters, evaluates the curve independently of drawing units and rejects invalid radii and lengths; `radius(0)` returns `math.inf` and `circle_center()` requires `t > 0`
+	- CHANGE: `ezdxf.math.clipping` preserves exact default clipping output, applies non-default `abs_tol` as Euclidean expansion for concave clipping, keeps short polygon edges and accepts thin polygons
+	- CHANGE: `ezdxf.math.EulerSpiral` validates parameters, evaluates the curve in the dimensionless parameter `q` and rejects invalid radii and lengths; `radius(0)` returns `math.inf` and `circle_center()` requires `t > 0`
 	- CHANGE: `forms.euler_spiral()` validates `count`, `length`, `curvature` and `elevation` before the first yield
 	- NEW: support for `HELIX` in `drawing` and `r12export` add-ons
 		- {{pr 1610}}

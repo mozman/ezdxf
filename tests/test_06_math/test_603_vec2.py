@@ -386,69 +386,8 @@ def test_magnitude_exact_formula(vec2):
     ]:
         v = vec2(x, y)
         assert v.magnitude == _scaled_hypot2(x, y)
-
-
-def test_magnitude_extreme_scale(vec2):
-    assert math.isclose(
-        vec2(1e200, 1e200).magnitude,
-        math.sqrt(2) * 1e200,
-        rel_tol=1e-9,
-    )
-    assert math.isclose(
-        vec2(1e-300, 1e-300).magnitude,
-        math.sqrt(2) * 1e-300,
-        rel_tol=1e-9,
-        abs_tol=0.0,
-    )
-
-
-def test_normalize_extreme_scale(vec2):
-    expected = vec2(1, 1).normalize()
-    assert vec2(1e200, 1e200).normalize().isclose(expected)
-    assert vec2(1e-300, 1e-300).normalize().isclose(expected)
-    huge = vec2(1.5e308, 1.5e308)
-    assert math.isinf(huge.magnitude)
-    v = huge.normalize()
-    assert v.isclose(expected)
-    assert not v.is_null
-
-
-def test_normalize_subnormal_scale(vec2):
-    for value, expected in (
-        (vec2(1e-320, 0), vec2(1, 0)),
-        (vec2(1e-320, 1e-320), vec2(1, 1).normalize()),
-    ):
-        unit = value.normalize()
-        assert math.isfinite(unit.x) and math.isfinite(unit.y)
-        assert unit.isclose(expected)
-        assert not unit.is_null
-
-
-def test_normalize_tiny_length(vec2):
-    unit = vec2(1e200, 0).normalize(1e-200)
-    assert math.isclose(unit.x, 1e-200, rel_tol=1e-9, abs_tol=0.0)
-    assert unit.y == 0.0
-
-    expected = vec2(1, 1).normalize(1e-320)
-    diagonal = vec2(1e308, 1e308).normalize(1e-320)
-    assert diagonal.isclose(expected, rel_tol=1e-9, abs_tol=0.0)
-    huge = vec2(1.5e308, 1.5e308).normalize(1e-320)
-    assert huge.isclose(expected, rel_tol=1e-9, abs_tol=0.0)
-
-
 def test_normalize_zero_length(vec2):
     assert vec2(1, 2).normalize(0) == vec2(0, 0)
-    assert vec2(1.5e308, 1.5e308).normalize(0) == vec2(0, 0)
-
-
-def test_rotate_extreme_scale(vec2):
-    v = vec2(1e200, 1e200).rotate(0.5)
-    assert math.isclose(v.magnitude, math.sqrt(2) * 1e200, rel_tol=1e-9)
-    tiny = vec2(1e-300, 0).rotate(0.5)
-    assert tiny.x != 0.0
-    assert math.isclose(tiny.x, math.cos(0.5) * 1e-300, rel_tol=1e-9, abs_tol=0.0)
-
-
 def test_normalize(vcls):
     v = vcls(2, 0)
     assert v.normalize() == vcls(1, 0)

@@ -2,8 +2,6 @@
 # License: MIT License
 from __future__ import annotations
 import math
-import re
-import warnings
 
 import numpy as np
 import pytest
@@ -237,80 +235,6 @@ class TestDuplicateVertices:
             list(offset_vertices_2d(vertices, 1, closed=closed))
 
 
-EXTREME_CASES = [
-    pytest.param(
-        [(-1.5e308, 0), (1.5e308, 0), (0, 1.5e308)],
-        1.0,
-        False,
-        [(-1.5e308, 1.0), (1.5e308, 1.0), (0.0, 1.5e308)],
-        id="huge-open-triangle",
-    ),
-    pytest.param(
-        [(-1.5e308, 0), (1.5e308, 0), (0, 1.5e308)],
-        1.0,
-        True,
-        [(-1.5e308, 1.0), (1.5e308, 1.0), (0.0, 1.5e308)],
-        id="huge-closed-triangle",
-    ),
-    pytest.param(
-        [(-1.5e308, 0), (1.5e308, 0), (1.5e308, 1.5e308)],
-        1e300,
-        False,
-        [
-            (-1.5e308, 1e300),
-            (1.5e308 - 1e300, 1e300),
-            (1.5e308 - 1e300, 1.5e308),
-        ],
-        id="huge-offset-angle",
-    ),
-    pytest.param(
-        [(0, 0), (1, 0)],
-        1.7e308,
-        False,
-        [(0.0, 1.7e308), (1.0, 1.7e308)],
-        id="huge-offset-open-line",
-    ),
-    pytest.param(
-        [(0, 0), (1, 0), (0, 1)],
-        1.7e308,
-        True,
-        "offset geometry produces a zero-length segment",
-        id="huge-offset-closed-triangle",
-    ),
-    pytest.param(
-        [(0, 0), (5e-324, 0)],
-        1.0,
-        False,
-        [(0.0, 1.0), (5e-324, 1.0)],
-        id="subnormal-geometry",
-    ),
-    pytest.param(
-        [(0, 0), (1e-320, 0), (1e-320, 1e-320), (0, 1e-320)],
-        1e-320,
-        True,
-        [
-            (1e-320, 1e-320),
-            (0.0, 1e-320),
-            (0.0, 0.0),
-            (1e-320, 0.0),
-        ],
-        id="subnormal-square",
-    ),
-    pytest.param(
-        [(0, 0), (1e-300, 0), (1e-300, 1e-300), (0, 1e-300)],
-        1e300,
-        False,
-        [
-            (0.0, 1e300),
-            (-1e300, 1e300),
-            (-1e300, -1e300),
-            (0.0, -1e300),
-        ],
-        id="tiny-shape-huge-offset",
-    ),
-]
-
-
 class TestLargeCoordinates:
     @pytest.mark.parametrize("add_closing_vertex", [False, True])
     def test_far_from_origin_rotated_closed_polygon(self, add_closing_vertex):
@@ -344,46 +268,3 @@ class TestLargeCoordinates:
         assert result[2].isclose(Vec2(base + 10, base - 1), abs_tol=1e-6)
         assert result[3].isclose(Vec2(base, base - 1), abs_tol=1e-6)
 
-    @pytest.mark.parametrize("vertices, offset, closed, expected", EXTREME_CASES)
-    def test_extreme_geometry_outcomes(self, vertices, offset, closed, expected):
-        _assert_extreme_outcome(vertices, offset, closed, expected)
-
-    def test_huge_offset_open_line(self):
-        result = list(offset_vertices_2d([(0, 0), (1, 0)], 1e308))
-        assert result == [Vec2(0, 1e308), Vec2(1, 1e308)]
-
-    @pytest.mark.parametrize("offset", [5e-324, -5e-324])
-    def test_non_zero_offset_underflow_raises(self, offset):
-        vertices = [(0, 0), (-1.5e308, 0), (0, -1.5e308)]
-        with pytest.raises(ValueError, match="offset geometry underflows to zero"):
-            list(offset_vertices_2d(vertices, offset))
-
-    @pytest.mark.parametrize(
-        "vertices, offset, closed, expected",
-        [
-            *EXTREME_CASES,
-            pytest.param(
-                [(0, 0), (5, 0), (5, 5), (0, 5)],
-                1,
-                True,
-                [(1, 1), (4, 1), (4, 4), (1, 4)],
-                id="square",
-            ),
-        ],
-    )
-    def test_extreme_cases_are_warning_clean(self, vertices, offset, closed, expected):
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            _assert_extreme_outcome(vertices, offset, closed, expected)
-
-
-def _assert_extreme_outcome(vertices, offset, closed, expected):
-    if isinstance(expected, str):
-        with pytest.raises(ValueError, match=re.escape(expected)):
-            list(offset_vertices_2d(vertices, offset, closed=closed))
-        return
-    result = list(offset_vertices_2d(vertices, offset, closed=closed))
-    assert len(result) == len(expected)
-    for point, expected_point in zip(result, expected):
-        assert point.is_finite
-        assert point.isclose(Vec2(expected_point), rel_tol=1e-9, abs_tol=0.0)

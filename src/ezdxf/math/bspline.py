@@ -174,12 +174,7 @@ def _validate_fit_points(
 
 def _knot_tolerance(knots: Sequence[float]) -> float:
     """Returns a scale-aware absolute tolerance for knot comparisons."""
-    first = float(knots[0])
-    last = float(knots[-1])
-    span = last - first
-    if not math.isfinite(span):
-        span = max(abs(first), abs(last))
-    return span * 1e-12
+    return (float(knots[-1]) - float(knots[0])) * 1e-12
 
 
 def _is_equal_knot(a: float, b: float, tolerance: float) -> bool:
@@ -204,12 +199,7 @@ def _point_line_distance(point: Vec3, start: Vec3, end: Vec3) -> float:
         local_distance = offset.magnitude
     else:
         local_distance = offset.cross(line).magnitude / length
-    result = local_distance * mapping.local_scale
-    if mapping.world_scale != 1.0:
-        result = result * mapping.world_scale
-    if not math.isfinite(result):
-        raise ValueError("distance calculation is not finite")
-    return result
+    return local_distance * mapping.local_scale
 
 
 def _create_validated_t_vector(fit_points: Sequence[Vec3], method: str) -> list[float]:
@@ -267,8 +257,8 @@ def fit_points_to_cad_cv(
     m1, m2 = estimate_end_tangent_magnitude(local_points, method="chord")
     if m1 == 0.0 or m2 == 0.0:
         raise ValueError("fit points must not all coincide")
-    m1 = mapping.scalar_to_world(m1, "tangent magnitude is not finite")
-    m2 = mapping.scalar_to_world(m2, "tangent magnitude is not finite")
+    m1 = mapping.scalar_to_world(m1)
+    m2 = mapping.scalar_to_world(m2)
     start_tangent = start_direction.normalize(m1)
     end_tangent = end_direction.normalize(m2)
 
@@ -554,14 +544,9 @@ def normalize_knots(knots: Sequence[float]) -> list[float]:
     min_val = values[0]
     max_val = values[-1]
     span = max_val - min_val
-    if not math.isfinite(span):
-        raise ValueError("knot vector span is not finite")
     if span <= 0.0:
         raise ValueError("knot vector must have a positive span")
-    result = [(v - min_val) / span for v in values]
-    if not all(math.isfinite(v) for v in result):
-        raise ValueError("normalized knot values must be finite")
-    return result
+    return [(v - min_val) / span for v in values]
 
 
 def _validate_knot_count_order(count: Any, order: Any) -> tuple[int, int]:
@@ -897,7 +882,7 @@ def unconstrained_global_bspline_interpolation(
     mat_B = np.array(local_points, dtype=np.float64)
     local_control_points = Vec3.list(solver.solve_matrix(mat_B).rows())
     control_points = [
-        mapping.to_world(point, "interpolation produces non-finite control points")
+        mapping.to_world(point)
         for point in local_control_points
     ]
     control_points[0] = points[0]
@@ -960,19 +945,15 @@ def global_bspline_interpolation_end_tangents(
     rows.insert(1, [-1.0, +1.0] + spacing)
     rows.insert(-1, spacing + [-1.0, +1.0])
     local_points, mapping = localize_points(points)
-    local_start = mapping.vector_to_local(
-        start_tangent, "interpolation produces non-finite tangents"
-    )
-    local_end = mapping.vector_to_local(
-        end_tangent, "interpolation produces non-finite tangents"
-    )
+    local_start = mapping.vector_to_local(start_tangent)
+    local_end = mapping.vector_to_local(end_tangent)
     local_points.insert(1, local_start * (knots[p + 1] / p))
     local_points.insert(-1, local_end * ((1.0 - knots[-(p + 2)]) / p))
 
     solver = _get_best_solver(rows, degree)
     local_control_points = Vec3.list(solver.solve_matrix(local_points).rows())
     control_points = [
-        mapping.to_world(point, "interpolation produces non-finite control points")
+        mapping.to_world(point)
         for point in local_control_points
     ]
     control_points[0] = points[0]
@@ -1050,7 +1031,7 @@ def cad_fit_point_interpolation(
     solver = _get_best_solver(rows, p)
     local_control_points = Vec3.list(solver.solve_matrix(local_points).rows())
     control_points = [
-        mapping.to_world(point, "interpolation produces non-finite control points")
+        mapping.to_world(point)
         for point in local_control_points
     ]
     control_points[0] = points[0]
@@ -1123,9 +1104,7 @@ def global_bspline_interpolation_first_derivatives(
 
     local_points, mapping = localize_points(points)
     local_derivatives = [
-        mapping.vector_to_local(
-            derivative, "interpolation produces non-finite tangents"
-        )
+        mapping.vector_to_local(derivative)
         for derivative in derivative_values
     ]
     # Build right handed matrix B
@@ -1142,7 +1121,7 @@ def global_bspline_interpolation_first_derivatives(
     solver = _get_best_solver(A, p)
     local_control_points = Vec3.list(solver.solve_matrix(B).rows())
     control_points = [
-        mapping.to_world(point, "interpolation produces non-finite control points")
+        mapping.to_world(point)
         for point in local_control_points
     ]
     control_points[0] = points[0]
@@ -1213,13 +1192,13 @@ def local_cubic_bspline_interpolation_from_tangents(
         if len(roots) != 2:
             raise ValueError("invalid quadratic solution for local cubic segment")
         alpha = max(roots)
-        if not math.isfinite(alpha) or alpha <= 0.0:
+        if alpha <= 0.0:
             raise ValueError("invalid quadratic solution for local cubic segment")
         p1 = p0 + alpha * t0 / 3.0
         p2 = p3 - alpha * t3 / 3.0
         local_control_points.extend((p1, p2))
         delta_u = 3.0 * (p1 - p0).magnitude
-        if not math.isfinite(delta_u) or delta_u <= 0.0:
+        if delta_u <= 0.0:
             raise ValueError("degenerate local cubic segment")
         u += delta_u
         params.append(u)
@@ -1227,7 +1206,7 @@ def local_cubic_bspline_interpolation_from_tangents(
 
     knots = [0.0] * order
     max_u = params[-1]
-    if not math.isfinite(max_u) or max_u <= 0.0:
+    if max_u <= 0.0:
         raise ValueError("degenerate local cubic spline")
     for v in params[:-1]:
         knot = v / max_u
@@ -1235,7 +1214,7 @@ def local_cubic_bspline_interpolation_from_tangents(
     knots.extend([1.0] * 4)
 
     control_points = [
-        mapping.to_world(point, "interpolation produces non-finite control points")
+        mapping.to_world(point)
         for point in local_control_points
     ]
     control_points[0] = _fit_points[0]
@@ -1500,11 +1479,9 @@ class BSpline:
 
         Raises:
             TypeError: an argument has an invalid type
-            ValueError: `distance` is not positive and finite, `segments` is
-                outside the range [1, 1000000], or a distance calculation is
-                not finite
+            ValueError: `distance` is not positive and finite or `segments`
+                is outside the range [1, 1000000]
             RecursionError: the subdivision depth exceeds the recursion limit.
-                Check the input coordinates for very large or non-finite values.
 
         """
         distance = as_float(distance, "distance")
@@ -1523,9 +1500,7 @@ class BSpline:
             while stack:
                 s_point, e_point, t0, t1, depth = stack.pop()
                 if depth >= _MAX_FLATTENING_DEPTH:
-                    raise RecursionError(
-                        "B-spline flattening error, check for very large coordinates"
-                    )
+                    raise RecursionError("B-spline flattening error")
                 mid_t = (t0 + t1) * 0.5
                 m = evaluator.point(mid_t)
                 dist = _point_line_distance(m, s_point, e_point)
@@ -1668,9 +1643,7 @@ class BSpline:
             previous = local_points[index - 1]
             current = local_points[index]
             local_point = previous + (current - previous) * alpha
-            return mapping.to_world(
-                local_point, "knot insertion produces non-finite control points"
-            )
+            return mapping.to_world(local_point)
 
         cpoints[k - p + 1 : k] = [new_point(i) for i in range(k - p + 1, k + 1)]
         knots.insert(k + 1, t)  # knot[k] <= t < knot[k+1]
@@ -1693,15 +1666,11 @@ class BSpline:
         knots: list[float] = list(self._basis.knots)
         points = list(self._control_points)
         weights = list(self.weights())
-        max_abs_weight = max(abs(weight) for weight in weights)
-        if max_abs_weight == 0.0:
-            raise ValueError("weights must not all be zero")
-        normalized_weights = [weight / max_abs_weight for weight in weights]
         local_points, mapping = localize_points(points)
         # homogeneous point representation: (x*w, y*w, z*w, w)
         hg_points = [
             (point.x * weight, point.y * weight, point.z * weight, weight)
-            for point, weight in zip(local_points, normalized_weights)
+            for point, weight in zip(local_points, weights)
         ]
 
         def new_point(index: int) -> tuple[float, float, float, float]:
@@ -1722,22 +1691,11 @@ class BSpline:
         new_points: list[Vec3] = []
         new_weights: list[float] = []
         for hg_point in new_hg_points:
-            normalized_weight = hg_point[3]
-            if not math.isfinite(normalized_weight):
-                raise ValueError("inserted weight is not finite")
-            if normalized_weight == 0.0:
+            weight = hg_point[3]
+            if weight == 0.0:
                 raise ValueError("inserted weight must not be zero")
-            local_point = (
-                Vec3(hg_point[0], hg_point[1], hg_point[2]) / normalized_weight
-            )
-            new_points.append(
-                mapping.to_world(
-                    local_point, "knot insertion produces non-finite control points"
-                )
-            )
-            weight = normalized_weight * max_abs_weight
-            if not math.isfinite(weight):
-                raise ValueError("inserted weight is not finite")
+            local_point = Vec3(hg_point[0], hg_point[1], hg_point[2]) / weight
+            new_points.append(mapping.to_world(local_point))
             new_weights.append(weight)
         points[k - p + 1 : k] = new_points
         weights[k - p + 1 : k] = new_weights
@@ -1937,8 +1895,8 @@ class BSpline:
 
         Raises:
             TypeError: `t` is not an integer
-            ValueError: the B-spline is not clamped, a weight is zero or
-                non-finite, or the elevated order is greater than 12
+            ValueError: the B-spline is not clamped, a weight is zero, or the
+                elevated order is greater than 12
 
         .. versionadded:: 1.4
 
@@ -2107,8 +2065,7 @@ def rational_bspline_from_arc(
 
     Raises:
         TypeError: an argument has an invalid type
-        ValueError: an argument has an invalid value or a control point is
-            non-finite
+        ValueError: an argument has an invalid value
 
     """
     center = as_vec3(center, "center")
@@ -2122,8 +2079,6 @@ def rational_bspline_from_arc(
     end_rad = start_rad + math.radians(arc_angle_span_deg(start_angle, end_angle))
     control_points, weights, knots = nurbs_arc_parameters(start_rad, end_rad, segments)
     transformed = [center + (p * radius) for p in control_points]
-    if any(not point.is_finite for point in transformed):
-        raise ValueError("control points must have finite coordinates")
     return BSpline(
         control_points=transformed,
         weights=weights,
@@ -2148,8 +2103,7 @@ def rational_bspline_from_ellipse(
 
     Raises:
         TypeError: an argument has an invalid type
-        ValueError: an argument has an invalid value or a control point is
-            non-finite
+        ValueError: an argument has an invalid value
 
     """
     start_angle = as_float(ellipse.start_param, "start_param") % math.tau
@@ -2162,8 +2116,6 @@ def rational_bspline_from_ellipse(
         start_angle, end_angle, segments
     )
     transformed = [center + x_axis * p.x + y_axis * p.y for p in control_points]
-    if any(not point.is_finite for point in transformed):
-        raise ValueError("control points must have finite coordinates")
     return BSpline(
         control_points=transformed,
         weights=weights,
@@ -2201,8 +2153,6 @@ def nurbs_arc_parameters(start_angle: float, end_angle: float, segments: int = 1
     if segments < 1:
         raise ValueError("Invalid argument segments (>= 1).")
     delta_angle = end_angle - start_angle
-    if not math.isfinite(delta_angle):
-        raise ValueError("angle span must be finite")
     arc_count = max(math.ceil(abs(delta_angle) / PI_2), segments)
     if arc_count > _MAX_SEGMENTS:
         raise ValueError("arc segment count is too large")
@@ -2369,8 +2319,8 @@ def degree_elevation(spline: BSpline, t: int) -> BSpline:
     Raises:
         TypeError: `spline` is not a :class:`BSpline` or `t` is not an
             integer
-        ValueError: `spline` is not clamped, a weight is zero or non-finite,
-            or the elevated order is greater than 12
+        ValueError: `spline` is not clamped, a weight is zero, or the
+            elevated order is greater than 12
 
     .. versionadded:: 1.4
 
@@ -2390,20 +2340,15 @@ def degree_elevation(spline: BSpline, t: int) -> BSpline:
     knot_tol = _knot_tolerance(spline.knots())
     control_points = list(spline.control_points)
     local_points, mapping = localize_points(control_points)
-    weights_scale = 1.0
     # Pw: control points
     if spline.is_rational:
         # homogeneous point representation (x*w, y*w, z*w, w)
         dim = 4
         weights = list(spline.weights())
-        weights_scale = max(abs(weight) for weight in weights)
-        if weights_scale == 0.0:
-            raise ValueError("weights must not all be zero")
-        normalized_weights = [weight / weights_scale for weight in weights]
         Pw = np.array(
             [
                 (point.x * weight, point.y * weight, point.z * weight, weight)
-                for point, weight in zip(local_points, normalized_weights)
+                for point, weight in zip(local_points, weights)
             ],
             dtype=np.float64,
         )
@@ -2587,23 +2532,19 @@ def degree_elevation(spline: BSpline, t: int) -> BSpline:
     if dim == 4:
         # homogeneous point representation (x*w, y*w, z*w, w)
         weight_values = Qw[:count_cpts, 3]
-        if not np.isfinite(weight_values).all():
-            raise ValueError("elevated weights must be finite")
         if np.any(weight_values == 0.0):
             raise ValueError("elevated weights must not be zero")
         local_cpoints = [
             Vec3(float(p[0]), float(p[1]), float(p[2])) / float(w)
             for p, w in zip(Qw[:count_cpts, :3], weight_values)
         ]
-        weights = [float(w) * weights_scale for w in weight_values]
-        if not all(math.isfinite(weight) for weight in weights):
-            raise ValueError("elevated weights must be finite")
+        weights = [float(w) for w in weight_values]
     else:
         local_cpoints = [
             Vec3(float(p[0]), float(p[1]), float(p[2])) for p in Qw[:count_cpts, :3]
         ]
     cpoints = [
-        mapping.to_world(point, "degree elevation produces non-finite control points")
+        mapping.to_world(point)
         for point in local_cpoints
     ]
     cpoints[0] = control_points[0]
@@ -2625,7 +2566,6 @@ def to_homogeneous_points(spline: BSpline) -> np.typing.NDArray:
 
     Raises:
         TypeError: `spline` is not a :class:`BSpline` object
-        ValueError: a homogeneous coordinate or weight is non-finite
 
     """
     if not isinstance(spline, BSpline):
@@ -2633,16 +2573,13 @@ def to_homogeneous_points(spline: BSpline) -> np.typing.NDArray:
     weights = spline.weights()
     if not weights:
         weights = (1.0,) * spline.count
-    result = np.array(
+    return np.array(
         [
             (v.x * float(w), v.y * float(w), v.z * float(w), float(w))
             for v, w in zip(spline.control_points, weights)
         ],
         dtype=np.float64,
     )
-    if not np.isfinite(result).all():
-        raise ValueError("homogeneous points must be finite")
-    return result
 
 
 def from_homogeneous_points(
@@ -2660,8 +2597,8 @@ def from_homogeneous_points(
 
     Raises:
         TypeError: an item is not an iterable of real numbers
-        ValueError: an item is non-finite, has fewer than four values, has a
-            zero weight, or produces a non-finite control point
+        ValueError: an item is non-finite, has fewer than four values, or has
+            a zero weight
 
     """
     points: list[Vec3] = []
@@ -2673,10 +2610,7 @@ def from_homogeneous_points(
         w = values[3]
         if w == 0.0:
             raise ValueError("homogeneous point weight must not be zero")
-        point = Vec3(values[:3]) / w
-        if not point.is_finite:
-            raise ValueError("homogeneous point must have finite coordinates")
-        points.append(point)
+        points.append(Vec3(values[:3]) / w)
         weights.append(w)
     return points, weights
 
@@ -2718,10 +2652,8 @@ def point_inversion(
     span = end_t - start_t
     local_points, mapping = localize_points(list(spline.control_points))
     evaluator = Evaluator(spline._basis, local_points)
-    local_target = mapping.point_to_local(point, "point is not finite after mapping")
-    local_epsilon = mapping.scalar_to_local(
-        epsilon, "epsilon is not finite after mapping"
-    )
+    local_target = mapping.point_to_local(point)
+    local_epsilon = mapping.scalar_to_local(epsilon)
     prev_distance = float("inf")
     u = start_t + span * 0.5
 
@@ -2755,25 +2687,11 @@ def point_inversion(
         prev_distance = distance
 
         # Update the parameter value using Newton's method
-        derivative_scale = max(abs(dpdu.x), abs(dpdu.y), abs(dpdu.z))
-        if derivative_scale == 0.0 or not math.isfinite(derivative_scale):
+        denominator = dpdu.dot(dpdu)
+        if denominator == 0.0:
             break
-        unit_derivative = dpdu / derivative_scale
-        denominator = unit_derivative.dot(unit_derivative)
-        if denominator == 0.0 or not math.isfinite(denominator):
-            break
-        numerator = diff.dot(unit_derivative)
-        if not math.isfinite(numerator):
-            break
-        step = (numerator / denominator) / derivative_scale
-        if math.isnan(step):
-            break
-        if math.isinf(step):
-            next_u = start_t if step > 0.0 else end_t
-        else:
-            next_u = u - step
-        if not math.isfinite(next_u):
-            break
+        step = diff.dot(dpdu) / denominator
+        next_u = u - step
 
         # Clamp the parameter value within the valid range
         if next_u <= start_t:
@@ -2782,8 +2700,6 @@ def point_inversion(
             u = end_t
         else:
             u = next_u
-    if not math.isfinite(u):
-        return start_t
     return min(max(u, start_t), end_t)
 
 
@@ -2818,7 +2734,7 @@ class Measurement:
         evaluator = Evaluator(spline._basis, local_control_points)
         local_points = list(evaluator.points(self._parameters))
         world_points = [
-            mapping.to_world(point, "measurement produces non-finite points")
+            mapping.to_world(point)
             for point in local_points
         ]
         bbox = BoundingBox(world_points)
@@ -2827,9 +2743,7 @@ class Measurement:
         local_distances = self._measure(local_points)
         self._distances = np.array(
             [
-                mapping.scalar_to_world(
-                    float(distance), "measurement produces non-finite distances"
-                )
+                mapping.scalar_to_world(float(distance))
                 for distance in local_distances
             ],
             dtype=np.float64,
@@ -2966,7 +2880,7 @@ def split_bspline(spline: BSpline, t: float) -> tuple[BSpline, BSpline]:
     start, end = _spline_domain(spline)
     domain_span = end - start
     tol = 1e-12
-    if domain_span > 0.0 and math.isfinite(domain_span):
+    if domain_span > 0.0:
         tol = min(tol, domain_span * 1e-12)
 
     # Use the existing knot if t is nearly equal, this avoids tiny knot intervals

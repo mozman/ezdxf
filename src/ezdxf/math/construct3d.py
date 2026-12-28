@@ -281,57 +281,28 @@ def _accumulate_best_fit_normal(
         prev_x = x
         prev_y = y
         prev_z = z
-    if not (math.isfinite(nx) and math.isfinite(ny) and math.isfinite(nz)):
-        raise ValueError("vertices produce a non-finite normal vector")
     return Vec3(nx, ny, nz).normalize()
-
-
-def _best_fit_normal_scaled_vec3(vertices: list[Vec3]) -> Vec3:
-    coordinate_scale = max(
-        max(abs(point.x), abs(point.y), abs(point.z)) for point in vertices
-    )
-    if coordinate_scale == 0.0:
-        relative = [(0.0, 0.0, 0.0)] * len(vertices)
-    else:
-        origin = vertices[0]
-        ox = origin.x / coordinate_scale
-        oy = origin.y / coordinate_scale
-        oz = origin.z / coordinate_scale
-        relative = [
-            (
-                point.x / coordinate_scale - ox,
-                point.y / coordinate_scale - oy,
-                point.z / coordinate_scale - oz,
-            )
-            for point in vertices
-        ]
-    return _accumulate_best_fit_normal(relative)
 
 
 def _best_fit_normal_vec3(vertices: list[Vec3]) -> Vec3:
     origin = vertices[0]
     if origin != vertices[-1]:
         vertices.append(origin)  # close polygon
-    relative: list[tuple[float, float, float]] = []
-    for point in vertices:
-        x = point.x - origin.x
-        y = point.y - origin.y
-        z = point.z - origin.z
-        if not (math.isfinite(x) and math.isfinite(y) and math.isfinite(z)):
-            return _best_fit_normal_scaled_vec3(vertices)
-        relative.append((x, y, z))
+    relative = [
+        (
+            point.x - origin.x,
+            point.y - origin.y,
+            point.z - origin.z,
+        )
+        for point in vertices
+    ]
     return _accumulate_best_fit_normal(relative)
 
 
 def _best_fit_normal_array(points: np.ndarray) -> Vec3:
     if not np.array_equal(points[0], points[-1]):
         points = np.vstack((points, points[:1]))  # close polygon
-    max_abs = float(np.max(np.abs(points)))
-    if max_abs > 0.0 and not math.isfinite(max_abs * 2.0):
-        scaled = points / max_abs
-        relative = scaled - scaled[0]
-    else:
-        relative = points - points[0]
+    relative = points - points[0]
     coordinate_scale = float(np.max(np.abs(relative)))
     if coordinate_scale > 0.0:
         relative = relative / coordinate_scale
@@ -340,8 +311,6 @@ def _best_fit_normal_array(points: np.ndarray) -> Vec3:
     nx = float(np.sum((prev[:, 2] + curr[:, 2]) * (prev[:, 1] - curr[:, 1])))
     ny = float(np.sum((prev[:, 0] + curr[:, 0]) * (prev[:, 2] - curr[:, 2])))
     nz = float(np.sum((prev[:, 1] + curr[:, 1]) * (prev[:, 0] - curr[:, 0])))
-    if not (math.isfinite(nx) and math.isfinite(ny) and math.isfinite(nz)):
-        raise ValueError("vertices produce a non-finite normal vector")
     return Vec3(nx, ny, nz).normalize()
 
 
@@ -361,9 +330,8 @@ def best_fit_normal(vertices: Iterable[UVec]) -> Vec3:
     Raises:
         TypeError: a vertex is not a point compatible object, or a NumPy array
             does not contain real numbers
-        ValueError: fewer than 3 vertices are provided, a vertex has
-            non-finite coordinates, or the vertices produce a non-finite
-            normal vector
+        ValueError: fewer than 3 vertices are provided, or a vertex has
+            non-finite coordinates
         ZeroDivisionError: the vertices are collinear or coincident
 
     """
@@ -1078,10 +1046,7 @@ class BarycentricCoordinates:
         e1xe2 = self._e1.cross(self._e2)
         magnitude = e1xe2.magnitude
         scale = self._e1.magnitude * self._e2.magnitude
-        if (
-            not math.isfinite(magnitude)
-            or magnitude <= _DEGENERATE_TRIANGLE_TOLERANCE * scale
-        ):
+        if magnitude <= _DEGENERATE_TRIANGLE_TOLERANCE * scale:
             raise ValueError("invalid triangle")
         self._n = e1xe2.normalize()
         self._denom = e1xe2.dot(self._n)
@@ -1214,81 +1179,25 @@ def _spherical_envelope_vec3(vertices: list[Vec3]) -> tuple[Vec3, float]:
     cx = sx / count
     cy = sy / count
     cz = sz / count
-    if not (math.isfinite(cx) and math.isfinite(cy) and math.isfinite(cz)):
-        coordinate_scale = max(
-            max(abs(point.x), abs(point.y), abs(point.z)) for point in vertices
-        )
-        if coordinate_scale == 0.0:
-            cx = 0.0
-            cy = 0.0
-            cz = 0.0
-        else:
-            sx = 0.0
-            sy = 0.0
-            sz = 0.0
-            for point in vertices:
-                sx += point.x / coordinate_scale
-                sy += point.y / coordinate_scale
-                sz += point.z / coordinate_scale
-            cx = coordinate_scale * (sx / count)
-            cy = coordinate_scale * (sy / count)
-            cz = coordinate_scale * (sz / count)
-    if not (math.isfinite(cx) and math.isfinite(cy) and math.isfinite(cz)):
-        raise ValueError("points produce a non-finite centroid")
-
-    coordinate_scale = max(
-        max(abs(point.x), abs(point.y), abs(point.z)) for point in vertices
-    )
-    coordinate_scale = max(coordinate_scale, abs(cx), abs(cy), abs(cz))
-    if coordinate_scale == 0.0:
-        return Vec3(cx, cy, cz), 0.0
-    scaled_cx = cx / coordinate_scale
-    scaled_cy = cy / coordinate_scale
-    scaled_cz = cz / coordinate_scale
     max_sq = 0.0
     for point in vertices:
-        dx = point.x / coordinate_scale - scaled_cx
-        dy = point.y / coordinate_scale - scaled_cy
-        dz = point.z / coordinate_scale - scaled_cz
+        dx = point.x - cx
+        dy = point.y - cy
+        dz = point.z - cz
         dist_sq = dx * dx + dy * dy + dz * dz
         if dist_sq > max_sq:
             max_sq = dist_sq
-    radius = coordinate_scale * math.sqrt(max_sq)
-    if not math.isfinite(radius):
-        raise ValueError("points produce a non-finite radius")
-    return Vec3(cx, cy, cz), radius
+    return Vec3(cx, cy, cz), math.sqrt(max_sq)
 
 
 def _spherical_envelope_array(vertices: np.ndarray) -> tuple[Vec3, float]:
-    with np.errstate(over="ignore", invalid="ignore"):
-        centroid_array = np.mean(vertices, axis=0)
-    if not np.isfinite(centroid_array).all():
-        coordinate_scale = float(np.max(np.abs(vertices)))
-        if coordinate_scale == 0.0:
-            centroid_array = np.zeros(3, dtype=np.float64)
-        else:
-            with np.errstate(over="ignore", invalid="ignore"):
-                centroid_array = coordinate_scale * np.mean(
-                    vertices / coordinate_scale, axis=0
-                )
-    if not np.isfinite(centroid_array).all():
-        raise ValueError("points produce a non-finite centroid")
+    centroid_array = np.mean(vertices, axis=0)
     cx = float(centroid_array[0])
     cy = float(centroid_array[1])
     cz = float(centroid_array[2])
-    coordinate_scale = max(float(np.max(np.abs(vertices))), abs(cx), abs(cy), abs(cz))
-    if coordinate_scale == 0.0:
-        return Vec3(cx, cy, cz), 0.0
-    scaled = vertices / coordinate_scale
-    delta = scaled - np.array(
-        (cx / coordinate_scale, cy / coordinate_scale, cz / coordinate_scale),
-        dtype=np.float64,
-    )
+    delta = vertices - centroid_array
     max_sq = float(np.max(np.sum(delta * delta, axis=1)))
-    radius = coordinate_scale * math.sqrt(max_sq)
-    if not math.isfinite(radius):
-        raise ValueError("points produce a non-finite radius")
-    return Vec3(cx, cy, cz), radius
+    return Vec3(cx, cy, cz), math.sqrt(max_sq)
 
 
 def spherical_envelope(points: Sequence[UVec]) -> tuple[Vec3, float]:
@@ -1306,8 +1215,7 @@ def spherical_envelope(points: Sequence[UVec]) -> tuple[Vec3, float]:
         TypeError: a point is not a point compatible object, or a NumPy array
             does not contain real numbers
         ValueError: no points are provided, a point has non-finite
-            coordinates, a NumPy array has an invalid shape, or the result is
-            not finite
+            coordinates, or a NumPy array has an invalid shape
 
     .. note::
 
@@ -1517,50 +1425,17 @@ def is_face_normal_pointing_outwards(
     return front_faces_intersect_face_normal(faces, face, abs_tol=tolerance) % 2 == 0
 
 
-def _signed_area_vec3_scaled(points: list[Vec3], i0: int, i1: int) -> float:
-    coordinate_scale = max(max(abs(point[i0]), abs(point[i1])) for point in points)
-    if coordinate_scale == 0.0:
-        return 0.0
-    ox = points[0][i0] / coordinate_scale
-    oy = points[0][i1] / coordinate_scale
-    x1 = 0.0
-    y1 = 0.0
-    area2 = 0.0
-    for index in range(1, len(points)):
-        point = points[index]
-        x2 = point[i0] / coordinate_scale - ox
-        y2 = point[i1] / coordinate_scale - oy
-        area2 += x1 * y2 - y1 * x2
-        x1 = x2
-        y1 = y2
-    return area2
-
-
 def _signed_area_vec3(points: list[Vec3], i0: int, i1: int) -> float:
     origin = points[0]
     ox = origin[i0]
     oy = origin[i1]
-    coordinate_scale = 0.0
-    for point in points:
-        dx = point[i0] - ox
-        dy = point[i1] - oy
-        if not (math.isfinite(dx) and math.isfinite(dy)):
-            return _signed_area_vec3_scaled(points, i0, i1)
-        adx = abs(dx)
-        ady = abs(dy)
-        if adx > coordinate_scale:
-            coordinate_scale = adx
-        if ady > coordinate_scale:
-            coordinate_scale = ady
-    if coordinate_scale == 0.0:
-        return 0.0
     x1 = 0.0
     y1 = 0.0
     area2 = 0.0
     for index in range(1, len(points)):
         point = points[index]
-        x2 = (point[i0] - ox) / coordinate_scale
-        y2 = (point[i1] - oy) / coordinate_scale
+        x2 = point[i0] - ox
+        y2 = point[i1] - oy
         area2 += x1 * y2 - y1 * x2
         x1 = x2
         y1 = y2
@@ -1569,23 +1444,8 @@ def _signed_area_vec3(points: list[Vec3], i0: int, i1: int) -> float:
 
 def _signed_area_array(polygon: np.ndarray, i0: int, i1: int) -> float:
     origin = polygon[0]
-    max_abs = max(
-        float(np.max(np.abs(polygon[:, i0]))),
-        float(np.max(np.abs(polygon[:, i1]))),
-    )
-    if max_abs > 0.0 and not math.isfinite(max_abs * 2.0):
-        scaled_x = polygon[:, i0] / max_abs
-        scaled_y = polygon[:, i1] / max_abs
-        x = scaled_x - scaled_x[0]
-        y = scaled_y - scaled_y[0]
-    else:
-        x = polygon[:, i0] - origin[i0]
-        y = polygon[:, i1] - origin[i1]
-    coordinate_scale = max(float(np.max(np.abs(x))), float(np.max(np.abs(y))))
-    if coordinate_scale == 0.0:
-        return 0.0
-    x = x / coordinate_scale
-    y = y / coordinate_scale
+    x = polygon[:, i0] - origin[i0]
+    y = polygon[:, i1] - origin[i1]
     return float(np.dot(x[:-1], y[1:]) - np.dot(y[:-1], x[1:]))
 
 

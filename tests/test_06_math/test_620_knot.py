@@ -174,9 +174,3 @@ def test_required_knot_values_rejects_invalid_combination():
         required_knot_values(1, 2)
 
 
-def test_knot_tolerance_handles_extreme_finite_knots():
-    tolerance = _knot_tolerance([-1e308, 0.0, 1e308])
-    assert math.isfinite(tolerance)
-    assert tolerance > 0.0
-    assert _is_equal_knot(-1e308, 1e308, tolerance) is False
-    assert _is_equal_knot(1e308, 1e308, tolerance) is True

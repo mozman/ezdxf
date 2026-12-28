@@ -772,8 +772,7 @@ class Matrix44:
             )
         m1 = self._matrix.reshape(4, 4)
         m2 = other._matrix.reshape(4, 4)
-        with np.errstate(over="ignore", invalid="ignore"):
-            result = np.matmul(m1, m2)
+        result = np.matmul(m1, m2)
         self._matrix = np.ravel(result)
         return self
 

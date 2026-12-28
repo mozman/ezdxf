@@ -162,8 +162,7 @@ def lu_decompose(
         TypeError: `A` is not a NumPy array, or `m1` or `m2` is not an
             integer.
         ValueError: `A` has an invalid shape or dtype, contains non-finite
-            values, `m1` or `m2` is out of range, or the decomposition
-            produces non-finite values.
+            values, or `m1` or `m2` is out of range.
         ZeroDivisionError: the matrix is singular and a zero pivot value
             occurs.
 
@@ -189,8 +188,6 @@ def lu_decompose(
     # The index array stores 1-based pivot row indices as int32 values:
     index: np.ndarray = np.zeros((n,), dtype=np.int32)
     _lu_decompose_cext(upper, lower, index, n, m1_value, m2_value)
-    if not np.isfinite(upper).all() or not np.isfinite(lower).all():
-        raise ValueError("matrix decomposition produces non-finite values")
     return upper, lower, index
 
 
@@ -288,8 +285,8 @@ def solve_vector_banded_matrix(
             `m1` or `m2` is not an integer.
         ValueError: an array has an invalid shape, dtype, or layout, `x` is
             not 1D, the length of `x` does not match `n`, `m1` or `m2` is out
-            of range, a value is non-finite, `index` contains an invalid
-            pivot index, or the solution contains non-finite values.
+            of range, a value is non-finite, or `index` contains an invalid
+            pivot index.
         ZeroDivisionError: the matrix is singular.
 
     """
@@ -342,8 +339,6 @@ def solve_vector_banded_matrix(
     _solve_vector_banded_matrix_cext(
         x_copy, upper, lower, index, n, m1_value, m2_value
     )
-    if not np.isfinite(x_copy).all():
-        raise ValueError("solution contains non-finite values")
     return x_copy
 
 
@@ -366,8 +361,6 @@ def _solve_vector_banded_matrix_unchecked(
     _solve_vector_banded_matrix_cext(
         x_copy, upper, lower, index, n, m1, m2
     )
-    if not np.isfinite(x_copy).all():
-        raise ValueError("solution contains non-finite values")
     return x_copy
 
 

@@ -61,12 +61,6 @@ def test_clip_line_missing_corner():
     assert not clipper.clip_line(Vec2(offset, 0), Vec2(0, offset))
 
 
-def test_clip_line_with_overflowing_product():
-    end = Vec2(1e200, 1e200)
-    clipper = CheckedClipper(Vec2(0, 0), end)
-    assert clipper.clip_line(Vec2(-1e200, 0), end) == (Vec2(0, 5e199), end)
-
-
 class TestClipSingleLineAtConvexBoundary:
     @pytest.fixture(scope="class", params=["polygon", "rect"])
     @classmethod

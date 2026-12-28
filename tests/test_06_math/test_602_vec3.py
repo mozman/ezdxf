@@ -404,78 +404,8 @@ def test_magnitude_exact_formula(vec3):
         v = vec3(x, y, z)
         assert v.magnitude == _scaled_hypot3(x, y, z)
         assert v.magnitude_xy == _scaled_hypot2(x, y)
-
-
-def test_magnitude_extreme_scale(vec3):
-    assert vec3(1e200, 0, 0).magnitude == 1e200
-    assert math.isclose(
-        vec3(1e200, 1e200, 1e200).magnitude,
-        math.sqrt(3) * 1e200,
-        rel_tol=1e-9,
-    )
-    assert math.isclose(
-        vec3(1e-300, 1e-300, 1e-300).magnitude,
-        math.sqrt(3) * 1e-300,
-        rel_tol=1e-9,
-        abs_tol=0.0,
-    )
-    assert math.isclose(
-        vec3(1e200, 1e200, 0).magnitude_xy,
-        math.sqrt(2) * 1e200,
-        rel_tol=1e-9,
-    )
-
-
-def test_normalize_extreme_scale(vec3):
-    expected = vec3(1, 1, 1).normalize()
-    assert vec3(1e200, 1e200, 1e200).normalize().isclose(expected)
-    assert vec3(1e-300, 1e-300, 1e-300).normalize().isclose(expected)
-    huge = vec3(1.5e308, 1.5e308, 1.5e308)
-    assert math.isinf(huge.magnitude)
-    v = huge.normalize()
-    assert v.isclose(expected)
-    assert not v.is_null
-
-
-def test_normalize_subnormal_scale(vec3):
-    for value, expected in (
-        (vec3(1e-320, 0, 0), vec3(1, 0, 0)),
-        (vec3(1e-320, 1e-320, 0), vec3(1, 1, 0).normalize()),
-        (vec3(1e-320, 1e-320, 1e-320), vec3(1, 1, 1).normalize()),
-    ):
-        unit = value.normalize()
-        assert all(math.isfinite(c) for c in (unit.x, unit.y, unit.z))
-        assert unit.isclose(expected)
-        assert not unit.is_null
-
-
-def test_normalize_tiny_length(vec3):
-    unit = vec3(1e200, 0, 0).normalize(1e-200)
-    assert math.isclose(unit.x, 1e-200, rel_tol=1e-9, abs_tol=0.0)
-    assert unit.y == 0.0
-    assert unit.z == 0.0
-
-    expected = vec3(1, 1, 0).normalize(1e-320)
-    diagonal = vec3(1e308, 1e308, 0).normalize(1e-320)
-    assert diagonal.isclose(expected, rel_tol=1e-9, abs_tol=0.0)
-    huge = vec3(1.5e308, 1.5e308, 0).normalize(1e-320)
-    assert huge.isclose(expected, rel_tol=1e-9, abs_tol=0.0)
-
-
 def test_normalize_zero_length(vec3):
     assert vec3(1, 2, 3).normalize(0) == vec3(0, 0, 0)
-    assert vec3(1.5e308, 1.5e308, 0).normalize(0) == vec3(0, 0, 0)
-
-
-def test_rotate_extreme_scale(vec3):
-    v = vec3(1e-300, 0, 0).rotate(0.5)
-    assert v.x != 0.0
-    assert math.isclose(v.x, math.cos(0.5) * 1e-300, rel_tol=1e-9, abs_tol=0.0)
-    assert math.isclose(v.y, math.sin(0.5) * 1e-300, rel_tol=1e-9, abs_tol=0.0)
-    rotated = vec3(1e200, 1e200, 0).rotate(0.5)
-    assert math.isclose(rotated.magnitude, math.sqrt(2) * 1e200, rel_tol=1e-9)
-
-
 def test_magnitude_square(vec3):
     v = vec3(3, 4, 5)
     assert math.isclose(v.magnitude_square, 50)

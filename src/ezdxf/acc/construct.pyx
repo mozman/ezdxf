@@ -16,8 +16,6 @@ from libc.math cimport (
     hypot,
     sqrt,
     isfinite,
-    frexp,
-    ldexp,
 )
 from .vector cimport (
     isclose,
@@ -92,53 +90,10 @@ cdef inline bint _is_on_segment(
     double y2,
     double abs_tol,
 ):
-    cdef double dx, dy, dxp, dyp, max_abs, coord_max, tolerance
-    cdef double sx, sy, sx1, sy1, sx2, sy2
-    cdef int exponent
     if abs_tol < 0.0:
         return False
-    dx = x2 - x1
-    dy = y2 - y1
-    dxp = x - x1
-    dyp = y - y1
-    max_abs = fabs(dx)
-    if fabs(dy) > max_abs:
-        max_abs = fabs(dy)
-    if fabs(dxp) > max_abs:
-        max_abs = fabs(dxp)
-    if fabs(dyp) > max_abs:
-        max_abs = fabs(dyp)
-    if fabs(abs_tol) > max_abs:
-        max_abs = fabs(abs_tol)
-    if 1e-100 < max_abs < 1e100:
-        return _is_on_segment_fast(dx, dy, dxp, dyp, abs_tol)
-    coord_max = fabs(x)
-    if fabs(y) > coord_max:
-        coord_max = fabs(y)
-    if fabs(x1) > coord_max:
-        coord_max = fabs(x1)
-    if fabs(y1) > coord_max:
-        coord_max = fabs(y1)
-    if fabs(x2) > coord_max:
-        coord_max = fabs(x2)
-    if fabs(y2) > coord_max:
-        coord_max = fabs(y2)
-    if fabs(abs_tol) > coord_max:
-        coord_max = fabs(abs_tol)
-    if not isfinite(coord_max):
-        return abs_tol > 0.0
-    if coord_max == 0.0:
-        return True
-    frexp(coord_max, &exponent)
-    sx = ldexp(x, -exponent)
-    sy = ldexp(y, -exponent)
-    sx1 = ldexp(x1, -exponent)
-    sy1 = ldexp(y1, -exponent)
-    sx2 = ldexp(x2, -exponent)
-    sy2 = ldexp(y2, -exponent)
-    tolerance = ldexp(abs_tol, -exponent)
     return _is_on_segment_fast(
-        sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1, tolerance
+        x2 - x1, y2 - y1, x - x1, y - y1, abs_tol
     )
 
 
@@ -157,45 +112,7 @@ cdef inline bint _ray_crosses_point(
     double x2,
     double y2,
 ):
-    cdef double dx, dy, px, py, max_abs, coord_max
-    cdef double sx, sy, sx1, sy1, sx2, sy2
-    cdef int exponent
-    dx = x2 - x1
-    dy = y2 - y1
-    px = x - x1
-    py = y - y1
-    max_abs = fabs(dx)
-    if fabs(dy) > max_abs:
-        max_abs = fabs(dy)
-    if fabs(px) > max_abs:
-        max_abs = fabs(px)
-    if fabs(py) > max_abs:
-        max_abs = fabs(py)
-    if 1e-100 < max_abs < 1e100:
-        return _ray_crosses_fast(dx, dy, px, py)
-    coord_max = fabs(x)
-    if fabs(y) > coord_max:
-        coord_max = fabs(y)
-    if fabs(x1) > coord_max:
-        coord_max = fabs(x1)
-    if fabs(y1) > coord_max:
-        coord_max = fabs(y1)
-    if fabs(x2) > coord_max:
-        coord_max = fabs(x2)
-    if fabs(y2) > coord_max:
-        coord_max = fabs(y2)
-    if coord_max == 0.0:
-        return False
-    frexp(coord_max, &exponent)
-    sx = ldexp(x, -exponent)
-    sy = ldexp(y, -exponent)
-    sx1 = ldexp(x1, -exponent)
-    sy1 = ldexp(y1, -exponent)
-    sx2 = ldexp(x2, -exponent)
-    sy2 = ldexp(y2, -exponent)
-    return _ray_crosses_fast(
-        sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1
-    )
+    return _ray_crosses_fast(x2 - x1, y2 - y1, x - x1, y - y1)
 
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
     """Return ``True`` if the 2D `vertices` have clockwise orientation.
@@ -537,10 +454,9 @@ def is_convex_polygon_2d(
     cdef Vec2 vertex, previous, prev_v, curr_v, next_v
     cdef double coordinate_scale = 0.0
     cdef double ox, oy, dx, dy
-    cdef double ax, ay, px, py, cx, cy, nx, ny
+    cdef double px, py, cx, cy, nx, ny
     cdef double e1x, e1y, e2x, e2y, lengths, normalized
     cdef int global_sign = 0, current_sign
-    cdef bint relative_ok = True
 
     size = len(vertices)
     if size < 3:
@@ -556,36 +472,18 @@ def is_convex_polygon_2d(
         return False
 
     # Translate to relative coordinates before scaling to preserve precision
-    # for polygons far from the origin. Fall back to absolute pre-scaling only
-    # when subtraction from the origin overflows:
+    # for polygons far from the origin:
     prev_v = <Vec2> filtered[0]
     ox = prev_v.x
     oy = prev_v.y
     for index in range(size):
         vertex = <Vec2> filtered[index]
-        dx = vertex.x - ox
-        dy = vertex.y - oy
-        if not (isfinite(dx) and isfinite(dy)):
-            relative_ok = False
-            break
-        dx = fabs(dx)
-        dy = fabs(dy)
+        dx = fabs(vertex.x - ox)
+        dy = fabs(vertex.y - oy)
         if dx > coordinate_scale:
             coordinate_scale = dx
         if dy > coordinate_scale:
             coordinate_scale = dy
-    if not relative_ok:
-        ox = 0.0
-        oy = 0.0
-        coordinate_scale = 0.0
-        for index in range(size):
-            vertex = <Vec2> filtered[index]
-            ax = fabs(vertex.x)
-            ay = fabs(vertex.y)
-            if ax > coordinate_scale:
-                coordinate_scale = ax
-            if ay > coordinate_scale:
-                coordinate_scale = ay
     if coordinate_scale == 0.0:
         return False
 
@@ -634,7 +532,7 @@ def is_point_in_polygon_2d(
 
     Returns ``+1`` for inside, ``0`` for on the boundary, and ``-1`` for
     outside. The function uses an absolute distance tolerance for the boundary
-    test and works for far-from-origin and extreme coordinate scales.
+    test and works for far-from-origin coordinates.
 
     Supports convex and concave polygons with clockwise or counter-clockwise
     orientation. Does not raise an exception for degenerated polygons with

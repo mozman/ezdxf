@@ -14,7 +14,6 @@ __all__ = ["EulerSpiral"]
 
 _SQRT_PI_OVER_2 = math.sqrt(math.pi) / 2.0
 _SERIES_LIMIT = 6.5
-_ASYMPTOTIC_LIMIT_Q = 1e16
 _MAX_SERIES_TERMS = 400
 _MAX_ASYMPTOTIC_TERMS = 512
 
@@ -77,8 +76,6 @@ def _fresnel_series(q: float) -> tuple[float, float]:
 
 def _fresnel_asymptotic(q: float) -> tuple[float, float]:
     """Return the dimensionless Fresnel integrals C(q) and S(q)."""
-    if q > _ASYMPTOTIC_LIMIT_Q:
-        return _SQRT_PI_OVER_2, _SQRT_PI_OVER_2
     theta = 0.5 * q * q
     cos_theta = math.cos(theta)
     sin_theta = math.sin(theta)
@@ -115,12 +112,6 @@ def _point_positive(t: float, curvature: float) -> Vec3:
     if t == 0.0:
         return Vec3(0.0, 0.0)
     q = t / curvature
-    if q == 0.0:
-        # t / curvature underflowed; the y-axis offset is below float range.
-        return Vec3(t, 0.0)
-    if math.isinf(q):
-        limit = curvature * _SQRT_PI_OVER_2
-        return Vec3(limit, limit)
     if q < 0.1:
         q2 = q * q
         q4 = q2 * q2
@@ -145,8 +136,6 @@ def _radius(t: float, curvature: float) -> float:
 def _tangent(t: float, curvature: float) -> Vec3:
     q = t / curvature
     angle = 0.5 * q * q
-    if not math.isfinite(angle):
-        raise ValueError("tangent angle is not finite")
     return Vec3.from_angle(angle)
 
 
@@ -221,8 +210,7 @@ class EulerSpiral:
 
         Raises:
             TypeError: if `t` is not a real number
-            ValueError: if `t` is NaN or infinite, or the tangent angle cannot
-                be represented as a finite float
+            ValueError: if `t` is NaN or infinite
 
         """
         t = as_float(t, "t")
@@ -311,8 +299,7 @@ class EulerSpiral:
 
         Raises:
             TypeError: if `t` is not a real number
-            ValueError: if `t` is NaN, infinite or not greater than 0, or the
-                circle center is not finite
+            ValueError: if `t` is NaN, infinite or not greater than 0
 
         """
         t = as_float(t, "t")
@@ -321,10 +308,7 @@ class EulerSpiral:
         curvature = self._scale()
         point = _point_positive(t, curvature)
         radius = _radius(t, curvature)
-        center = point + _tangent(t, curvature).orthogonal() * radius
-        if not center.is_finite:
-            raise ValueError("circle center is not finite")
-        return center
+        return point + _tangent(t, curvature).orthogonal() * radius
 
     def bspline(
         self,

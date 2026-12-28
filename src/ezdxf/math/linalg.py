@@ -198,24 +198,13 @@ def binomial_coefficient(k: int, i: int) -> float:
     Raises:
         TypeError: `k` or `i` is not an integer.
         ValueError: `k` or `i` is negative.
-        OverflowError: the binomial coefficient is too large for a float.
 
     """
     k_value = _as_non_negative_index(k, "k", max_value=None)
     i_value = _as_non_negative_index(i, "i", max_value=None)
     if i_value > k_value:
         return 0.0
-    i_value = min(i_value, k_value - i_value)
-    result = 1.0
-    for j in range(1, i_value + 1):
-        try:
-            factor = (k_value - i_value + j) / j
-        except OverflowError:
-            raise OverflowError("binomial coefficient is too large") from None
-        result *= factor
-        if not math.isfinite(result):
-            raise OverflowError("binomial coefficient is too large")
-    return result
+    return float(math.comb(k_value, i_value))
 
 
 class Matrix:
@@ -590,31 +579,22 @@ class Matrix:
             )
         )
 
-    def _matrix_result(self, result: NDArray) -> Matrix:
-        if not np.isfinite(result).all():
-            raise ValueError("matrix operation produces non-finite values")
-        return Matrix(matrix=result)
-
     def __mul__(self, other: Matrix | float) -> Matrix:
         """Matrix multiplication by another matrix or a float, returns a new
         matrix.
 
         Raises:
             TypeError: `other` is not a :class:`Matrix` or a real number.
-            ValueError: the matrix shapes do not match, `other` is non-finite,
-                or the result is non-finite.
+            ValueError: the matrix shapes do not match or `other` is
+                non-finite.
 
         """
         if isinstance(other, Matrix):
             if self.ncols != other.nrows:
                 raise ValueError("Matrix shapes do not match.")
-            with np.errstate(over="ignore", invalid="ignore"):
-                result = np.matmul(self.matrix, other.matrix)
-            return self._matrix_result(result)
+            return Matrix(matrix=np.matmul(self.matrix, other.matrix))
         factor = as_float(other)
-        with np.errstate(over="ignore", invalid="ignore"):
-            result = self.matrix * factor
-        return self._matrix_result(result)
+        return Matrix(matrix=self.matrix * factor)
 
     __imul__ = __mul__
 
@@ -623,20 +603,16 @@ class Matrix:
 
         Raises:
             TypeError: `other` is not a :class:`Matrix` or a real number.
-            ValueError: the matrix shapes do not match, `other` is non-finite,
-                or the result is non-finite.
+            ValueError: the matrix shapes do not match or `other` is
+                non-finite.
 
         """
         if isinstance(other, Matrix):
             if self.shape != other.shape:
                 raise ValueError("Matrix shapes do not match.")
-            with np.errstate(over="ignore", invalid="ignore"):
-                result = self.matrix + other.matrix
-            return self._matrix_result(result)
+            return Matrix(matrix=self.matrix + other.matrix)
         scalar = as_float(other)
-        with np.errstate(over="ignore", invalid="ignore"):
-            result = self.matrix + scalar
-        return self._matrix_result(result)
+        return Matrix(matrix=self.matrix + scalar)
 
     __iadd__ = __add__
 
@@ -646,20 +622,16 @@ class Matrix:
 
         Raises:
             TypeError: `other` is not a :class:`Matrix` or a real number.
-            ValueError: the matrix shapes do not match, `other` is non-finite,
-                or the result is non-finite.
+            ValueError: the matrix shapes do not match or `other` is
+                non-finite.
 
         """
         if isinstance(other, Matrix):
             if self.shape != other.shape:
                 raise ValueError("Matrix shapes do not match.")
-            with np.errstate(over="ignore", invalid="ignore"):
-                result = self.matrix - other.matrix
-            return self._matrix_result(result)
+            return Matrix(matrix=self.matrix - other.matrix)
         scalar = as_float(other)
-        with np.errstate(over="ignore", invalid="ignore"):
-            result = self.matrix - scalar
-        return self._matrix_result(result)
+        return Matrix(matrix=self.matrix - scalar)
 
     __isub__ = __sub__
 
@@ -672,7 +644,7 @@ class Matrix:
 
         Raises:
             TypeError: the matrix is not square.
-            ValueError: the matrix or the result contains non-finite values.
+            ValueError: the matrix contains non-finite values.
             ZeroDivisionError: the matrix is singular.
 
         """
@@ -680,35 +652,25 @@ class Matrix:
             raise TypeError("Inverse of non-square matrix not supported.")
         _validate_finite_array(self.matrix, "matrix")
         try:
-            with np.errstate(over="ignore", invalid="ignore"):
-                result = np.linalg.inv(self.matrix)
+            result = np.linalg.inv(self.matrix)
         except np.linalg.LinAlgError:
             raise ZeroDivisionError("singular matrix") from None
-        if not np.isfinite(result).all():
-            raise ValueError("inverse matrix contains non-finite values")
         return Matrix(matrix=result)
 
     def determinant(self) -> float:
         """Returns determinant of matrix.
 
-        Returns ``0.0`` if the matrix is singular or the determinant
-        underflows to zero.
+        Returns ``0.0`` if the matrix is singular.
 
         Raises:
             TypeError: the matrix is not square.
-            ValueError: the matrix or the determinant is not finite.
+            ValueError: the matrix is not finite.
 
         """
         if self.nrows != self.ncols:
             raise TypeError("Determinant of non-square matrix not supported.")
         _validate_finite_array(self.matrix, "matrix")
-        with np.errstate(over="ignore", invalid="ignore"):
-            det = float(np.linalg.det(self.matrix))
-        if not math.isfinite(det):
-            raise ValueError("determinant is not finite")
-        if det == 0.0:
-            return 0.0
-        return det
+        return float(np.linalg.det(self.matrix))
 
 
 class Solver(abc.ABC):
@@ -743,8 +705,8 @@ def quadratic_equation(a: float, b: float, c: float, abs_tol=1e-12) -> Sequence[
 
     Raises:
         TypeError: a coefficient or `abs_tol` is not a real number.
-        ValueError: a coefficient or `abs_tol` is non-finite, `abs_tol` is
-            negative, or a root is not finite.
+        ValueError: a coefficient or `abs_tol` is non-finite, or `abs_tol` is
+            negative.
 
     """
     a_value = as_float(a, "a")
@@ -760,27 +722,18 @@ def quadratic_equation(a: float, b: float, c: float, abs_tol=1e-12) -> Sequence[
     if abs(a_norm) < tolerance or a_norm == 0.0:
         if abs(b_norm) < tolerance or b_norm == 0.0:
             return ()
-        root = -c_norm / b_norm
-        if not math.isfinite(root):
-            raise ValueError("quadratic equation root is not finite")
-        return (root,)
+        return (-c_norm / b_norm,)
     discriminant = b_norm * b_norm - 4.0 * a_norm * c_norm
     if discriminant < 0.0:
         return ()
     sqrt_disc = math.sqrt(discriminant)
     if sqrt_disc == 0.0:
         root = -b_norm / (2.0 * a_norm)
-        if not math.isfinite(root):
-            raise ValueError("quadratic equation root is not finite")
         return (root, root)
     q = -0.5 * (b_norm + math.copysign(sqrt_disc, b_norm))
     if math.copysign(1.0, b_norm) > 0.0:
-        roots = (c_norm / q, q / a_norm)
-    else:
-        roots = (q / a_norm, c_norm / q)
-    if not all(math.isfinite(root) for root in roots):
-        raise ValueError("quadratic equation root is not finite")
-    return roots
+        return (c_norm / q, q / a_norm)
+    return (q / a_norm, c_norm / q)
 
 
 _math_cbrt: Any = getattr(math, "cbrt", None)
@@ -792,27 +745,6 @@ def _cbrt(value: float) -> float:
     if _math_cbrt is not None:
         return float(_math_cbrt(value))
     return math.copysign(abs(value) ** (1.0 / 3.0), value)
-
-
-def _scale_depressed_cubic(Q: float, R: float) -> tuple[float, float, float]:
-    """Rescale ``t**3 + 3*Q*t - 2*R = 0`` by ``t = scale * u``.
-
-    Returns the power-of-two `scale` and the scaled coefficients. The scaling
-    prevents underflow and overflow in the discriminant ``Q**3 + R**2``.
-    """
-    exponents: list[int] = []
-    if Q != 0.0:
-        exponents.append((math.frexp(abs(Q))[1] + 1) // 2)
-    if R != 0.0:
-        exponents.append((math.frexp(abs(R))[1] + 2) // 3)
-    if not exponents:
-        return 1.0, Q, R
-    exponent = max(exponents)
-    return (
-        math.ldexp(1.0, exponent),
-        math.ldexp(Q, -2 * exponent),
-        math.ldexp(R, -3 * exponent),
-    )
 
 
 # noinspection PyPep8Naming
@@ -863,29 +795,26 @@ def cubic_equation(a: float, b: float, c: float, d: float) -> Sequence[float]:
 
     Q = (3.0 * B - AA) / 9.0
     R = (9.0 * A * B - 27.0 * C - 2.0 * (AA * A)) / 54.0
-    cubic_scale, Q_scaled, R_scaled = _scale_depressed_cubic(Q, R)
-    QQQ = Q_scaled * Q_scaled * Q_scaled
-    D = QQQ + (R_scaled * R_scaled)  # polynomial discriminant
+    QQQ = Q * Q * Q
+    D = QQQ + (R * R)  # polynomial discriminant
 
     if D > 0.0:  # one real root and complex conjugate roots
         sqrtD = math.sqrt(D)
-        S = _cbrt(R_scaled + sqrtD)
-        T = _cbrt(R_scaled - sqrtD)
-        return (-A3 + cubic_scale * (S + T),)
+        S = _cbrt(R + sqrtD)
+        T = _cbrt(R - sqrtD)
+        return (-A3 + S + T,)
     if D == 0.0:  # duplicate roots
-        S = _cbrt(R_scaled)
-        root = -A3 + cubic_scale * 2.0 * S
-        duplicate = -A3 - cubic_scale * S
+        S = _cbrt(R)
+        root = -A3 + 2.0 * S
+        duplicate = -A3 - S
         return (root, duplicate, duplicate)
-    if QQQ == 0.0:  # defensive guard, D < 0 implies Q < 0
-        return ()
-    argument = max(-1.0, min(1.0, R_scaled / math.sqrt(-QQQ)))
+    argument = max(-1.0, min(1.0, R / math.sqrt(-QQQ)))
     th = math.acos(argument)
-    sqrtQ2 = math.sqrt(-Q_scaled) * 2.0
+    sqrtQ2 = math.sqrt(-Q) * 2.0
     return (
-        cubic_scale * sqrtQ2 * math.cos(th / 3.0) - A3,
-        cubic_scale * sqrtQ2 * math.cos((th + 2.0 * math.pi) / 3.0) - A3,
-        cubic_scale * sqrtQ2 * math.cos((th + 4.0 * math.pi) / 3.0) - A3,
+        sqrtQ2 * math.cos(th / 3.0) - A3,
+        sqrtQ2 * math.cos((th + 2.0 * math.pi) / 3.0) - A3,
+        sqrtQ2 * math.cos((th + 4.0 * math.pi) / 3.0) - A3,
     )
 
 
@@ -903,7 +832,7 @@ def numpy_matrix_solver(A: MatrixData | NDArray, B: MatrixData | NDArray) -> Mat
     Raises:
         TypeError: `A` or `B` contains non-real numbers.
         ValueError: `A` is not a finite square matrix, `B` is not a finite 2D
-            matrix, the row counts do not match, or the result is non-finite.
+            matrix, or the row counts do not match.
         numpy.linalg.LinAlgError: singular matrix
 
     """
@@ -924,8 +853,7 @@ def numpy_vector_solver(A: MatrixData | NDArray, B: Iterable[float]) -> list[flo
     Raises:
         TypeError: `A` or `B` contains non-real numbers.
         ValueError: `A` is not a finite square matrix, `B` is not a finite 1D
-            vector, the row count does not match the vector length, or the
-            result is non-finite.
+            vector, or the row count does not match the vector length.
         numpy.linalg.LinAlgError: singular matrix
 
     """
@@ -959,18 +887,15 @@ class NumpySolver(Solver):
 
         Raises:
             TypeError: `B` contains non-real numbers.
-            ValueError: `B` is not a finite 2D matrix, the row count does not
-                match matrix `A`, or the result is non-finite.
+            ValueError: `B` is not a finite 2D matrix, or the row count does
+                not match matrix `A`.
             numpy.linalg.LinAlgError: singular matrix
 
         """
         matrix_b = _as_2d_array(B, "B")
         if matrix_b.shape[0] != self.mat_A.shape[0]:
             raise ValueError("Row count of matrices A and B has to match.")
-        with np.errstate(over="ignore", invalid="ignore"):
-            solution = np.linalg.solve(self.mat_A, matrix_b)
-        if not np.isfinite(solution).all():
-            raise ValueError("solution contains non-finite values")
+        solution = np.linalg.solve(self.mat_A, matrix_b)
         return Matrix(matrix=solution)
 
     def solve_vector(self, B: Iterable[float]) -> list[float]:
@@ -984,8 +909,8 @@ class NumpySolver(Solver):
 
         Raises:
             TypeError: `B` contains non-real numbers.
-            ValueError: `B` is not a finite 1D vector, the length does not
-                match matrix `A`, or the result is non-finite.
+            ValueError: `B` is not a finite 1D vector, or the length does
+                not match matrix `A`.
             numpy.linalg.LinAlgError: singular matrix
 
         """
@@ -994,10 +919,7 @@ class NumpySolver(Solver):
             raise ValueError(
                 "Item count of vector B has to be equal to matrix A row count."
             )
-        with np.errstate(over="ignore", invalid="ignore"):
-            solution = np.linalg.solve(self.mat_A, vector)
-        if not np.isfinite(solution).all():
-            raise ValueError("solution contains non-finite values")
+        solution = np.linalg.solve(self.mat_A, vector)
         return solution.tolist()
 
 
@@ -1044,8 +966,7 @@ def tridiagonal_vector_solver(A: MatrixData, B: Iterable[float]) -> list[float]:
         TypeError: `A` or `B` contains non-real numbers or has an invalid
             structure.
         ValueError: a diagonal has an invalid length, `B` has an invalid
-            length, a value is non-finite, or the solver produces non-finite
-            values.
+            length, or a value is non-finite.
         ZeroDivisionError: singular matrix
 
     """
@@ -1086,8 +1007,7 @@ def tridiagonal_matrix_solver(
         TypeError: `A` or `B` contains non-real numbers or has an invalid
             structure.
         ValueError: a diagonal has an invalid length, `B` has an invalid row
-            count, a value is non-finite, or the solver produces non-finite
-            values.
+            count, or a value is non-finite.
         ZeroDivisionError: singular matrix
 
     """
@@ -1123,8 +1043,7 @@ def _solve_tridiagonal_matrix(
         vector x as list of floats
 
     Raises:
-        ValueError: input has invalid lengths, values are non-finite, or the
-            solver produces non-finite values.
+        ValueError: input has invalid lengths or values are non-finite.
         ZeroDivisionError: singular matrix
 
     """
@@ -1158,29 +1077,17 @@ def _solve_tridiagonal_matrix_validated(
     bet = b[0]
     if bet == 0.0:
         raise ZeroDivisionError("singular matrix")
-    value = r[0] / bet
-    if not math.isfinite(value):
-        raise ValueError("tridiagonal solver produces non-finite values")
-    u[0] = value
+    u[0] = r[0] / bet
     for j in range(1, n):
         gam_j = c[j - 1] / bet
-        if not math.isfinite(gam_j):
-            raise ValueError("tridiagonal solver produces non-finite values")
         gam[j] = gam_j
         bet = b[j] - a[j] * gam_j
-        if not math.isfinite(bet):
-            raise ValueError("tridiagonal solver produces non-finite values")
         if bet == 0.0:
             raise ZeroDivisionError("singular matrix")
-        value = (r[j] - a[j] * u[j - 1]) / bet
-        if not math.isfinite(value):
-            raise ValueError("tridiagonal solver produces non-finite values")
-        u[j] = value
+        u[j] = (r[j] - a[j] * u[j - 1]) / bet
 
     for j in range(n - 2, -1, -1):
         u[j] -= gam[j + 1] * u[j + 1]
-        if not math.isfinite(u[j]):
-            raise ValueError("tridiagonal solver produces non-finite values")
     return u
 
 
@@ -1352,8 +1259,7 @@ class BandedMatrixLU(Solver):
         Raises:
             TypeError: `B` contains non-real numbers.
             ValueError: `B` is not finite, is not 1D, or its length does not
-                match :attr:`nrows`, or the solution contains non-finite
-                values.
+                match :attr:`nrows`.
             ZeroDivisionError: the matrix is singular.
 
         """
@@ -1381,9 +1287,8 @@ class BandedMatrixLU(Solver):
 
         Raises:
             TypeError: `B` contains non-real numbers.
-            ValueError: `B` is not a finite 2D matrix, does not have
-                :attr:`nrows` rows, or the solution contains non-finite
-                values.
+            ValueError: `B` is not a finite 2D matrix or does not have
+                :attr:`nrows` rows.
             ZeroDivisionError: the matrix is singular.
 
         """
@@ -1522,8 +1427,7 @@ def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArr
         TypeError: `A` is not a NumPy array, or `m1` or `m2` is not an
             integer.
         ValueError: `A` has an invalid shape or dtype, contains non-finite
-            values, `m1` or `m2` is out of range, or the decomposition
-            produces non-finite values.
+            values, or `m1` or `m2` is out of range.
         ZeroDivisionError: the matrix is singular and a zero pivot value
             occurs.
 
@@ -1544,8 +1448,6 @@ def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArr
     if not np.isfinite(A).all():
         raise ValueError("A must contain finite values")
 
-    # Use Python float lists to keep the fallback warning-clean. The Cython
-    # implementation checks the final arrays for non-finite values as well.
     upper_data: list[list[float]] = A.tolist()
     lower_data: list[list[float]] = [[0.0] * m1_value for _ in range(n)]
     index_data: list[int] = [0] * n
@@ -1588,10 +1490,6 @@ def _lu_decompose(A: NDArray, m1: int, m2: int) -> tuple[NDArray, NDArray, NDArr
                     row_i[j - 1] = row_i[j] - dum * row_k[j]
                 row_i[mm - 1] = 0.0
 
-    if not all(math.isfinite(value) for row in upper_data for value in row) or not all(
-        math.isfinite(value) for row in lower_data for value in row
-    ):
-        raise ValueError("matrix decomposition produces non-finite values")
     upper = np.array(upper_data, dtype=np.float64, order="C").reshape(n, mm)
     lower = np.array(lower_data, dtype=np.float64, order="C").reshape(n, m1_value)
     index: Any = np.array(index_data, dtype=np.int32).reshape(n)
@@ -1634,8 +1532,6 @@ def _solve_banded_vector_data(
         if l < mm:
             l += 1
 
-    if not all(math.isfinite(value) for value in x_data):
-        raise ValueError("solution contains non-finite values")
     return x_data
 
 
@@ -1679,8 +1575,8 @@ def _solve_vector_banded_matrix(
             contains non-real numbers, or `m1` or `m2` is not an integer.
         ValueError: an array has an invalid shape, dtype, or layout, `x` is
             not 1D, the length of `x` does not match `n`, `m1` or `m2` is out
-            of range, a value is non-finite, `index` contains an invalid
-            pivot index, or the solution contains non-finite values.
+            of range, a value is non-finite, or `index` contains an invalid
+            pivot index.
         ZeroDivisionError: the matrix is singular.
 
     """

@@ -355,55 +355,15 @@ def test_rational_bspline_from_ellipse_validation():
         rational_bspline_from_ellipse(ellipse, segments=1.5)
 
 
-def test_rational_bspline_from_arc_rejects_overflowed_control_points():
-    with pytest.raises(ValueError, match="finite"):
-        rational_bspline_from_arc(center=(1e308, 0), radius=1e308)
 
 
-def test_rational_bspline_from_ellipse_rejects_overflowed_control_points():
-    ellipse = ConstructionEllipse(center=(1e308, 0), major_axis=(1e308, 0), ratio=0.5)
-    with pytest.raises(ValueError, match="finite"):
-        rational_bspline_from_ellipse(ellipse)
 
 
-@pytest.mark.parametrize("weight_scale", [1e300, 1e-300])
-def test_rational_bspline_handles_extreme_weights(weight_scale):
-    points = [(0, 0), (1, 2), (2, 0), (3, 1)]
-    base = BSpline(points, order=3, weights=[1, 2, 1, 1])
-    scaled = BSpline(
-        points,
-        order=3,
-        weights=[weight * weight_scale for weight in [1, 2, 1, 1]],
-    )
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        for t in (0.0, 0.25, 0.5, 0.75, 1.0):
-            assert scaled.point(t).isclose(base.point(t), abs_tol=1e-9)
-            for actual, expected in zip(scaled.derivative(t, 2), base.derivative(t, 2)):
-                assert actual.isclose(expected, abs_tol=1e-9)
-        inserted = scaled.insert_knot(0.4)
-        base_inserted = base.insert_knot(0.4)
-        assert inserted.point(0.3).isclose(base_inserted.point(0.3), abs_tol=1e-9)
-        for actual, expected in zip(inserted.weights(), base_inserted.weights()):
-            assert math.isclose(
-                actual, expected * weight_scale, rel_tol=1e-9, abs_tol=0.0
-            )
-        elevated = scaled.degree_elevation(1)
-        base_elevated = base.degree_elevation(1)
-        assert elevated.point(0.3).isclose(base_elevated.point(0.3), abs_tol=1e-9)
-        for actual, expected in zip(elevated.weights(), base_elevated.weights()):
-            assert math.isclose(
-                actual, expected * weight_scale, rel_tol=1e-9, abs_tol=0.0
-            )
 
 
 def test_nurbs_arc_parameters_rejects_impractical_arc():
     with pytest.raises(ValueError, match="too large"):
-        nurbs_arc_parameters(0.0, 1e308)
-    with pytest.raises(ValueError, match="too large"):
         nurbs_arc_parameters(0.0, 1.0, segments=1_000_001)
-    with pytest.raises(ValueError, match="finite"):
-        nurbs_arc_parameters(-1e308, 1e308)
 
 
 def test_flattening_issue():

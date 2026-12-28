@@ -165,20 +165,7 @@ class TestHomogeneousPoints:
         with pytest.raises(ValueError, match="zero"):
             from_homogeneous_points([(1, 2, 3, 0)])
 
-    def test_revert_hg_points_rejects_overflowed_control_point(self):
-        with pytest.raises(ValueError, match="finite"):
-            from_homogeneous_points([(1e308, 0, 0, 1e-308)])
 
-    def test_to_hg_points_rejects_overflowed_result(self):
-        spline = BSpline(
-            [(1e308, 0, 0), (0, 0, 0), (1, 0, 0)],
-            order=3,
-            weights=[2, 1, 1],
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("error")
-            with pytest.raises(ValueError, match="finite"):
-                to_homogeneous_points(spline)
 
 
 class TestPointInversion:
@@ -377,23 +364,6 @@ def test_degree_elevation_handles_multiple_levels():
         assert elevated.point(t).isclose(spline.point(t), abs_tol=1e-8)
 
 
-@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
-def test_degree_elevation_handles_extreme_scales(scale):
-    points = [
-        Vec3(0, 0),
-        Vec3(scale, 2 * scale),
-        Vec3(2 * scale, 0),
-        Vec3(3 * scale, scale),
-    ]
-    spline = BSpline(points, order=3)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        elevated = spline.degree_elevation(1)
-    assert all(point.is_finite for point in elevated.control_points)
-    assert elevated.control_points[0] == points[0]
-    assert elevated.control_points[-1] == points[-1]
-    for t in (0.0, 0.25, 0.5, 0.75, 1.0):
-        assert elevated.point(t).isclose(spline.point(t), abs_tol=scale * 1e-9)
 
 
 @pytest.mark.parametrize("offset", [1e12, 1e15])
@@ -447,30 +417,8 @@ def test_flattening_uses_active_domain_for_unclamped_spline():
     assert points[0].isclose((5.0, 3.5))
 
 
-@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
-def test_flattening_handles_extreme_scales(scale):
-    points = [
-        Vec3(0, 0),
-        Vec3(3 * scale, scale),
-        Vec3(5 * scale, 3 * scale),
-        Vec3(0, 8 * scale),
-    ]
-    spline = BSpline.from_fit_points(points)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        result = list(spline.flattening(scale * 0.01))
-    assert len(result) > 2
-    assert all(point.is_finite for point in result)
-    assert result[0].isclose(points[0])
-    assert result[-1].isclose(points[-1])
 
 
-def test_flattening_rejects_non_finite_distance_calculation():
-    point = Vec3(1.5e308, -1.5e308)
-    start = Vec3(-1.5e308, -1.5e308)
-    end = Vec3(1.5e308, 1.5e308)
-    with pytest.raises(ValueError, match="not finite"):
-        _point_line_distance(point, start, end)
 
 
 def test_point_inversion_uses_active_domain_for_unclamped_spline():
@@ -488,17 +436,6 @@ def test_point_inversion_handles_zero_derivative():
     assert 0.0 <= result <= spline.max_t
 
 
-@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
-def test_point_inversion_handles_extreme_scales(scale):
-    points = Vec3.list([(0, 0), (scale, 2 * scale), (2 * scale, 0), (3 * scale, scale)])
-    spline = BSpline.from_fit_points(points)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        for t in (0.25, 0.5, 0.75):
-            result = spline.point_inversion(spline.point(t), epsilon=scale * 1e-8)
-            assert math.isfinite(result)
-            assert 0.0 <= result <= spline.max_t
-            assert result == pytest.approx(t, abs=1e-4)
 
 
 @pytest.mark.parametrize("offset", [1e12, 1e15])
@@ -516,14 +453,6 @@ def test_point_inversion_handles_far_from_origin(offset):
             assert result == pytest.approx(t, abs=1e-2)
 
 
-def test_point_inversion_ignores_distant_target_for_local_scale():
-    spline = BSpline([(0, 0), (1, 0)], order=2)
-    target = spline.point(0.5) + Vec3(0, 1e300)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        result = spline.point_inversion(target)
-    assert math.isfinite(result)
-    assert result == pytest.approx(0.5, abs=1e-6)
 
 
 def test_measurement_uses_active_domain_for_unclamped_spline():

@@ -484,22 +484,7 @@ class Vec3:
         x, y, z = self._x, self._y, self._z
         if x == 0.0 and y == 0.0 and z == 0.0:
             raise ZeroDivisionError("float division")
-        magnitude = _hypot3(x, y, z)
-        ratio = length / magnitude
-        # Rescale huge finite vectors and subnormal magnitudes where
-        # length / magnitude overflows or underflows:
-        if (
-            not math.isfinite(magnitude)
-            or math.isinf(ratio)
-            or (ratio == 0.0 and length != 0.0)
-        ):
-            scale = max(abs(x), abs(y), abs(z))
-            if math.isfinite(scale) and scale > 0.0:
-                x /= scale
-                y /= scale
-                z /= scale
-                magnitude = _hypot3(x, y, z)
-                ratio = length / magnitude
+        ratio = length / _hypot3(x, y, z)
         return Vec3(x * ratio, y * ratio, z * ratio)
 
     def reversed(self) -> Vec3:
@@ -967,21 +952,7 @@ class Vec2:
         x, y = self._x, self._y
         if x == 0.0 and y == 0.0:
             raise ZeroDivisionError("float division")
-        magnitude = _hypot2(x, y)
-        ratio = length / magnitude
-        # Rescale huge finite vectors and subnormal magnitudes where
-        # length / magnitude overflows or underflows:
-        if (
-            not math.isfinite(magnitude)
-            or math.isinf(ratio)
-            or (ratio == 0.0 and length != 0.0)
-        ):
-            scale = max(abs(x), abs(y))
-            if math.isfinite(scale) and scale > 0.0:
-                x /= scale
-                y /= scale
-                magnitude = _hypot2(x, y)
-                ratio = length / magnitude
+        ratio = length / _hypot2(x, y)
         return Vec2(x * ratio, y * ratio)
 
     def reversed(self) -> Vec2:

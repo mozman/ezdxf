@@ -285,20 +285,6 @@ class TestBoundingBox:
         with pytest.raises(ValueError):
             box.grow(-0.5)
 
-    def test_shrink_guard_does_not_use_overflowing_size(self):
-        box = BoundingBox([(-1e308, -1e308, -1e308), (1e308, 1e308, 1e308)])
-        with pytest.raises(ValueError, match="shrinking"):
-            box.grow(-1e308)
-        assert box.extmin == (-1e308, -1e308, -1e308)
-        assert box.extmax == (1e308, 1e308, 1e308)
-
-    def test_grow_rejects_non_finite_results(self):
-        box = BoundingBox([(0, 0, 0), (1e308, 1e308, 1e308)])
-        with pytest.raises(ValueError):
-            box.grow(1e308)
-        assert box.extmin == (0, 0, 0)
-        assert box.extmax == (1e308, 1e308, 1e308)
-
     @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
     def test_grow_rejects_non_finite_value(self, value):
         box = BoundingBox([(0, 0, 0), (1, 1, 1)])
@@ -306,14 +292,6 @@ class TestBoundingBox:
             box.grow(value)
         assert box.extmin == (0, 0, 0)
         assert box.extmax == (1, 1, 1)
-
-    def test_is_empty_does_not_underflow(self):
-        box = BoundingBox([(0, 0, 0), (1e-200, 1e-200, 1e-200)])
-        assert box.is_empty is False
-
-    def test_center_does_not_overflow(self):
-        box = BoundingBox([(-1e308, -1e308, -1e308), (1e308, 1e308, 1e308)])
-        assert box.center == (0, 0, 0)
 
     def test_contains_empty_box_returns_false(self):
         box = BoundingBox([(0, 0, 0), (1, 1, 1)])
@@ -528,20 +506,6 @@ class TestBoundingBox2d:
         bbox2 = BoundingBox2d([(1, 1), (9, 9)])
         assert bbox2.has_intersection(bbox1) is True
 
-    def test_shrink_guard_does_not_use_overflowing_size(self):
-        box = BoundingBox2d([(-1e308, -1e308), (1e308, 1e308)])
-        with pytest.raises(ValueError, match="shrinking"):
-            box.grow(-1e308)
-        assert box.extmin == (-1e308, -1e308)
-        assert box.extmax == (1e308, 1e308)
-
-    def test_grow_rejects_non_finite_results(self):
-        box = BoundingBox2d([(0, 0), (1e308, 1e308)])
-        with pytest.raises(ValueError):
-            box.grow(1e308)
-        assert box.extmin == (0, 0)
-        assert box.extmax == (1e308, 1e308)
-
     @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
     def test_grow_rejects_non_finite_value(self, value):
         box = BoundingBox2d([(0, 0), (1, 1)])
@@ -549,14 +513,6 @@ class TestBoundingBox2d:
             box.grow(value)
         assert box.extmin == (0, 0)
         assert box.extmax == (1, 1)
-
-    def test_is_empty_does_not_underflow(self):
-        box = BoundingBox2d([(0, 0), (1e-200, 1e-200)])
-        assert box.is_empty is False
-
-    def test_center_does_not_overflow(self):
-        box = BoundingBox2d([(-1e308, -1e308), (1e308, 1e308)])
-        assert box.center == (0, 0)
 
     def test_contains_empty_box_returns_false(self):
         box = BoundingBox2d([(0, 0), (1, 1)])

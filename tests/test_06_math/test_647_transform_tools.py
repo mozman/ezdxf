@@ -204,7 +204,6 @@ class TestTransformExtrusion:
         [
             (Matrix44.scale(1e-6, 2e-6, 1), False),
             (Matrix44.scale(1e-6, 1e-6, 1), True),
-            (Matrix44.scale(1e308, 1e308, 1), True),
             (Matrix44.scale(2, 2, 3), True),
             (Matrix44.scale(2, 3, 1), False),
             (Matrix44.shear_xy(0.5, 0.5), False),
@@ -248,10 +247,6 @@ class TestTransformExtrusion:
         with pytest.raises(TransformError):
             transform_extrusion(Z_AXIS, m)
 
-    def test_rejects_non_finite_transformed_axes(self):
-        m = Matrix44([1.5e308] * 16)
-        with pytest.raises(TransformError):
-            transform_extrusion((1, 1, 1), m)
 
     def test_validates_inputs(self):
         non_finite = Matrix44()
@@ -314,21 +309,7 @@ class TestTransformThicknessAndExtrusionWithoutOCS:
         with pytest.raises(ValueError):
             transform_thickness_and_extrusion_without_ocs(line, Matrix44())
 
-    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
-    def test_rejects_non_finite_transformed_extrusion(self):
-        line = Line.new(dxfattribs={"extrusion": (1, 1, 1), "thickness": 0})
-        m = Matrix44([1.5e308] * 16)
-        with pytest.raises(TransformError):
-            transform_thickness_and_extrusion_without_ocs(line, m)
 
-    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
-    def test_failed_transformation_does_not_mutate_entity(self):
-        line = Line.new(dxfattribs={"extrusion": (1, 1, 1), "thickness": 1e-300})
-        m = Matrix44([1.5e308] * 16)
-        with pytest.raises(TransformError):
-            transform_thickness_and_extrusion_without_ocs(line, m)
-        assert line.dxf.thickness == pytest.approx(1e-300)
-        assert line.dxf.extrusion.isclose((1, 1, 1))
 
 
 class TestOCSTransformValidation:
@@ -512,8 +493,6 @@ class TestWCSTransform:
             (Matrix44.scale(-2, 2, 2), True, True),
             (Matrix44.scale(2, 3, 1), False, False),
             (Matrix44.scale(1e-6, 2e-6, 1), False, False),
-            (Matrix44.scale(1e308, 1e308, 1), True, False),
-            (Matrix44.scale(1e308, 1e308, 1e308), True, True),
             (Matrix44.shear_xy(0.5, 0.5), False, False),
             (
                 Matrix44(
@@ -710,31 +689,7 @@ class TestInsertCoordinateSystem:
         assert target.scale_factor_y == pytest.approx(3.0)
         assert target.scale_factor_z == pytest.approx(4.0)
 
-    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
-    def test_transform_wraps_ocs_transform_errors(self):
-        system = InsertCoordinateSystem((1e308, 0, 0), (1, 1, 1), 0, Z_AXIS)
-        with pytest.raises(
-            InsertTransformationError, match="target coordinate system is invalid"
-        ):
-            system.transform(Matrix44.translate(1e308, 0, 0))
 
-    @pytest.mark.filterwarnings("ignore:overflow encountered:RuntimeWarning")
-    def test_entity_transforms_wrap_overflow_error(self):
-        insert = Insert.new(dxfattribs={"name": "BLOCK", "insert": (1e308, 0, 0)})
-        with pytest.raises(InsertTransformationError) as exc_info:
-            insert.transform(Matrix44.translate(1e308, 0, 0))
-        assert str(exc_info.value) == (
-            "INSERT entity can not represent a non-orthogonal target "
-            "coordinate system."
-        )
-
-        underlay = PdfUnderlay.new(dxfattribs={"insert": (1e308, 0, 0)})
-        with pytest.raises(InsertTransformationError) as exc_info:
-            underlay.transform(Matrix44.translate(1e308, 0, 0))
-        assert str(exc_info.value) == (
-            "UNDERLAY entity can not represent a non-orthogonal target "
-            "coordinate system."
-        )
 
     def test_transform_with_loose_tolerance_normalizes_expected_y_axis(self):
         m = Matrix44.ucs(

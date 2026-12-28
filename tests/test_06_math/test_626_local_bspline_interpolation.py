@@ -173,15 +173,6 @@ def test_local_cubic_bspline_rejects_duplicate_consecutive_points_without_tangen
         local_cubic_bspline_interpolation(points, method=method)
 
 
-@pytest.mark.parametrize("scale", [1e-300, 1e-150, 1e150, 1e300])
-def test_local_cubic_bspline_handles_extreme_scales(scale):
-    points = [(x * scale, y * scale) for x, y in [(1, 1), (2, 4), (4, 1), (7, 6)]]
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        spline = local_cubic_bspline_interpolation(points)
-    assert all(point.is_finite for point in spline.control_points)
-    assert spline.control_points[0].isclose((points[0][0], points[0][1]))
-    assert spline.control_points[-1].isclose((points[-1][0], points[-1][1]))
 
 
 @pytest.mark.parametrize("offset", [1e12, 1e15])

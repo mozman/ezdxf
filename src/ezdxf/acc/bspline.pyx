@@ -7,7 +7,7 @@ import operator
 import numpy as np
 from cpython.mem cimport PyMem_Malloc, PyMem_Free
 from libc.limits cimport INT_MAX
-from libc.math cimport isfinite, isnan, fabs
+from libc.math cimport isfinite, isnan
 from .vector cimport Vec3, isclose, v3_mul, v3_sub
 
 __all__ = ['Basis', 'Evaluator']
@@ -379,7 +379,7 @@ cdef class Basis:
             TypeError: `span` is not an integer.
             ValueError: `span` is outside the valid range, the basis has no
                 weights, the basis function count is invalid, or the weighted
-                sum is non-finite or zero.
+                sum is zero.
 
         """
         cdef int degree = self.order - 1
@@ -394,28 +394,16 @@ cdef class Basis:
         cdef list products = [], result = []
         cdef tuple weights
         cdef double s = 0.0
-        cdef double product, weight, max_abs_weight = 0.0
+        cdef double product
         weights = self.weights_[span_index - self.order + 1: span_index + 1]
         if not weights:
             raise ValueError("basis has no weights")
         if len(weights) != len(nbasis):
             raise ValueError("invalid basis function count")
-        for weight in weights:
-            weight = fabs(<double> weight)
-            if weight > max_abs_weight:
-                max_abs_weight = weight
-        if not isfinite(max_abs_weight):
-            raise ValueError("weighted basis sum is not finite")
-        if max_abs_weight == 0.0:
-            raise ValueError("weighted basis sum must not be zero")
         for nb, weight in zip(nbasis, weights):
-            product = <double> nb * (<double> weight / max_abs_weight)
-            if not isfinite(product):
-                raise ValueError("weighted basis sum is not finite")
+            product = <double> nb * (<double> weight)
             products.append(product)
             s += product
-        if not isfinite(s):
-            raise ValueError("weighted basis sum is not finite")
         if s == 0.0:
             raise ValueError("weighted basis sum must not be zero")
         for product in products:
@@ -708,7 +696,7 @@ cdef class Evaluator:
         cdef tuple weights
         cdef Vec3 cpoint, v3_sum
         cdef double wder, bas_func_weight, bas_func
-        cdef double weight, max_abs_weight, normalized_weight, coefficient
+        cdef double coefficient
         cdef int k, j, i, span
         cdef list basis_funcs_ders
         if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
@@ -720,24 +708,12 @@ cdef class Evaluator:
             # Homogeneous point representation required:
             # (x*w, y*w, z*w, w)
             weights = basis.weights_
-            max_abs_weight = 0.0
-            for j in range(p + 1):
-                weight = fabs(<double> weights[span - p + j])
-                if weight > max_abs_weight:
-                    max_abs_weight = weight
-            if not isfinite(max_abs_weight):
-                raise ValueError("weighted basis sum is not finite")
-            if max_abs_weight == 0.0:
-                raise ValueError("weighted basis sum must not be zero")
             for k in range(n_deriv + 1):
                 v3_sum = Vec3()
                 wder = 0.0
                 for j in range(p + 1):
                     i = span - p + j
-                    normalized_weight = (<double> weights[i]) / max_abs_weight
-                    bas_func_weight = basis_funcs_ders[k][j] * normalized_weight
-                    if not isfinite(bas_func_weight):
-                        raise ValueError("weighted basis sum is not finite")
+                    bas_func_weight = basis_funcs_ders[k][j] * (<double> weights[i])
                     # control_point * weight * bas_func_der = (x*w, y*w, z*w) * bas_func_der
                     # _control_points contains only exact Vec3 instances because
                     # __cinit__ validates or converts the input.
@@ -746,13 +722,6 @@ cdef class Evaluator:
                     v3_sum.y += cpoint.y * bas_func_weight
                     v3_sum.z += cpoint.z * bas_func_weight
                     wder += bas_func_weight
-                if not (
-                    isfinite(v3_sum.x)
-                    and isfinite(v3_sum.y)
-                    and isfinite(v3_sum.z)
-                    and isfinite(wder)
-                ):
-                    raise ValueError("weighted basis sum is not finite")
                 CKw.append(v3_sum)
                 wders.append(wder)
 
@@ -764,19 +733,11 @@ cdef class Evaluator:
                 v3_sum = CKw[k]
                 for j in range(1, k + 1):
                     coefficient = binomial_coefficient(k, j) * (<double> wders[j])
-                    if not isfinite(coefficient):
-                        raise ValueError("weighted basis sum is not finite")
                     v3_sum = v3_sub(
                         v3_sum,
                         v3_mul(CK[k - j], coefficient)
                     )
                 v3_sum = v3_sum / (<double> wders[0])
-                if not (
-                    isfinite(v3_sum.x)
-                    and isfinite(v3_sum.y)
-                    and isfinite(v3_sum.z)
-                ):
-                    raise ValueError("derivative is not finite")
                 CK.append(v3_sum)
         else:
             for k in range(n_deriv + 1):

@@ -1,7 +1,6 @@
 # Copyright (c) 2010-2026, Manfred Moitzi
 # License: MIT License
 import math
-import sys
 
 import pytest
 
@@ -53,19 +52,6 @@ def test_approximate_endpoints_exact():
     assert results[0] == Vec3(0, 0, 0)
     assert results[-1] == spiral.point(5)
 
-    tiny_length = math.ulp(0.0)
-    tiny_results = list(spiral.approximate(tiny_length, 3))
-    assert len(tiny_results) == 4
-    assert tiny_results[0] == Vec3(0, 0, 0)
-    assert tiny_results[-1].x == tiny_length
-    assert tiny_results[-1].y == 0.0
-
-    huge_length = sys.float_info.max
-    huge_results = list(spiral.approximate(huge_length, 3))
-    assert len(huge_results) == 4
-    assert all(point.is_finite for point in huge_results)
-    assert huge_results[-1] == spiral.point(huge_length)
-
 
 def test_radius():
     spiral = EulerSpiral(2.0)
@@ -113,43 +99,8 @@ def test_odd_symmetry(t):
     assert spiral.point(-t) == -spiral.point(t)
 
 
-@pytest.mark.parametrize("scale", [1e-200, 1e200])
-def test_scale_invariance(scale):
-    base = EulerSpiral(1.0)
-    scaled = EulerSpiral(scale)
-    expected_point = base.point(1.0)
-    actual_point = scaled.point(scale)
-    assert actual_point.is_finite
-    assert math.isclose(
-        actual_point.x, expected_point.x * scale, rel_tol=1e-14, abs_tol=0.0
-    )
-    assert math.isclose(
-        actual_point.y, expected_point.y * scale, rel_tol=1e-14, abs_tol=0.0
-    )
-    assert scaled.radius(scale) == pytest.approx(scale, rel=1e-15, abs=0.0)
-    assert scaled.distance(scale) == pytest.approx(scale, rel=1e-15, abs=0.0)
-    assert math.isclose(scaled.tangent(scale).angle, base.tangent(1.0).angle)
-    assert math.isfinite(scaled.tangent(scale).angle)
 
 
-def test_extreme_mixed_scales():
-    spiral = EulerSpiral(1e200)
-    point = spiral.point(1e-200)
-    assert point.x == 1e-200
-    assert point.y == 0.0
-
-    spiral = EulerSpiral(1e200)
-    point = spiral.point(1e200)
-    assert point.is_finite
-    assert point.x == pytest.approx(9.752876882003446e199, rel=1e-14)
-    assert point.y == pytest.approx(1.6371404737570057e199, rel=1e-14)
-
-    spiral = EulerSpiral(1e-200)
-    point = spiral.point(1e200)
-    limit = 1e-200 * math.sqrt(math.pi) / 2.0
-    assert point.is_finite
-    assert point.x == pytest.approx(limit, rel=1e-14, abs=0.0)
-    assert point.y == pytest.approx(limit, rel=1e-14, abs=0.0)
 
 
 class TestValidation:

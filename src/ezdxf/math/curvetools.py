@@ -41,23 +41,6 @@ AnyBezier = Union[Bezier3P, Bezier4P]
 _MACHINE_EPSILON = 2.220446049250313e-16
 
 
-def _max_abs_coordinate(points: Iterable[AnyVec]) -> float:
-    scale = 0.0
-    for point in points:
-        scale = max(scale, abs(point.x), abs(point.y))
-        z = getattr(point, "z", None)
-        if z is not None:
-            scale = max(scale, abs(z))
-    return scale
-
-
-def _power_of_two_scale(max_abs: float) -> float:
-    if max_abs == 0.0:
-        return 1.0
-    exponent = math.frexp(max_abs)[1]
-    return math.ldexp(1.0, min(exponent - 1, 1023))
-
-
 def _curve_control_points(curve: Any, name: str) -> Any:
     try:
         return curve.control_points
@@ -107,20 +90,7 @@ def _lerp_point(p: T, q: T, t: float) -> T:
         return p
     if t == 1.0:
         return q
-    delta = q - p
-    if delta.is_finite:
-        result = p + delta * t
-        if result.is_finite:
-            return result
-    # The direct subtraction or interpolation overflowed. Pre-scale absolute
-    # coordinates before the local-origin interpolation.
-    scale = _power_of_two_scale(_max_abs_coordinate((p, q)))
-    scaled_p = p / scale
-    scaled_q = q / scale
-    result = (scaled_p + (scaled_q - scaled_p) * t) * scale
-    if not result.is_finite:
-        raise ValueError("Bézier curve point is not finite")
-    return cast(T, result)
+    return cast(T, p + (q - p) * t)
 
 
 def _evaluate_bezier(control_points: Sequence[T], t: float) -> T:
@@ -129,44 +99,18 @@ def _evaluate_bezier(control_points: Sequence[T], t: float) -> T:
     if t == 1.0:
         return control_points[-1]
     origin = control_points[0]
-    relative = [point - origin for point in control_points]
-    if all(point.is_finite for point in relative):
-        abs_scale = 1.0
-        base = origin
-        use_abs_scale = False
-    else:
-        # Pre-scale absolute coordinates when relative subtraction overflows.
-        abs_scale = _power_of_two_scale(_max_abs_coordinate(control_points))
-        base = origin / abs_scale
-        relative = [point / abs_scale - base for point in control_points]
-        use_abs_scale = True
-    local_scale = _power_of_two_scale(_max_abs_coordinate(relative))
-    work = [point / local_scale for point in relative]
+    work = [point - origin for point in control_points]
     degree = len(work) - 1
     for level in range(degree):
         for index in range(degree - level):
             start = work[index]
             end = work[index + 1]
             work[index] = start + (end - start) * t
-    local_result = work[0]
-    if use_abs_scale:
-        result = (base + local_result * local_scale) * abs_scale
-    else:
-        result = base + local_result * local_scale
-    if not result.is_finite:
-        raise ValueError("Bézier curve point is not finite")
-    return cast(T, result)
+    return cast(T, origin + work[0])
 
 
 def _interpolate_control_point(start: Vec3, control: Vec3, fraction: float) -> Vec3:
-    result = start + (control - start) * fraction
-    if result.is_finite:
-        return result
-    # Overflow fallback with a weighted sum.
-    result = start * (1.0 - fraction) + control * fraction
-    if not result.is_finite:
-        raise ValueError("Bézier control point is not finite")
-    return result
+    return start + (control - start) * fraction
 
 
 def _quadratic_to_cubic_points(
@@ -191,8 +135,8 @@ def quadratic_to_cubic_bezier(curve: Bezier3P) -> Bezier4P:
     Raises:
         TypeError: `curve` is not a Bézier curve or a control point has an
             invalid type.
-        ValueError: `curve` has no three control points, a control point is
-            not finite, or a computed control point is not finite.
+        ValueError: `curve` has no three control points, or a control point
+            is not finite.
 
     """
     points = _validate_curve(curve, 3, "curve")
@@ -218,8 +162,7 @@ def bezier_to_bspline(curves: Iterable[AnyBezier]) -> BSpline:
         TypeError: an item is not a Bézier curve or a control point has an
             invalid type.
         ValueError: no curves are given, a curve has no three or four control
-            points, a control point is not finite, or a computed control point
-            is not finite.
+            points, or a control point is not finite.
 
     """
     # Source: https://math.stackexchange.com/questions/2960974/convert-continuous-bezier-curve-to-b-spline
@@ -245,39 +188,21 @@ def bezier_to_bspline(curves: Iterable[AnyBezier]) -> BSpline:
 
 
 def _points_close_in_absolute_difference(a: Vec3, b: Vec3, tolerance: float) -> bool:
-    dx = a.x - b.x
-    dy = a.y - b.y
-    dz = a.z - b.z
     return (
-        math.isfinite(dx)
-        and math.isfinite(dy)
-        and math.isfinite(dz)
-        and abs(dx) <= tolerance
-        and abs(dy) <= tolerance
-        and abs(dz) <= tolerance
+        abs(a.x - b.x) <= tolerance
+        and abs(a.y - b.y) <= tolerance
+        and abs(a.z - b.z) <= tolerance
     )
 
 
 def _unit_tangent(start: Vec3, end: Vec3) -> Vec3 | None:
-    dx = end.x - start.x
-    dy = end.y - start.y
-    dz = end.z - start.z
-    if not (math.isfinite(dx) and math.isfinite(dy) and math.isfinite(dz)):
-        scale = _power_of_two_scale(_max_abs_coordinate((start, end)))
-        dx = end.x / scale - start.x / scale
-        dy = end.y / scale - start.y / scale
-        dz = end.z / scale - start.z / scale
-    max_component = max(abs(dx), abs(dy), abs(dz))
-    if max_component == 0.0 or not math.isfinite(max_component):
+    delta = end - start
+    if delta.is_null:
         return None
-    normalized = Vec3(dx / max_component, dy / max_component, dz / max_component)
-    magnitude = normalized.magnitude
-    if magnitude == 0.0 or not math.isfinite(magnitude):
+    try:
+        return delta.normalize()
+    except ZeroDivisionError:
         return None
-    result = normalized / magnitude
-    if not result.is_finite:
-        return None
-    return result
 
 
 def have_bezier_curves_g1_continuity(
@@ -322,8 +247,6 @@ def have_bezier_curves_g1_continuity(
         return False  # tangent calculation not possible
 
     dot = te.dot(ts)
-    if not math.isfinite(dot):
-        return False
     # 0 = normal; 1 = same direction; -1 = opposite direction
     return math.isclose(dot, 1.0, rel_tol=0.0, abs_tol=tolerance)
 
@@ -343,8 +266,8 @@ def reverse_bezier_curves(curves: list[AnyBezier]) -> list[AnyBezier]:
     Raises:
         TypeError: an item is not a Bézier curve, has no ``reverse()``
             method, or a control point has an invalid type.
-        ValueError: a curve has no three or four control points, a control
-            point is not finite, or a reversed curve is not finite.
+        ValueError: a curve has no three or four control points, or a control
+            point is not finite.
 
     """
     validated: list[tuple[AnyBezier, int]] = []
@@ -443,8 +366,7 @@ def quadratic_bezier_from_3p(p1: UVec, p2: UVec, p3: UVec) -> Bezier3P:
 
     Raises:
         TypeError: a point has an invalid type.
-        ValueError: a point is not finite or the computed control point is
-            not finite.
+        ValueError: a point is not finite.
 
     .. _pomax-2: https://pomax.github.io/bezierinfo/#pointcurves
 
@@ -452,12 +374,8 @@ def quadratic_bezier_from_3p(p1: UVec, p2: UVec, p3: UVec) -> Bezier3P:
     s = as_vec3(p1, "p1")
     b = as_vec3(p2, "p2")
     e = as_vec3(p3, "p3")
-    scale = _power_of_two_scale(_max_abs_coordinate((s, b, e)))
-    local_s = s / scale
-    local_b = b / scale
-    local_e = e / scale
-    vector_s = local_s - local_b
-    vector_e = local_e - local_b
+    vector_s = s - b
+    vector_e = e - b
     distance_s = vector_s.magnitude
     distance_e = vector_e.magnitude
     if distance_s == 0.0 or distance_e == 0.0:
@@ -465,14 +383,7 @@ def quadratic_bezier_from_3p(p1: UVec, p2: UVec, p3: UVec) -> Bezier3P:
     else:
         unit_s = vector_s.normalize()
         unit_e = vector_e.normalize()
-        if not (unit_s.is_finite and unit_e.is_finite):
-            raise ValueError("Bézier control point is not finite")
-        local_control = local_b - (unit_s * distance_e + unit_e * distance_s) * 0.5
-        if not local_control.is_finite:
-            raise ValueError("Bézier control point is not finite")
-        control = local_control * scale
-        if not control.is_finite:
-            raise ValueError("Bézier control point is not finite")
+        control = b - (unit_s * distance_e + unit_e * distance_s) * 0.5
     result = Bezier3P((s, control, e))
     _validate_curve(result, 3, "result")
     return result
@@ -495,19 +406,13 @@ def cubic_bezier_from_3p(p1: UVec, p2: UVec, p3: UVec) -> Bezier4P:
 
     Raises:
         TypeError: a point has an invalid type.
-        ValueError: a point is not finite or a computed control point is not
-            finite.
+        ValueError: a point is not finite.
 
     .. _pomax-2: https://pomax.github.io/bezierinfo/#pointcurves
 
     """
     quadratic = quadratic_bezier_from_3p(p1, p2, p3)
     return quadratic_to_cubic_bezier(quadratic)
-
-
-def _scaled_axis_values(values: Sequence[float]) -> list[float]:
-    scale = _power_of_two_scale(max(abs(value) for value in values))
-    return [value / scale for value in values]
 
 
 def _adjacent_differences(values: Sequence[float]) -> list[float]:
@@ -517,38 +422,21 @@ def _adjacent_differences(values: Sequence[float]) -> list[float]:
 def _cubic_derivative_coefficients(
     values: Sequence[float],
 ) -> tuple[float, float, float]:
-    for source in (values, _scaled_axis_values(values)):
-        differences = _adjacent_differences(source)
-        if not all(math.isfinite(value) for value in differences):
-            continue
-        d0, d1, d2 = differences
-        a = d0 - 2.0 * d1 + d2
-        b = 2.0 * (d1 - d0)
-        c = d0
-        if all(math.isfinite(value) for value in (a, b, c)):
-            return a, b, c
-    raise ValueError("Bézier curve derivative is not finite")
+    d0, d1, d2 = _adjacent_differences(values)
+    return d0 - 2.0 * d1 + d2, 2.0 * (d1 - d0), d0
 
 
 def _quadratic_derivative_coefficients(
     values: Sequence[float],
 ) -> tuple[float, float]:
-    for source in (values, _scaled_axis_values(values)):
-        differences = _adjacent_differences(source)
-        if not all(math.isfinite(value) for value in differences):
-            continue
-        d0, d1 = differences
-        a = d1 - d0
-        b = d0
-        if math.isfinite(a) and math.isfinite(b):
-            return a, b
-    raise ValueError("Bézier curve derivative is not finite")
+    d0, d1 = _adjacent_differences(values)
+    return d1 - d0, d0
 
 
 def _valid_unit_interval_roots(
     roots: Iterable[float],
 ) -> list[float]:
-    return [root for root in roots if math.isfinite(root) and 0.0 < root < 1.0]
+    return [root for root in roots if 0.0 < root < 1.0]
 
 
 def _linear_roots(a: float, b: float, abs_tol: float) -> list[float]:
@@ -592,10 +480,7 @@ def _bbox_from_roots(
 ) -> BoundingBox:
     points = [control_points[0], control_points[-1]]
     for t in roots:
-        point = _evaluate_bezier(control_points, t)
-        if not point.is_finite:
-            raise ValueError("Bézier curve point is not finite")
-        points.append(point)
+        points.append(_evaluate_bezier(control_points, t))
     return BoundingBox(points)
 
 
@@ -618,8 +503,7 @@ def cubic_bezier_bbox(curve: Bezier4P, *, abs_tol=1e-12) -> BoundingBox:
         TypeError: `curve` is not a Bézier curve, `abs_tol` is not a real
             number, or a control point has an invalid type.
         ValueError: `curve` has no four control points, a control point is
-            not finite, `abs_tol` is NaN, infinite, or negative, or a curve
-            point is not finite.
+            not finite, or `abs_tol` is NaN, infinite, or negative.
 
     """
     tolerance = as_tolerance(abs_tol, "abs_tol")
@@ -654,8 +538,7 @@ def quadratic_bezier_bbox(curve: Bezier3P, *, abs_tol=1e-12) -> BoundingBox:
         TypeError: `curve` is not a Bézier curve, `abs_tol` is not a real
             number, or a control point has an invalid type.
         ValueError: `curve` has no three control points, a control point is
-            not finite, `abs_tol` is NaN, infinite, or negative, or a curve
-            point is not finite.
+            not finite, or `abs_tol` is NaN, infinite, or negative.
 
     """
     tolerance = as_tolerance(abs_tol, "abs_tol")
@@ -678,46 +561,18 @@ def _bezier4poly(a: float, b: float, c: float, d: float):
     return -a + b3 - c3 + d, a3 - b * 6.0 + c3, -a3 + b3, a
 
 
-def _relative_points_2d(origin: Vec2, points: Sequence[Vec2]) -> list[Vec2]:
-    relative = [point - origin for point in points]
-    if all(point.is_finite for point in relative):
-        return relative
-    # The subtraction overflowed. Pre-scale the absolute coordinates first.
-    scale = _power_of_two_scale(_max_abs_coordinate((origin, *points)))
-    scaled_origin = origin / scale
-    return [point / scale - scaled_origin for point in points]
-
-
-def _normalize_direction_2d(vector: Vec2) -> Vec2:
-    scale = _power_of_two_scale(max(abs(vector.x), abs(vector.y)))
-    return vector / scale
-
-
-def _normalize_points_2d(points: Sequence[Vec2]) -> list[Vec2]:
-    if not points:
-        return []
-    scale = _power_of_two_scale(_max_abs_coordinate(points))
-    return [point / scale for point in points]
-
-
 def _intersection_params_2d(
     p0: Vec2, p1: Vec2, control_points: Sequence[Vec2]
 ) -> list[float]:
     if p0.x == p1.x and p0.y == p1.y:
         raise ValueError("ray direction must not be zero")
-    ray_vector = _relative_points_2d(p0, (p1,))[0]
-    if ray_vector.x == 0.0 and ray_vector.y == 0.0:
-        raise ValueError("ray direction must not be zero")
-    ray = _normalize_direction_2d(ray_vector)
-    local_points = _normalize_points_2d(_relative_points_2d(p0, control_points))
-    c0, c1, c2, c3 = local_points
+    ray = p1 - p0
+    c0, c1, c2, c3 = [point - p0 for point in control_points]
     bx = _bezier4poly(c0.x, c1.x, c2.x, c3.x)
     by = _bezier4poly(c0.y, c1.y, c2.y, c3.y)
     coefficients = [ray.y * bx[index] - ray.x * by[index] for index in range(4)]
-    scale = max(abs(value) for value in coefficients)
-    if scale == 0.0:
+    if all(value == 0.0 for value in coefficients):
         return [0.0]
-    coefficients = [value / scale for value in coefficients]
     return _intersection_roots(coefficients)
 
 
@@ -732,8 +587,6 @@ def _intersection_roots(coefficients: Sequence[float]) -> list[float]:
     has_start_root = False
     has_end_root = False
     for root in roots:
-        if not math.isfinite(root):
-            continue
         if root < 0.0:
             if has_start and root >= -snap_tol:
                 root = 0.0

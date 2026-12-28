@@ -135,9 +135,7 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
     def center(self) -> T:
         """Return the center of the bounding box."""
         span = self.extmax - self.extmin
-        if span.is_finite:
-            return self.extmin + span * 0.5
-        return self.extmin * 0.5 + self.extmax * 0.5
+        return self.extmin + span * 0.5
 
     def union(self, other: AbstractBoundingBox[T]) -> AbstractBoundingBox[T]:
         """Return a new bounding box as the union of this box and `other`.
@@ -177,8 +175,7 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
         """Grow or shrink the bounding box by a uniform value.
 
         The value changes all existing axes by the same amount. A negative
-        value shrinks the bounding box. The method rejects non-finite values
-        and non-finite result extents.
+        value shrinks the bounding box.
 
         Args:
             value: distance to grow the bounding box, or a negative distance
@@ -186,8 +183,8 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
 
         Raises:
             TypeError: if `value` is not a real number
-            ValueError: if `value` is not finite, a result extent is not
-                finite, or shrinking reduces any dimension to zero or below
+            ValueError: if `value` is not finite or shrinking reduces any
+                dimension to zero or below
 
         """
         value = as_float(value, "value")
@@ -196,8 +193,6 @@ class AbstractBoundingBox(Generic[T], abc.ABC):
         delta = Vec3(value, value, value)
         new_extmin = self.extmin - delta
         new_extmax = self.extmax + delta
-        if not (new_extmin.is_finite and new_extmax.is_finite):
-            raise ValueError("growing bounding box creates non-finite extents")
         if value < 0.0 and not all(
             minimum < maximum for minimum, maximum in zip(new_extmin, new_extmax)
         ):

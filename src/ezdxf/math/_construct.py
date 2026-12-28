@@ -60,27 +60,7 @@ def _is_on_segment(
 ) -> bool:
     if abs_tol < 0.0:
         return False
-    dx = x2 - x1
-    dy = y2 - y1
-    dxp = x - x1
-    dyp = y - y1
-    max_abs = max(abs(dx), abs(dy), abs(dxp), abs(dyp), abs_tol)
-    if 1e-100 < max_abs < 1e100:
-        return _is_on_segment_fast(dx, dy, dxp, dyp, abs_tol)
-    coord_max = max(abs(x), abs(y), abs(x1), abs(y1), abs(x2), abs(y2), abs_tol)
-    if not math.isfinite(coord_max):
-        return abs_tol > 0.0
-    if coord_max == 0.0:
-        return True
-    exponent = math.frexp(coord_max)[1]
-    sx = math.ldexp(x, -exponent)
-    sy = math.ldexp(y, -exponent)
-    sx1 = math.ldexp(x1, -exponent)
-    sy1 = math.ldexp(y1, -exponent)
-    sx2 = math.ldexp(x2, -exponent)
-    sy2 = math.ldexp(y2, -exponent)
-    tolerance = math.ldexp(abs_tol, -exponent)
-    return _is_on_segment_fast(sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1, tolerance)
+    return _is_on_segment_fast(x2 - x1, y2 - y1, x - x1, y - y1, abs_tol)
 
 
 def _ray_crosses_fast(dx: float, dy: float, px: float, py: float) -> bool:
@@ -91,24 +71,7 @@ def _ray_crosses_fast(dx: float, dy: float, px: float, py: float) -> bool:
 def _ray_crosses_point(
     x: float, y: float, x1: float, y1: float, x2: float, y2: float
 ) -> bool:
-    dx = x2 - x1
-    dy = y2 - y1
-    px = x - x1
-    py = y - y1
-    max_abs = max(abs(dx), abs(dy), abs(px), abs(py))
-    if 1e-100 < max_abs < 1e100:
-        return _ray_crosses_fast(dx, dy, px, py)
-    coord_max = max(abs(x), abs(y), abs(x1), abs(y1), abs(x2), abs(y2))
-    if coord_max == 0.0:
-        return False
-    exponent = math.frexp(coord_max)[1]
-    sx = math.ldexp(x, -exponent)
-    sy = math.ldexp(y, -exponent)
-    sx1 = math.ldexp(x1, -exponent)
-    sy1 = math.ldexp(y1, -exponent)
-    sx2 = math.ldexp(x2, -exponent)
-    sy2 = math.ldexp(y2, -exponent)
-    return _ray_crosses_fast(sx2 - sx1, sy2 - sy1, sx - sx1, sy - sy1)
+    return _ray_crosses_fast(x2 - x1, y2 - y1, x - x1, y - y1)
 
 
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
@@ -413,23 +376,13 @@ def is_convex_polygon_2d(
         return False
 
     # Translate to relative coordinates before scaling to preserve precision
-    # for polygons far from the origin. Fall back to absolute pre-scaling only
-    # when subtraction from the origin overflows:
+    # for polygons far from the origin:
     origin_x = filtered[0].x
     origin_y = filtered[0].y
-    coordinate_scale = 0.0
-    relative_ok = True
-    for vertex in filtered:
-        dx = vertex.x - origin_x
-        dy = vertex.y - origin_y
-        if not (math.isfinite(dx) and math.isfinite(dy)):
-            relative_ok = False
-            break
-        coordinate_scale = max(coordinate_scale, abs(dx), abs(dy))
-    if not relative_ok:
-        origin_x = 0.0
-        origin_y = 0.0
-        coordinate_scale = max(max(abs(vertex.x), abs(vertex.y)) for vertex in filtered)
+    coordinate_scale = max(
+        max(abs(vertex.x - origin_x), abs(vertex.y - origin_y))
+        for vertex in filtered
+    )
     if coordinate_scale == 0.0:
         return False
 
@@ -473,7 +426,7 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
 
     Returns ``+1`` for inside, ``0`` for on the boundary, and ``-1`` for
     outside. The function uses an absolute distance tolerance for the boundary
-    test and works for far-from-origin and extreme coordinate scales.
+    test and works for far-from-origin coordinates.
 
     Supports convex and concave polygons with clockwise or counter-clockwise
     orientation. Does not raise an exception for degenerated polygons with

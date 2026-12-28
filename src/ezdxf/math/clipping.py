@@ -12,7 +12,6 @@ from typing import Iterable, Sequence, Optional, Iterator, Callable
 from typing_extensions import Protocol
 import math
 import enum
-import sys
 
 from ezdxf.math import (
     Vec2,
@@ -40,7 +39,6 @@ __all__ = [
 
 _MACHINE_EPSILON = 2.220446049250313e-16
 _PARALLEL_REL_TOL = TOLERANCE
-_MAX_FLOAT = sys.float_info.max
 
 
 def _isclose(a: Vec2, b: Vec2, abs_tol: float) -> bool:
@@ -51,50 +49,14 @@ def _scalar_isclose(a: float, b: float, abs_tol: float) -> bool:
     return a == b or abs(a - b) <= abs_tol
 
 
-def _power_of_two_scale(max_abs: float) -> float:
-    if max_abs == 0.0:
-        return 1.0
-    exponent = math.frexp(max_abs)[1]
-    return math.ldexp(1.0, min(exponent - 1, 1023))
-
-
-def _ldexp_or_clamp(value: float, exponent: int) -> float:
-    if value == 0.0:
-        return 0.0
-    try:
-        result = math.ldexp(value, exponent)
-    except OverflowError:
-        return math.copysign(_MAX_FLOAT, value)
-    if math.isfinite(result):
-        return result
-    return math.copysign(_MAX_FLOAT, result if result != 0.0 else value)
-
-
-def _scale_tolerance(tolerance: float, exponent: int) -> float:
-    if tolerance == 0.0:
-        return 0.0
-    try:
-        result = math.ldexp(tolerance, exponent)
-    except OverflowError:
-        return math.inf
-    if math.isfinite(result):
-        return result
-    return math.inf
-
-
 class _LocalSpace:
-    """Affine local-origin mapping with power-of-two scaling."""
+    """Affine local-origin mapping."""
 
-    __slots__ = ("ox", "oy", "exponent", "exponent_y", "is_anisotropic")
+    __slots__ = ("ox", "oy")
 
-    def __init__(
-        self, ox: float, oy: float, exponent: int, exponent_y: Optional[int] = None
-    ):
+    def __init__(self, ox: float, oy: float):
         self.ox = ox
         self.oy = oy
-        self.exponent = exponent
-        self.exponent_y = exponent if exponent_y is None else exponent_y
-        self.is_anisotropic = self.exponent != self.exponent_y
 
     @classmethod
     def from_points(cls, points: Sequence[Vec2]) -> _LocalSpace:
@@ -112,79 +74,13 @@ class _LocalSpace:
                 max_y = point.y
         ox = 0.0 if min_x <= 0.0 <= max_x else first.x
         oy = 0.0 if min_y <= 0.0 <= max_y else first.y
-        max_dx = 0.0
-        max_dy = 0.0
-        relative_ok = True
-        for point in points:
-            dx = point.x - ox
-            dy = point.y - oy
-            if not (math.isfinite(dx) and math.isfinite(dy)):
-                relative_ok = False
-                break
-            # Fall back to absolute pre-scaling when a point is much smaller
-            # than the origin, because subtracting the origin loses its offset.
-            if (ox != 0.0 and abs(point.x) < abs(ox) * 1e-4) or (
-                oy != 0.0 and abs(point.y) < abs(oy) * 1e-4
-            ):
-                relative_ok = False
-                break
-            max_dx = max(max_dx, abs(dx))
-            max_dy = max(max_dy, abs(dy))
-        if not relative_ok:
-            ox = 0.0
-            oy = 0.0
-            max_dx = 0.0
-            max_dy = 0.0
-            for point in points:
-                max_dx = max(max_dx, abs(point.x))
-                max_dy = max(max_dy, abs(point.y))
-        max_delta = max(max_dx, max_dy)
-        if max_delta == 0.0:
-            return cls(ox, oy, 0, 0)
-        exponent = math.frexp(max_delta)[1]
-        local_dx = _ldexp_or_clamp(max_dx, -exponent) if max_dx else 0.0
-        local_dy = _ldexp_or_clamp(max_dy, -exponent) if max_dy else 0.0
-        if max_dx > 0.0 and max_dy > 0.0 and min(local_dx, local_dy) < 1e-250:
-            return cls(
-                ox,
-                oy,
-                math.frexp(max_dx)[1],
-                math.frexp(max_dy)[1],
-            )
-        return cls(ox, oy, exponent, exponent)
+        return cls(ox, oy)
 
     def to_local(self, point: Vec2) -> Vec2:
-        return Vec2(
-            self._scaled_difference(point.x, self.ox, self.exponent),
-            self._scaled_difference(point.y, self.oy, self.exponent_y),
-        )
-
-    def _scaled_difference(self, value: float, origin: float, exponent: int) -> float:
-        diff = value - origin
-        if math.isfinite(diff):
-            return _ldexp_or_clamp(diff, -exponent)
-        sign = 1.0 if value > origin else -1.0
-        return math.copysign(_MAX_FLOAT, sign)
-
-    def scale_tolerance(self, tolerance: float) -> float:
-        if tolerance == 0.0:
-            return 0.0
-        tolerance_x = _scale_tolerance(tolerance, -self.exponent)
-        if not self.is_anisotropic:
-            return tolerance_x
-        tolerance_y = _scale_tolerance(tolerance, -self.exponent_y)
-        return min(tolerance_x, tolerance_y)
+        return Vec2(point.x - self.ox, point.y - self.oy)
 
     def to_world(self, point: Vec2) -> Vec2:
-        try:
-            x = math.ldexp(point.x, self.exponent) + self.ox
-            y = math.ldexp(point.y, self.exponent_y) + self.oy
-        except OverflowError:
-            raise ValueError("clipping result is not finite") from None
-        result = Vec2(x, y)
-        if not result.is_finite:
-            raise ValueError("clipping result is not finite")
-        return result
+        return Vec2(point.x + self.ox, point.y + self.oy)
 
 
 def _dedupe_consecutive(points: list[Vec2], abs_tol: float) -> list[Vec2]:
@@ -199,68 +95,44 @@ def _dedupe_consecutive(points: list[Vec2], abs_tol: float) -> list[Vec2]:
     return result
 
 
-def _normalized_area2(points: list[Vec2]) -> float:
-    """Return the signed area in an anisotropically normalized frame."""
+def _area2(points: list[Vec2]) -> float:
+    """Return the signed polygon area doubled in local coordinates."""
     if len(points) < 3:
         return 0.0
-    first = points[0]
-    ox = first.x
-    oy = first.y
-    relative_ok = True
-    relative: list[tuple[float, float]] = []
-    for point in points:
-        dx = point.x - ox
-        dy = point.y - oy
-        if not (math.isfinite(dx) and math.isfinite(dy)):
-            relative_ok = False
-            break
-        if (ox != 0.0 and abs(point.x) < abs(ox) * 1e-4) or (
-            oy != 0.0 and abs(point.y) < abs(oy) * 1e-4
-        ):
-            relative_ok = False
-            break
-        relative.append((dx, dy))
-    if not relative_ok:
-        relative = [(point.x, point.y) for point in points]
-    max_x = max(abs(x) for x, _ in relative)
-    max_y = max(abs(y) for _, y in relative)
-    if max_x == 0.0 or max_y == 0.0:
-        return 0.0
-    exponent_x = math.frexp(max_x)[1]
-    exponent_y = math.frexp(max_y)[1]
-    scaled = [
-        (math.ldexp(x, -exponent_x), math.ldexp(y, -exponent_y)) for x, y in relative
-    ]
+    origin = points[0]
+    ox = origin.x
+    oy = origin.y
+    x1 = 0.0
+    y1 = 0.0
     area2 = 0.0
-    previous_x, previous_y = scaled[-1]
-    for current_x, current_y in scaled:
-        area2 += previous_x * current_y - previous_y * current_x
-        previous_x, previous_y = current_x, current_y
+    for point in points[1:]:
+        x2 = point.x - ox
+        y2 = point.y - oy
+        area2 += x1 * y2 - y1 * x2
+        x1 = x2
+        y1 = y2
     return area2
+
+
+def _area_scale(points: list[Vec2]) -> float:
+    if not points:
+        return 0.0
+    origin = points[0]
+    max_x = 0.0
+    max_y = 0.0
+    for point in points:
+        max_x = max(max_x, abs(point.x - origin.x))
+        max_y = max(max_y, abs(point.y - origin.y))
+    return max_x * max_y
 
 
 def _zero_area(points: list[Vec2]) -> bool:
     if len(points) < 3:
         return True
-    area2 = _normalized_area2(points)
-    return abs(area2) <= 8.0 * _MACHINE_EPSILON * len(points)
-
-
-def _scaled_span(low: float, high: float) -> tuple[float, int]:
-    """Return a normalized positive span as ``(mantissa, exponent)``."""
-    delta = high - low
-    if math.isfinite(delta):
-        if delta == 0.0:
-            return 0.0, 0
-        return math.frexp(delta)
-    max_abs = max(abs(low), abs(high))
-    if max_abs == 0.0:
-        return 0.0, 0
-    exponent = math.frexp(max_abs)[1]
-    scaled_low = math.ldexp(low, -exponent)
-    scaled_high = math.ldexp(high, -exponent)
-    mantissa, shift = math.frexp(scaled_high - scaled_low)
-    return mantissa, exponent + shift
+    scale = _area_scale(points)
+    if scale == 0.0:
+        return True
+    return abs(_area2(points)) <= 8.0 * _MACHINE_EPSILON * len(points) * scale
 
 
 def _dedupe_tolerance(points: list[Vec2]) -> float:
@@ -277,74 +149,10 @@ def _dedupe_tolerance(points: list[Vec2]) -> float:
             min_y = point.y
         elif point.y > max_y:
             max_y = point.y
-    spans = []
-    for low, high in ((min_x, max_x), (min_y, max_y)):
-        mantissa, exponent = _scaled_span(low, high)
-        if mantissa > 0.0:
-            spans.append((exponent, mantissa))
+    spans = [span for span in (max_x - min_x, max_y - min_y) if span > 0.0]
     if not spans:
         return _PARALLEL_REL_TOL
-    exponent, mantissa = min(spans)
-    try:
-        tolerance = math.ldexp(_PARALLEL_REL_TOL * mantissa, exponent)
-    except OverflowError:
-        return _MAX_FLOAT
-    return tolerance if math.isfinite(tolerance) else _MAX_FLOAT
-
-
-def _finite_fsum(a: float, b: float) -> float:
-    try:
-        value = math.fsum((a, b))
-    except OverflowError:
-        value = math.inf if (a > 0.0 or b > 0.0) else -math.inf
-    if not math.isfinite(value):
-        return math.copysign(_MAX_FLOAT, value)
-    return value
-
-
-def _double_parts(value: float) -> tuple[int, int]:
-    """Return exact integer significand and binary exponent of a float."""
-    if value == 0.0:
-        return 0, 0
-    mantissa, exponent = math.frexp(value)
-    significand = int(math.ldexp(mantissa, 53))
-    return significand, exponent - 53
-
-
-def _exact_line_constant(start: Vec2, end: Vec2, anchor: Vec2) -> float:
-    """Return the unit-normal line offset relative to the local origin."""
-    sx_i, sx_e = _double_parts(start.x)
-    sy_i, sy_e = _double_parts(start.y)
-    ex_i, ex_e = _double_parts(end.x)
-    ey_i, ey_e = _double_parts(end.y)
-    ax_i, ax_e = _double_parts(anchor.x)
-    ay_i, ay_e = _double_parts(anchor.y)
-    terms = (
-        (ex_i * ay_i, ex_e + ay_e),
-        (-sx_i * ay_i, sx_e + ay_e),
-        (sy_i * ax_i, sy_e + ax_e),
-        (-ey_i * ax_i, ey_e + ax_e),
-    )
-    nonzero = [(value, exponent) for value, exponent in terms if value != 0]
-    if not nonzero:
-        return 0.0
-    min_exponent = min(exponent for _, exponent in nonzero)
-    determinant_int = 0
-    for value, exponent in nonzero:
-        determinant_int += value << (exponent - min_exponent)
-    if determinant_int == 0:
-        return 0.0
-    sign = -1.0 if determinant_int < 0 else 1.0
-    magnitude = abs(determinant_int)
-    bit_length = magnitude.bit_length()
-    shift = max(bit_length - 64, 0)
-    determinant = sign * float(magnitude >> shift)
-    determinant_exponent = min_exponent + shift
-    dx, dy, length_exponent = _scaled_delta(start, end)
-    length = math.hypot(dx, dy)
-    if length == 0.0 or not math.isfinite(length):
-        return 0.0
-    return _ldexp_or_clamp(determinant / length, determinant_exponent - length_exponent)
+    return min(spans) * _PARALLEL_REL_TOL
 
 
 class _LocalLine:
@@ -361,9 +169,10 @@ class _LocalLine:
 
     @classmethod
     def from_points(cls, start: Vec2, end: Vec2) -> Optional[_LocalLine]:
-        dx, dy, _ = _scaled_delta(start, end)
+        dx = end.x - start.x
+        dy = end.y - start.y
         length = math.hypot(dx, dy)
-        if length == 0.0 or not math.isfinite(length):
+        if length == 0.0:
             return None
         ux = dx / length
         uy = dy / length
@@ -372,21 +181,20 @@ class _LocalLine:
         start_norm = max(abs(start.x), abs(start.y))
         end_norm = max(abs(end.x), abs(end.y))
         anchor = start if start_norm <= end_norm else end
-        c = _exact_line_constant(start, end, anchor)
+        c = nx * anchor.x + ny * anchor.y
         return cls(ux, uy, c)
 
     def parameter(self, point: Vec2) -> float:
-        return _finite_fsum(self.ux * point.x, self.uy * point.y)
+        return self.ux * point.x + self.uy * point.y
 
     def point(self, parameter: float) -> Vec2:
         return Vec2(
-            _finite_fsum(self.nx * self.c, self.ux * parameter),
-            _finite_fsum(self.ny * self.c, self.uy * parameter),
+            self.nx * self.c + self.ux * parameter,
+            self.ny * self.c + self.uy * parameter,
         )
 
     def signed_distance(self, point: Vec2) -> float:
-        projection = _finite_fsum(self.nx * point.x, self.ny * point.y)
-        return _finite_fsum(projection, -self.c)
+        return (self.nx * point.x + self.ny * point.y) - self.c
 
 
 def _local_topology_tolerance(points: list[Vec2]) -> float:
@@ -407,14 +215,6 @@ def _local_topology_tolerance(points: list[Vec2]) -> float:
     return _PARALLEL_REL_TOL * span if span > 0.0 else _PARALLEL_REL_TOL
 
 
-def _topology_tolerance(space: _LocalSpace, abs_tol: float) -> float:
-    try:
-        relative = math.ldexp(_PARALLEL_REL_TOL, max(space.exponent, space.exponent_y))
-    except OverflowError:
-        relative = math.inf
-    return min(abs_tol, relative)
-
-
 def _normalize_clipping_polygon(
     vertices: Iterable[Vec2],
     abs_tol: float,
@@ -425,9 +225,9 @@ def _normalize_clipping_polygon(
     clip = _dedupe_consecutive(validated, _dedupe_tolerance(validated))
     if len(clip) < 3:
         raise ValueError(f"at least 3 distinct vertices as {name} required")
-    area2 = _normalized_area2(clip)
-    if abs(area2) <= 8.0 * _MACHINE_EPSILON * len(clip):
+    if _zero_area(clip):
         raise ValueError(f"{name} must have non-zero area")
+    area2 = _area2(clip)
     if ccw is True and area2 < 0.0:
         clip.reverse()
         area2 = -area2
@@ -441,52 +241,31 @@ def _lerp_scalar(a: float, b: float, t: float) -> float:
         return a
     if t >= 1.0:
         return b
-    if not (math.isfinite(a) and math.isfinite(b) and math.isfinite(t)):
-        raise ValueError("interpolation inputs must be finite")
-    delta = b - a
-    if math.isfinite(delta):
-        result = a + delta * t
-        if math.isfinite(result):
-            return result
-    scale = _power_of_two_scale(max(abs(a), abs(b)))
-    scaled_a = a / scale
-    scaled_b = b / scale
-    result = (scaled_a + (scaled_b - scaled_a) * t) * scale
-    if not math.isfinite(result):
-        raise ValueError("interpolation result is not finite")
-    return result
+    return a + (b - a) * t
 
 
 def _lerp_scalar_clamped(a: float, b: float, t: float) -> float:
-    if not math.isfinite(t):
-        raise ValueError("interpolation parameter is not finite")
     t = min(max(t, 0.0), 1.0)
-    result = _lerp_scalar(a, b, t)
+    result = a + (b - a) * t
     lower, upper = (a, b) if a <= b else (b, a)
     return min(max(result, lower), upper)
 
 
 def _lerp_point(p0: Vec2, p1: Vec2, t: float) -> Vec2:
-    if not math.isfinite(t):
-        raise ValueError("interpolation parameter is not finite")
     if t <= 0.0:
         return p0
     if t >= 1.0:
         return p1
     if t <= 0.5:
-        result = Vec2(
+        return Vec2(
             _lerp_scalar_clamped(p0.x, p1.x, t),
             _lerp_scalar_clamped(p0.y, p1.y, t),
         )
-    else:
-        weight = 1.0 - t
-        result = Vec2(
-            _lerp_scalar_clamped(p1.x, p0.x, weight),
-            _lerp_scalar_clamped(p1.y, p0.y, weight),
-        )
-    if not result.is_finite:
-        raise ValueError("interpolation result is not finite")
-    return result
+    weight = 1.0 - t
+    return Vec2(
+        _lerp_scalar_clamped(p1.x, p0.x, weight),
+        _lerp_scalar_clamped(p1.y, p0.y, weight),
+    )
 
 
 def _intersection_from_distances(
@@ -501,28 +280,6 @@ def _intersection_from_distances(
     if denominator == 0.0:
         return None
     return _lerp_point(p1, p0, d1 / denominator)
-
-
-def _scaled_delta(start: Vec2, end: Vec2) -> tuple[float, float, int]:
-    dx = end.x - start.x
-    dy = end.y - start.y
-    if math.isfinite(dx) and math.isfinite(dy):
-        max_delta = max(abs(dx), abs(dy))
-        if max_delta == 0.0:
-            return 0.0, 0.0, 0
-        exponent = math.frexp(max_delta)[1]
-        return (
-            math.ldexp(dx, -exponent),
-            math.ldexp(dy, -exponent),
-            exponent,
-        )
-    max_abs = max(abs(start.x), abs(start.y), abs(end.x), abs(end.y))
-    exponent = math.frexp(max_abs)[1]
-    sx = math.ldexp(start.x, -exponent)
-    sy = math.ldexp(start.y, -exponent)
-    ex = math.ldexp(end.x, -exponent)
-    ey = math.ldexp(end.y, -exponent)
-    return ex - sx, ey - sy, exponent
 
 
 class _LineFrame:
@@ -576,9 +333,7 @@ def _point_line_relation_from_frame_local(
 def _point_line_relation_from_frame(
     frame: _LineFrame, point: Vec2, abs_tol: float
 ) -> int:
-    return _point_line_relation_from_frame_local(
-        frame, point, frame.space.scale_tolerance(abs_tol)
-    )
+    return _point_line_relation_from_frame_local(frame, point, abs_tol)
 
 
 def _point_line_relation_validated(
@@ -616,16 +371,6 @@ def _edge_distances(
     ry0 = p0.y - ay
     rx1 = p1.x - ax
     ry1 = p1.y - ay
-    max_abs = max(abs(rx0), abs(ry0), abs(rx1), abs(ry1))
-    if max_abs == 0.0:
-        return 0.0, 0.0, tolerance
-    shift = 0 if 1e-100 <= max_abs <= 1e100 else math.frexp(max_abs)[1]
-    if shift:
-        rx0 = _ldexp_or_clamp(rx0, -shift)
-        ry0 = _ldexp_or_clamp(ry0, -shift)
-        rx1 = _ldexp_or_clamp(rx1, -shift)
-        ry1 = _ldexp_or_clamp(ry1, -shift)
-        tolerance = _scale_tolerance(tolerance, -shift)
     d0 = ux * ry0 - uy * rx0
     d1 = ux * ry1 - uy * rx1
     return d0, d1, tolerance
@@ -779,9 +524,8 @@ class ConvexClippingPolygon2d:
     Raises:
         TypeError: a vertex is not a point compatible object
         ValueError: fewer than three distinct vertices are given, a coordinate
-            is not finite, the polygon has zero area, `abs_tol` is not finite
-            or negative, or tolerance expansion is not representable for the
-            polygon aspect ratio
+            is not finite, the polygon has zero area, or `abs_tol` is not
+            finite or negative
 
     """
 
@@ -791,21 +535,12 @@ class ConvexClippingPolygon2d:
             vertices, self.abs_tol, ccw=bool(ccw_check)
         )
         self._boundary_tolerance = 0.0 if self.abs_tol == TOLERANCE else self.abs_tol
-        if space.is_anisotropic and self._boundary_tolerance > 0.0:
-            raise ValueError(
-                "clipping polygon aspect ratio is too extreme for tolerance expansion"
-            )
         self._clipping_polygon: list[Vec2] = clip
         self._space = space
-        self._local_boundary_tolerance = (
-            0.0
-            if space.is_anisotropic
-            else space.scale_tolerance(self._boundary_tolerance)
-        )
-        self._local_tolerance = (
-            0.0 if space.is_anisotropic else space.scale_tolerance(self.abs_tol)
-        )
+        self._local_boundary_tolerance = self._boundary_tolerance
+        self._local_tolerance = self.abs_tol
         self._local_polygon = local
+        self._local_topology_tolerance = _local_topology_tolerance(local)
         self._edges = self._build_edges(local)
 
     @staticmethod
@@ -856,8 +591,7 @@ class ConvexClippingPolygon2d:
 
         Raises:
             TypeError: a point is not a point compatible object
-            ValueError: a coordinate is not finite, or an intersection point is
-                not finite
+            ValueError: a coordinate is not finite
 
         """
         p0 = as_vec2(start, "start")
@@ -885,17 +619,15 @@ class ConvexClippingPolygon2d:
             ax, ay, edge_ux, edge_uy = edge
             nx = -edge_uy
             ny = edge_ux
-            beta = _finite_fsum(nx * line.ux, ny * line.uy)
-            base_x = _finite_fsum(line.nx * line.c, -ax)
-            base_y = _finite_fsum(line.ny * line.c, -ay)
-            alpha = _finite_fsum(nx * base_x, ny * base_y)
+            beta = nx * line.ux + ny * line.uy
+            base_x = line.nx * line.c - ax
+            base_y = line.ny * line.c - ay
+            alpha = nx * base_x + ny * base_y
             if abs(beta) <= _PARALLEL_REL_TOL:
                 if alpha < -tolerance:
                     return tuple()
                 continue
             constraint = (-tolerance - alpha) / beta
-            if math.isnan(constraint):
-                return tuple()
             if beta > 0.0:
                 low = max(low, constraint)
             else:
@@ -931,15 +663,14 @@ class ConvexClippingPolygon2d:
 
         Raises:
             TypeError: a vertex is not a point compatible object
-            ValueError: a coordinate is not finite, or an intersection point is
-                not finite
+            ValueError: a coordinate is not finite
 
         """
         clipped = as_vec2_list(polygon, "polygon")
         edges = self._edges
         local_space = self._space
         tolerance = self._local_boundary_tolerance
-        topology_tolerance = _topology_tolerance(local_space, self.abs_tol)
+        topology_tolerance = min(self.abs_tol, self._local_topology_tolerance)
         for edge in edges:
             if not clipped:
                 break
@@ -1096,8 +827,7 @@ class ClippingRect2d:
 
         Raises:
             TypeError: a vertex is not a point compatible object
-            ValueError: a coordinate is not finite, or an intersection point is
-                not finite
+            ValueError: a coordinate is not finite
 
         """
         if self._clipping_polygon is None:
@@ -1209,9 +939,8 @@ class ConcaveClippingPolygon2d:
     Raises:
         TypeError: a vertex is not a point compatible object
         ValueError: fewer than three distinct vertices are given, a coordinate
-            is not finite, the polygon has zero area, `abs_tol` is not finite
-            or negative, or tolerance expansion is not representable for the
-            polygon aspect ratio
+            is not finite, the polygon has zero area, or `abs_tol` is not
+            finite or negative
 
     """
 
@@ -1219,15 +948,9 @@ class ConcaveClippingPolygon2d:
         self.abs_tol = as_tolerance(abs_tol)
         clip, space, local = _normalize_clipping_polygon(vertices, self.abs_tol)
         self._boundary_tolerance = 0.0 if self.abs_tol == TOLERANCE else self.abs_tol
-        if space.is_anisotropic and self._boundary_tolerance > 0.0:
-            raise ValueError(
-                "clipping polygon aspect ratio is too extreme for tolerance expansion"
-            )
         self._clipping_polygon: list[Vec2] = clip
         self._space = space
-        self._local_tolerance = (
-            0.0 if space.is_anisotropic else space.scale_tolerance(self.abs_tol)
-        )
+        self._local_tolerance = self.abs_tol
         self._local_polygon = local
         self._local_topology_tolerance = _local_topology_tolerance(local)
         self._bbox = BoundingBox2d(clip)
@@ -1284,7 +1007,7 @@ class ConcaveClippingPolygon2d:
         size = len(polygon)
 
         def add_candidate(value: float) -> None:
-            if s_start < value < s_end and math.isfinite(value):
+            if s_start < value < s_end:
                 candidates.append(value)
 
         for vertex in polygon:
@@ -1308,21 +1031,19 @@ class ConcaveClippingPolygon2d:
             edge_uy = edge_dy / edge_length
             edge_nx = -edge_uy
             edge_ny = edge_ux
-            denominator = _finite_fsum(line.nx * edge_ux, line.ny * edge_uy)
+            denominator = line.nx * edge_ux + line.ny * edge_uy
             if abs(denominator) <= _PARALLEL_REL_TOL:
                 continue
             for sign in (-1.0, 1.0):
                 offset = tolerance * sign
                 offset_x = start.x + edge_nx * offset
                 offset_y = start.y + edge_ny * offset
-                numerator = _finite_fsum(line.nx * offset_x, line.ny * offset_y)
+                numerator = line.nx * offset_x + line.ny * offset_y
                 along = (line.c - numerator) / denominator
                 if not (-tolerance <= along <= edge_length + tolerance):
                     continue
                 point_x = offset_x + edge_ux * along
                 point_y = offset_y + edge_uy * along
-                if not (math.isfinite(point_x) and math.isfinite(point_y)):
-                    continue
                 add_candidate(line.parameter(Vec2(point_x, point_y)))
         candidates.sort()
         intervals: list[tuple[float, float]] = []
@@ -1335,7 +1056,7 @@ class ConcaveClippingPolygon2d:
                 continue
             midpoint_s = low * 0.5 + high * 0.5
             midpoint = line.point(midpoint_s)
-            if midpoint.is_finite and self._is_inside_local(midpoint):
+            if self._is_inside_local(midpoint):
                 if interval_start is None:
                     interval_start = low
                 interval_end = high
@@ -1367,7 +1088,7 @@ class ConcaveClippingPolygon2d:
 
         Raises:
             TypeError: a point is not a point compatible object
-            ValueError: a coordinate is not finite, or a result is not finite
+            ValueError: a coordinate is not finite
 
         """
         p0 = as_vec2(start, "start")
@@ -1608,7 +1329,7 @@ def _polygon_line_intersections_validated(
             continue
         edge_nx = -edge_dy / edge_length
         edge_ny = edge_dx / edge_length
-        edge_constant = _finite_fsum(edge_nx * local_a.x, edge_ny * local_a.y)
+        edge_constant = edge_nx * local_a.x + edge_ny * local_a.y
         determinant = local_line.nx * edge_ny - local_line.ny * edge_nx
         if determinant == 0.0:
             continue
@@ -1730,8 +1451,7 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         ValueError: fewer than three distinct inner vertices are given, a
             coordinate is not finite, the inner polygon has zero area, the
             bounds are empty or degenerate, the inner polygon is not inside
-            `outer_bounds`, `abs_tol` is not finite or negative, or tolerance
-            expansion is not representable for the polygon aspect ratio
+            `outer_bounds`, or `abs_tol` is not finite or negative
 
     """
 
@@ -1751,15 +1471,7 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         self._space = _LocalSpace.from_points(self._clipping_polygon)
         local = [self._space.to_local(v) for v in open_clip]
         self._boundary_tolerance = 0.0 if self.abs_tol == TOLERANCE else self.abs_tol
-        if self._space.is_anisotropic and self._boundary_tolerance > 0.0:
-            raise ValueError(
-                "clipping polygon aspect ratio is too extreme for tolerance expansion"
-            )
-        self._local_tolerance = (
-            0.0
-            if self._space.is_anisotropic
-            else self._space.scale_tolerance(self.abs_tol)
-        )
+        self._local_tolerance = self.abs_tol
         self._local_polygon = local
         self._local_topology_tolerance = _local_topology_tolerance(local)
 
@@ -1836,25 +1548,14 @@ def find_closest_vertices(
     if not points0 or not points1:
         raise ValueError("vertex sequences must not be empty")
     result = (0, 0)
-    has_result = False
-    min_exponent = 0
-    min_mantissa = 0.0
+    min_distance = math.inf
     for i0, v0 in enumerate(points0):
         for i1, v1 in enumerate(points1):
-            dx, dy, exponent = _scaled_delta(v0, v1)
-            magnitude = math.hypot(dx, dy)
-            if magnitude == 0.0:
+            distance = math.hypot(v0.x - v1.x, v0.y - v1.y)
+            if distance == 0.0:
                 return i0, i1
-            mantissa, magnitude_exponent = math.frexp(magnitude)
-            total_exponent = exponent + magnitude_exponent
-            if (
-                not has_result
-                or total_exponent < min_exponent
-                or (total_exponent == min_exponent and mantissa < min_mantissa)
-            ):
-                has_result = True
-                min_exponent = total_exponent
-                min_mantissa = mantissa
+            if distance < min_distance:
+                min_distance = distance
                 result = i0, i1
     return result
 
@@ -2157,7 +1858,7 @@ def is_inside_polygon(vertex: Vec2, polygon: GHPolygon) -> bool:
         elif point.y > max_y:
             max_y = point.y
     span = max(max_x - min_x, max_y - min_y)
-    tolerance = TOLERANCE * span if math.isfinite(span) else TOLERANCE
+    tolerance = TOLERANCE * span if span > 0.0 else TOLERANCE
     return is_point_in_polygon_2d(vertex, points, abs_tol=tolerance) >= 0
 
 
@@ -2194,20 +1895,13 @@ def _line_intersection_validated(
         margin1 = tol
         margin2 = tol
     else:
-        tolerance = space.scale_tolerance(tol)
-        margin1 = tolerance / length1
-        margin2 = tolerance / length2
+        margin1 = tol / length1
+        margin2 = tol / length2
     if not (margin1 < us < 1.0 - margin1):
         return _ERROR
     if not (margin2 < uc < 1.0 - margin2):
         return _ERROR
-    try:
-        point = _lerp_point(s1, s2, us)
-    except ValueError:
-        return _ERROR
-    if not point.is_finite:
-        return _ERROR
-    return point, us, uc
+    return _lerp_point(s1, s2, us), us, uc
 
 
 def line_intersection(
@@ -2378,52 +2072,10 @@ def _clip_intersection_coordinate(
         base_t, other_t = end, start
         base_v, other_v = other_end, other_start
     dt = other_t - base_t
-    dv = other_v - base_v
-    db = boundary - base_t
-    if math.isfinite(dt) and math.isfinite(dv) and math.isfinite(db):
-        if dt == 0.0:
-            return None
-        if db == 0.0:
-            return _clamp_coordinate(base_v, other_start, other_end)
-        factor = dv / dt
-        if math.isfinite(factor):
-            offset = factor * db
-            if math.isfinite(offset):
-                result = base_v + offset
-                if math.isfinite(result):
-                    return _clamp_coordinate(result, other_start, other_end)
-        weight = db / dt
-        if math.isfinite(weight):
-            weight = min(max(weight, 0.0), 1.0)
-            result = _lerp_scalar(base_v, other_v, weight)
-            if math.isfinite(result):
-                return _clamp_coordinate(result, other_start, other_end)
-    # The local subtraction overflowed. Pre-scale absolute coordinates and use
-    # the line equation to keep small boundary offsets relative to large
-    # coordinates.
-    scale = _power_of_two_scale(
-        max(
-            abs(start),
-            abs(end),
-            abs(boundary),
-            abs(other_start),
-            abs(other_end),
-        )
-    )
-    t0 = start / scale
-    t1 = end / scale
-    v0 = other_start / scale
-    v1 = other_end / scale
-    b = boundary / scale
-    dt_s = t1 - t0
-    if dt_s == 0.0:
+    if dt == 0.0:
         return None
-    dv_s = v1 - v0
-    offset = v0 * t1 - v1 * t0
-    value_s = (dv_s * b + offset) / dt_s
-    result = value_s * scale
-    if not math.isfinite(result):
-        return None
+    weight = (boundary - base_t) / dt
+    result = _lerp_scalar(base_v, other_v, weight)
     return _clamp_coordinate(result, other_start, other_end)
 
 
@@ -2533,9 +2185,6 @@ class CohenSutherlandLineClipping2d:
                 y = _clip_intersection_coordinate(x0, x1, x, y0, y1)
                 if y is None:
                     return tuple()
-            if not (math.isfinite(x) and math.isfinite(y)):
-                raise ValueError("clipped line coordinate is not finite")
-
             if code == code0:
                 x0 = x
                 y0 = y

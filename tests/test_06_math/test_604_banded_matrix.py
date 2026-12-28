@@ -582,33 +582,6 @@ class TestBandedFiniteValidation:
         result = solve_vector((value for value in B1), upper, lower, index, m1, m2)
         are_close_vectors(result, CHK1)
 
-    def test_overflow_is_reported_without_warnings(self, banded_functions):
-        lu_decompose, solve_vector = banded_functions
-        overflow_matrix = np.array(
-            [[0.0, 1.0, -1e308], [1.0, 1e308, 0.0]], dtype=np.float64
-        )
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", RuntimeWarning)
-            with pytest.raises(ValueError, match="non-finite"):
-                lu_decompose(overflow_matrix, 1, 1)
-
-        m, m1, m2 = banded_matrix(BANDED_MATRIX)
-        upper, lower, index = lu_decompose(m.matrix, m1, m2)
-        upper = upper.copy()
-        lower = lower.copy()
-        upper[0, 0] = 1e308
-        lower[0, 0] = 1e308
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", RuntimeWarning)
-            with pytest.raises(ValueError, match="non-finite"):
-                solve_vector(
-                    np.full(m.nrows, 1e308),
-                    upper,
-                    lower,
-                    index,
-                    m1,
-                    m2,
-                )
 
 
 class TestBandedMatrixLUSolveMatrixValidation:

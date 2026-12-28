@@ -1,7 +1,6 @@
 # Copyright (c) 2010-2026 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-import math
 from typing import Iterable, NamedTuple
 
 from ezdxf.math import Bezier4P, UVec, Vec3
@@ -44,8 +43,8 @@ def cubic_bezier_interpolation(
     Raises:
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
-        ValueError: if coordinates are non-finite, a NumPy array has an
-            invalid shape, or interpolation produces non-finite values
+        ValueError: if coordinates are non-finite or a NumPy array has an
+            invalid shape
 
     """
     # Source: https://towardsdatascience.com/b%C3%A9zier-interpolation-8033e9a262c2
@@ -55,12 +54,10 @@ def cubic_bezier_interpolation(
 
     data = _local_control_points(pnts)
     control_points_1 = [
-        data.mapping.to_world(cp, "interpolation produces non-finite control points")
-        for cp in data.control_points_1
+        data.mapping.to_world(cp) for cp in data.control_points_1
     ]
     control_points_2 = [
-        data.mapping.to_world(cp, "interpolation produces non-finite control points")
-        for cp in data.control_points_2
+        data.mapping.to_world(cp) for cp in data.control_points_2
     ]
 
     for defpoints in zip(pnts, control_points_1, control_points_2, pnts[1:]):
@@ -88,8 +85,8 @@ def tangents_cubic_bezier_interpolation(
         TypeError: if an item is not a point compatible object, or a NumPy
             array does not contain real numbers
         ValueError: if coordinates are non-finite, a NumPy array has an
-            invalid shape, fewer than 3 points are provided, interpolation
-            produces non-finite values, or a zero tangent is normalized
+            invalid shape, fewer than 3 points are provided, or a zero
+            tangent is normalized
 
     """
     pnts = as_vec3_list(fit_points, "fit_points")
@@ -103,16 +100,10 @@ def tangents_cubic_bezier_interpolation(
         for tangent in local_tangents:
             if tangent == Vec3():
                 raise ValueError("zero tangent vector cannot be normalized")
-            result = tangent.normalize()
-            if not result.is_finite:
-                raise ValueError("interpolation produces non-finite tangents")
-            tangents.append(result)
+            tangents.append(tangent.normalize())
     else:
         tangents = [
-            data.mapping.vector_to_world(
-                tangent, "interpolation produces non-finite tangents"
-            )
-            for tangent in local_tangents
+            data.mapping.vector_to_world(tangent) for tangent in local_tangents
         ]
     return tangents
 
@@ -123,9 +114,6 @@ def _local_tangents(data: _LocalControlPoints) -> list[Vec3]:
         for control_point, point in zip(data.control_points_1, data.points)
     ]
     tangents.append(data.points[-1] - data.control_points_2[-1])
-    for tangent in tangents:
-        if not tangent.is_finite:
-            raise ValueError("interpolation produces non-finite values")
     return tangents
 
 
@@ -159,9 +147,6 @@ def _local_control_points(points: list[Vec3]) -> _LocalControlPoints:
         local_points[i + 1] * 2.0 - control_points_1[i + 1] for i in range(num - 1)
     ]
     control_points_2.append((control_points_1[num - 1] + local_points[num]) / 2.0)
-    for point in control_points_2:
-        if not point.is_finite:
-            raise ValueError("interpolation produces non-finite values")
     return _LocalControlPoints(
         local_points, control_points_1, control_points_2, mapping
     )
@@ -176,27 +161,14 @@ def _solve_tridiagonal(
     bet = b[0]
     if bet == 0.0:
         raise ZeroDivisionError("singular matrix")
-    value = rhs[0] / bet
-    if not value.is_finite:
-        raise ValueError("interpolation produces non-finite values")
-    u[0] = value
+    u[0] = rhs[0] / bet
     for j in range(1, n):
         gamma_j = c[j - 1] / bet
-        if not math.isfinite(gamma_j):
-            raise ValueError("interpolation produces non-finite values")
         gamma[j] = gamma_j
         bet = b[j] - a[j] * gamma_j
-        if not math.isfinite(bet):
-            raise ValueError("interpolation produces non-finite values")
         if bet == 0.0:
             raise ZeroDivisionError("singular matrix")
-        value = (rhs[j] - u[j - 1] * a[j]) / bet
-        if not value.is_finite:
-            raise ValueError("interpolation produces non-finite values")
-        u[j] = value
+        u[j] = (rhs[j] - u[j - 1] * a[j]) / bet
     for j in range(n - 2, -1, -1):
-        value = u[j] - u[j + 1] * gamma[j + 1]
-        if not value.is_finite:
-            raise ValueError("interpolation produces non-finite values")
-        u[j] = value
+        u[j] = u[j] - u[j + 1] * gamma[j + 1]
     return u

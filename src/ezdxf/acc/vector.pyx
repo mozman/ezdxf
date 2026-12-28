@@ -449,29 +449,11 @@ cdef double v2_angle_between(Vec2 a, Vec2 b) except -1000:
 cdef Vec2 v2_normalize(Vec2 a, double length):
     cdef double x = a.x
     cdef double y = a.y
-    cdef double magnitude
-    cdef double scale
     cdef double ratio
     cdef Vec2 res = Vec2()
     if x == 0.0 and y == 0.0:
         raise ZeroDivisionError("float division")
-    magnitude = v2_hypot(x, y)
-    ratio = length / magnitude
-    # Rescale huge finite vectors and subnormal magnitudes where
-    # length / magnitude overflows or underflows:
-    if (
-        (not isfinite(magnitude))
-        or isinf(ratio)
-        or (ratio == 0.0 and length != 0.0)
-    ):
-        scale = fabs(x)
-        if fabs(y) > scale:
-            scale = fabs(y)
-        if isfinite(scale) and scale > 0.0:
-            x /= scale
-            y /= scale
-            magnitude = v2_hypot(x, y)
-            ratio = length / magnitude
+    ratio = length / v2_hypot(x, y)
     res.x = x * ratio
     res.y = y * ratio
     return res
@@ -962,32 +944,11 @@ cdef Vec3 v3_normalize(Vec3 a, double length):
     cdef double x = a.x
     cdef double y = a.y
     cdef double z = a.z
-    cdef double magnitude
-    cdef double scale
     cdef double ratio
     cdef Vec3 res = Vec3()
     if x == 0.0 and y == 0.0 and z == 0.0:
         raise ZeroDivisionError("float division")
-    magnitude = v3_hypot(x, y, z)
-    ratio = length / magnitude
-    # Rescale huge finite vectors and subnormal magnitudes where
-    # length / magnitude overflows or underflows:
-    if (
-        (not isfinite(magnitude))
-        or isinf(ratio)
-        or (ratio == 0.0 and length != 0.0)
-    ):
-        scale = fabs(x)
-        if fabs(y) > scale:
-            scale = fabs(y)
-        if fabs(z) > scale:
-            scale = fabs(z)
-        if isfinite(scale) and scale > 0.0:
-            x /= scale
-            y /= scale
-            z /= scale
-            magnitude = v3_hypot(x, y, z)
-            ratio = length / magnitude
+    ratio = length / v3_hypot(x, y, z)
     res.x = x * ratio
     res.y = y * ratio
     res.z = z * ratio

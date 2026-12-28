@@ -65,47 +65,10 @@ def _polygon_area(vertices: npt.NDArray[np.float64]) -> float:
     if len(vertices) < 3:
         return 0.0
     origin = vertices[0]
-    max_abs = max(
-        float(np.max(np.abs(vertices[:, 0]))),
-        float(np.max(np.abs(vertices[:, 1]))),
-    )
-    if max_abs > 0.0 and not math.isfinite(max_abs * 2.0):
-        scaled_x = vertices[:, 0] / max_abs
-        scaled_y = vertices[:, 1] / max_abs
-        x = scaled_x - scaled_x[0]
-        y = scaled_y - scaled_y[0]
-    else:
-        x = vertices[:, 0] - origin[0]
-        y = vertices[:, 1] - origin[1]
-    coordinate_scale = max(
-        float(np.max(np.abs(x))),
-        float(np.max(np.abs(y))),
-    )
-    if coordinate_scale == 0.0:
-        return 0.0
-    x = x / coordinate_scale
-    y = y / coordinate_scale
+    x = vertices[:, 0] - origin[0]
+    y = vertices[:, 1] - origin[1]
     area2 = float(np.dot(x[:-1], y[1:]) - np.dot(y[:-1], x[1:]))
-    return abs(area2) * 0.5 * coordinate_scale * coordinate_scale
-
-
-def _polygon_area_vec2_scaled(vertices: list[Vec2]) -> float:
-    coordinate_scale = max(max(abs(v.x), abs(v.y)) for v in vertices)
-    if coordinate_scale == 0.0:
-        return 0.0
-    origin = vertices[0]
-    ox = origin.x / coordinate_scale
-    oy = origin.y / coordinate_scale
-    x1 = 0.0
-    y1 = 0.0
-    area2 = 0.0
-    for vertex in vertices[1:]:
-        x2 = vertex.x / coordinate_scale - ox
-        y2 = vertex.y / coordinate_scale - oy
-        area2 += x1 * y2 - y1 * x2
-        x1 = x2
-        y1 = y2
-    return abs(area2) * 0.5 * coordinate_scale * coordinate_scale
+    return abs(area2) * 0.5
 
 
 def _polygon_area_vec2(vertices: list[Vec2]) -> float:
@@ -114,30 +77,16 @@ def _polygon_area_vec2(vertices: list[Vec2]) -> float:
     origin = vertices[0]
     ox = origin.x
     oy = origin.y
-    coordinate_scale = 0.0
-    for vertex in vertices:
-        dx = vertex.x - ox
-        dy = vertex.y - oy
-        if not (math.isfinite(dx) and math.isfinite(dy)):
-            return _polygon_area_vec2_scaled(vertices)
-        adx = abs(dx)
-        ady = abs(dy)
-        if adx > coordinate_scale:
-            coordinate_scale = adx
-        if ady > coordinate_scale:
-            coordinate_scale = ady
-    if coordinate_scale == 0.0:
-        return 0.0
     x1 = 0.0
     y1 = 0.0
     area2 = 0.0
     for vertex in vertices[1:]:
-        x2 = (vertex.x - ox) / coordinate_scale
-        y2 = (vertex.y - oy) / coordinate_scale
+        x2 = vertex.x - ox
+        y2 = vertex.y - oy
         area2 += x1 * y2 - y1 * x2
         x1 = x2
         y1 = y2
-    return abs(area2) * 0.5 * coordinate_scale * coordinate_scale
+    return abs(area2) * 0.5
 
 
 def sign(f: float) -> float:
@@ -171,15 +120,11 @@ def decdeg2dms(value: float) -> tuple[float, float, float]:
 
     Raises:
         TypeError: `value` is not a real number
-        ValueError: `value` is not finite or out of range, or the converted
-            seconds are not finite
+        ValueError: `value` is not finite
 
     """
     degrees = as_float(value, "value")
-    seconds = degrees * 3600.0
-    if not math.isfinite(seconds):
-        raise ValueError("value is too large")
-    mnt, sec = divmod(seconds, 60.0)
+    mnt, sec = divmod(degrees * 3600.0, 60.0)
     deg, mnt = divmod(mnt, 60.0)
     return deg, mnt, sec
 

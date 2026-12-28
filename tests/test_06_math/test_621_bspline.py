@@ -209,16 +209,6 @@ def test_transform_interface():
     assert new_spline.control_points[0] == (2, 2, 3)
 
 
-def test_insert_knot_handles_extreme_coordinates():
-    points = [Vec3(-1e308, 0, 0), Vec3(0, 0, 0), Vec3(1e308, 0, 0)]
-    spline = BSpline(points, order=3)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        result = spline.insert_knot(0.5)
-    assert all(point.is_finite for point in result.control_points)
-    assert result.control_points[0] == points[0]
-    assert result.control_points[-1] == points[2]
-    assert result.point(0.5).isclose(spline.point(0.5))
 
 
 def test_bezier_decomposition():
