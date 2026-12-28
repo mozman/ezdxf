@@ -2,8 +2,8 @@
 #  License: MIT License
 import pathlib
 
-import colors
 import ezdxf
+from ezdxf import colors
 from ezdxf.math import Vec2
 from ezdxf.render import mleader
 # reserved for further imports, line numbers have to be preserved for

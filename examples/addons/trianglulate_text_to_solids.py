@@ -3,7 +3,7 @@
 from pathlib import Path
 import ezdxf
 from ezdxf import path, zoom
-from ezdxf.tools import fonts
+from ezdxf.fonts import fonts
 from ezdxf.addons import text2path
 from ezdxf.enums import TextEntityAlignment
 

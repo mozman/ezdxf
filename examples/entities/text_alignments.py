@@ -38,8 +38,8 @@ def create_doc(filename):
         msp.add_text("LEFT", dxfattribs=attribs).set_placement(
             (x, y - 1), align=TextEntityAlignment.LEFT
         )
-        msp.add_text("CENTER", dxfattribs=attribs).set_pos(
-            (x + dx, y - 1), align="CENTER"
+        msp.add_text("CENTER", dxfattribs=attribs).set_placement(
+            (x + dx, y - 1), align=TextEntityAlignment.CENTER
         )
         msp.add_text("RIGHT", dxfattribs=attribs).set_placement(
             (x + width, y - 1), align=TextEntityAlignment.RIGHT

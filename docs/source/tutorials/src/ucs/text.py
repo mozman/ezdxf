@@ -6,7 +6,7 @@ OUT_DIR = Path('~/Desktop/Outbox').expanduser()
 import math
 import ezdxf
 from ezdxf.math import UCS
-
+from ezdxf.enums import TextEntityAlignment
 doc = ezdxf.new('R2010')
 msp = doc.modelspace()
 
@@ -25,7 +25,7 @@ text = msp.add_text(
     }
 )
 # set text position in UCS
-text.set_pos((0, 0, 0), align='MIDDLE_CENTER')
+text.set_placement((0, 0, 0), align=TextEntityAlignment.MIDDLE_CENTER)
 text.transform(ucs.matrix)
 
 ucs.render_axis(msp)

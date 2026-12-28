@@ -3,6 +3,7 @@
 import pathlib
 from typing import cast
 import ezdxf
+from ezdxf.enums import TextEntityAlignment
 
 CWD = pathlib.Path("~/Desktop/Outbox").expanduser()
 if not CWD.exists():
@@ -26,7 +27,7 @@ def main():
     block.add_circle((0.5, 0.5), 0.5, dxfattribs={"color": 1})
     block.add_text(
         "TEST", dxfattribs={"height": 0.1, "color": 5, "rotation": 45}
-    ).set_pos((0.5, 0.5), align="MIDDLE_CENTER")
+    ).set_placement((0.5, 0.5), align=TextEntityAlignment.MIDDLE_CENTER)
     block.add_spline(fit_points=[(0, 0), (0.4, 0.3), (0.6, 0.7), (1, 1)])
     block.add_ellipse(
         center=(0.5, 0.5),
