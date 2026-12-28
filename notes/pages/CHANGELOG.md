@@ -174,6 +174,7 @@
 		- {{pr 1610}}
 	- BUGFIX: `ezdxf.math.perlin.tnoise3()` is periodic across zero and for negative coordinates
 	- CHANGE: `ezdxf.math.perlin` validates periods, permutation tables, tiling arguments and finite coordinates, uses an unbiased Fisher-Yates shuffle in `randomize()`, and documents its precision limits and default permutation table quirk
+	- CHANGE: `ezdxf.path.Path` validates coordinates and arguments, uses an absolute tolerance for closure checks, and improves curve flattening and approximation precision far from the origin
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)

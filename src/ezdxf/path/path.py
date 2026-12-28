@@ -1,6 +1,7 @@
-# Copyright (c) 2020-2023, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
+import math
 from typing import (
     Optional,
     Iterator,
@@ -19,7 +20,10 @@ from ezdxf.math import (
     has_clockwise_orientation,
     UVec,
     BoundingBox,
+    ABS_TOL,
 )
+from ezdxf.math.typesafe import as_float, as_int
+from ezdxf.math.typesafe_vectors import as_vec3
 
 from .commands import (
     Command,
@@ -34,16 +38,40 @@ __all__ = ["Path"]
 
 MAX_DISTANCE = 0.01
 MIN_SEGMENTS = 4
+MAX_SEGMENTS = 1_000_000
 G1_TOL = 1e-4
 _slots = ("_vertices", "_start_index", "_commands", "_has_sub_paths", "_user_data")
 
 
+def _validate_segments(segments: Any) -> int:
+    count = as_int(segments, "segments")
+    if count < 1:
+        raise ValueError("segments must be >= 1")
+    if count > MAX_SEGMENTS:
+        raise ValueError(f"segments must be <= {MAX_SEGMENTS}")
+    return count
+
+
 class Path:
+    """Sequence of line segments and Bézier curves.
+
+    The path validates scalar and point arguments before it changes its state.
+    The start and end points must have finite coordinates.
+
+    Args:
+        start: start point as :class:`Vec3` compatible object
+
+    Raises:
+        TypeError: if `start` is not a point compatible object
+        ValueError: if `start` has non-finite coordinates
+
+    """
+
     __slots__ = _slots
 
     def __init__(self, start: UVec = NULLVEC):
         # stores all command vertices in a contiguous list:
-        self._vertices: list[Vec3] = [Vec3(start)]
+        self._vertices: list[Vec3] = [as_vec3(start, "start")]
         # start index of each command
         self._start_index: list[int] = []
         self._commands: list[Command] = []
@@ -54,7 +82,26 @@ class Path:
     def from_vertices_and_commands(
         cls, vertices: list[Vec3], command_codes: list[Command], user_data: Any = None
     ) -> Self:
-        """Create path instances from a list of vertices and a list of commands."""
+        """Create a path from a list of vertices and a list of commands.
+        (internal API)
+
+        This method is a fast path for :meth:`ezdxf.npshapes.NumpyPath2d.to_path`
+        and performs no validation. The method takes ownership of both input
+        lists.
+
+        Preconditions:
+
+        - all command codes are valid :class:`Command` values
+        - the vertex count is ``1 + sum(CMD_SIZE[code] for code in command_codes)``
+        - the first command is not ``Command.MOVE_TO``
+        - all vertices are finite :class:`Vec3` objects
+
+        Args:
+            vertices: list of control vertices
+            command_codes: list of command codes
+            user_data: optional user data
+
+        """
         # Used for fast conversion from NumpyPath2d to Path.
         # This is "hacky" but also 8x faster than the correct way using only public
         # methods and properties.
@@ -69,19 +116,30 @@ class Path:
         return new_path
 
     def transform(self, m: Matrix44) -> Self:
-        """Returns a new transformed path.
+        """Return a new transformed path.
 
         Args:
-             m: transformation matrix of type :class:`~ezdxf.math.Matrix44`
+            m: transformation matrix of type :class:`~ezdxf.math.Matrix44`
+
+        Returns:
+            new :class:`Path` object
+
+        Raises:
+            ValueError: if a matrix entry is NaN or infinite
 
         """
+        if not all(math.isfinite(value) for value in m):
+            raise ValueError("m must have finite entries")
         new_path = self.clone()
         new_path._vertices = list(m.transform_vertices(self._vertices))
         return new_path
 
     def bbox(self) -> BoundingBox:
-        """Returns the bounding box of all control vertices as
-        :class:`~ezdxf.math.BoundingBox` instance.
+        """Return the bounding box of all control vertices.
+
+        Returns:
+            :class:`~ezdxf.math.BoundingBox` instance
+
         """
         return BoundingBox(self.control_vertices())
 
@@ -118,7 +176,7 @@ class Path:
         return list(self.__iter__())
 
     def __copy__(self) -> Self:
-        """Returns a new copy of :class:`Path` with shared immutable data."""
+        """Return a new copy of :class:`Path` with shared immutable data."""
         copy = self.__class__()
         # vertices itself are immutable - no copying required
         copy._vertices = self._vertices.copy()
@@ -126,7 +184,6 @@ class Path:
         return copy
 
     def _copy_properties(self, clone: Path) -> None:
-        assert len(self._vertices) == len(clone._vertices)
         clone._commands = self._commands.copy()
         clone._start_index = self._start_index.copy()
         clone._has_sub_paths = self._has_sub_paths
@@ -156,10 +213,21 @@ class Path:
 
     @start.setter
     def start(self, location: UVec) -> None:
+        """Set the start point of an empty path.
+
+        Args:
+            location: start point as :class:`Vec3` compatible object
+
+        Raises:
+            TypeError: if `location` is not a point compatible object
+            ValueError: if `location` has non-finite coordinates, or the path
+                is not empty
+
+        """
+        location = as_vec3(location, "location")
         if self._commands:
             raise ValueError("Requires an empty path.")
-        else:
-            self._vertices[0] = Vec3(location)
+        self._vertices[0] = location
 
     @property
     def end(self) -> Vec3:
@@ -167,21 +235,32 @@ class Path:
         return self._vertices[-1]
 
     def control_vertices(self) -> list[Vec3]:
-        """Yields all path control vertices in consecutive order."""
+        """Return all path control vertices in consecutive order.
+
+        Returns:
+            list of :class:`Vec3` control vertices, or an empty list for an
+            empty path
+
+        """
         if self._commands:
             return list(self._vertices)
         return []
 
     def command_codes(self) -> list[int]:
-        """Internal API."""
+        """Return the command codes as a list. (internal API)"""
         return list(self._commands)
 
     @property
     def is_closed(self) -> bool:
-        """Returns ``True`` if the start point is close to the end point."""
+        """Return ``True`` if the start point is close to the end point.
+
+        The method uses an absolute tolerance that does not scale with the
+        distance from the world origin.
+
+        """
         vertices = self._vertices
         if len(vertices) > 1:
-            return vertices[0].isclose(vertices[-1])
+            return vertices[0].distance(vertices[-1]) <= ABS_TOL
         return False
 
     @property
@@ -205,11 +284,16 @@ class Path:
         return self._has_sub_paths
 
     def has_clockwise_orientation(self) -> bool:
-        """Returns ``True`` if 2D path has clockwise orientation, ignores
-        z-axis of all control vertices.
+        """Return ``True`` if the 2D path has clockwise orientation.
+
+        The method ignores the z-axis of all control vertices.
+
+        Returns:
+            ``True`` if the path has clockwise orientation, otherwise ``False``
 
         Raises:
-            TypeError: can't detect orientation of a :term:`Multi-Path` object
+            TypeError: if the path is a :term:`Multi-Path` object
+            ValueError: if the path has fewer than 3 control vertices
 
         """
         if self.has_sub_paths:
@@ -217,7 +301,17 @@ class Path:
         return has_clockwise_orientation(self._vertices)
 
     def append_path_element(self, cmd: PathElement) -> None:
-        """Append a single path element."""
+        """Append a single path element.
+
+        Args:
+            cmd: path element to append
+
+        Raises:
+            TypeError: if a coordinate is not a point compatible object
+            ValueError: if the command type is invalid or a coordinate is
+                non-finite
+
+        """
         t = cmd.type
         if t == Command.LINE_TO:
             self.line_to(cmd.end)
@@ -231,23 +325,43 @@ class Path:
             raise ValueError(f"Invalid command: {t}")
 
     def line_to(self, location: UVec) -> None:
-        """Add a line from actual path end point to `location`."""
-        self._commands.append(Command.LINE_TO)
-        self._start_index.append(len(self._vertices))
-        self._vertices.append(Vec3(location))
+        """Add a line from the current path end point to `location`.
 
-    def move_to(self, location: UVec) -> None:
-        """Start a new sub-path at `location`. This creates a gap between the
-        current end-point and the start-point of the new sub-path. This converts
-        the instance into a :term:`Multi-Path` object.
+        Args:
+            location: end point of the line segment as :class:`Vec3` compatible
+                object
 
-        If the :meth:`move_to` command is the first command, the start point of
-        the path will be reset to `location`.
+        Raises:
+            TypeError: if `location` is not a point compatible object
+            ValueError: if `location` has non-finite coordinates
 
         """
+        location = as_vec3(location, "location")
+        self._commands.append(Command.LINE_TO)
+        self._start_index.append(len(self._vertices))
+        self._vertices.append(location)
+
+    def move_to(self, location: UVec) -> None:
+        """Start a new sub-path at `location`.
+
+        The method creates a gap between the current end point and the start
+        point of the new sub-path and converts the instance into a
+        :term:`Multi-Path` object. If this is the first command, the start
+        point of the path is reset to `location`.
+
+        Args:
+            location: start point of the new sub-path as :class:`Vec3`
+                compatible object
+
+        Raises:
+            TypeError: if `location` is not a point compatible object
+            ValueError: if `location` has non-finite coordinates
+
+        """
+        location = as_vec3(location, "location")
         commands = self._commands
         if not commands:
-            self._vertices[0] = Vec3(location)
+            self._vertices[0] = location
             return
         self._has_sub_paths = True
         if commands[-1] == Command.MOVE_TO:
@@ -257,42 +371,67 @@ class Path:
             self._start_index.pop()
         commands.append(Command.MOVE_TO)
         self._start_index.append(len(self._vertices))
-        self._vertices.append(Vec3(location))
+        self._vertices.append(location)
 
     def curve3_to(self, location: UVec, ctrl: UVec) -> None:
-        """Add a quadratic Bèzier-curve from actual path end point to
-        `location`, `ctrl` is the control point for the quadratic Bèzier-curve.
+        """Add a quadratic Bézier curve from the current path end point to
+        `location`.
+
+        Args:
+            location: end point of the curve as :class:`Vec3` compatible object
+            ctrl: control point of the curve as :class:`Vec3` compatible object
+
+        Raises:
+            TypeError: if a coordinate is not a point compatible object
+            ValueError: if a coordinate has non-finite coordinates
+
         """
+        location = as_vec3(location, "location")
+        ctrl = as_vec3(ctrl, "ctrl")
         self._commands.append(Command.CURVE3_TO)
         self._start_index.append(len(self._vertices))
-        self._vertices.extend((Vec3(ctrl), Vec3(location)))
+        self._vertices.extend((ctrl, location))
 
     def curve4_to(self, location: UVec, ctrl1: UVec, ctrl2: UVec) -> None:
-        """Add a cubic Bèzier-curve from actual path end point to `location`,
-        `ctrl1` and `ctrl2` are the control points for the cubic Bèzier-curve.
+        """Add a cubic Bézier curve from the current path end point to
+        `location`.
+
+        Args:
+            location: end point of the curve as :class:`Vec3` compatible object
+            ctrl1: first control point as :class:`Vec3` compatible object
+            ctrl2: second control point as :class:`Vec3` compatible object
+
+        Raises:
+            TypeError: if a coordinate is not a point compatible object
+            ValueError: if a coordinate has non-finite coordinates
+
         """
+        location = as_vec3(location, "location")
+        ctrl1 = as_vec3(ctrl1, "ctrl1")
+        ctrl2 = as_vec3(ctrl2, "ctrl2")
         self._commands.append(Command.CURVE4_TO)
         self._start_index.append(len(self._vertices))
-        self._vertices.extend((Vec3(ctrl1), Vec3(ctrl2), Vec3(location)))
+        self._vertices.extend((ctrl1, ctrl2, location))
 
     def close(self) -> None:
-        """Close path by adding a line segment from the end point to the start
+        """Close the path with a line segment from the end point to the start
         point.
         """
         if not self.is_closed:
             self.line_to(self.start)
 
     def close_sub_path(self) -> None:
-        """Close last sub-path by adding a line segment from the end point to
-        the start point of the last sub-path. Behaves like :meth:`close` for
-        :term:`Single-Path` instances.
+        """Close the last sub-path with a line segment from the end point to
+        the sub-path start point.
+
+        The method behaves like :meth:`close` for :term:`Single-Path` objects.
         """
         if self.has_sub_paths:
             start_point = self._start_of_last_sub_path()
             assert (
                 start_point is not None
             ), "internal error: required MOVE_TO command not found"
-            if not self.end.isclose(start_point):
+            if self.end.distance(start_point) > ABS_TOL:
                 self.line_to(start_point)
         else:
             self.close()
@@ -309,7 +448,7 @@ class Path:
         return None
 
     def reversed(self) -> Self:
-        """Returns a new :class:`Path` with reversed commands and control
+        """Return a new :class:`Path` with reversed commands and control
         vertices.
 
         """
@@ -333,10 +472,11 @@ class Path:
         return path
 
     def clockwise(self) -> Self:
-        """Returns new :class:`Path` in clockwise orientation.
+        """Return a new :class:`Path` in clockwise orientation.
 
         Raises:
-            TypeError: can't detect orientation of a :term:`Multi-Path` object
+            TypeError: if the path is a :term:`Multi-Path` object
+            ValueError: if the path has fewer than 3 control vertices
 
         """
         if self.has_clockwise_orientation():
@@ -345,10 +485,11 @@ class Path:
             return self.reversed()
 
     def counter_clockwise(self) -> Self:
-        """Returns new :class:`Path` in counter-clockwise orientation.
+        """Return a new :class:`Path` in counter-clockwise orientation.
 
         Raises:
-            TypeError: can't detect orientation of a :term:`Multi-Path` object
+            TypeError: if the path is a :term:`Multi-Path` object
+            ValueError: if the path has fewer than 3 control vertices
 
         """
 
@@ -358,16 +499,27 @@ class Path:
             return self.clone()
 
     def approximate(self, segments: int = 20) -> Iterator[Vec3]:
-        """Approximate path by vertices, `segments` is the count of
-        approximation segments for each Bézier curve.
+        """Approximate the path by vertices.
 
-        Does not yield any vertices for empty paths, where only a start point
-        is present!
+        The `segments` argument is the count of approximation segments for each
+        Bézier curve. The method yields no vertices for an empty path, which
+        has only a start point. Multi-path approximation is possible, but gaps
+        are indistinguishable from line segments. The method validates
+        `segments` before it returns the iterator.
 
-        Approximation of :term:`Multi-Path` objects is possible, but gaps are
-        indistinguishable from line segments.
+        Args:
+            segments: count of approximation segments per Bézier curve in the
+                range [1, 1000000]
+
+        Yields:
+            :class:`Vec3` vertices along the path
+
+        Raises:
+            TypeError: if `segments` is not an integer
+            ValueError: if `segments` is outside the range [1, 1000000]
 
         """
+        segments = _validate_segments(segments)
 
         def curve3(p0: Vec3, p1: Vec3, p2: Vec3) -> Iterator[Vec3]:
             return iter(Bezier3P((p0, p1, p2)).approximate(segments))
@@ -378,34 +530,41 @@ class Path:
         return self._approximate(curve3, curve4)
 
     def flattening(self, distance: float, segments: int = 4) -> Iterator[Vec3]:
-        """Approximate path by vertices and use adaptive recursive flattening
-        to approximate Bèzier curves. The argument `segments` is the
-        minimum count of approximation segments for each curve, if the distance
-        from the center of the approximation segment to the curve is bigger than
-        `distance` the segment will be subdivided.
+        """Approximate the path by vertices with adaptive recursive flattening.
 
-        Does not yield any vertices for empty paths, where only a start point
-        is present!
-
-        Flattening of :term:`Multi-Path` objects is possible, but gaps are
-        indistinguishable from line segments.
+        The method approximates each Bézier curve adaptively. It starts with
+        `segments` segments per curve and subdivides a segment when the distance
+        from the curve midpoint to the chord midpoint is larger than `distance`.
+        The method yields no vertices for an empty path, which has only a start
+        point. Multi-path flattening is possible, but gaps are indistinguishable
+        from line segments. The method validates all arguments before it returns
+        the iterator.
 
         Args:
-            distance: maximum distance from the center of the curve to the
-                center of the line segment between two approximation points to
-                determine if a segment should be subdivided.
-            segments: minimum segment count per Bézier curve
+            distance: maximum distance from the curve midpoint to the chord
+                midpoint, must be a positive finite number
+            segments: minimum count of approximation segments per Bézier curve
+                in the range [1, 1000000]
+
+        Yields:
+            :class:`Vec3` vertices along the flattened path
+
+        Raises:
+            TypeError: if `distance` is not a real number or `segments` is not
+                an integer
+            ValueError: if `distance` is not positive and finite, `segments`
+                is outside the range [1, 1000000], or a command is invalid
 
         """
+        distance = as_float(distance, "distance")
+        if distance <= 0.0:
+            raise ValueError("distance must be a positive finite number")
+        segments = _validate_segments(segments)
 
         def curve3(p0: Vec3, p1: Vec3, p2: Vec3) -> Iterator[Vec3]:
-            if distance == 0.0:
-                raise ValueError(f"invalid max distance: 0.0")
             return iter(Bezier3P((p0, p1, p2)).flattening(distance, segments))
 
         def curve4(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3) -> Iterator[Vec3]:
-            if distance == 0.0:
-                raise ValueError(f"invalid max distance: 0.0")
             return iter(Bezier4P((p0, p1, p2, p3)).flattening(distance, segments))
 
         return self._approximate(curve3, curve4)
@@ -423,30 +582,64 @@ class Path:
                 end_location = vertices[si]
                 yield end_location
             elif cmd == Command.CURVE3_TO:
-                ctrl, end_location = vertices[si : si + 2]
-                pts = curve3(start, ctrl, end_location)
-                next(pts)  # skip first vertex
-                yield from pts
+                ctrl = vertices[si]
+                end_location = vertices[si + 1]
+                pts = curve3(NULLVEC, ctrl - start, end_location - start)
+                yield from self._offset_curve_points(pts, start, end_location)
             elif cmd == Command.CURVE4_TO:
-                ctrl1, ctrl2, end_location = vertices[si : si + 3]
-                pts = curve4(start, ctrl1, ctrl2, end_location)
-                next(pts)  # skip first vertex
-                yield from pts
+                ctrl1 = vertices[si]
+                ctrl2 = vertices[si + 1]
+                end_location = vertices[si + 2]
+                pts = curve4(
+                    NULLVEC,
+                    ctrl1 - start,
+                    ctrl2 - start,
+                    end_location - start,
+                )
+                yield from self._offset_curve_points(pts, start, end_location)
             else:
                 raise ValueError(f"Invalid command: {cmd}")
             start = end_location
 
+    @staticmethod
+    def _offset_curve_points(
+        points: Iterator[Vec3], offset: Vec3, end_location: Vec3
+    ) -> Iterator[Vec3]:
+        next(points, None)  # skip the local start point
+        previous: Optional[Vec3] = None
+        for point in points:
+            if previous is not None:
+                yield previous + offset
+            previous = point
+        if previous is not None:
+            yield end_location
+
     def to_wcs(self, ocs: OCS, elevation: float) -> None:
-        """Transform path from given `ocs` to WCS coordinates inplace."""
+        """Transform the path from the given `ocs` to WCS coordinates in place.
+
+        Args:
+            ocs: origin coordinate system of the path
+            elevation: elevation of the path in the `ocs`, must be a finite real
+                number
+
+        Raises:
+            TypeError: if `elevation` is not a real number
+            ValueError: if `elevation` is NaN or infinite
+
+        """
+        elevation = as_float(elevation, "elevation")
         self._vertices = list(
-            ocs.to_wcs(v.replace(z=float(elevation))) for v in self._vertices
+            ocs.to_wcs(v.replace(z=elevation)) for v in self._vertices
         )
 
     def sub_paths(self) -> Iterator[Self]:
         """Yield all sub-paths as :term:`Single-Path` objects.
 
-        It's safe to call :meth:`sub_paths` on any path-type:
-        :term:`Single-Path`, :term:`Multi-Path` and :term:`Empty-Path`.
+        It is safe to call this method on any path type: :term:`Single-Path`,
+        :term:`Multi-Path` and :term:`Empty-Path`.
+
+        Yields:
+            sub-paths as :class:`Path` objects
 
         """
         path = self.__class__(start=self.start)
@@ -462,10 +655,14 @@ class Path:
         yield path
 
     def extend_multi_path(self, path: Path) -> None:
-        """Extend the path by another path. The source path is automatically a
-        :term:`Multi-Path` object, even if the previous end point matches the
-        start point of the appended path. Ignores paths without any commands
-        (empty paths).
+        """Extend the path by another path.
+
+        The source path becomes a :term:`Multi-Path` object, even if the
+        previous end point matches the start point of the appended path. The
+        method ignores paths without any commands (empty paths).
+
+        Args:
+            path: path to append
 
         """
         if len(path):
@@ -474,14 +671,19 @@ class Path:
                 self.append_path_element(cmd)
 
     def append_path(self, path: Path) -> None:
-        """Append another path to this path. Adds a :code:`self.line_to(path.start)`
-        if the end of this path != the start of appended path.
+        """Append another path to this path.
+
+        The method adds a line segment from the end point to the start point of
+        `path` when the end point is not close to the start point of `path`.
+
+        Args:
+            path: path to append
 
         """
         if len(path) == 0:
             return  # do not append an empty path
         if self._commands:
-            if not self.end.isclose(path.start):
+            if self.end.distance(path.start) > ABS_TOL:
                 self.line_to(path.start)
         else:
             self.start = path.start

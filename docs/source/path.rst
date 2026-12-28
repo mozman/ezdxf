@@ -281,6 +281,8 @@ The Path Class
 
     .. automethod:: sub_paths
 
+    .. automethod:: to_wcs
+
     .. automethod:: transform
 
 

@@ -1114,5 +1114,322 @@ class TestCloseSubPath:
         assert p.end == (1, 0, 0)
 
 
+def _path_state(path):
+    return (
+        path.start,
+        path.end,
+        path.command_codes(),
+        path.control_vertices(),
+    )
+
+
+def _line_path():
+    path = Path()
+    path.line_to((1, 0))
+    return path
+
+
+def _curve_path():
+    path = Path()
+    path.curve3_to((2, 0), (1, 1))
+    return path
+
+
+NON_FINITE_POINTS = [
+    (math.nan, 0, 0),
+    (0, math.inf, 0),
+    (0, 0, -math.inf),
+]
+
+
+@pytest.mark.parametrize("point", NON_FINITE_POINTS)
+def test_path_rejects_non_finite_start(point):
+    with pytest.raises(ValueError):
+        Path(point)
+
+
+def test_path_rejects_invalid_start_type():
+    with pytest.raises(TypeError):
+        Path("invalid")
+
+
+@pytest.mark.parametrize("point", NON_FINITE_POINTS)
+def test_start_setter_rejects_non_finite_point(point):
+    path = Path((1, 2))
+    with pytest.raises(ValueError):
+        path.start = point
+    assert path.start == (1, 2)
+
+    path = Path()
+    with pytest.raises(ValueError):
+        path.start = point
+    assert path.start == (0, 0)
+
+
+@pytest.mark.parametrize("point", NON_FINITE_POINTS)
+def test_line_to_rejects_non_finite_point(point):
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.line_to(point)
+    assert _path_state(path) == state
+
+
+@pytest.mark.parametrize("point", NON_FINITE_POINTS)
+def test_move_to_rejects_non_finite_point(point):
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.move_to(point)
+    assert _path_state(path) == state
+
+    path = Path((1, 2))
+    with pytest.raises(ValueError):
+        path.move_to(point)
+    assert path.start == (1, 2)
+
+
+@pytest.mark.parametrize("point", NON_FINITE_POINTS)
+@pytest.mark.parametrize("index", [0, 1])
+def test_curve3_to_rejects_non_finite_coordinate(point, index):
+    args = [(2, 0), (1, 1)]
+    args[index] = point
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.curve3_to(*args)
+    assert _path_state(path) == state
+
+
+@pytest.mark.parametrize("point", NON_FINITE_POINTS)
+@pytest.mark.parametrize("index", [0, 1, 2])
+def test_curve4_to_rejects_non_finite_coordinate(point, index):
+    args = [(2, 0), (1, 1), (1, 2)]
+    args[index] = point
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.curve4_to(*args)
+    assert _path_state(path) == state
+
+
+def test_append_path_element_rejects_non_finite_coordinate():
+    from ezdxf.path import LineTo
+
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.append_path_element(LineTo((math.nan, 0)))
+    assert _path_state(path) == state
+
+
+@pytest.mark.parametrize("segments", [0, -2, 1_000_001])
+def test_approximate_rejects_invalid_segments(segments):
+    for path in (Path(), _line_path(), _curve_path()):
+        with pytest.raises(ValueError):
+            path.approximate(segments)
+
+
+@pytest.mark.parametrize("segments", [2.5, "4", None])
+def test_approximate_rejects_invalid_segment_type(segments):
+    for path in (Path(), _line_path(), _curve_path()):
+        with pytest.raises(TypeError):
+            path.approximate(segments)
+
+
+def test_approximate_validates_before_iteration():
+    path = _curve_path()
+    iterator = None
+    with pytest.raises(ValueError):
+        iterator = path.approximate(0)
+    assert iterator is None
+
+
+@pytest.mark.parametrize("distance", [0.0, -1.0, math.nan, math.inf, -math.inf])
+def test_flattening_rejects_invalid_distance(distance):
+    for path in (Path(), _line_path(), _curve_path()):
+        with pytest.raises(ValueError):
+            path.flattening(distance)
+
+
+@pytest.mark.parametrize("distance", ["0.1", None])
+def test_flattening_rejects_invalid_distance_type(distance):
+    for path in (Path(), _line_path(), _curve_path()):
+        with pytest.raises(TypeError):
+            path.flattening(distance)
+
+
+@pytest.mark.parametrize("segments", [0, -2, 1_000_001])
+def test_flattening_rejects_invalid_segments(segments):
+    for path in (Path(), _line_path(), _curve_path()):
+        with pytest.raises(ValueError):
+            path.flattening(0.1, segments)
+
+
+@pytest.mark.parametrize("segments", [2.5, "4", None])
+def test_flattening_rejects_invalid_segment_type(segments):
+    for path in (Path(), _line_path(), _curve_path()):
+        with pytest.raises(TypeError):
+            path.flattening(0.1, segments)
+
+
+def test_flattening_validates_before_iteration():
+    path = _curve_path()
+    iterator = None
+    with pytest.raises(ValueError):
+        iterator = path.flattening(0.0)
+    assert iterator is None
+
+
+def test_empty_and_line_paths_accept_valid_limits():
+    assert list(Path().approximate(1_000_000)) == []
+    assert list(Path().flattening(1.0, 1_000_000)) == []
+    assert list(_line_path().approximate(1)) == [(0, 0), (1, 0)]
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_is_closed_uses_absolute_tolerance(origin):
+    path = Path((origin, 0))
+    path.line_to((origin + 0.5, 0))
+    assert path.is_closed is False
+    path.close()
+    assert len(path) == 2
+    assert path.end == path.start
+    assert path.is_closed is True
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_close_does_nothing_for_exact_closed_path(origin):
+    path = Path((origin, 0))
+    path.line_to((origin + 1.0, 0))
+    path.line_to((origin, 0))
+    assert path.is_closed is True
+    path.close()
+    assert len(path) == 2
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_close_sub_path_uses_absolute_tolerance(origin):
+    path = Path((origin, 0))
+    path.line_to((origin + 1.0, 0))
+    path.move_to((origin + 2.0, 0))
+    path.line_to((origin + 2.5, 0))
+    path.close_sub_path()
+    assert len(path) == 4
+    assert path.end == (origin + 2.0, 0)
+
+    path = Path((origin, 0))
+    path.line_to((origin + 1.0, 0))
+    path.move_to((origin + 2.0, 0))
+    path.line_to((origin + 2.0, 0))
+    path.close_sub_path()
+    assert len(path) == 3
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_append_path_uses_absolute_tolerance(origin):
+    path = Path((origin, 0))
+    path.line_to((origin + 1.0, 0))
+    other = Path((origin + 1.5, 0))
+    other.line_to((origin + 2.0, 0))
+    path.append_path(other)
+    assert len(path) == 3
+    assert path.end == (origin + 2.0, 0)
+
+    path = Path((origin, 0))
+    path.line_to((origin + 1.0, 0))
+    other = Path((origin + 1.0, 0))
+    other.line_to((origin + 2.0, 0))
+    path.append_path(other)
+    assert len(path) == 2
+    assert path.end == (origin + 2.0, 0)
+
+
+@pytest.mark.parametrize("curve_type", ["curve3", "curve4"])
+@pytest.mark.parametrize("method", ["approximate", "flattening"])
+def test_curve_approximation_far_from_origin(curve_type, method):
+    origin = (1e9, -1e9)
+    local = Path((0, 0))
+    far = Path(origin)
+    if curve_type == "curve3":
+        local.curve3_to((10, 0), (5, 10))
+        far.curve3_to((origin[0] + 10, origin[1]), (origin[0] + 5, origin[1] + 10))
+    else:
+        local.curve4_to((10, 0), (3, 10), (7, 10))
+        far.curve4_to(
+            (origin[0] + 10, origin[1]),
+            (origin[0] + 3, origin[1] + 10),
+            (origin[0] + 7, origin[1] + 10),
+        )
+
+    if method == "approximate":
+        local_vertices = list(local.approximate(8))
+        far_vertices = list(far.approximate(8))
+    else:
+        local_vertices = list(local.flattening(0.01))
+        far_vertices = list(far.flattening(0.01))
+
+    assert len(far_vertices) == len(local_vertices)
+    for local_vertex, far_vertex in zip(local_vertices, far_vertices):
+        expected = Vec3(local_vertex.x + origin[0], local_vertex.y + origin[1])
+        assert far_vertex.distance(expected) <= 1e-6
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        Matrix44.translate(math.nan, 0, 0),
+        Matrix44.translate(math.inf, 0, 0),
+        Matrix44.scale(1, -math.inf, 1),
+    ],
+)
+def test_transform_rejects_non_finite_matrix(matrix):
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.transform(matrix)
+    assert _path_state(path) == state
+
+
+@pytest.mark.parametrize("elevation", [math.nan, math.inf, -math.inf])
+def test_to_wcs_rejects_non_finite_elevation(elevation):
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(ValueError):
+        path.to_wcs(OCS(), elevation)
+    assert _path_state(path) == state
+
+
+def test_to_wcs_rejects_string_elevation():
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(TypeError):
+        path.to_wcs(OCS(), "3")
+    assert _path_state(path) == state
+
+
+def test_npshapes_path_roundtrip():
+    from ezdxf import npshapes
+
+    source = Path((1, 2))
+    source.line_to((3, 4))
+    source.curve3_to((5, 6), (7, 8))
+    source.move_to((9, 10))
+    source.curve4_to((11, 12), (13, 14), (15, 16))
+    result = npshapes.NumpyPath2d(source).to_path()
+    assert result.command_codes() == source.command_codes()
+    assert result.control_vertices() == source.control_vertices()
+    assert result.commands() == source.commands()
+    assert result.has_sub_paths == source.has_sub_paths
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

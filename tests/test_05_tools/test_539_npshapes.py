@@ -366,14 +366,17 @@ class TestNumpyPath2d:
 
     @pytest.mark.parametrize("point", [(math.nan, 0), (0, math.inf)])
     def test_rejects_non_finite_control_vertices(self, point):
-        p = Path((0, 0))
-        p.line_to(point)
+        p = Path.from_vertices_and_commands(
+            [Vec3(0, 0), Vec3(point)], [Command.LINE_TO]
+        )
         with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
             NumpyPath2d(p)
 
     def test_rejects_non_finite_start_point(self):
+        p = Path((0, 0))
+        p._vertices[0] = Vec3(math.nan, 0)
         with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
-            NumpyPath2d(Path((math.nan, 0)))
+            NumpyPath2d(p)
 
     def test_from_vertices_accepts_tuples(self):
         p = NumpyPath2d.from_vertices([(0, 0), (10, 0), (10, 10)], close=True)

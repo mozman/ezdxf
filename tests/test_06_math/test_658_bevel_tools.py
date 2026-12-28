@@ -72,11 +72,11 @@ class TestChamfer:
     )
     def test_colinear_points_are_ignored(self, points):
         p = chamfer(points, 1.0)
-        assert points == list(p.flattening(0))
+        assert points == list(p.control_vertices())
 
     def test_one_chamfer(self):
         p = chamfer(Vec3.list([(0, 0), (5, 0), (5, 5)]), 1.0)
-        points = list(p.flattening(0))
+        points = list(p.control_vertices())
         assert points[0].isclose((0, 0))
         assert points[1].isclose((4.292893218813452, 0))
         assert points[2].isclose((5, 0.7071067811865475))
@@ -85,7 +85,7 @@ class TestChamfer:
 
     def test_two_chamfers(self):
         p = chamfer(Vec3.list([(0, 0), (5, 0), (5, 5), (10, 5)]), 1.0)
-        points = list(p.flattening(0))
+        points = list(p.control_vertices())
         assert points[3].isclose((5, 4.292893218813452))
         assert points[4].isclose((5.7071067811865475, 5))
         assert points[5].isclose((10, 5))
@@ -107,11 +107,11 @@ class TestChamfer2:
     )
     def test_colinear_points_are_ignored(self, points):
         p = chamfer2(points, 1.0, 1.0)
-        assert points == list(p.flattening(0))
+        assert points == list(p.control_vertices())
 
     def test_one_chamfer(self):
         p = chamfer2(Vec3.list([(0, 0), (5, 0), (5, 5)]), 1.0, 1.0)
-        points = list(p.flattening(0))
+        points = list(p.control_vertices())
         assert points[0].isclose((0, 0))
         assert points[1].isclose((4, 0))
         assert points[2].isclose((5, 1))
@@ -120,7 +120,7 @@ class TestChamfer2:
 
     def test_two_chamfers(self):
         p = chamfer2(Vec3.list([(0, 0), (5, 0), (5, 5), (10, 5)]), 0.5, 0.5)
-        points = list(p.flattening(0))
+        points = list(p.control_vertices())
         assert points[0].isclose((0, 0))
         assert points[1].isclose((4.5, 0))
         assert points[2].isclose((5, 0.5))
@@ -257,7 +257,7 @@ class TestPolygonalFillet:
     )
     def test_colinear_points_are_ignored(self, points):
         p = polygonal_fillet(points, 1.0)
-        assert points == list(p.flattening(0))
+        assert points == list(p.control_vertices())
 
     @pytest.mark.parametrize(
         "count, expected", [(0, 3), (1, 3), (4, 3), (16, 4 + 2), (32, 8 + 2)]
