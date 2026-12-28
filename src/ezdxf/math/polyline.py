@@ -40,11 +40,12 @@ _BBoxCache: TypeAlias = Dict[Tuple[int, int, int], _BBox]
 def _span_of_vertices(vertices: Sequence[Vec3]) -> float:
     if not vertices:
         return 0.0
-    first = vertices[0]
+    iterator = iter(vertices)
+    first = next(iterator)
     xmin = xmax = first.x
     ymin = ymax = first.y
     zmin = zmax = first.z
-    for vertex in vertices[1:]:
+    for vertex in iterator:
         if vertex.x < xmin:
             xmin = vertex.x
         elif vertex.x > xmax:
@@ -194,6 +195,10 @@ class ConstructionPolyline(Sequence):
         if self._distances:
             return self._distances[-1]
         return 0.0
+
+    @property
+    def _abs_tolerance(self) -> float:
+        return self._abs_tol
 
     @property
     def is_closed(self) -> bool:
@@ -504,7 +509,7 @@ class ApproxParamT:
         i = poly.index_at(distance)
         station, d0, _ = poly.data(i)
         t = t_step * i  # t for station
-        if d0 > poly._abs_tol:
+        if d0 > poly._abs_tolerance:
             t -= t_step * (station - distance) / d0
         return min(self._max_t, t)
 
@@ -531,8 +536,6 @@ class ApproxParamT:
             return poly.length
 
         step = self._step
-        if step == 0.0:
-            return poly.length
         index = min(int(t / step) + 1, len(poly) - 1)
         station, d0, _ = poly.data(index)
         result = station - d0 * (step * index - t) / step
@@ -670,9 +673,10 @@ def _bboxes_overlap(box1: _BBox, box2: _BBox, tolerance: float) -> bool:
 def _max_segment_length(points: Sequence[Any]) -> float:
     if len(points) < 2:
         return 0.0
+    iterator = iter(points)
+    prev = next(iterator)
     max_length = 0.0
-    prev = points[0]
-    for point in points[1:]:
+    for point in iterator:
         length = (point - prev).magnitude
         if length > max_length:
             max_length = length

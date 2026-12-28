@@ -272,6 +272,25 @@ class TestIntersectPolylines3d:
         expected = (base + 1.0 / 30.0, base + 1.0 / 60.0, 0.0)
         assert res[0].isclose(expected, rel_tol=0.0, abs_tol=1e-7)
 
+    def test_local_origin_intersection_with_varying_z_at_large_coordinates(self):
+        base = 1e7
+        expected = Vec3(base + 1.0 / 30.0, base + 1.0 / 60.0, base + 0.007)
+        pline1 = Vec3.list(
+            [
+                expected + (-0.03, -0.01, 0.004),
+                expected + (0.03, 0.01, -0.004),
+            ]
+        )
+        pline2 = Vec3.list(
+            [
+                expected + (-0.01, 0.02, 0.005),
+                expected + (0.01, -0.02, -0.005),
+            ]
+        )
+        res = intersect_polylines_3d(pline1, pline2)
+        assert len(res) == 1
+        assert res[0].isclose(expected, rel_tol=0.0, abs_tol=1e-7)
+
     def test_rejects_non_finite_points(self):
         with pytest.raises(ValueError, match="^p1 must have finite coordinates$"):
             intersect_polylines_3d(
