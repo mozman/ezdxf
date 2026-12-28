@@ -330,8 +330,6 @@ class TestReferenceFrame:
         with pytest.raises(ValueError, match="^origin must have finite coordinates$"):
             forms.reference_frame_z(Vec3(1, 0, 0), origin)
 
-
-
     @pytest.mark.parametrize(
         "heading, message",
         [

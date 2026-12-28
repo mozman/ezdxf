@@ -380,8 +380,7 @@ def is_convex_polygon_2d(
     origin_x = filtered[0].x
     origin_y = filtered[0].y
     coordinate_scale = max(
-        max(abs(vertex.x - origin_x), abs(vertex.y - origin_y))
-        for vertex in filtered
+        max(abs(vertex.x - origin_x), abs(vertex.y - origin_y)) for vertex in filtered
     )
     if coordinate_scale == 0.0:
         return False

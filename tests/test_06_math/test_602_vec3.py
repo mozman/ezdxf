@@ -404,8 +404,12 @@ def test_magnitude_exact_formula(vec3):
         v = vec3(x, y, z)
         assert v.magnitude == _scaled_hypot3(x, y, z)
         assert v.magnitude_xy == _scaled_hypot2(x, y)
+
+
 def test_normalize_zero_length(vec3):
     assert vec3(1, 2, 3).normalize(0) == vec3(0, 0, 0)
+
+
 def test_magnitude_square(vec3):
     v = vec3(3, 4, 5)
     assert math.isclose(v.magnitude_square, 50)

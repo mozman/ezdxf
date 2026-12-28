@@ -280,9 +280,6 @@ class TestCubicBezierInterpolation:
         assert close_vectors(normalized, base_normalized, abs_tol=1e-12)
 
 
-
-
-
 def test_quadratic_to_cubic_bezier():
     r = random.Random(0)
 
@@ -545,7 +542,6 @@ class TestCurveToolsValidation:
         assert len(converted.control_points) == 4
         assert converted.point(0.5).isclose(quadratic.point(0.5))
 
-
     def test_bezier_to_bspline_validation(self):
         cubic = Bezier4P(Vec2.list([(0, 0), (1, 2), (2, 2), (3, 0)]))
         bad_points = _MalformedCurve((Vec3(), Vec3(1, 0, 0)))
@@ -684,7 +680,6 @@ class TestSplitBezierValidation:
             assert point.isclose(expected, rel_tol=0.0, abs_tol=tolerance)
 
 
-
 class TestQuadraticAndCubicBezierFrom3P:
     def test_input_validation(self):
         with pytest.raises(TypeError):
@@ -716,10 +711,6 @@ class TestQuadraticAndCubicBezierFrom3P:
         assert quadratic.control_points[1].isclose(expected_control)
         assert all(point.is_finite for point in quadratic.control_points)
         assert all(point.is_finite for point in cubic.control_points)
-
-
-
-
 
 
 class TestBezierCurveBoundingBoxValidation:
@@ -776,7 +767,6 @@ class TestBezierCurveBoundingBoxValidation:
         assert bbox.extmax.y == pytest.approx(
             offset + local_bbox.extmax.y, rel=0.0, abs=tolerance
         )
-
 
     def test_quadratic_bbox_uses_linear_derivative(self):
         quadratic = Bezier3P(Vec2.list([(0, 0), (0, 1), (2, 0)]))
@@ -869,7 +859,6 @@ class TestRayCubicBezierIntersectionValidation:
             local_y = (point.y - offset) / scale
             assert local_x == pytest.approx(reference_x, rel=0.0, abs=tolerance)
             assert local_y == pytest.approx(0.0, rel=0.0, abs=tolerance)
-
 
     def test_params_ignore_z_axis(self, curve):
         params_2d = intersection_params_ray_cubic_bezier(

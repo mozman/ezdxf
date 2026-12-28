@@ -99,10 +99,6 @@ def test_odd_symmetry(t):
     assert spiral.point(-t) == -spiral.point(t)
 
 
-
-
-
-
 class TestValidation:
     @pytest.mark.parametrize("curvature", [0.0, -1.0, math.nan, math.inf, -math.inf])
     def test_invalid_curvature_value(self, curvature):

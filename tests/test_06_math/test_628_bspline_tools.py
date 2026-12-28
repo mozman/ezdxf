@@ -166,8 +166,6 @@ class TestHomogeneousPoints:
             from_homogeneous_points([(1, 2, 3, 0)])
 
 
-
-
 class TestPointInversion:
     @pytest.fixture
     def spline(self):
@@ -364,8 +362,6 @@ def test_degree_elevation_handles_multiple_levels():
         assert elevated.point(t).isclose(spline.point(t), abs_tol=1e-8)
 
 
-
-
 @pytest.mark.parametrize("offset", [1e12, 1e15])
 def test_degree_elevation_handles_far_from_origin(offset):
     shift = Vec3(offset, -offset, 0)
@@ -417,10 +413,6 @@ def test_flattening_uses_active_domain_for_unclamped_spline():
     assert points[0].isclose((5.0, 3.5))
 
 
-
-
-
-
 def test_point_inversion_uses_active_domain_for_unclamped_spline():
     spline = BSpline([(0, 9), (6, 1), (6, 8), (9, 7), (3, 3)], order=4, knots=range(9))
     for t in (3.0, 3.5, 4.0, 4.5, 5.0):
@@ -436,8 +428,6 @@ def test_point_inversion_handles_zero_derivative():
     assert 0.0 <= result <= spline.max_t
 
 
-
-
 @pytest.mark.parametrize("offset", [1e12, 1e15])
 def test_point_inversion_handles_far_from_origin(offset):
     shift = Vec3(offset, -offset, 0)
@@ -451,8 +441,6 @@ def test_point_inversion_handles_far_from_origin(offset):
             assert math.isfinite(result)
             assert 0.0 <= result <= spline.max_t
             assert result == pytest.approx(t, abs=1e-2)
-
-
 
 
 def test_measurement_uses_active_domain_for_unclamped_spline():

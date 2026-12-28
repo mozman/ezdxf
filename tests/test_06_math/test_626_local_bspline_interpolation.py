@@ -173,8 +173,6 @@ def test_local_cubic_bspline_rejects_duplicate_consecutive_points_without_tangen
         local_cubic_bspline_interpolation(points, method=method)
 
 
-
-
 @pytest.mark.parametrize("offset", [1e12, 1e15])
 def test_local_cubic_bspline_handles_far_from_origin(offset):
     shift = Vec3(offset, -offset, 0)

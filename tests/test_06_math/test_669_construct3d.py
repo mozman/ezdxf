@@ -188,7 +188,6 @@ class TestBestFitNormal:
         )
         assert best_fit_normal(vertices).isclose(Z_AXIS)
 
-
     @pytest.mark.parametrize(
         "vertices",
         [
@@ -327,9 +326,6 @@ class TestSphericalEnvelope:
         center, radius = spherical_envelope(points)
         assert center.isclose((0, 0, 0))
         assert radius == pytest.approx(1.0)
-
-
-
 
 
 class TestInscribeCircleTangentLength:

@@ -539,10 +539,6 @@ def test_rational_weighting_rejects_zero_sum(impl):
         evaluator.derivative(1.5, 1)
 
 
-
-
-
-
 def test_evaluator_rejects_non_finite_control_points(impl):
     basis_cls, evaluator_cls, vec_cls = impl
     basis = make_basis(impl)

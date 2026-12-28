@@ -249,6 +249,8 @@ def test_extrusion_tolerance_uses_explicit_module_constants():
     near_wcs_outside = OCS((1e-11, 0, 1))
     assert near_wcs_outside.transform is True
     assert tuple(near_wcs_outside.matrix) != tuple(Matrix44())
+
+
 def test_render_axis():
     layout = Layout()
     ocs = OCS(EXTRUSION)

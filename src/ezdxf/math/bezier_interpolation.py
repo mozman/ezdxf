@@ -53,12 +53,8 @@ def cubic_bezier_interpolation(
         return
 
     data = _local_control_points(pnts)
-    control_points_1 = [
-        data.mapping.to_world(cp) for cp in data.control_points_1
-    ]
-    control_points_2 = [
-        data.mapping.to_world(cp) for cp in data.control_points_2
-    ]
+    control_points_1 = [data.mapping.to_world(cp) for cp in data.control_points_1]
+    control_points_2 = [data.mapping.to_world(cp) for cp in data.control_points_2]
 
     for defpoints in zip(pnts, control_points_1, control_points_2, pnts[1:]):
         yield Bezier4P(defpoints)
@@ -102,9 +98,7 @@ def tangents_cubic_bezier_interpolation(
                 raise ValueError("zero tangent vector cannot be normalized")
             tangents.append(tangent.normalize())
     else:
-        tangents = [
-            data.mapping.vector_to_world(tangent) for tangent in local_tangents
-        ]
+        tangents = [data.mapping.vector_to_world(tangent) for tangent in local_tangents]
     return tangents
 
 

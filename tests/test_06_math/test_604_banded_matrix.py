@@ -583,7 +583,6 @@ class TestBandedFiniteValidation:
         are_close_vectors(result, CHK1)
 
 
-
 class TestBandedMatrixLUSolveMatrixValidation:
     def test_solve_matrix_accepts_generator_and_ndarray(self):
         m, m1, m2 = banded_matrix(BANDED_MATRIX)

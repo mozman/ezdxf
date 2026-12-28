@@ -386,8 +386,12 @@ def test_magnitude_exact_formula(vec2):
     ]:
         v = vec2(x, y)
         assert v.magnitude == _scaled_hypot2(x, y)
+
+
 def test_normalize_zero_length(vec2):
     assert vec2(1, 2).normalize(0) == vec2(0, 0)
+
+
 def test_normalize(vcls):
     v = vcls(2, 0)
     assert v.normalize() == vcls(1, 0)

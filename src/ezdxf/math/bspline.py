@@ -881,10 +881,7 @@ def unconstrained_global_bspline_interpolation(
     local_points, mapping = localize_points(points)
     mat_B = np.array(local_points, dtype=np.float64)
     local_control_points = Vec3.list(solver.solve_matrix(mat_B).rows())
-    control_points = [
-        mapping.to_world(point)
-        for point in local_control_points
-    ]
+    control_points = [mapping.to_world(point) for point in local_control_points]
     control_points[0] = points[0]
     control_points[-1] = points[-1]
     return control_points, knots
@@ -952,10 +949,7 @@ def global_bspline_interpolation_end_tangents(
 
     solver = _get_best_solver(rows, degree)
     local_control_points = Vec3.list(solver.solve_matrix(local_points).rows())
-    control_points = [
-        mapping.to_world(point)
-        for point in local_control_points
-    ]
+    control_points = [mapping.to_world(point) for point in local_control_points]
     control_points[0] = points[0]
     control_points[-1] = points[-1]
     return control_points, knots
@@ -1030,10 +1024,7 @@ def cad_fit_point_interpolation(
 
     solver = _get_best_solver(rows, p)
     local_control_points = Vec3.list(solver.solve_matrix(local_points).rows())
-    control_points = [
-        mapping.to_world(point)
-        for point in local_control_points
-    ]
+    control_points = [mapping.to_world(point) for point in local_control_points]
     control_points[0] = points[0]
     control_points[-1] = points[-1]
     return control_points, knots
@@ -1104,8 +1095,7 @@ def global_bspline_interpolation_first_derivatives(
 
     local_points, mapping = localize_points(points)
     local_derivatives = [
-        mapping.vector_to_local(derivative)
-        for derivative in derivative_values
+        mapping.vector_to_local(derivative) for derivative in derivative_values
     ]
     # Build right handed matrix B
     B: list[Vec3] = []
@@ -1120,10 +1110,7 @@ def global_bspline_interpolation_first_derivatives(
     B[-2] *= (1.0 - knots[-(p + 2)]) / p
     solver = _get_best_solver(A, p)
     local_control_points = Vec3.list(solver.solve_matrix(B).rows())
-    control_points = [
-        mapping.to_world(point)
-        for point in local_control_points
-    ]
+    control_points = [mapping.to_world(point) for point in local_control_points]
     control_points[0] = points[0]
     control_points[-1] = points[-1]
     return control_points, knots
@@ -1213,10 +1200,7 @@ def local_cubic_bspline_interpolation_from_tangents(
         knots.extend((knot, knot))
     knots.extend([1.0] * 4)
 
-    control_points = [
-        mapping.to_world(point)
-        for point in local_control_points
-    ]
+    control_points = [mapping.to_world(point) for point in local_control_points]
     control_points[0] = _fit_points[0]
     control_points[-1] = _fit_points[-1]
     if len(knots) != required_knot_values(len(control_points), order):
@@ -2543,10 +2527,7 @@ def degree_elevation(spline: BSpline, t: int) -> BSpline:
         local_cpoints = [
             Vec3(float(p[0]), float(p[1]), float(p[2])) for p in Qw[:count_cpts, :3]
         ]
-    cpoints = [
-        mapping.to_world(point)
-        for point in local_cpoints
-    ]
+    cpoints = [mapping.to_world(point) for point in local_cpoints]
     cpoints[0] = control_points[0]
     cpoints[-1] = control_points[-1]
     return BSpline(cpoints, order=order, weights=weights, knots=elevated_knots)
@@ -2733,19 +2714,13 @@ class Measurement:
         local_control_points, mapping = localize_points(list(spline.control_points))
         evaluator = Evaluator(spline._basis, local_control_points)
         local_points = list(evaluator.points(self._parameters))
-        world_points = [
-            mapping.to_world(point)
-            for point in local_points
-        ]
+        world_points = [mapping.to_world(point) for point in local_points]
         bbox = BoundingBox(world_points)
         self.extmin = bbox.extmin
         self.extmax = bbox.extmax
         local_distances = self._measure(local_points)
         self._distances = np.array(
-            [
-                mapping.scalar_to_world(float(distance))
-                for distance in local_distances
-            ],
+            [mapping.scalar_to_world(float(distance)) for distance in local_distances],
             dtype=np.float64,
         )
         self._offsets = np.cumsum(self._distances)  # distance along curve from start

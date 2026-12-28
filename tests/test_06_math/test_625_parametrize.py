@@ -164,8 +164,6 @@ class TestGenerators:
         assert len(list(arc)) == 3
 
 
-
-
 class TestParameterization:
     @pytest.mark.parametrize(
         "method", ["uniform", "distance", "chord", "centripetal", "sqrt_chord", "arc"]
@@ -200,9 +198,6 @@ class TestParameterization:
         assert create_t_vector([(0, 0)], method) == []
 
 
-
-
-
 class TestArcDistances:
     def test_two_points_return_chord_distance(self):
         assert list(arc_distances([(0, 0), (3, 4)])) == [pytest.approx(5.0)]
@@ -229,9 +224,6 @@ class TestArcDistances:
         distances = list(arc_distances([(0, 0), (1, 0), (2, 1e-13)]))
         assert all(math.isfinite(d) for d in distances)
         assert distances[1] == pytest.approx(1.0)
-
-
-
 
 
 class TestTangentAlgorithms:
@@ -317,7 +309,6 @@ class TestTangentAlgorithms:
         with pytest.raises(ValueError, match="zero tangent"):
             estimate_tangents(points, method="5-points")
 
-
     @pytest.mark.parametrize("method", ["3-points", "5-points", "bezier", "diff"])
     @pytest.mark.parametrize("offset", [1e12, 1e15])
     def test_far_from_origin(self, method, offset):
@@ -326,9 +317,6 @@ class TestTangentAlgorithms:
         expected = estimate_tangents(POINTS, method=method)
         actual = estimate_tangents(points, method=method)
         assert all(a.isclose(b, abs_tol=1e-9) for a, b in zip(actual, expected))
-
-
-
 
 
 class TestLengthEstimation:
@@ -343,8 +331,6 @@ class TestLengthEstimation:
             pytest.approx(5.0),
             pytest.approx(5.0),
         )
-
-
 
     def test_bezier_method_count_validation(self):
         total, end = estimate_end_tangent_magnitude(POINTS, "bezier-2")

@@ -550,7 +550,6 @@ class TestMatrixIscloseAndArithmetic:
         with pytest.raises(ValueError):
             a - b
 
-
     def test_inverse_validation(self):
         with pytest.raises(TypeError):
             Matrix([[1.0, 2.0]]).inverse()
@@ -577,7 +576,6 @@ class TestQuadraticEquation:
     def test_scale_invariant_coefficients(self):
         assert quadratic_equation(1e-13, 0.0, -1e-13) == pytest.approx((1.0, -1.0))
 
-
     def test_stable_formula_for_small_root(self):
         roots = quadratic_equation(1.0, 1e16, 1.0, abs_tol=0.0)
         assert len(roots) == 2
@@ -594,7 +592,6 @@ class TestQuadraticEquation:
 
     def test_no_real_solution(self):
         assert quadratic_equation(1.0, 0.0, 1.0) == ()
-
 
     @pytest.mark.parametrize("value", ["1", None, []])
     def test_rejects_invalid_coefficient_types(self, value):
@@ -620,9 +617,6 @@ class TestCubicEquation:
         roots = cubic_equation(1e-13, 1e-13, 1e-13, -1e-13)
         assert len(roots) == 1
         assert roots[0] == pytest.approx(0.5436890126920764)
-
-
-
 
     def test_triple_root(self):
         assert cubic_equation(1.0, -3.0, 3.0, -1.0) == pytest.approx((1.0, 1.0, 1.0))
@@ -802,4 +796,3 @@ class TestTridiagonalValidation:
             tridiagonal_vector_solver(([0, 1], [0, 4], [1]), [5, 5])
         with pytest.raises(ZeroDivisionError, match="singular matrix"):
             tridiagonal_vector_solver(([0, 1], [4, 0], [0]), [5, 5])
-

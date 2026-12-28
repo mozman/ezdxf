@@ -339,8 +339,6 @@ class TestArea:
         with pytest.raises(TypeError):
             np_area(square)
 
-
-
     def test_area_ndarray_threshold_path_handles_translated_polygon(self):
         base = 1e12
         square = [(0, 0), (1, 0), (1, 1), (0, 1)]
@@ -430,7 +428,6 @@ class TestConvexPolygon:
         polygon = Vec2.list([(0, 0), (1, 0), (1, 1)])
         with pytest.raises(ValueError):
             is_convex_polygon_2d(polygon, epsilon=epsilon)
-
 
     def test_far_from_origin_convex_polygon(self):
         polygon = [

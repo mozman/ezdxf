@@ -209,8 +209,6 @@ def test_transform_interface():
     assert new_spline.control_points[0] == (2, 2, 3)
 
 
-
-
 def test_bezier_decomposition():
     bspline = BSpline.from_fit_points(
         [

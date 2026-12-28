@@ -247,7 +247,6 @@ class TestTransformExtrusion:
         with pytest.raises(TransformError):
             transform_extrusion(Z_AXIS, m)
 
-
     def test_validates_inputs(self):
         non_finite = Matrix44()
         non_finite[0, 0] = math.nan
@@ -308,8 +307,6 @@ class TestTransformThicknessAndExtrusionWithoutOCS:
         line.dxf.thickness = math.nan
         with pytest.raises(ValueError):
             transform_thickness_and_extrusion_without_ocs(line, Matrix44())
-
-
 
 
 class TestOCSTransformValidation:
@@ -688,8 +685,6 @@ class TestInsertCoordinateSystem:
         assert target.scale_factor_x == pytest.approx(2.0)
         assert target.scale_factor_y == pytest.approx(3.0)
         assert target.scale_factor_z == pytest.approx(4.0)
-
-
 
     def test_transform_with_loose_tolerance_normalizes_expected_y_axis(self):
         m = Matrix44.ucs(

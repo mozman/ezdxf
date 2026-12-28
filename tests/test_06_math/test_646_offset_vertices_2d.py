@@ -267,4 +267,3 @@ class TestLargeCoordinates:
         assert result[1].isclose(Vec2(base + 10, base + 1), abs_tol=1e-6)
         assert result[2].isclose(Vec2(base + 10, base - 1), abs_tol=1e-6)
         assert result[3].isclose(Vec2(base, base - 1), abs_tol=1e-6)
-

@@ -323,6 +323,8 @@ def test_two_axis_cross_product_uses_normalized_vectors():
         assert ucs.ux.isclose(X_AXIS)
         assert ucs.uy.isclose(Y_AXIS)
         assert ucs.uz.isclose(Z_AXIS)
+
+
 def test_copy_preserves_transformation_matrix():
     ucs = UCS(origin=(1, 2, 3))
     ucs.transform(Matrix44.scale(2, 3, 4))
@@ -370,6 +372,8 @@ def test_rotation_methods_validate_inputs():
     degenerate = UCS().transform(Matrix44.scale(0, 1, 1))
     with pytest.raises(ValueError):
         degenerate.rotate_local_x(1)
+
+
 def test_angle_methods_validate_inputs():
     ucs = UCS()
     for method in (ucs.to_ocs_angle_deg, ucs.to_ocs_angle_rad):
@@ -393,6 +397,8 @@ def test_transform_rejects_non_finite_matrix():
         with pytest.raises(ValueError, match="^matrix must have finite values$"):
             ucs.transform(m)
         assert tuple(ucs.matrix) == tuple(Matrix44())
+
+
 def test_transform_rejects_invalid_matrix_type():
     with pytest.raises(TypeError):
         UCS().transform("not a matrix")
@@ -534,6 +540,8 @@ class TestConstructorFunctionValidation:
     def test_rejects_invalid_types(self, constructor):
         with pytest.raises(TypeError):
             constructor((0, 0, 0), "not a vector", (0, 1, 0))
+
+
 def test_render_axis():
     layout = Layout()
     ucs = UCS(origin=(1, 2, 3))

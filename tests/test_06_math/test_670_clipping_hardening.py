@@ -334,7 +334,6 @@ class TestAbsoluteTolerances:
             (Vec2(0, 1.5), Vec2(3, 1.5))
         ]
 
-
     def test_clipping_rect_and_convex_tolerance_consistency(self):
         convex = ConvexClippingPolygon2d([(0, 0), (2, 0), (2, 2), (0, 2)], abs_tol=0.1)
         rect = ClippingRect2d(Vec2(0, 0), Vec2(2, 2), abs_tol=0.1)
@@ -347,8 +346,6 @@ class TestAbsoluteTolerances:
         for index, expected in enumerate(expected_segment):
             assert convex_result[0][index].isclose(expected, abs_tol=1e-12)
             assert rect_result[0][index].isclose(expected, abs_tol=1e-12)
-
-
 
     def test_line_intersection_tolerance_is_distance_based(self):
         s1, s2 = Vec2(0, 0), Vec2(10, 0)
@@ -375,9 +372,7 @@ class TestAbsoluteTolerances:
         assert sum(1 for _ in GHPolygon.build([(0, 0), (1e10, 0), (1e10, 1e-6)])) == 3
 
 
-
 class TestNumericStability:
-
 
     def test_convex_polygon_clipping_duplicate_vertex(self):
         clipper = ConvexClippingPolygon2d(
@@ -393,9 +388,7 @@ class TestNumericStability:
             square(Vec2(offset, offset), scale),
             abs_tol=scale * 1e-10,
         )
-        assert clipper.is_inside(
-            Vec2(offset + scale * 0.5, offset + scale * 0.5)
-        )
+        assert clipper.is_inside(Vec2(offset + scale * 0.5, offset + scale * 0.5))
         result = clipper.clip_line(
             Vec2(offset - scale, offset + scale * 0.5),
             Vec2(offset + 2 * scale, offset + scale * 0.5),
@@ -408,8 +401,6 @@ class TestNumericStability:
             (offset + scale, offset + scale * 0.5),
             abs_tol=scale * 1e-6,
         )
-
-
 
     def test_cohen_sutherland_degenerate_windows(self):
         vertical = CohenSutherlandLineClipping2d(Vec2(0, 0), Vec2(0, 1))
@@ -440,8 +431,6 @@ class TestNumericStability:
         assert point.isclose((scale / 2, 0), abs_tol=scale * 1e-12)
         assert us == pytest.approx(0.5)
         assert uc == pytest.approx(0.5)
-
-
 
     @pytest.mark.parametrize("far", [1e12])
     def test_endpoint_order_precision_convex_and_concave(self, far):
@@ -498,10 +487,6 @@ class TestNumericStability:
         result = polygon_line_intersections_2d(polygon, (near_point, far_point))
         assert len(result) == 1
         assert result[0].isclose((0, 2), abs_tol=1e-9)
-
-
-
-
 
     def test_greiner_hormann_far_origin(self):
         offset = 1e12
@@ -562,7 +547,6 @@ class TestSharedPointInPolygon:
             construct.is_point_in_polygon_2d(Vec2(offset + 1.5, offset + 0.5), polygon)
             == -1
         )
-
 
     def test_closed_polygon_uses_absolute_tolerance(self, construct):
         offset = 1e12

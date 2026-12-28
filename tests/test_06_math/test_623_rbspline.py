@@ -355,12 +355,6 @@ def test_rational_bspline_from_ellipse_validation():
         rational_bspline_from_ellipse(ellipse, segments=1.5)
 
 
-
-
-
-
-
-
 def test_nurbs_arc_parameters_rejects_impractical_arc():
     with pytest.raises(ValueError, match="too large"):
         nurbs_arc_parameters(0.0, 1.0, segments=1_000_001)

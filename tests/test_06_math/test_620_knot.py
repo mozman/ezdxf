@@ -172,5 +172,3 @@ def test_required_knot_values_rejects_invalid_combination():
         required_knot_values(4, 5)
     with pytest.raises(ValueError):
         required_knot_values(1, 2)
-
-

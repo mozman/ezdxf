@@ -697,9 +697,7 @@ def _rebuild(geo_mapping: GeoMapping, places: int = DEFAULT_PLACES) -> GeoMappin
     geo_interface = dict(geo_mapping)
     type_ = geo_interface[TYPE]
     if type_ == FEATURE_COLLECTION:
-        geo_interface[FEATURES] = [
-            _rebuild(f, places) for f in geo_interface[FEATURES]
-        ]
+        geo_interface[FEATURES] = [_rebuild(f, places) for f in geo_interface[FEATURES]]
     elif type_ == GEOMETRY_COLLECTION:
         geo_interface[GEOMETRIES] = [
             _rebuild(g, places) for g in geo_interface[GEOMETRIES]

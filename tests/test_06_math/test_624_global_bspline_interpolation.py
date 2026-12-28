@@ -320,10 +320,6 @@ def test_create_t_vectors_for_identical_points(method):
     assert len(list(create_t_vector(Vec3.list([(0, 0), (0, 0)]), method))) == 0
 
 
-
-
-
-
 @pytest.mark.parametrize("offset", [1e12, 1e15])
 def test_global_bspline_interpolation_far_from_origin(offset):
     base_points = [Vec3(0, 0), Vec3(3, 1), Vec3(5, 3), Vec3(0, 8)]
@@ -338,12 +334,6 @@ def test_global_bspline_interpolation_far_from_origin(offset):
     assert spline.control_points[-1] == points[-1]
     for actual, expected in zip(spline.control_points, base_spline.control_points):
         assert actual.isclose(expected + shift, rel_tol=0.0, abs_tol=tolerance)
-
-
-
-
-
-
 
 
 def test_interpolation_rejects_duplicate_consecutive_fit_points():

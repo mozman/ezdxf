@@ -7,6 +7,7 @@ and reject non-finite coordinates. The default `TOLERANCE` is a numerical
 tolerance and does not offset clipping boundaries. A non-default `abs_tol`
 expands the clipping boundary.
 """
+
 from __future__ import annotations
 from typing import Iterable, Sequence, Optional, Iterator, Callable
 from typing_extensions import Protocol
@@ -23,7 +24,6 @@ from ezdxf.math import (
 from ezdxf.tools import take2, pairwise
 from .typesafe import as_float, as_tolerance
 from .typesafe_vectors import as_vec2, as_vec2_list
-
 
 __all__ = [
     "greiner_hormann_union",
@@ -1611,7 +1611,7 @@ class IntersectionError(Exception):
 class GHPolygon:
     """Polygon representation for the Greiner-Hormann algorithm (internal API)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.first: Optional[_Node] = None
 
     def add(self, node: _Node):
