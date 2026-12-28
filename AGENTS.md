@@ -63,6 +63,12 @@ Do not silence overflow warnings with `np.errstate()` on Cython paths, and keep
 the pure-Python fallback correct and warning-clean (`EZDXF_DISABLE_C_EXT=1`).
 Read `notes/policies/policy_numpy_usage.md` for the full policy.
 
+## Precision policy
+
+Use normal finite CAD coordinates. Do not add support or tests for extreme
+synthetic coordinate ranges that cause intermediate `float64` overflow or
+underflow. Read `notes/policies/precision_policy.md` for the full policy.
+
 ## Docstrings
 
 - Google style parsed by `sphinx.ext.napoleon`. Sections in use: `Args:`,

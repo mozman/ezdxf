@@ -24,6 +24,7 @@ specific problems go to the :ref:`Howto` section.
     coordinates
     ocs
     units
+    precision_policy
     modelspace
     paperspace
     blocks

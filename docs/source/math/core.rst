@@ -10,6 +10,10 @@ Math core module: :mod:`ezdxf.math`
 These are the core math functions and classes which should be imported from
 :mod:`ezdxf.math`.
 
+.. seealso::
+
+    :ref:`precision_policy`
+
 
 Utility Functions
 =================
