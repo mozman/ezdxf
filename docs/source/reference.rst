@@ -73,6 +73,7 @@ Math
     math/core
     math/clipping
     math/linalg
+    math/perlin
     math/rtree
     math/triangulation
 

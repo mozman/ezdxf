@@ -1,17 +1,41 @@
 # Copyright (c) 2008, Casey Duncan (casey dot duncan at gmail dot com)
-# see LICENSE.txt for details
-"""Noise functions for procedural generation of content
+# License: MIT License
+"""Pure Python Perlin simplex noise and tileable improved Perlin noise.
 
-Contains native code implementations of Perlin improved noise (with
-fBm capabilities) and Perlin simplex noise. Also contains a fast
-"fake noise" implementation in GLSL for execution in shaders.
+The module provides the noise generators :class:`SimplexNoise` and
+:class:`TileableNoise` and the default functions :func:`snoise2`,
+:func:`snoise3` and :func:`tnoise3`. The functions :func:`lerp` and
+:func:`grad3` are low-level helpers.
 
-Copyright (c) 2008, Casey Duncan (casey dot duncan at gmail dot com)
+Noise coordinates must be finite real numbers with an absolute value of at
+most 1e150. The default permutation table is the unchanged upstream table.
+It contains the value 9 twice and omits the value 19. Golden tests pin the
+resulting values because fixing the table changes all default noise values.
+
+Simplex noise cannot be reduced modulo the period because the skew factor is
+irrational. Use :class:`TileableNoise` for periodic noise. Tileable noise
+loses all fractional coordinate bits for absolute coordinate values greater
+than or equal to 2**52.
 """
-__version__ = "1.2.1"
-
-from math import floor, fmod, sqrt
+from __future__ import annotations
+from math import floor, sqrt
 from random import randint
+from typing import Any, Iterable
+
+from .typesafe import as_float, as_int
+
+__all__ = [
+    "BaseNoise",
+    "SimplexNoise",
+    "TileableNoise",
+    "grad3",
+    "lerp",
+    "snoise2",
+    "snoise3",
+    "tnoise3",
+]
+
+_MAX_COORDINATE = 1e150
 
 # 3D Gradient vectors
 # fmt: off
@@ -22,46 +46,19 @@ _GRAD3 = (
     (1, 1, 0), (0, -1, 1), (-1, 1, 0), (0, -1, -1),
 )
 # fmt: on
+_GRAD3_X = tuple(g[0] for g in _GRAD3)
+_GRAD3_Y = tuple(g[1] for g in _GRAD3)
+_GRAD3_Z = tuple(g[2] for g in _GRAD3)
 
-# 4D Gradient vectors
-# fmt: off
-_GRAD4 = (
-    (0, 1, 1, 1), (0, 1, 1, -1), (0, 1, -1, 1), (0, 1, -1, -1),
-    (0, -1, 1, 1), (0, -1, 1, -1), (0, -1, -1, 1), (0, -1, -1, -1),
-    (1, 0, 1, 1), (1, 0, 1, -1), (1, 0, -1, 1), (1, 0, -1, -1),
-    (-1, 0, 1, 1), (-1, 0, 1, -1), (-1, 0, -1, 1), (-1, 0, -1, -1),
-    (1, 1, 0, 1), (1, 1, 0, -1), (1, -1, 0, 1), (1, -1, 0, -1),
-    (-1, 1, 0, 1), (-1, 1, 0, -1), (-1, -1, 0, 1), (-1, -1, 0, -1),
-    (1, 1, 1, 0), (1, 1, -1, 0), (1, -1, 1, 0), (1, -1, -1, 0),
-    (-1, 1, 1, 0), (-1, 1, -1, 0), (-1, -1, 1, 0), (-1, -1, -1, 0)
-)
-# fmt: on
-
-# A lookup table to traverse the simplex around a given point in 4D. 
-# Details can be found where this table is used, in the 4D noise method.
-# fmt: off
-_SIMPLEX = (
-    (0, 1, 2, 3), (0, 1, 3, 2), (0, 0, 0, 0), (0, 2, 3, 1), (0, 0, 0, 0),
-    (0, 0, 0, 0), (0, 0, 0, 0), (1, 2, 3, 0), (0, 2, 1, 3), (0, 0, 0, 0),
-    (0, 3, 1, 2), (0, 3, 2, 1), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0),
-    (1, 3, 2, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0),
-    (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (1, 2, 0, 3),
-    (0, 0, 0, 0), (1, 3, 0, 2), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0),
-    (2, 3, 0, 1), (2, 3, 1, 0), (1, 0, 2, 3), (1, 0, 3, 2), (0, 0, 0, 0),
-    (0, 0, 0, 0), (0, 0, 0, 0), (2, 0, 3, 1), (0, 0, 0, 0), (2, 1, 3, 0),
-    (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0),
-    (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (2, 0, 1, 3), (0, 0, 0, 0),
-    (0, 0, 0, 0), (0, 0, 0, 0), (3, 0, 1, 2), (3, 0, 2, 1), (0, 0, 0, 0),
-    (3, 1, 2, 0), (2, 1, 0, 3), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0),
-    (3, 1, 0, 2), (0, 0, 0, 0), (3, 2, 0, 1), (3, 2, 1, 0)
-)
-# fmt: on
 # Simplex skew constants
 _F2 = 0.5 * (sqrt(3.0) - 1.0)
 _G2 = (3.0 - sqrt(3.0)) / 6.0
 _F3 = 1.0 / 3.0
 _G3 = 1.0 / 6.0
 
+# Known compatibility quirk: the value 9 appears twice and the value 19 is
+# missing. This upstream table is kept unchanged because any correction
+# changes all default noise values.
 # fmt: off
 _permutation = (
     151, 160, 137, 91, 90, 15, 131, 13, 201, 95, 96, 53, 194, 233, 7, 225,
@@ -85,99 +82,152 @@ _permutation = (
 # fmt: on
 
 
+def _as_coordinate(value: Any, name: str) -> float:
+    coordinate = as_float(value, name)
+    if coordinate > _MAX_COORDINATE or coordinate < -_MAX_COORDINATE:
+        raise ValueError(f"{name} magnitude is too large")
+    return coordinate
+
+
+def _as_period(value: Any, name: str = "period") -> int:
+    period = as_int(value, name)
+    if period <= 0:
+        raise ValueError(f"{name} must be positive")
+    return period
+
+
 class BaseNoise:
-    """Noise abstract base class"""
+    """Base class for noise generators.
 
-    period = len(_permutation)
+    The class manages the permutation table and the period of a noise
+    generator. The default period is 256 and the default permutation table
+    produces the same noise values for the same inputs.
+
+    Attributes:
+        period: Number of entries in one permutation sequence.
+        permutation: Doubled permutation table of length 2 * period.
+
+    """
+
+    period: int = len(_permutation)
     # Double permutation array so we don't need to wrap
-    permutation = _permutation * 2
+    permutation: tuple[int, ...] = _permutation * 2
 
-    def __init__(self, period=None, permutation_table=None):
-        """Initialize the noise generator. With no arguments, the default
-        period and permutation table are used (256). The default permutation
-        table generates the exact same noise pattern each time.
+    def __init__(
+        self,
+        period: int | None = None,
+        permutation_table: Iterable[int] | None = None,
+    ) -> None:
+        """Initialize the noise generator.
 
-        An integer period can be specified, to generate a random permutation
-        table with period elements. The period determines the (integer)
-        interval that the noise repeats, which is useful for creating tiled
-        textures.  period should be a power-of-two, though this is not
-        enforced. Note that the speed of the noise algorithm is independent of
-        the period size, though larger periods mean a larger table, which
-        consume more memory.
+        With no arguments, the generator uses the default period of 256 and
+        the default permutation table. Specify `period` to generate a random
+        permutation table with `period` entries. Specify `permutation_table`
+        to use an explicit iterable of integer table entries. The table is
+        materialized before validation.
 
-        A permutation table consisting of an iterable sequence of whole
-        numbers can be specified directly. This should have a power-of-two
-        length. Typical permutation tables are a sequence of unique integers in
-        the range [0,period) in random order, though other arrangements could
-        prove useful, they will not be "pure" simplex noise. The largest
-        element in the sequence must be no larger than period-1.
+        The `period` argument determines the integer interval at which noise
+        patterns can repeat. The period does not have to be a power of two.
 
-        period and permutation_table may not be specified together.
+        Args:
+            period: positive integer period for a generated permutation table
+            permutation_table: non-empty iterable of integers in the range
+                ``[0, period)``
+
+        Raises:
+            ValueError: if both arguments are given, if `period` is not
+                positive, if the table is empty, or if a table entry is out of
+                range
+            TypeError: if `period` or a table entry is not an integer
+
         """
         if period is not None and permutation_table is not None:
             raise ValueError("Can specify either period or permutation_table, not both")
         if period is not None:
             self.randomize(period)
         elif permutation_table is not None:
-            self.permutation = tuple(permutation_table) * 2
-            self.period = len(permutation_table)
+            table = tuple(permutation_table)
+            if not table:
+                raise ValueError("permutation_table must not be empty")
+            table_period = len(table)
+            entries: list[int] = []
+            for entry in table:
+                index = as_int(entry, "permutation_table entry")
+                if index < 0 or index >= table_period:
+                    raise ValueError(
+                        "permutation_table entries must be in the range "
+                        f"[0, {table_period})"
+                    )
+                entries.append(index)
+            self.period = table_period
+            self.permutation = tuple(entries) * 2
 
-    def randomize(self, period=None):
-        """Randomize the permutation table used by the noise functions. This
-        makes them generate a different noise pattern for the same inputs.
+    def randomize(self, period: int | None = None) -> None:
+        """Create a new random permutation table.
+
+        The method uses an unbiased Fisher-Yates shuffle. Use
+        :func:`random.seed` to make the generated table reproducible.
+
+        Args:
+            period: optional positive integer period; if omitted, the current
+                period is used
+
+        Raises:
+            ValueError: if `period` is not positive
+            TypeError: if `period` is not an integer
+
         """
         if period is not None:
-            self.period = period
-        perm = list(range(self.period))
-        perm_right = self.period - 1
-        for i in list(perm):
-            j = randint(0, perm_right)
+            new_period = _as_period(period)
+        else:
+            new_period = _as_period(self.period)
+        perm = list(range(new_period))
+        perm_right = new_period - 1
+        for i in range(perm_right):
+            j = randint(i, perm_right)
             perm[i], perm[j] = perm[j], perm[i]
+        self.period = new_period
         self.permutation = tuple(perm) * 2
 
 
 class SimplexNoise(BaseNoise):
-    """Perlin simplex noise generator
+    """Perlin simplex noise generator.
 
-    Adapted from Stefan Gustavson's Java implementation described here:
+    The implementation is adapted from Stefan Gustavson's Java
+    implementation of Ken Perlin's simplex noise. Simplex noise values are
+    continuous and in the range [-1, 1]. Simplex noise cannot be reduced
+    modulo the period because the skew factor is irrational.
 
-    http://staffwww.itn.liu.se/~stegu/simplexnoise/simplexnoise.pdf
-
-    To summarize:
-
-    "In 2001, Ken Perlin presented 'simplex noise', a replacement for his classic
-    noise algorithm.  Classic 'Perlin noise' won him an academy award and has
-    become an ubiquitous procedural primitive for computer graphics over the
-    years, but in hindsight it has quite a few limitations.  Ken Perlin himself
-    designed simplex noise specifically to overcome those limitations, and he
-    spent a lot of good thinking on it. Therefore, it is a better idea than his
-    original algorithm. A few of the more prominent advantages are:
-
-    * Simplex noise has a lower computational complexity and requires fewer
-      multiplications.
-    * Simplex noise scales to higher dimensions (4D, 5D and up) with much less
-      computational cost, the complexity is O(N) for N dimensions instead of
-      the O(2^N) of classic Noise.
-    * Simplex noise has no noticeable directional artifacts.  Simplex noise has
-      a well-defined and continuous gradient everywhere that can be computed
-      quite cheaply.
-    * Simplex noise is easy to implement in hardware."
     """
 
-    def noise2(self, x, y):
-        """2D Perlin simplex noise.
+    def noise2(self, x: float, y: float) -> float:
+        """Return 2D Perlin simplex noise for the coordinates `x` and `y`.
 
-        Return a floating point value from -1 to 1 for the given x, y coordinate.
-        The same value is always returned for a given x, y pair unless the
-        permutation table changes (see randomize above).
+        The same coordinates return the same value unless the permutation
+        table changes. Simplex noise cannot be reduced modulo the period
+        because the skew factor is irrational.
+
+        Args:
+            x: finite x-axis coordinate with magnitude <= 1e150
+            y: finite y-axis coordinate with magnitude <= 1e150
+
+        Returns:
+            noise value in the range [-1, 1]
+
+        Raises:
+            TypeError: if a coordinate is not a real number
+            ValueError: if a coordinate is NaN, infinite or too large
+
         """
+        x = _as_coordinate(x, "x")
+        y = _as_coordinate(y, "y")
         # Skew input space to determine which simplex (triangle) we are in
         s = (x + y) * _F2
         i = floor(x + s)
         j = floor(y + s)
         t = (i + j) * _G2
-        x0 = x - (i - t)  # "Unskewed" distances from cell origin
-        y0 = y - (j - t)
+        x0 = (x - i) + t  # "Unskewed" distances from cell origin
+        y0 = (y - j) + t
 
         if x0 > y0:
             i1 = 1
@@ -193,48 +243,64 @@ class SimplexNoise(BaseNoise):
 
         # Determine hashed gradient indices of the three simplex corners
         perm = self.permutation
-        ii = int(i) % self.period
-        jj = int(j) % self.period
+        period = len(perm) // 2
+        ii = i % period
+        jj = j % period
         gi0 = perm[ii + perm[jj]] % 12
         gi1 = perm[ii + i1 + perm[jj + j1]] % 12
         gi2 = perm[ii + 1 + perm[jj + 1]] % 12
 
         # Calculate the contribution from the three corners
+        grad_x = _GRAD3_X
+        grad_y = _GRAD3_Y
         tt = 0.5 - x0**2 - y0**2
         if tt > 0:
-            g = _GRAD3[gi0]
-            noise = tt**4 * (g[0] * x0 + g[1] * y0)
+            noise = tt**4 * (grad_x[gi0] * x0 + grad_y[gi0] * y0)
         else:
             noise = 0.0
 
         tt = 0.5 - x1**2 - y1**2
         if tt > 0:
-            g = _GRAD3[gi1]
-            noise += tt**4 * (g[0] * x1 + g[1] * y1)
+            noise += tt**4 * (grad_x[gi1] * x1 + grad_y[gi1] * y1)
 
         tt = 0.5 - x2**2 - y2**2
         if tt > 0:
-            g = _GRAD3[gi2]
-            noise += tt**4 * (g[0] * x2 + g[1] * y2)
+            noise += tt**4 * (grad_x[gi2] * x2 + grad_y[gi2] * y2)
 
         return noise * 70.0  # scale noise to [-1, 1]
 
-    def noise3(self, x, y, z):
-        """3D Perlin simplex noise.
+    def noise3(self, x: float, y: float, z: float) -> float:
+        """Return 3D Perlin simplex noise for the coordinates `x`, `y` and `z`.
 
-        Return a floating point value from -1 to 1 for the given x, y, z coordinate.
-        The same value is always returned for a given x, y, z pair unless the
-        permutation table changes (see randomize above).
+        The same coordinates return the same value unless the permutation
+        table changes. Simplex noise cannot be reduced modulo the period
+        because the skew factor is irrational.
+
+        Args:
+            x: finite x-axis coordinate with magnitude <= 1e150
+            y: finite y-axis coordinate with magnitude <= 1e150
+            z: finite z-axis coordinate with magnitude <= 1e150
+
+        Returns:
+            noise value in the range [-1, 1]
+
+        Raises:
+            TypeError: if a coordinate is not a real number
+            ValueError: if a coordinate is NaN, infinite or too large
+
         """
+        x = _as_coordinate(x, "x")
+        y = _as_coordinate(y, "y")
+        z = _as_coordinate(z, "z")
         # Skew the input space to determine which simplex cell we're in
         s = (x + y + z) * _F3
         i = floor(x + s)
         j = floor(y + s)
         k = floor(z + s)
         t = (i + j + k) * _G3
-        x0 = x - (i - t)  # "Unskewed" distances from cell origin
-        y0 = y - (j - t)
-        z0 = z - (k - t)
+        x0 = (x - i) + t  # "Unskewed" distances from cell origin
+        y0 = (y - j) + t
+        z0 = (z - k) + t
 
         # For the 3D case, the simplex shape is a slightly irregular tetrahedron.
         # Determine which simplex we are in.
@@ -296,9 +362,10 @@ class SimplexNoise(BaseNoise):
 
         # Calculate the hashed gradient indices of the four simplex corners
         perm = self.permutation
-        ii = int(i) % self.period
-        jj = int(j) % self.period
-        kk = int(k) % self.period
+        period = len(perm) // 2
+        ii = i % period
+        jj = j % period
+        kk = k % period
         gi0 = perm[ii + perm[jj + perm[kk]]] % 12
         gi1 = perm[ii + i1 + perm[jj + j1 + perm[kk + k1]]] % 12
         gi2 = perm[ii + i2 + perm[jj + j2 + perm[kk + k2]]] % 12
@@ -306,59 +373,123 @@ class SimplexNoise(BaseNoise):
 
         # Calculate the contribution from the four corners
         noise = 0.0
+        grad_x = _GRAD3_X
+        grad_y = _GRAD3_Y
+        grad_z = _GRAD3_Z
         tt = 0.6 - x0**2 - y0**2 - z0**2
         if tt > 0:
-            g = _GRAD3[gi0]
-            noise = tt**4 * (g[0] * x0 + g[1] * y0 + g[2] * z0)
-        else:
-            noise = 0.0
+            noise = tt**4 * (grad_x[gi0] * x0 + grad_y[gi0] * y0 + grad_z[gi0] * z0)
 
         tt = 0.6 - x1**2 - y1**2 - z1**2
         if tt > 0:
-            g = _GRAD3[gi1]
-            noise += tt**4 * (g[0] * x1 + g[1] * y1 + g[2] * z1)
+            noise += tt**4 * (grad_x[gi1] * x1 + grad_y[gi1] * y1 + grad_z[gi1] * z1)
 
         tt = 0.6 - x2**2 - y2**2 - z2**2
         if tt > 0:
-            g = _GRAD3[gi2]
-            noise += tt**4 * (g[0] * x2 + g[1] * y2 + g[2] * z2)
+            noise += tt**4 * (grad_x[gi2] * x2 + grad_y[gi2] * y2 + grad_z[gi2] * z2)
 
         tt = 0.6 - x3**2 - y3**2 - z3**2
         if tt > 0:
-            g = _GRAD3[gi3]
-            noise += tt**4 * (g[0] * x3 + g[1] * y3 + g[2] * z3)
+            noise += tt**4 * (grad_x[gi3] * x3 + grad_y[gi3] * y3 + grad_z[gi3] * z3)
 
         return noise * 32.0
 
 
-def lerp(t, a, b):
+def lerp(t: float, a: float, b: float) -> float:
+    """Return the linear interpolation between `a` and `b` at factor `t`.
+
+    Args:
+        t: interpolation factor
+        a: value at factor 0
+        b: value at factor 1
+
+    Returns:
+        interpolated value
+
+    """
     return a + t * (b - a)
 
 
-def grad3(hash, x, y, z):
-    g = _GRAD3[hash % 16]
-    return x * g[0] + y * g[1] + z * g[2]
+def grad3(hash: int, x: float, y: float, z: float) -> float:
+    """Return the dot product of a 3D gradient vector and a coordinate vector.
+
+    The function selects the gradient vector by ``hash % 16``.
+
+    Args:
+        hash: hash value for gradient selection
+        x: x-axis component
+        y: y-axis component
+        z: z-axis component
+
+    Returns:
+        dot product of the selected gradient vector and the coordinate vector
+
+    """
+    index = hash % 16
+    return x * _GRAD3_X[index] + y * _GRAD3_Y[index] + z * _GRAD3_Z[index]
 
 
 class TileableNoise(BaseNoise):
-    """Tileable implementation of Perlin "improved" noise. This
-    is based on the reference implementation published here:
+    """Tileable 3D improved Perlin noise generator.
 
-    http://mrl.nyu.edu/~perlin/noise/
+    The implementation follows Ken Perlin's improved noise reference. The
+    :meth:`noise3` method repeats the noise pattern in each dimension at the
+    requested integer interval.
+
     """
 
-    def noise3(self, x, y, z, repeat, base=0.0):
-        """Tileable 3D noise.
+    def noise3(self, x: float, y: float, z: float, repeat: int, base: int = 0) -> float:
+        """Return tileable 3D improved Perlin noise for the coordinates.
 
-        repeat specifies the integer interval in each dimension
-        when the noise pattern repeats.
+        The noise pattern repeats in each dimension at the integer interval
+        `repeat`. Positive and negative coordinates tile across zero. Use
+        `base` to select a different pattern for the same repetition
+        interval.
 
-        base allows a different texture to be generated for
-        the same repeat interval.
+        The fractional parts of coordinates lose all precision for absolute
+        coordinate values greater than or equal to 2**52. The default period
+        is 256. A custom noise generator has the period of its permutation
+        table.
+
+        Args:
+            x: finite x-axis coordinate with magnitude <= 1e150
+            y: finite y-axis coordinate with magnitude <= 1e150
+            z: finite z-axis coordinate with magnitude <= 1e150
+            repeat: positive integer repetition interval in the range
+                ``[1, period]``
+            base: non-negative integer offset with ``base + repeat <= period``
+
+        Returns:
+            noise value in the range [-1, 1]
+
+        Raises:
+            TypeError: if a coordinate is not a real number or `repeat` or
+                `base` is not an integer
+            ValueError: if a coordinate is NaN, infinite or too large, if
+                `repeat` is outside the range ``[1, period]``, or if `base`
+                is negative or `base + repeat` exceeds the period
+
         """
-        i = int(fmod(floor(x), repeat))
-        j = int(fmod(floor(y), repeat))
-        k = int(fmod(floor(z), repeat))
+        x = _as_coordinate(x, "x")
+        y = _as_coordinate(y, "y")
+        z = _as_coordinate(z, "z")
+        repeat = as_int(repeat, "repeat")
+        base = as_int(base, "base")
+        perm = self.permutation
+        period = len(perm) // 2
+        if repeat < 1 or repeat > period:
+            raise ValueError(f"repeat must be in the range [1, {period}]")
+        if base < 0:
+            raise ValueError("base must be non-negative")
+        if base + repeat > period:
+            raise ValueError(f"base + repeat must not be greater than period {period}")
+
+        ix = floor(x)
+        iy = floor(y)
+        iz = floor(z)
+        i = ix % repeat
+        j = iy % repeat
+        k = iz % repeat
         ii = (i + 1) % repeat
         jj = (j + 1) % repeat
         kk = (k + 1) % repeat
@@ -370,14 +501,13 @@ class TileableNoise(BaseNoise):
             jj += base
             kk += base
 
-        x -= floor(x)
-        y -= floor(y)
-        z -= floor(z)
+        x -= ix
+        y -= iy
+        z -= iz
         fx = x**3 * (x * (x * 6 - 15) + 10)
         fy = y**3 * (y * (y * 6 - 15) + 10)
         fz = z**3 * (z * (z * 6 - 15) + 10)
 
-        perm = self.permutation
         A = perm[i]
         AA = perm[A + j]
         AB = perm[A + jj]
