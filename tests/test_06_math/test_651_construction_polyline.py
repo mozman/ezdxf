@@ -257,6 +257,12 @@ class TestDivide:
         assert len(vertices) == 5
         assert vertices[-1].isclose(poly1.vertex_at(2.8))
 
+    def test_force_last_keeps_short_final_interval_at_large_coordinates(self):
+        polyline = ConstructionPolyline([(0, 6000000), (0, 6000001.001)])
+        vertices = list(polyline.divide_by_length(1.0, force_last=True))
+        assert len(vertices) == 3
+        assert vertices[-1] == polyline[-1]
+
     def test_divide_by_length_force_last_vertex(self, poly1):
         vertices: List[Vec3] = list(poly1.divide_by_length(0.7, force_last=True))
         assert len(vertices) == 6

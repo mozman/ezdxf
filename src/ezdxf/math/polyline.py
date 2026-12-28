@@ -232,8 +232,9 @@ class ConstructionPolyline(Sequence):
             yield vertex
             index += 1
 
+        # A relative coordinate tolerance grows with the distance from the origin.
         if force_last and not vertex.isclose(
-            self._vertices[-1], rel_tol=self._rel_tol, abs_tol=self._abs_tol
+            self._vertices[-1], rel_tol=0.0, abs_tol=self._abs_tol
         ):
             yield self._vertices[-1]
 
