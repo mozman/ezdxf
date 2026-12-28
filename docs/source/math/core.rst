@@ -1157,6 +1157,12 @@ ConstructionPolyline
 
 .. autoclass:: ConstructionPolyline
 
+    ``ConstructionPolyline`` validates finite vertex coordinates and
+    tolerances at construction. Relative tolerance scales with local geometry:
+    closure checks use the polyline span and station snapping uses the total
+    polyline length. ``divide()`` and ``divide_by_length()`` validate their
+    arguments before they return an iterator.
+
     .. autoproperty:: length
 
     .. autoproperty:: is_closed
@@ -1438,6 +1444,11 @@ ApproxParamT
 ------------
 
 .. autoclass:: ApproxParamT(curve, *, max_t: float = 1.0, segments: int = 100)
+
+    ``ApproxParamT`` validates the curve object, `max_t` and `segments` at
+    construction. `max_t` must be finite and greater than 0. `segments` must
+    be an integer greater than or equal to 1. Parameter and distance queries
+    validate finite real numbers.
 
     .. autoproperty:: max_t
 

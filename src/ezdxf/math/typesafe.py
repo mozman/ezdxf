@@ -9,13 +9,40 @@ from __future__ import annotations
 from typing import Iterable, Any
 
 import math
+import operator
 
 __all__ = [
+    "as_int",
     "as_float",
     "as_float_list",
     "as_float_tuple",
     "as_tolerance",
 ]
+
+
+def as_int(value: Any, name: str | None = None) -> int:
+    """Returns `value` as an integer.
+
+    The function accepts objects that implement ``__index__()``, including
+    ``bool`` and NumPy integer types.
+
+    Args:
+        value: object that implements ``__index__()``
+        name: optional argument name for error messages
+
+    Returns:
+        `value` as an ``int`` value
+
+    Raises:
+        TypeError: if `value` is not an integer compatible object
+
+    """
+    prefix = "" if name is None else f"{name} "
+    try:
+        result = operator.index(value)
+    except TypeError:
+        raise TypeError(f"{prefix}must be an integer") from None
+    return result
 
 
 def as_float(value: Any, name: str | None = None) -> float:

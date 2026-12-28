@@ -1,6 +1,8 @@
 #  Copyright (c) 2022, Manfred Moitzi
 #  License: MIT License
 
+import math
+
 import pytest
 from ezdxf.math import (
     intersect_polylines_2d,
@@ -116,6 +118,77 @@ class TestIntersectPolylines2d:
         assert res[0].isclose(Vec2(1, 1))
         assert res[1].isclose(Vec2(2, 1))
 
+    def test_zero_length_segment_does_not_fail(self):
+        pline1 = Vec2.list([(0, 1), (1, 1), (1, 1), (2, 1)])
+        pline2 = Vec2.list([(1, 0), (1, 2)])
+        res = intersect_polylines_2d(pline1, pline2)
+        assert len(res) == 1
+        assert res[0].isclose(Vec2(1, 1))
+
+    def test_deduplication_uses_local_geometry_at_large_coordinates(self):
+        base = 1e7
+        pline1 = Vec2.list([(base, base), (base + 2.0, base)])
+        pline2 = Vec2.list(
+            [
+                (base + 0.5, base - 1.0),
+                (base + 0.5, base + 1.0),
+                (base + 0.502, base + 1.0),
+                (base + 0.502, base - 1.0),
+            ]
+        )
+        res = intersect_polylines_2d(pline1, pline2)
+        assert len(res) == 2
+        res.sort()
+        assert res[0].isclose((base + 0.5, base))
+        assert res[1].isclose((base + 0.502, base))
+
+    def test_endpoint_tolerance_is_applied_consistently(self):
+        pline1 = Vec2.list([(0, 0), (1, 0)])
+        pline2 = Vec2.list([(1 + 5e-13, -1), (1 + 5e-13, 1)])
+        res = intersect_polylines_2d(pline1, pline2, rel_tol=0.0, abs_tol=1e-12)
+        assert len(res) == 1
+        assert res[0].isclose((1, 0))
+        assert intersect_polylines_2d(pline1, pline2, rel_tol=0.0, abs_tol=1e-14) == []
+
+    @pytest.mark.parametrize(
+        "p1, p2, message",
+        [
+            (
+                [(0, 0), (math.nan, 0)],
+                [(0, 0), (1, 1)],
+                "^p1 must have finite coordinates$",
+            ),
+            (
+                [(0, 0), (1, 0)],
+                [(0, 0), (math.inf, 1)],
+                "^p2 must have finite coordinates$",
+            ),
+        ],
+    )
+    def test_rejects_non_finite_points(self, p1, p2, message):
+        with pytest.raises(ValueError, match=message):
+            intersect_polylines_2d(Vec2.list(p1), Vec2.list(p2))
+
+    @pytest.mark.parametrize(
+        "kwargs, message",
+        [
+            ({"rel_tol": -1.0}, "^rel_tol must be non-negative$"),
+            ({"abs_tol": -1.0}, "^abs_tol must be non-negative$"),
+            ({"rel_tol": math.nan}, "^rel_tol must be real number, not NaN$"),
+            (
+                {"abs_tol": math.inf},
+                "^abs_tol must be real number, not infinite value$",
+            ),
+        ],
+    )
+    def test_rejects_invalid_tolerances(self, kwargs, message):
+        with pytest.raises(ValueError, match=message):
+            intersect_polylines_2d(
+                Vec2.list([(0, 0), (1, 0)]),
+                Vec2.list([(0, 0), (1, 1)]),
+                **kwargs,
+            )
+
 
 class TestIntersectPolylines3d:
     """
@@ -146,6 +219,64 @@ class TestIntersectPolylines3d:
         pline2 = Vec3.list([(0, 1), (2, 1)])
         res = intersect_polylines_3d(pline1, pline2)
         assert len(res) == 0
+
+    def test_zero_length_segment_does_not_fail(self):
+        pline1 = Vec3.list([(0, 1, 0), (1, 1, 0), (1, 1, 0), (2, 1, 0)])
+        pline2 = Vec3.list([(1, 0, 0), (1, 2, 0)])
+        res = intersect_polylines_3d(pline1, pline2)
+        assert len(res) == 1
+        assert res[0].isclose((1, 1, 0))
+
+    def test_deduplication_uses_local_geometry_at_large_coordinates(self):
+        base = 1e7
+        pline1 = Vec3.list([(base, base, 0), (base + 2.0, base, 0)])
+        pline2 = Vec3.list(
+            [
+                (base + 0.5, base - 1.0, 0),
+                (base + 0.5, base + 1.0, 0),
+                (base + 0.502, base + 1.0, 0),
+                (base + 0.502, base - 1.0, 0),
+            ]
+        )
+        res = intersect_polylines_3d(pline1, pline2)
+        assert len(res) == 2
+        res.sort()
+        assert res[0].isclose((base + 0.5, base, 0))
+        assert res[1].isclose((base + 0.502, base, 0))
+
+    def test_endpoint_tolerance_is_applied_consistently(self):
+        pline1 = Vec3.list([(0, 0, 0), (1, 0, 0)])
+        pline2 = Vec3.list([(1 + 5e-13, -1, 0), (1 + 5e-13, 1, 0)])
+        res = intersect_polylines_3d(pline1, pline2, rel_tol=0.0, abs_tol=1e-12)
+        assert len(res) == 1
+        assert res[0].isclose((1, 0, 0))
+        assert intersect_polylines_3d(pline1, pline2, rel_tol=0.0, abs_tol=1e-14) == []
+
+    def test_rejects_non_finite_points(self):
+        with pytest.raises(ValueError, match="^p1 must have finite coordinates$"):
+            intersect_polylines_3d(
+                [(0, 0, math.nan), (1, 0, 0)],
+                [(0, 0, 0), (1, 0, 0)],
+            )
+        with pytest.raises(ValueError, match="^p2 must have finite coordinates$"):
+            intersect_polylines_3d(
+                [(0, 0, 0), (1, 0, 0)],
+                [(0, 0, 0), (1, 0, math.inf)],
+            )
+
+    def test_rejects_invalid_tolerances(self):
+        with pytest.raises(ValueError, match="^rel_tol must be non-negative$"):
+            intersect_polylines_3d(
+                [(0, 0, 0), (1, 0, 0)],
+                [(0, 0, 0), (1, 0, 0)],
+                rel_tol=-1.0,
+            )
+        with pytest.raises(ValueError, match="^abs_tol must be non-negative$"):
+            intersect_polylines_3d(
+                [(0, 0, 0), (1, 0, 0)],
+                [(0, 0, 0), (1, 0, 0)],
+                abs_tol=-1.0,
+            )
 
 
 if __name__ == "__main__":

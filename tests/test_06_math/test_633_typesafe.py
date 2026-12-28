@@ -8,6 +8,7 @@ from fractions import Fraction
 import pytest
 
 from ezdxf.math.typesafe import (
+    as_int,
     as_float,
     as_float_list,
     as_float_tuple,
@@ -35,6 +36,57 @@ class CustomFloat:
 class BadFloat:
     def __float__(self) -> str:
         return "1.0"
+
+
+class BadIndex:
+    def __index__(self) -> str:
+        return "7"
+
+
+class TestAsInt:
+    @pytest.mark.parametrize(
+        "value, expected",
+        [
+            (0, 0),
+            (42, 42),
+            (-3, -3),
+            (True, 1),
+            (False, 0),
+            (IndexOnly(), 7),
+        ],
+    )
+    def test_accepts_integer_compatible_values(self, value, expected):
+        result = as_int(value)
+        assert type(result) is int
+        assert result == expected
+
+    @pytest.mark.parametrize(
+        "value, type_name",
+        [
+            (1.0, "float"),
+            (1.5, "float"),
+            ("1", "str"),
+            (None, "NoneType"),
+            ([1], "list"),
+            (object(), "object"),
+        ],
+    )
+    def test_rejects_non_integer_types(self, value, type_name):
+        with pytest.raises(TypeError, match="must be an integer"):
+            as_int(value)
+
+    def test_rejects_invalid_index_protocol_result(self):
+        with pytest.raises(TypeError):
+            as_int(BadIndex())
+
+    @pytest.mark.parametrize("value", ["1", None, 1.5])
+    def test_uses_argument_name(self, value):
+        with pytest.raises(TypeError, match="^count must be an integer$"):
+            as_int(value, "count")
+
+    def test_none_name_uses_unnamed_error_message(self):
+        with pytest.raises(TypeError, match="^must be an integer$"):
+            as_int("1", None)
 
 
 class TestAsFloat:

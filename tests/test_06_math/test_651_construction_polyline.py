@@ -2,6 +2,7 @@
 #  License: MIT License
 from typing import List
 import math
+import numpy as np
 import pytest
 from ezdxf.math import ConstructionPolyline, Vec3
 
@@ -35,6 +36,15 @@ class TestSequenceInterface:
 
     def test_get_vertex_slice(self, poly1):
         assert list(poly1[1:3]) == [(1, 0), (1, 1)]
+
+    def test_get_vertex_with_numpy_integer(self, poly1):
+        assert poly1[np.int64(1)] == (1, 0)
+        assert poly1[np.int32(-1)] == (0, 1)
+
+    @pytest.mark.parametrize("index", [1.0, "1", None])
+    def test_rejects_invalid_index_type(self, poly1, index):
+        with pytest.raises(TypeError):
+            poly1[index]
 
     def test_vertex_slice_has_same_type(self, poly1):
         assert isinstance(poly1[1:3], ConstructionPolyline)
@@ -72,6 +82,18 @@ class TestExtendedData:
     def test_data_for_negative_index(self, poly1):
         assert poly1.data(-1) == (3, 1, (0, 1))
         assert poly1.data(-2) == (2, 1, (1, 1))
+        assert poly1.data(-4) == (0, 0, (0, 0))
+        assert poly1.data(np.int64(-1)) == (3, 1, (0, 1))
+
+    @pytest.mark.parametrize("index", [-5, 4])
+    def test_data_raises_index_error_for_out_of_range_index(self, poly1, index):
+        with pytest.raises(IndexError):
+            poly1.data(index)
+
+    @pytest.mark.parametrize("index", [1.0, "1", None])
+    def test_data_raises_type_error_for_invalid_index(self, poly1, index):
+        with pytest.raises(TypeError):
+            poly1.data(index)
 
     def test_vertices_at_the_same_location(self):
         cp = ConstructionPolyline([(0, 0), (0, 0), (0, 0)])
@@ -113,6 +135,23 @@ class TestIsClosed:
     def test_poly2_is_closed(self, poly2):
         assert poly2.is_closed is True
 
+    def test_closure_uses_local_geometry_at_large_coordinates(self):
+        base = 1e7
+        vertices = [
+            (base, base),
+            (base + 1.0, base),
+            (base + 1.0, base + 1.0),
+            (base, base + 0.001),
+        ]
+        assert ConstructionPolyline(vertices).is_closed is False
+        closed = ConstructionPolyline(vertices, close=True)
+        assert len(closed) == 5
+        assert closed[-1] == closed[0]
+
+    def test_closure_uses_relative_tolerance_of_local_geometry(self):
+        vertices = [(0, 1), (1, 1), (1, 0), (0, 1 + 1e-9)]
+        assert ConstructionPolyline(vertices).is_closed is True
+
 
 class TestIndexAt:
     @pytest.mark.parametrize("d", [-1, 0, 1])
@@ -141,6 +180,40 @@ class TestIndexAt:
         assert poly.index_at(2.999) == 3
         assert poly.index_at(3.0) == 3
         assert poly.index_at(3.001) == 3
+
+
+class TestValidation:
+    @pytest.mark.parametrize(
+        "vertex",
+        [
+            (math.nan, 0),
+            (0, math.inf),
+            (0, 0, -math.inf),
+        ],
+    )
+    def test_rejects_non_finite_vertices(self, vertex):
+        with pytest.raises(ValueError, match="^vertices must have finite coordinates$"):
+            ConstructionPolyline([(0, 0), vertex])
+
+    @pytest.mark.parametrize(
+        "kwargs, name",
+        [
+            ({"rel_tol": -1e-9}, "rel_tol"),
+            ({"abs_tol": -1e-12}, "abs_tol"),
+            ({"rel_tol": math.nan}, "rel_tol"),
+            ({"abs_tol": math.inf}, "abs_tol"),
+        ],
+    )
+    def test_rejects_invalid_tolerances(self, kwargs, name):
+        with pytest.raises(ValueError, match=f"^{name} "):
+            ConstructionPolyline([(0, 0), (1, 0)], **kwargs)
+
+    @pytest.mark.parametrize("distance", [math.nan, math.inf, -math.inf, "1.0"])
+    def test_rejects_invalid_distance_arguments(self, poly1, distance):
+        with pytest.raises((TypeError, ValueError)):
+            poly1.index_at(distance)
+        with pytest.raises((TypeError, ValueError)):
+            poly1.vertex_at(distance)
 
 
 class TestVertexAt:
@@ -211,6 +284,26 @@ class TestDivide:
         with pytest.raises(ValueError):
             list(poly1.divide(count))
 
+    @pytest.mark.parametrize("count", [-1, 0, 1])
+    def test_validates_count_before_returning_iterator(self, count, poly1):
+        with pytest.raises(ValueError):
+            poly1.divide(count)
+
+    @pytest.mark.parametrize("count", [1.0, "3", None])
+    def test_rejects_invalid_count_type(self, count, poly1):
+        with pytest.raises(TypeError):
+            poly1.divide(count)
+
+    def test_accepts_numpy_integer_count(self, poly1):
+        vertices = list(poly1.divide(np.int64(3)))
+        assert len(vertices) == 3
+        assert vertices[-1] == poly1[-1]
+
+    def test_large_count_is_lazy(self, poly1):
+        iterator = poly1.divide(10**9)
+        assert next(iterator).isclose(poly1[0])
+        iterator.close()
+
     def test_divide_by_3(self, poly1):
         vertices: List[Vec3] = list(poly1.divide(3))
         assert vertices[0].isclose(poly1[0])
@@ -244,6 +337,21 @@ class TestDivide:
     def test_divide_by_length_respects_relative_tolerance(self, rel_tol, count):
         polyline = ConstructionPolyline([(0, 0), (0.29999999999, 0)], rel_tol=rel_tol)
         assert len(list(polyline.divide_by_length(0.1))) == count
+
+    @pytest.mark.parametrize("length", [-1.0, 0.0, math.inf, math.nan])
+    def test_divide_by_length_validates_before_returning_iterator(self, length, poly1):
+        with pytest.raises(ValueError):
+            poly1.divide_by_length(length)
+
+    def test_divide_by_length_validates_vertex_count_eagerly(self):
+        polyline = ConstructionPolyline([(0, 0)])
+        with pytest.raises(ValueError, match="not enough vertices"):
+            polyline.divide_by_length(1.0)
+
+    @pytest.mark.parametrize("length", ["1.0", None])
+    def test_divide_by_length_rejects_invalid_length_type(self, length, poly1):
+        with pytest.raises(TypeError):
+            poly1.divide_by_length(length)
 
     @pytest.mark.parametrize("force_last", [False, True])
     def test_divide_by_length_coincident_vertices(self, force_last):
