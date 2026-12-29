@@ -78,6 +78,17 @@ class LinetypePattern:
     def set_style_handle(self, handle):
         return self.tags.update(DXFTag(340, handle))
 
+    def get_style_handles(self) -> list[str]:
+        """Returns the style handles of all text and shape elements."""
+        return [tag.value for tag in self.tags if tag.code == 340]
+
+    def map_style_handles(self, mapping: xref.ResourceMapper) -> None:
+        """Replace the style handles of all text and shape elements."""
+        self.tags[:] = [
+            DXFTag(340, mapping.get_handle(tag.value)) if tag.code == 340 else tag
+            for tag in self.tags
+        ]
+
     def compile(self) -> Sequence[float]:
         """Returns the simplified dash-gap-dash... line pattern,
         a dash-length of 0 represents a point.
@@ -253,16 +264,14 @@ class Linetype(DXFEntity):
         assert self.doc is not None, "LTYPE entity must be assigned to a document"
         super().register_resources(registry)
         # register text styles and shape files for complex linetypes
-        style_handle = self.pattern_tags.get_style_handle()
-        style = self.doc.styles.get_entry_by_handle(style_handle)
-        if style is not None:
-            registry.add_entity(style)
+        for style_handle in self.pattern_tags.get_style_handles():
+            style = self.doc.styles.get_entry_by_handle(style_handle)
+            if style is not None:
+                registry.add_entity(style)
 
     def map_resources(self, clone: Self, mapping: xref.ResourceMapper) -> None:
         """Translate registered resources from self to the copied entity."""
         assert isinstance(clone, Linetype)
         super().map_resources(clone, mapping)
-        style_handle = self.pattern_tags.get_style_handle()
-        if style_handle != "0":
-            # map text style or shape file handle of complex linetype
-            clone.pattern_tags.set_style_handle(mapping.get_handle(style_handle))
+        # map text style and shape file handles of complex linetypes
+        clone.pattern_tags.map_style_handles(mapping)

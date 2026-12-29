@@ -138,6 +138,34 @@ class TestLoadResourcesWithoutNamingConflicts:
             pattern_style_handle == style.dxf.handle
         ), "expected handle of text style STANDARD as pattern style handle"
 
+    def test_loading_a_linetype_with_multiple_styles(self):
+        """Each text and shape element of a complex linetype has its own handle to
+        a text style or a shape file, all of them must be loaded and mapped.
+        """
+        sdoc = ezdxf.new()
+        sdoc.styles.add("ARIAL", font="arial.ttf")
+        sdoc.linetypes.add(
+            "MIXED",
+            pattern='A,.5,-.2,["GAS",ARIAL,s=.1,x=-.1,y=-.05],-.25,'
+            "[132,ltypeshp.shx,x=-.1,s=.1],-.1",
+            length=1.05,
+        )
+        tdoc = ezdxf.new()
+        # handles shouldn't be synchronized to the source document!
+        forward_handles(tdoc, 7)
+        loader = xref.Loader(sdoc, tdoc)
+        loader.load_linetypes(["MIXED"])
+        loader.execute()
+
+        text_style = tdoc.styles.get("ARIAL")
+        shape_file = tdoc.styles.find_shx("ltypeshp.shx")
+        assert shape_file is not None, "expected loaded shape file"
+        tags = tdoc.linetypes.get("MIXED").pattern_tags.tags
+        assert [tag.value for tag in tags if tag.code == 340] == [
+            text_style.dxf.handle,
+            shape_file.dxf.handle,
+        ]
+
     def test_loading_layer_with_complex_linetype(self, sdoc):
         """Loading a layer which references a complex linetype that also requires
         loading of an additional text style.
