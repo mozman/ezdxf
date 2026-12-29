@@ -99,6 +99,22 @@ class TestGeoJSONBackendNoProperties:
         assert polygon[0] == exterior
         assert sorted(polygon[1:]) == [left[::-1], right[::-1]]
 
+    def test_separate_exterior_in_a_notch(self, backend, properties):
+        outline = [(0, 0), (12, 0), (12, 4), (4, 4), (4, 10), (0, 10), (0, 0)]
+        other = [(6, 6), (10, 6), (10, 9), (6, 9), (6, 6)]
+        paths = [BkPath2d(path.from_vertices(r)) for r in (other, outline)]
+        backend.draw_filled_paths(paths, properties)
+        geometry = backend.get_json_data()["geometries"][0]
+        assert geometry["coordinates"] == [[outline], [other]]
+
+    def test_concave_hole_with_center_outside_the_exterior(self, backend, properties):
+        outline = [(0, 0), (12, 0), (12, 4), (4, 4), (4, 10), (0, 10), (0, 0)]
+        hole = [(1, 1), (11, 1), (11, 3), (3, 3), (3, 9), (1, 9), (1, 1)]
+        paths = [BkPath2d(path.from_vertices(r)) for r in (outline, hole)]
+        backend.draw_filled_paths(paths, properties)
+        geometry = backend.get_json_data()["geometries"][0]
+        assert geometry["coordinates"] == [[outline, hole[::-1]]]
+
     def test_island_in_a_hole_is_a_separate_polygon(self, backend, properties):
         def ring(a, b):
             return [(a, a), (b, a), (b, b), (a, b), (a, a)]

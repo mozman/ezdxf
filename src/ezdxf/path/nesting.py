@@ -63,6 +63,7 @@ It is not possible for a path to contain another path with a larger area.
 """
 from __future__ import annotations
 from typing import (
+    Callable,
     Tuple,
     Optional,
     List,
@@ -73,7 +74,6 @@ from typing import (
 )
 from typing_extensions import TypeAlias
 from collections import namedtuple
-from ezdxf.math import AbstractBoundingBox
 from ezdxf.protocols import SupportsBoundingBox
 
 
@@ -91,10 +91,14 @@ Polygon: TypeAlias = Tuple[T, Optional[List["Polygon"]]]
 BoxStruct = namedtuple("BoxStruct", "bbox, path")
 
 
-def make_polygon_structure(paths: Iterable[T]) -> list[Polygon]:
-    """Returns a recursive polygon structure from iterable `paths`, uses 2D
-    bounding boxes as fast detection objects.
+def make_polygon_structure(
+    paths: Iterable[T], *, contains: Optional[Callable[[T, T], bool]] = None
+) -> list[Polygon]:
+    """Return a recursive polygon structure for the given `paths`.
 
+    By default, the function tests only the 2D bounding boxes. Supply
+    `contains` to check each match with the exterior path and the candidate
+    path as arguments.
     """
 
     # Implements fast bounding box construction and fast inside check.
@@ -103,15 +107,17 @@ def make_polygon_structure(paths: Iterable[T]) -> list[Polygon]:
         return size.x * size.y
 
     def separate(
-        exterior: AbstractBoundingBox, candidates: list[BoxStruct]
+        exterior: BoxStruct, candidates: list[BoxStruct]
     ) -> tuple[list[BoxStruct], list[BoxStruct]]:
         holes: list[BoxStruct] = []
         outside: list[BoxStruct] = []
         for candidate in candidates:
-            # Fast inside check:
-            (holes if exterior.inside(candidate.bbox.center) else outside).append(
-                candidate
-            )
+            if exterior.bbox.inside(candidate.bbox.center) and (
+                contains is None or contains(exterior.path, candidate.path)
+            ):
+                holes.append(candidate)
+            else:
+                outside.append(candidate)
         return holes, outside
 
     def polygon_structure(outside: list[BoxStruct]) -> list[list]:
@@ -120,7 +126,7 @@ def make_polygon_structure(paths: Iterable[T]) -> list[Polygon]:
             exterior = outside.pop()  # path with the largest area
             # Get holes inside of exterior and returns the remaining paths
             # outside of exterior:
-            holes, outside = separate(exterior.bbox, outside)
+            holes, outside = separate(exterior, outside)
             if holes:
                 # build nested hole structure:
                 # the largest hole could contain the smaller holes,
