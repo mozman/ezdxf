@@ -83,6 +83,35 @@ class TestGeoJSONBackendNoProperties:
         assert coordinates[0] == (2, 2)
         assert coordinates[-1] == (11, 2)
 
+    @pytest.mark.parametrize("multi_path", [False, True])
+    def test_draw_filled_paths_with_two_holes(self, backend, properties, multi_path):
+        exterior = [(0, 0), (12, 0), (12, 8), (0, 8), (0, 0)]
+        left = [(1, 1), (5, 1), (5, 7), (1, 7), (1, 1)]
+        right = [(7, 2), (11, 2), (11, 6), (7, 6), (7, 2)]
+        paths = [path.from_vertices(ring) for ring in (exterior, left, right)]
+        if multi_path:
+            paths = [path.to_multi_path(paths)]
+
+        backend.draw_filled_paths(map(BkPath2d, paths), properties)
+        geometry = backend.get_json_data()["geometries"][0]
+        assert geometry["type"] == "MultiPolygon"
+        (polygon,) = geometry["coordinates"]
+        assert polygon[0] == exterior
+        assert sorted(polygon[1:]) == [left[::-1], right[::-1]]
+
+    def test_island_in_a_hole_is_a_separate_polygon(self, backend, properties):
+        def ring(a, b):
+            return [(a, a), (b, a), (b, b), (a, b), (a, a)]
+
+        rings = [ring(0, 10), ring(1, 9), ring(2, 8), ring(3, 7)]
+        paths = [BkPath2d(path.from_vertices(r)) for r in rings]
+        backend.draw_filled_paths(paths, properties)
+        geometry = backend.get_json_data()["geometries"][0]
+        assert geometry["coordinates"] == [
+            [rings[0], rings[1][::-1]],
+            [rings[2], rings[3][::-1]],
+        ]
+
     def test_draw_filled_polygon(
         self, backend: json.GeoJSONBackend, properties: BackendProperties
     ):
