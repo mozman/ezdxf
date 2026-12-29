@@ -100,14 +100,7 @@ underflow. Read `notes/policies/precision_policy.md` for the full policy.
 
 ## Changelog
 
-The changelog lives in `notes/pages/CHANGELOG.md`. Refactoring work is recorded
+The changelog lives in `notes/pages/CHANGELOG.md`. Extensive refactoring work is recorded
 in `notes/journals/`, not in the changelog.
 
-Run `git remote get-url origin` before editing the changelog:
-
-- If the output points to `mozman/ezdxf`, you are in the maintainer's clone.
-  Add an entry for every behavior change unless the change belongs in
-  `notes/journals/`.
-- Otherwise, you are in a contributor clone. Do not edit
-  `notes/pages/CHANGELOG.md`, because this causes merge conflicts. Describe the
-  behavior change in the pull request instead.
+Do not edit `notes/pages/CHANGELOG.md` unless requested to do so by the maintainer.
