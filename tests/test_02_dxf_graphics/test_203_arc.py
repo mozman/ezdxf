@@ -169,6 +169,17 @@ def test_angles():
     assert tuple(arc.angles(4)) == (270, 0, 90, 180)
 
 
+@pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 1, 0)])
+def test_apply_construction_tool_preserves_elevation(extrusion):
+    arc = Arc.new(dxfattribs={"center": (1, 2, 3), "extrusion": extrusion})
+    tool = arc.construction_tool()
+    tool.translate(4, 5)
+    arc.apply_construction_tool(tool)
+
+    assert arc.dxf.center == (5, 7, 3)
+    assert arc.dxf.extrusion == extrusion
+
+
 def test_arc_default_ocs():
     arc = Arc.new(
         dxfattribs={
