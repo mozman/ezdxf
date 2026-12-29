@@ -514,3 +514,19 @@ class TestNonUniformPatternScaling:
 
         assert len(result) == len(expected)
         assert total_length(result) == pytest.approx(total_length(expected))
+
+
+def test_elevated_spline_edge_tangent_under_shear():
+    hatch = Hatch.new(dxfattribs={"elevation": (0, 0, 5)})
+    spline = hatch.paths.add_edge_path().add_spline(
+        control_points=[(0, 0), (1, 0), (2, 1), (0, 0)],
+        start_tangent=(1, 0),
+        end_tangent=(-2, -1),
+    )
+    shear = Matrix44((1, 0, 0, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 0, 0, 1))
+
+    hatch.transform(shear)
+
+    assert spline.control_points[0].isclose((10, 0))
+    assert spline.start_tangent.isclose((1, 0))
+    assert spline.end_tangent.isclose((-2, -1))
