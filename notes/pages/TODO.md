@@ -5,3 +5,5 @@
 	- Explain what this module is for.
 	- Creating a first draft to be expanded and polished by the user.
 	- It is not designed to create blindly executed Python code.
+- [[ezdxf.addons.drawing]] & [[ezdxf.fonts.ttfonts]]
+	- The `drawing` add-on  still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.

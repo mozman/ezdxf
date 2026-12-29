@@ -1,25 +1,35 @@
 ## Version 1.5.0 - dev
-	- BUGFIX: Fix five-point tangent estimation and `local_cubic_bspline_interpolation()` for straight runs, corners and uneven chord spacing
-	- CHANGE: AI refactoring and hardening of many low level modules
+	- AI refactoring and hardening of many low level modules
 		- Interfaces, function and method signatures, and behavior have been preserved wherever possible.
 		- Certain specific requirements necessitated a change in behavior:
 			- Correct or improved exceptions
 			- Handling of tolerances as well as edge or special cases
 			- Unification of Cython and pure Python implementations
 		- These refactorings are not mentioned in the changelog, but they are documented in the entries under `notes/journals` for the year 2026 and subsequent years.
-	- IMPROVEMENT: Add `Vec2.is_finite` and `Vec3.is_finite` properties
 	- NEW: Add `Matrix44.is_finite` property
+	- NEW: Add `Vec2.is_finite` and `Vec3.is_finite` properties
+	- NEW: support for `HELIX` in `drawing` and `r12export` add-ons
+		- {{pr 1610}}
+	- NEW: Support RTL and bidirectional word placement in `MTextExplode` and horizontal MTEXT layout (UAX #9 with Unicode 16.0.0 bracket/mirroring tables)
+		- {{issue 1259}}
+		- {{pr 1569}}
+		- Uses an LTR paragraph base and treats ASCII digits as LTR for MTEXT layout. Tabs retain segment boundaries without a tab stop.
+		- Activates for paragraphs with strong RTL letters or explicit RTL directives (paragraphs with only LRM/RLM/ALM marks or AN digits stay on the unchanged LTR path for backward compatibility).
+		- Strips explicit bidi controls in activated paragraphs, reverses/mirrors standalone odd-level neutral runs, and splits words at bidi level transitions.
+		- Note: the `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
 	- CHANGE: `ezdxf.math.offset_vertices_2d()` validates vertices and offset, skips exact duplicate vertices, and rejects inputs with fewer than two distinct vertices
-	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct far from the origin
-	- REMOVE: `ezdxf.math.clustering` module
-	- REMOVE: `ezdxf.math.cspline` module
-	- REMOVE: `ezdxf.math.bezier` module
-	- REMOVE: `ezdxf.addons.binpacking` module
-	- REMOVE: `ezdxf.addons.genetic_algorithm` module
 	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
 	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
 	- CHANGE: `OCS` and `UCS` validate inputs and reject degenerate vectors with `ValueError`
 	- CHANGE: `UCS.copy()` preserves transformations applied by `UCS.transform()`
+	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
+	- REMOVE: The following modules are being removed from the library; they are not used by the library and have no connection to DXF. If you still need them, you can restore them from the Git history:
+		- `ezdxf.math.clustering`
+		- `ezdxf.math.cspline`
+		- `ezdxf.math.bezier`
+		- `ezdxf.addons.binpacking`
+		- `ezdxf.addons.genetic_algorithm`
+	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct far from the origin
 	- BUGFIX: Fix orientation of `UCS.from_y_axis_and_point_in_yz()`
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
@@ -33,13 +43,6 @@
 		- {{pr 1439}}
 	- BUGFIX: Detect circle overlap with boxes whose corners lie outside
 		- {{pr 1443}}
-	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
-	- NEW: Support RTL and bidirectional word placement in `MTextExplode` and horizontal MTEXT layout (UAX #9 with Unicode 16.0.0 bracket/mirroring tables)
-		- {{issue 1259}}
-		- Uses an LTR paragraph base and treats ASCII digits as LTR for MTEXT layout. Tabs retain segment boundaries without a tab stop.
-		- Activates for paragraphs with strong RTL letters or explicit RTL directives (paragraphs with only LRM/RLM/ALM marks or AN digits stay on the unchanged LTR path for backward compatibility).
-		- Strips explicit bidi controls in activated paragraphs, reverses/mirrors standalone odd-level neutral runs, and splits words at bidi level transitions.
-		- Note: the `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
 	- BUGFIX: allow line breaks between CJK characters in `MTEXT` layout
 		- {{pr 1449}}
 	- BUGFIX: export `dimpost` and `dimapost` of `DIMSTYLE` table entries for DXF R2007 and later
@@ -66,8 +69,6 @@
 		- {{pr 1481}}
 	- BUGFIX: Fix SHX unifont code-7 subshape number endianness
 		- {{pr 1482}}
-	- CHANGES: ((6b05314d-da81-49ac-a564-81955e0e14d9))
-		- {{commit 3f549dc}}
 	- BUGFIX: Fix ACIS text decoding losing the character after 'A' in binary DXF files
 		- {{pr 1492}}
 	- BUGFIX: `ezdxf.crypt.encode()` for Binary DXF
@@ -99,8 +100,6 @@
 		- {{commit cef1206}}
 	- BUGFIX: Fix GeoJSON serialization for multipart hatch collections
 		- {{pr 1523⁠}}
-	- CHANGE: `ConstructionCircle.from_3p()` raises `ValueError` for identical or collinear points
-		- {{commit 480345b7d}}
 	- BUGFIX: Fix conversion factors
 		- {{pr 1525}}
 	- BUGFIX: Keep boundary path flags in `polyline_to_edge_paths()`
@@ -153,29 +152,8 @@
 		- {{pr 1597}}
 	- BUGIX: Update `MTEXT` in annotative `MULTILEADER` scale contexts
 		- {{pr 1599}}
-	- CHANGE: `ezdxf.math.parametrize` functions validate points and arguments and handle degenerate geometry
-	- CHANGE: `ezdxf.math.curvetools` functions validate curves and arguments, handle degenerate geometry, and reject zero-length rays
-	- CHANGE: `ezdxf.math.clipping` classes and functions validate points, polygons, bounds and tolerances, use absolute tolerances consistently, and reject degenerate clipping polygons
-	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates finite coordinates and handles far-from-origin polygons in the Python and Cython implementations
-	- CHANGE: `ezdxf.math.clipping` intersects geometry at the tolerance-expanded clipping boundary, accepts thin polygons and zero-size `ClippingRect2d` rectangles, and keeps short clipped segments
-	- CHANGE: `ezdxf.math.is_point_in_polygon_2d()` validates `abs_tol` and all polygon vertices before any early return in the Python and Cython implementations
-	- CHANGE: `ezdxf.math.clipping` preserves exact default clipping output, applies non-default `abs_tol` as Euclidean expansion for concave clipping, keeps short polygon edges and accepts thin polygons
-	- CHANGE: `ezdxf.math.EulerSpiral` validates parameters, evaluates the curve in the dimensionless parameter `q` and rejects invalid radii and lengths; `radius(0)` returns `math.inf` and `circle_center()` requires `t > 0`
-	- CHANGE: `forms.euler_spiral()` validates `count`, `length`, `curvature` and `elevation` before the first yield
-	- CHANGE: `ezdxf.math.ConstructionPolyline` validates vertices and tolerances, scales relative tolerances with local geometry, normalizes negative `data()` indices and validates dividing arguments and vertex counts before iteration
-	- CHANGE: `ezdxf.math.ApproxParamT` validates the curve, `max_t` and `segments`, and handles distances and parameters at the curve boundaries without errors
-	- CHANGE: `ezdxf.math.intersect_polylines_2d()` and `intersect_polylines_3d()` validate points and tolerances, apply tolerances consistently to segment inclusion and duplicate removal, compute segment intersections in local coordinates, and skip zero-length segments
-	- CHANGE: `ezdxf.math.Shape2d` validates vertices, transform arguments and indices, keeps rotation precision around a center at large coordinates, normalizes empty storage to shape `(0, 2)`, and avoids repeated array rebuilds during append
-	- CHANGE: `ezdxf.npshapes.NumpyPoints2d` validates NumPy array and point inputs and normalizes empty storage to shape `(0, 2)`
-	- CHANGE: `ezdxf.npshapes.NumpyPoints3d`, `NumpyPath2d` and the path converters validate coordinates and arguments, normalize empty storage to shape `(0, 3)` and `(0, 2)`, avoid shared sub-path storage, clone paths in `orient_paths()`, skip empty paths, and shorten matplotlib error messages
-	- BUGFIX: `Matrix44.transform_array_inplace()` no longer emits overflow warnings in the pure-Python fallback
 	- BUGFIX: Fix filled text glyph rendering in the Matplotlib backend
 		- {{pr 1601}}
-	- NEW: support for `HELIX` in `drawing` and `r12export` add-ons
-		- {{pr 1610}}
-	- BUGFIX: `ezdxf.math.perlin.tnoise3()` is periodic across zero and for negative coordinates
-	- CHANGE: `ezdxf.math.perlin` validates periods, permutation tables, tiling arguments and finite coordinates, uses an unbiased Fisher-Yates shuffle in `randomize()`, and documents its precision limits and default permutation table quirk
-	- CHANGE: `ezdxf.path.Path` validates coordinates and arguments, uses an absolute tolerance for closure checks, and improves curve flattening and approximation precision far from the origin
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
