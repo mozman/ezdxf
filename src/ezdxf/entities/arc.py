@@ -137,11 +137,12 @@ class Arc(Circle):
         )
 
     def apply_construction_tool(self, arc: ConstructionArc) -> Arc:
-        """Set ARC data from the construction tool :class:`ezdxf.math.ConstructionArc`
-        but the extrusion vector is ignored.
+        """Apply the 2D :class:`ezdxf.math.ConstructionArc` to the ARC entity.
+
+        The OCS elevation and the extrusion vector do not change.
         """
         dxf = self.dxf
-        dxf.center = Vec3(arc.center)
+        dxf.center = Vec3(arc.center).replace(z=dxf.center.z)
         dxf.radius = arc.radius
         dxf.start_angle = arc.start_angle
         dxf.end_angle = arc.end_angle

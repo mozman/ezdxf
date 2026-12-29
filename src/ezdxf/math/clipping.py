@@ -1222,9 +1222,6 @@ class ConcaveClippingPolygon2d:
                 is_covering = abs(clip_area) < abs(subject_area)
             if is_covering:
                 clipped = clip.copy()
-                # The clipping polygon of an inverted clipper is closed.
-                if clipped[0] == clipped[-1]:
-                    clipped.pop()
                 # Preserve the orientation of the polygon, because it can be a hole.
                 if (clip_area > 0.0) != (subject_area > 0.0):
                     clipped.reverse()
@@ -1489,6 +1486,8 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         self._clipping_polygon = make_inverted_clipping_polygon(
             clip, outer_bounds, self.abs_tol
         )
+        self._inner_polygon = _dedupe_consecutive(clip, _dedupe_tolerance(clip))
+        self._outer_clipper = ConvexClippingPolygon2d(outer_bounds.rect_vertices())
         self._bbox = outer_bounds
         open_clip = self._clipping_polygon[:-1]
         self._space = _LocalSpace.from_points(self._clipping_polygon)
@@ -1497,6 +1496,80 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         self._local_tolerance = self.abs_tol
         self._local_polygon = local
         self._local_topology_tolerance = _local_topology_tolerance(local)
+
+    def clip_polygon(self, polygon: Sequence[Vec2]) -> Sequence[Sequence[Vec2]]:
+        """Return the parts of the clipped polygon.
+
+        A polygon is a closed and filled shape. The method subtracts the inner
+        polygon from `polygon` and clips the remaining parts at the outer bounds.
+        If `polygon` surrounds the inner polygon, a connection line joins both
+        boundaries in the result. Use :meth:`clip_polyline` for unfilled shapes.
+
+        The result can be incorrect if the polygons share an edge line, or a vertex
+        of one polygon is on the boundary of the other. This occurs mostly if the
+        polygons partly overlap.
+
+        Args:
+            polygon: closed polygon as a sequence of :class:`Vec2` compatible
+                objects or a 2D NumPy array
+
+        Returns:
+            sequence of clipped polygons
+
+        Raises:
+            TypeError: a vertex is not a point compatible object
+            ValueError: a coordinate is not finite
+
+        """
+        # The Greiner-Hormann algorithm does not support the connection line in
+        # self._clipping_polygon. Subtract the inner polygon and clip the remaining
+        # parts at the outer bounds.
+        vertices = as_vec2_list(polygon, "polygon")
+        vertices = _dedupe_consecutive(vertices, _dedupe_tolerance(vertices))
+        if _zero_area(vertices):
+            return tuple()
+        if not _bbox_overlaps(self._bbox, BoundingBox2d(vertices), self.abs_tol):
+            return tuple()
+        result: list[Sequence[Vec2]] = []
+        for part in _subtract_hole(vertices, self._inner_polygon):
+            result.extend(p for p in self._outer_clipper.clip_polygon(part) if p)
+        return result
+
+
+def _subtract_hole(polygon: list[Vec2], hole: list[Vec2]) -> list[list[Vec2]]:
+    """Return the parts of `polygon` outside of `hole`.
+
+    If the polygon contains the hole, the result is a single polygon with a
+    connection line to the hole.
+    """
+    is_ccw = _area2(polygon) > 0.0
+    result = GHPolygon._from_vec2_unchecked(polygon).difference(
+        GHPolygon._from_vec2_unchecked(hole)
+    )
+    if result:
+        # Preserve the orientation of the polygon, because it can be a hole.
+        for part in result:
+            if (_area2(part) > 0.0) != is_ccw:
+                part.reverse()
+        return result
+    # The Greiner-Hormann algorithm found no boundary crossings.
+    if _contains_polygon(hole, polygon):
+        return []
+    if not _contains_polygon(polygon, hole):
+        return [polygon]
+    # The hole must have the opposite orientation of the polygon.
+    if (_area2(hole) > 0.0) == is_ccw:
+        hole = hole[::-1]
+    return [_connect_polygons(hole, polygon)]
+
+
+def _contains_polygon(outer: list[Vec2], inner: list[Vec2]) -> bool:
+    """Return ``True`` if `outer` contains `inner`. The boundaries must not cross."""
+    polygon = GHPolygon._from_vec2_unchecked(outer)
+    # If `inner` fills a notch of `outer`, all vertices of `inner` are located on the
+    # boundary of `outer`, but the midpoint of an edge is outside.
+    midpoints = [a.lerp(b) for a, b in zip(inner, inner[1:] + inner[:1])]
+    return all(is_inside_polygon(v, polygon) for v in inner + midpoints)
 
 
 def make_inverted_clipping_polygon(
@@ -1538,13 +1611,15 @@ def make_inverted_clipping_polygon(
     _validate_inner_bounds(inner, extmin, extmax, tolerance)
     outer_rect = list(outer_bounds.rect_vertices())  # counter-clockwise
     outer_rect.reverse()  # clockwise
-    ci, co = find_closest_vertices(inner, outer_rect)
-    result = inner[ci:]
-    result.extend(inner[: ci + 1])
-    result.extend(outer_rect[co:])
-    result.extend(outer_rect[: co + 1])
+    result = _connect_polygons(inner, outer_rect)
     result.append(result[0])
     return result
+
+
+def _connect_polygons(inner: list[Vec2], outer: list[Vec2]) -> list[Vec2]:
+    """Connect two polygons with opposite orientation at their closest vertices."""
+    ci, co = find_closest_vertices(inner, outer)
+    return inner[ci:] + inner[: ci + 1] + outer[co:] + outer[: co + 1]
 
 
 def find_closest_vertices(
