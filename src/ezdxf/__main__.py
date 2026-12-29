@@ -95,7 +95,7 @@ def main():
         config = Path(args.config)
         if config.exists():
             options.read_file(args.config)
-            if args.verbose:
+            if args.verbose and config in options.loaded_config_files:
                 print(f'using config file: "{config}"')
         else:
             print(f'config file "{config}" not found')

@@ -186,10 +186,11 @@ class Options:
         configuration. The encoding of the file must be UTF-8.
         """
         try:
-            self._config.read(filename, encoding="utf8")
-        except IOError as e:
-            print(str(e))
-        else:
+            loaded = self._config.read(filename, encoding="utf8")
+        except UnicodeDecodeError:
+            print(f'Cannot read "{filename}": the file must use UTF-8 encoding.')
+            return
+        if loaded:
             self._loaded_paths.append(Path(filename))
             self.update_cached_options()
 
