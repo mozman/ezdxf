@@ -312,6 +312,9 @@ class Leader(DXFGraphic, OverrideMixin):
         self.dxf.horizontal_direction = m.transform_direction(
             self.dxf.horizontal_direction
         )
+        for name in ("leader_offset_block_ref", "leader_offset_annotation_placement"):
+            if self.dxf.hasattr(name):
+                self.dxf.set(name, m.transform_direction(self.dxf.get(name)))
         self.post_transform(m)
         return self
 

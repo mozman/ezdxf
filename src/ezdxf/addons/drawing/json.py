@@ -492,18 +492,10 @@ class GeoJSONBackend(_JSONBackend):
     def draw_filled_paths(
         self, paths: Iterable[BkPath2d], properties: BackendProperties
     ) -> None:
-        paths = list(paths)
-        if len(paths) == 0:
-            return
-
-        polygons: list[GeoJsonPolygon] = []
-        for path in paths:
-            if len(path):
-                polygons.extend(
-                    geojson_polygons(
-                        path, max_sagitta=self.max_sagitta, tf=self._transform_function
-                    )
-                )
+        # A HATCH can pass its exterior and holes as separate paths.
+        polygons = geojson_polygons(
+            paths, max_sagitta=self.max_sagitta, tf=self._transform_function
+        )
         if polygons:
             self.add_entity(geojson_object("MultiPolygon", polygons), properties)
 
@@ -555,37 +547,30 @@ def geojson_ring(
 
 
 def geojson_polygons(
-    path: BkPath2d, max_sagitta: float, tf: TransformFunc
+    path: BkPath2d | Iterable[BkPath2d], max_sagitta: float, tf: TransformFunc
 ) -> list[GeoJsonPolygon]:
     """Returns a list of polygons, where each polygon is a list of an exterior path and
     optional holes e.g. [[ext0, hole0, hole1], [ext1], [ext2, hole0], ...].
 
     """
-    sub_paths: list[BkPath2d] = path.sub_paths()
+    sub_paths = path.sub_paths() if isinstance(path, BkPath2d) else single_paths(path)
     if len(sub_paths) == 0:
         return []
     if len(sub_paths) == 1:
         return [[geojson_ring(sub_paths[0], False, max_sagitta, tf)]]
 
-    polygons = nesting.make_polygon_structure(sub_paths)
     geojson_polygons: list[GeoJsonPolygon] = []
-    for polygon in polygons:
-        geojson_polygon: GeoJsonPolygon = [
-            geojson_ring(polygon[0], False, max_sagitta, tf)
-        ]  # exterior ring
-        if len(polygon) > 1:
-            # GeoJSON has no support for nested hole structures, so the sub polygons of
-            # holes (hole[1]) are ignored yet!
-            holes = polygon[1]
-            if isinstance(holes, BkPath2d):  # single hole
-                geojson_polygon.append(geojson_ring(holes, True, max_sagitta, tf))
-                continue
-            if isinstance(holes, (tuple, list)):  # multiple holes
-                for hole in holes:
-                    if isinstance(hole, (tuple, list)):  # nested polygon
-                        # TODO: add sub polygons of holes as separated polygons
-                        hole = hole[0]  # exterior path
-                    geojson_polygon.append(geojson_ring(hole, True, max_sagitta, tf))
 
-        geojson_polygons.append(geojson_polygon)
+    def add_polygon(polygon: Sequence[Any]) -> None:
+        exterior, *holes = polygon
+        rings = [geojson_ring(exterior, False, max_sagitta, tf)]
+        geojson_polygons.append(rings)
+        for hole in holes:
+            rings.append(geojson_ring(hole[0], True, max_sagitta, tf))
+            # Each island in a hole starts a new polygon.
+            for island in hole[1:]:
+                add_polygon(island)
+
+    for polygon in nesting.make_polygon_structure(sub_paths):
+        add_polygon(polygon)
     return geojson_polygons
