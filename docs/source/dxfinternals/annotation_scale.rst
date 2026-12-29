@@ -36,34 +36,8 @@ In the inspected context objects, the first group code 340 in the
 SCALE object. The relationship graph below uses the handles from the AutoCAD
 2023 drawing in issue #840:
 
-.. code-block:: none
-
-    ENTITIES section                         OBJECTS section
-    ================                         ===============
-    MULTILEADER (#234)
-      +-- {ACAD_XDICTIONARY (360) ---------> DICTIONARY (#243, hard_owned=1)
-      |                                        `-- "AcDbContextDataManager" (360)
-      |                                              `--> DICTIONARY (#244)
-      |                                                     `-- "ACDB_ANNOTATIONSCALES" (350)
-      |                                                           `--> DICTIONARY (#245)
-      |                                                                  `-- "*A1" (350)
-      |                                                                        `--> ACDB_MLEADEROBJECTCONTEXTDATA_CLASS (#279)
-      |                                                                               +-- AcDbObjectContextData
-      |                                                                               `-- AcDbAnnotScaleObjectContextData
-      |                                                                                     +-- 340 --> SCALE (#B7)
-      |                                                                                     `-- context payload (304 "TEST")
-      +-- AcDbEntity (proxy graphic)
-      `-- AcDbMLeader
-            +-- CONTEXT_DATA{ ... 304 "TEST" ... }
-            `-- 293: 1 (is_annotative)
-
-                                             Root DICTIONARY (#C)
-                                               +-- "ACAD_SCALELIST" (350) ---------> DICTIONARY (#B6)
-                                               |                                       +-- "A0" (350) --> SCALE (#B7)  "1:1"
-                                               |                                       +-- "A1" (350) --> SCALE (#124) "1:2"
-                                               |                                       `-- ...
-                                               `-- "AcDbVariableDictionary" (350) -> DICTIONARY (#66)
-                                                                                       `-- "CANNOSCALE" (350) -> DICTIONARYVAR (#F0) "1:1"
+.. image:: gfx/annotation_objects.svg
+    :align: center
 
 The following three identifiers have different purposes:
 

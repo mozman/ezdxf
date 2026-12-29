@@ -1,0 +1,231 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1340" height="790" viewBox="0 0 1340 790">
+  <defs>
+    <style>
+      .title {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        font-size: 20px;
+        font-weight: 700;
+        fill: #0f172a;
+      }
+      .subtitle {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        font-size: 11.5px;
+        fill: #64748b;
+      }
+      .section-label {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+      }
+      .mono {
+        font-family: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
+        font-size: 13px;
+        fill: #1e293b;
+      }
+      .legend-heading {
+        font-family: 'Segoe UI', Arial, sans-serif;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 1px;
+        fill: #64748b;
+      }
+      .legend-text {
+        font-family: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', monospace;
+        font-size: 12px;
+        fill: #475569;
+      }
+      .node-entity {
+        fill: #eff6ff;
+        stroke: #3b82f6;
+        stroke-width: 1.5;
+      }
+      .node-entity-text {
+        fill: #1e3a8a;
+        font-weight: 600;
+      }
+      .node-dict {
+        fill: #fefce8;
+        stroke: #ca8a04;
+        stroke-width: 1.5;
+      }
+      .node-dict-text {
+        fill: #78350f;
+        font-weight: 600;
+      }
+      .node-scale {
+        fill: #ecfdf5;
+        stroke: #10b981;
+        stroke-width: 1.5;
+      }
+      .node-scale-text {
+        fill: #065f46;
+        font-weight: 600;
+      }
+      .node-context {
+        fill: #faf5ff;
+        stroke: #a855f7;
+        stroke-width: 1.5;
+      }
+      .node-context-text {
+        fill: #581c87;
+        font-weight: 600;
+      }
+      .branch {
+        fill: none;
+        stroke: #94a3b8;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .arrow {
+        fill: none;
+        stroke: #64748b;
+        stroke-width: 1.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        marker-end: url(#arrowhead);
+      }
+    </style>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0,1 L9,5 L0,9 Z" fill="#64748b"/>
+    </marker>
+  </defs>
+
+  <rect width="1340" height="790" fill="#ffffff"/>
+
+  <!-- Title -->
+  <text class="title" x="24" y="30">Annotation Scale Object Graph</text>
+  <text class="subtitle" x="24" y="49">AutoCAD 2023 sample from ezdxf issue #840 &#8203;&#8212;&#8203; handles shown in parentheses</text>
+
+  <!-- Section headers -->
+  <text class="section-label" x="24" y="76" fill="#1d4ed8">ENTITIES SECTION</text>
+  <line x1="24" y1="83" x2="171" y2="83" stroke="#1d4ed8" stroke-width="2"/>
+  <text class="section-label" x="465" y="76" fill="#0f766e">OBJECTS SECTION</text>
+  <line x1="465" y1="83" x2="610" y2="83" stroke="#0f766e" stroke-width="2"/>
+
+  <!-- ==================== ENTITIES tree ==================== -->
+  <path class="branch" d="M40,120 V500"/>
+  <path class="branch" d="M40,140 H56"/>
+  <path class="branch" d="M40,470 H56"/>
+  <path class="branch" d="M40,500 H56"/>
+  <path class="branch" d="M76,506 V560"/>
+  <path class="branch" d="M76,530 H92"/>
+  <path class="branch" d="M76,560 H92"/>
+
+  <rect class="node-entity" x="24" y="96" width="172" height="24" rx="5"/>
+  <text class="mono node-entity-text" x="36" y="112.5">MULTILEADER (#234)</text>
+
+  <text class="mono" x="60" y="144.5">{ACAD_XDICTIONARY (360)</text>
+  <path class="arrow" d="M256,140 H458"/>
+
+  <text class="mono" x="60" y="474.5">AcDbEntity (proxy graphic)</text>
+
+  <text class="mono" x="60" y="504.5">AcDbMLeader</text>
+  <text class="mono" x="96" y="534.5">CONTEXT_DATA{ ... 304 &quot;TEST&quot; ... }</text>
+  <text class="mono" x="96" y="564.5">293: 1 (is_annotative)</text>
+
+  <!-- ==================== Context data chain ==================== -->
+  <rect class="node-dict" x="465" y="128" width="266" height="24" rx="5"/>
+  <text class="mono node-dict-text" x="477" y="144.5">DICTIONARY (#243, hard_owned=1)</text>
+
+  <path class="branch" d="M485,152 V170 H501"/>
+  <text class="mono" x="505" y="174.5">&quot;AcDbContextDataManager&quot; (360)</text>
+  <path class="arrow" d="M505,184 V200 H553"/>
+
+  <rect class="node-dict" x="560" y="188" width="164" height="24" rx="5"/>
+  <text class="mono node-dict-text" x="572" y="204.5">DICTIONARY (#244)</text>
+
+  <path class="branch" d="M585,212 V230 H601"/>
+  <text class="mono" x="605" y="234.5">&quot;ACDB_ANNOTATIONSCALES&quot; (350)</text>
+  <path class="arrow" d="M605,244 V260 H643"/>
+
+  <rect class="node-dict" x="650" y="248" width="164" height="24" rx="5"/>
+  <text class="mono node-dict-text" x="662" y="264.5">DICTIONARY (#245)</text>
+
+  <path class="branch" d="M675,272 V290 H681"/>
+  <text class="mono" x="685" y="294.5">&quot;*A1&quot; (350)</text>
+  <path class="arrow" d="M685,304 V320 H733"/>
+
+  <rect class="node-context" x="740" y="308" width="367" height="24" rx="5"/>
+  <text class="mono node-context-text" x="752" y="324.5">ACDB_MLEADEROBJECTCONTEXTDATA_CLASS (#279)</text>
+
+  <path class="branch" d="M760,332 V384"/>
+  <path class="branch" d="M760,356 H776"/>
+  <path class="branch" d="M760,384 H776"/>
+  <text class="mono" x="780" y="360.5">AcDbObjectContextData</text>
+  <text class="mono" x="780" y="388.5">AcDbAnnotScaleObjectContextData</text>
+
+  <path class="branch" d="M790,398 V440"/>
+  <path class="branch" d="M790,412 H806"/>
+  <path class="branch" d="M790,440 H806"/>
+  <text class="mono" x="810" y="416.5">340</text>
+  <path class="arrow" d="M838,412 H908"/>
+
+  <rect class="node-scale" x="915" y="400" width="110" height="24" rx="5"/>
+  <text class="mono node-scale-text" x="927" y="416.5">SCALE (#B7)</text>
+
+  <text class="mono" x="810" y="444.5">context payload (304 &quot;TEST&quot;)</text>
+
+  <!-- ==================== Root DICTIONARY tree ==================== -->
+  <rect class="node-dict" x="470" y="578" width="164" height="24" rx="5"/>
+  <text class="mono node-dict-text" x="482" y="594.5">Root DICTIONARY (#C)</text>
+
+  <path class="branch" d="M486,602 V726"/>
+  <path class="branch" d="M486,618 H502"/>
+  <path class="branch" d="M486,726 H502"/>
+
+  <text class="mono" x="506" y="622.5">&quot;ACAD_SCALELIST&quot; (350)</text>
+  <path class="arrow" d="M701,618 H788"/>
+
+  <rect class="node-dict" x="795" y="606" width="164" height="24" rx="5"/>
+  <text class="mono node-dict-text" x="807" y="622.5">DICTIONARY (#B6)</text>
+
+  <path class="branch" d="M815,630 V698"/>
+  <path class="branch" d="M815,646 H831"/>
+  <path class="branch" d="M815,672 H831"/>
+  <path class="branch" d="M815,698 H831"/>
+
+  <text class="mono" x="835" y="650.5">&quot;A0&quot; (350)</text>
+  <path class="arrow" d="M919,646 H968"/>
+  <rect class="node-scale" x="975" y="634" width="110" height="24" rx="5"/>
+  <text class="mono node-scale-text" x="987" y="650.5">SCALE (#B7)</text>
+  <text class="mono" x="1093" y="650.5">&quot;1:1&quot;</text>
+
+  <text class="mono" x="835" y="676.5">&quot;A1&quot; (350)</text>
+  <path class="arrow" d="M919,672 H968"/>
+  <rect class="node-scale" x="975" y="660" width="118" height="24" rx="5"/>
+  <text class="mono node-scale-text" x="987" y="676.5">SCALE (#124)</text>
+  <text class="mono" x="1101" y="676.5">&quot;1:2&quot;</text>
+
+  <text class="mono" x="835" y="702.5">...</text>
+
+  <text class="mono" x="506" y="730.5">&quot;AcDbVariableDictionary&quot; (350)</text>
+  <path class="arrow" d="M744,726 H788"/>
+
+  <rect class="node-dict" x="795" y="714" width="164" height="24" rx="5"/>
+  <text class="mono node-dict-text" x="807" y="730.5">DICTIONARY (#66)</text>
+
+  <path class="branch" d="M815,738 V754"/>
+  <path class="branch" d="M815,754 H831"/>
+
+  <text class="mono" x="835" y="758.5">&quot;CANNOSCALE&quot; (350)</text>
+  <path class="arrow" d="M1006,754 H1073"/>
+
+  <rect class="node-scale" x="1080" y="742" width="180" height="24" rx="5"/>
+  <text class="mono node-scale-text" x="1092" y="758.5">DICTIONARYVAR (#F0)</text>
+  <text class="mono" x="1268" y="758.5">&quot;1:1&quot;</text>
+
+  <!-- ==================== Legend ==================== -->
+  <text class="legend-heading" x="24" y="624">LEGEND</text>
+  <rect class="node-entity" x="24" y="636" width="18" height="14" rx="3"/>
+  <text class="legend-text" x="52" y="647.5">Entity or object (MULTILEADER (#234))</text>
+  <rect class="node-dict" x="24" y="660" width="18" height="14" rx="3"/>
+  <text class="legend-text" x="52" y="671.5">DICTIONARY object</text>
+  <rect class="node-scale" x="24" y="684" width="18" height="14" rx="3"/>
+  <text class="legend-text" x="52" y="695.5">SCALE / DICTIONARYVAR object</text>
+  <rect class="node-context" x="24" y="708" width="18" height="14" rx="3"/>
+  <text class="legend-text" x="52" y="719.5">Annotation scale context data class</text>
+</svg>
