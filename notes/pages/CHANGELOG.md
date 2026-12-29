@@ -13,23 +13,15 @@
 	- NEW: Support RTL and bidirectional word placement in `MTextExplode` and horizontal MTEXT layout (UAX #9 with Unicode 16.0.0 bracket/mirroring tables)
 		- {{issue 1259}}
 		- {{pr 1569}}
-		- Uses an LTR paragraph base and treats ASCII digits as LTR for MTEXT layout. Tabs retain segment boundaries without a tab stop.
-		- Activates for paragraphs with strong RTL letters or explicit RTL directives (paragraphs with only LRM/RLM/ALM marks or AN digits stay on the unchanged LTR path for backward compatibility).
-		- Strips explicit bidi controls in activated paragraphs, reverses/mirrors standalone odd-level neutral runs, and splits words at bidi level transitions.
-		- Note: the `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
-	- CHANGE: `ezdxf.math.offset_vertices_2d()` validates vertices and offset, skips exact duplicate vertices, and rejects inputs with fewer than two distinct vertices
-	- CHANGE: `Plane(normal, distance)` normalizes non-unit normal vectors and keeps `distance` unchanged
-	- CHANGE: `Plane.is_coplanar_plane()` returns `False` for parallel planes with different distances from the origin
-	- CHANGE: `OCS` and `UCS` validate inputs and reject degenerate vectors with `ValueError`
+		- The `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
 	- CHANGE: `UCS.copy()` preserves transformations applied by `UCS.transform()`
 	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
-	- REMOVE: The following modules are being removed from the library; they are not used by the library and have no connection to DXF. If you still need them, you can restore them from the Git history:
+	- REMOVE: The following modules are being removed from the library; they are not used by the library or have no connection to DXF. If you still need them, you can restore them from the Git history:
 		- `ezdxf.math.clustering`
 		- `ezdxf.math.cspline`
 		- `ezdxf.math.bezier`
 		- `ezdxf.addons.binpacking`
 		- `ezdxf.addons.genetic_algorithm`
-	- BUGFIX: `ezdxf.math.offset_vertices_2d()` keeps closed shapes and U-turns correct far from the origin
 	- BUGFIX: Fix orientation of `UCS.from_y_axis_and_point_in_yz()`
 	- BUGFIX: Fix JSON export of string values with a backslash or double quote
 		- {{pr 1433}}
