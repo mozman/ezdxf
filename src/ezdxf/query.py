@@ -176,6 +176,7 @@ class EntityQuery(abc.Sequence):
             e for e in self.entities if e.dxf.is_supported(attribute)
         )
         query.selected_dxf_attribute = attribute
+        query.ignore_case = self.ignore_case
         return query
 
     def _set_dxf_attribute_for_all(self, key, value):
@@ -321,12 +322,12 @@ class EntityQuery(abc.Sequence):
 
     def _regex_match(self, pattern: str, func) -> EntityQuery:
         ignore_case = self.ignore_case
+        regex = re.compile(pattern, flags=re.IGNORECASE if ignore_case else 0)
         self.ignore_case = False  # deactivate string manipulation
-        re_flags = re.IGNORECASE if ignore_case else 0
-
-        result = self._select_by_operator(re.compile(pattern, flags=re_flags), func)
-        self.ignore_case = ignore_case  # restore state
-        return result
+        try:
+            return self._select_by_operator(regex, func)
+        finally:
+            self.ignore_case = ignore_case  # restore state
 
     @property
     def first(self):
