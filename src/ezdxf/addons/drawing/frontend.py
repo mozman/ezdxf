@@ -1001,7 +1001,14 @@ class Frontend(UniversalFrontend):
 
 def is_spatial_text(extrusion: Vec3) -> bool:
     # note: the magnitude of the extrusion vector has no effect on text scale
-    return not math.isclose(extrusion.x, 0) or not math.isclose(extrusion.y, 0)
+    # DXF files can contain extrusion vectors with small rounding errors, e.g.
+    # (-2e-10, 1e-12, 1). math.isclose() requires an absolute tolerance to compare
+    # a value with 0.
+    abs_tol = 1e-6 * abs(extrusion.z)
+    return not (
+        math.isclose(extrusion.x, 0, abs_tol=abs_tol)
+        and math.isclose(extrusion.y, 0, abs_tol=abs_tol)
+    )
 
 
 def closed_loops(

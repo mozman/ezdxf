@@ -380,6 +380,21 @@ def test_ignore_3d_text(msp, basic):
     assert len(result) == 0
 
 
+@pytest.mark.parametrize("z", [1, -1])
+@pytest.mark.parametrize("add_text", [Modelspace.add_text, Modelspace.add_mtext])
+def test_draw_text_with_rounding_error_in_extrusion(msp, basic, add_text, z):
+    extrusion = (-2.0359e-10, 4.1967e-7, z)
+    add_text(msp, "test", dxfattribs={"style": "DEJAVU", "extrusion": extrusion})
+    basic.draw_entities(msp)
+    assert len(get_result(basic)) == 4
+
+
+def test_ignore_slightly_tilted_3d_text(msp, basic):
+    msp.add_text("test", dxfattribs={"extrusion": (0, 1e-3, 1)})
+    basic.draw_entities(msp)
+    assert len(get_result(basic)) == 0
+
+
 def test_mtext(msp, basic):
     # since v1.0.4 the frontend does the text rendering and passes only filled
     # polygons to the backend
