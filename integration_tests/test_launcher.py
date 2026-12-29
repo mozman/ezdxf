@@ -36,5 +36,17 @@ def test_audit_file_not_found():
     assert result.stderr.rstrip(CRLF) == b"File(s) 'nofile.dxf' not found."
 
 
+@pytest.mark.parametrize("encoding, loaded", [("utf8", True), ("cp1252", False)])
+def test_config_file(tmp_path, encoding, loaded):
+    path = tmp_path / "custom.ini"
+    path.write_bytes("# Müller\n".encode(encoding))
+    result = subprocess.run(
+        ["ezdxf", "-v", "--config", str(path), "-V"], capture_output=True
+    )
+    assert result.returncode == 0
+    assert (b"using config file" in result.stdout) is loaded
+    assert (b"Cannot read" in result.stdout) is not loaded
+
+
 if __name__ == "__main__":
     pytest.main([__file__])
