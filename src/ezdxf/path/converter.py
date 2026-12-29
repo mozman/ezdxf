@@ -59,6 +59,7 @@ from ezdxf.entities import (
     SplineEdge,
 )
 from ezdxf.entities.polygon import DXFPolygon
+from ezdxf.entities.polyline import DXFVertex
 from .path import Path
 from .commands import Command
 from . import tools
@@ -131,20 +132,21 @@ def _from_polyline(polyline: Polyline, **kwargs) -> Path:
         raise TypeError("Unsupported DXF type PolyMesh or PolyFaceMesh")
 
     path = Path()
-    if len(polyline.vertices) == 0:
+    vertices = _get_curve_vertices(polyline)
+    if len(vertices) == 0:
         return path
 
     if polyline.is_3d_polyline:
-        return from_vertices(polyline.points(), polyline.is_closed)
+        return from_vertices((v.dxf.location for v in vertices), polyline.is_closed)
 
-    points = [vertex.format("xyb") for vertex in polyline.vertices]
+    points = [vertex.format("xyb") for vertex in vertices]
     ocs = polyline.ocs()
     if polyline.dxf.hasattr("elevation"):
         elevation = Vec3(polyline.dxf.elevation).z
     else:
         # the elevation attribute is mandatory, but if it's missing
         # take the elevation value of the first vertex.
-        elevation = Vec3(polyline.vertices[0].dxf.location).z
+        elevation = Vec3(vertices[0].dxf.location).z
     tools.add_2d_polyline(
         path,
         points,
@@ -154,6 +156,19 @@ def _from_polyline(polyline: Polyline, **kwargs) -> Path:
         segments=kwargs.get("segments", 1),
     )
     return path
+
+
+def _get_curve_vertices(polyline: Polyline) -> list[DXFVertex]:
+    # DXF R12 and older files store a spline as a spline-fit POLYLINE. This POLYLINE
+    # contains the vertices of the curve and the control points of the spline frame.
+    # The control points are not part of the curve.
+    if not polyline.dxf.flags & const.POLYLINE_SPLINE_FIT_VERTICES_ADDED:
+        return polyline.vertices
+    return [
+        v
+        for v in polyline.vertices
+        if not v.dxf.flags & const.VTX_SPLINE_FRAME_CONTROL_POINT
+    ]
 
 
 @make_path.register(Helix)

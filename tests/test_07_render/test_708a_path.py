@@ -578,6 +578,21 @@ def test_3d_polyline():
     assert len(path) == 2
 
 
+@pytest.mark.parametrize("flags", [0, 8])  # 2D and 3D polyline
+def test_polyline_ignores_spline_frame_control_points(flags):
+    from ezdxf.entities import Polyline
+
+    pline = Polyline.new(
+        dxfattribs={"flags": flags | Polyline.SPLINE_FIT_VERTICES_ADDED}
+    )
+    # vertex flags: 8 = curve vertex, 16 = spline frame control point
+    pline.append_vertices([(0, 0), (2, 1), (4, 0)], dxfattribs={"flags": 8})
+    pline.append_vertices([(0, 0), (2, 2), (4, 0)], dxfattribs={"flags": 16})
+
+    path = make_path(pline)
+    assert list(path.control_vertices()) == Vec3.list([(0, 0), (2, 1), (4, 0)])
+
+
 POLYLINE_POINTS = [
     # x, y, b
     (0, 0, 0),
