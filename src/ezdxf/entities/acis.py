@@ -341,6 +341,8 @@ class Solid3d(Body):
 
 def load_matrix(subclass: Tags, code: int) -> Matrix44:
     values = [tag.value for tag in subclass.find_all(code)]
+    if len(values) == 0:  # the default is the identity matrix
+        return Matrix44()
     if len(values) != 16:
         raise const.DXFStructureError("Invalid transformation matrix.")
     return Matrix44(values)
