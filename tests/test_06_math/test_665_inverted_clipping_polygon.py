@@ -3,7 +3,13 @@
 from __future__ import annotations
 import pytest
 
-from ezdxf.math import Vec2, BoundingBox2d, area, is_point_in_polygon_2d
+from ezdxf.math import (
+    BoundingBox2d,
+    Vec2,
+    area,
+    has_clockwise_orientation,
+    is_point_in_polygon_2d,
+)
 from ezdxf.math.clipping import InvertedClippingPolygon2d as ICP
 from ezdxf.math.clipping import (
     find_closest_vertices,
@@ -314,6 +320,114 @@ def test_clip_polygon_that_covers_the_outer_bounds(size):
     assert abs(area(clipped)) == pytest.approx(81 - 4)
     assert is_point_in_polygon_2d(Vec2(7, 7), clipped) == -1
     assert is_point_in_polygon_2d(Vec2(3, 3), clipped) == 1
+
+
+def rect(x0, y0, x1, y1):
+    return BoundingBox2d([(x0, y0), (x1, y1)]).rect_vertices()
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["ccw", "cw"])
+@pytest.mark.parametrize(
+    "hole",
+    [(5, 5, 7, 7), (5, 5, 7, 6), (3, 2, 8, 6)],
+    ids=["corner on connection line", "crosses connection line", "shares edges"],
+)
+def test_clip_polygon_that_contains_the_hole(hole, reverse):
+    clipper = ICP(rect(*hole), BoundingBox2d([(0, 0), (9, 9)]))
+    polygon = list(rect(2, 2, 8, 8))
+    if reverse:
+        polygon.reverse()
+
+    result = clipper.clip_polygon(polygon)
+    assert len(result) == 1
+    clipped = result[0]
+    assert area(clipped) == pytest.approx(36 - area(rect(*hole)))
+    assert is_point_in_polygon_2d(Vec2(6, 5.5), clipped) == -1
+    assert is_point_in_polygon_2d(Vec2(2.5, 7.5), clipped) == 1
+    assert has_clockwise_orientation(clipped) is reverse
+
+
+@pytest.mark.parametrize(
+    "polygon",
+    [rect(5, 5, 7, 7), rect(10, 1, 12, 3), rect(9, 1, 12, 3), []],
+    ids=[
+        "equal to the hole",
+        "outside of the outer bounds",
+        "touches the outer bounds",
+        "empty",
+    ],
+)
+def test_clip_polygon_without_a_visible_part(polygon):
+    clipper = ICP(rect(5, 5, 7, 7), BoundingBox2d([(0, 0), (9, 9)]))
+    assert len(clipper.clip_polygon(polygon)) == 0
+
+
+def closed(vertices, offset):
+    return [*vertices, vertices[0] + Vec2(offset, 0)]
+
+
+@pytest.mark.parametrize("offset", [0, 1e-12], ids=["exact", "within tolerance"])
+@pytest.mark.parametrize(
+    "close_hole, close_polygon",
+    [(True, False), (False, True), (True, True)],
+    ids=["closed hole", "closed polygon", "both closed"],
+)
+@pytest.mark.parametrize(
+    "polygon, expected_area",
+    [(rect(2, 2, 8, 8), 32), (rect(5, 2, 8, 8), 14), (rect(2, 4, 6, 6), 7)],
+    ids=["contains the hole", "contains the hole, shares an edge", "overlaps the hole"],
+)
+def test_clip_polygon_with_closed_input(
+    polygon, expected_area, close_hole, close_polygon, offset
+):
+    hole = rect(5, 5, 7, 7)
+    if close_hole:
+        hole = closed(hole, offset)
+    if close_polygon:
+        polygon = closed(polygon, offset)
+    result = ICP(hole, BoundingBox2d([(0, 0), (9, 9)])).clip_polygon(polygon)
+    assert len(result) == 1
+    assert area(result[0]) == pytest.approx(expected_area)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="The Greiner-Hormann algorithm does not support shared edges.",
+)
+def test_clip_polygon_that_overlaps_the_hole_and_shares_an_edge_line():
+    clipper = ICP(rect(5, 5, 7, 7), BoundingBox2d([(0, 0), (9, 9)]))
+    result = clipper.clip_polygon(rect(4, 5, 6, 6))
+    # the right half of the polygon is inside the hole
+    assert sum(area(p) for p in result) == pytest.approx(1)
+
+
+def test_hole_fills_a_notch_of_the_polygon():
+    clipper = ICP(rect(3, 4, 6, 8), BoundingBox2d([(0, 0), (9, 9)]))
+    polygon = Vec2.list(
+        [(2, 2), (8, 2), (8, 8), (6, 8), (6, 4), (3, 4), (3, 8), (2, 8)]
+    )
+    result = clipper.clip_polygon(polygon)
+    assert len(result) == 1
+    assert area(result[0]) == pytest.approx(area(polygon))
+
+
+@pytest.mark.parametrize("reverse", [False, True], ids=["ccw", "cw"])
+def test_clipped_parts_keep_the_orientation_of_the_polygon(reverse):
+    clipper = ICP(rect(4, 1, 6, 8), BoundingBox2d([(0, 0), (9, 9)]))
+    polygon = list(rect(2, 3, 8, 5))
+    if reverse:
+        polygon.reverse()
+    result = clipper.clip_polygon(polygon)
+    assert len(result) == 2
+    assert all(has_clockwise_orientation(p) is reverse for p in result)
+
+
+def test_polygon_and_hole_reach_the_same_side_of_the_outer_bounds():
+    # The polygon crosses the right side of the bounds and the hole touches this side.
+    clipper = ICP(rect(7, 1, 9, 5), BoundingBox2d([(0, 0), (9, 9)]))
+    result = clipper.clip_polygon(rect(3, 3, 12, 7))
+    assert len(result) == 1
+    assert area(result[0]) == pytest.approx(24 - 4)
 
 
 if __name__ == "__main__":
