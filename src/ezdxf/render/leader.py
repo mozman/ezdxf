@@ -79,7 +79,7 @@ def virtual_entities(leader: Leader) -> Iterator[DXFGraphic]:
         start_tangent = vertices[1] - vertices[0]
         end_tangent = vertices[-1] - vertices[-2]
         bspline = fit_points_to_cad_cv(vertices, tangents=[start_tangent, end_tangent])
-        spline = cast("Spline", factory.new("SPLINE", doc=doc))
+        spline = cast("Spline", factory.new("SPLINE", dxfattribs=dxfattribs, doc=doc))
         spline.apply_construction_tool(bspline)
         yield spline
     else:

@@ -163,6 +163,23 @@ def test_supports_virtual_entities_protocol():
     assert len(query_virtual_entities(leader)) == 2
 
 
+def test_virtual_spline_uses_leader_properties_and_dimstyle_overrides():
+    msp = ezdxf.new().modelspace()
+    leader = msp.add_leader(
+        VERTICES,
+        dxfattribs={"path_type": 1, "has_arrowhead": 0, "layer": "NOTES", "color": 1},
+        override={"dimclrd": 3, "dimltype": "Continuous", "dimlwd": 50},
+    )
+
+    (spline,) = leader.virtual_entities()
+
+    assert spline.dxftype() == "SPLINE"
+    assert spline.dxf.layer == "NOTES"
+    assert spline.dxf.color == 3
+    assert spline.dxf.linetype == "Continuous"
+    assert spline.dxf.lineweight == 50
+
+
 def test_virtual_sub_entities_source_tracking():
     leader = Leader.new()
     leader.vertices = VERTICES
