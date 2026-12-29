@@ -7,3 +7,6 @@
 	- It is not designed to create blindly executed Python code.
 - [[ezdxf.addons.drawing]] & [[ezdxf.fonts.ttfonts]]
 	- The `drawing` add-on  still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
+- `Arc.apply_construction_tool()`
+	- Rethink the coordinate system contract: keep the OCS plane and elevation, or treat the 2D construction tool as WCS xy-plane data. The current behavior keeps the OCS extrusion vector and elevation.
+	- Clarify the OCS coordinate system in the docstrings for `construction_tool()` and `apply_construction_tool()`.
