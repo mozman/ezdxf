@@ -637,13 +637,9 @@ def text_wrap(
     tokens = [t for line in manual_lines for t in re.split(r"(\s+)", line) if t]
     lines: list[str] = []
     current_line: str = ""
-    line_just_wrapped = False
 
     for t in tokens:
         on_first_line = not lines
-        if t == "\n" and line_just_wrapped:
-            continue
-        line_just_wrapped = False
         if t == "\n":
             lines.append(current_line.rstrip())
             current_line = ""
@@ -657,7 +653,6 @@ def text_wrap(
                 else:
                     lines.append(current_line.rstrip())
                     current_line = t
-                    line_just_wrapped = True
             else:
                 current_line += t
 

@@ -412,6 +412,14 @@ def test_text_wrapping():
     assert text_wrap("  abc def", 6, get_text_width) == ["  abc", "def"]
 
 
+def test_manual_line_break_after_word_wrap():
+    assert text_wrap("A BB\nC", 3, len) == ["A", "BB", "C"]
+
+
+def test_empty_line_after_word_wrap():
+    assert text_wrap("A BB\n\nC", 3, len) == ["A", "BB", "", "C"]
+
+
 class TestIsTextVerticalStacked:
     """The vertical stacked text flag is stored in the associated TextStyle
     table entry and not in the text entity itself.
