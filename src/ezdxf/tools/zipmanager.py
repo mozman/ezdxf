@@ -34,14 +34,13 @@ class ZipReader:
             if dxf_file_name is not None
             else self.get_first_dxf_file_name()
         )
-        self.dxf_file = open_dxf_file()
-
         # Reading with standard encoding 'cp1252' - readline() fails if leading
         # comments contain none ASCII characters.
-        if not is_dxf_stream(cast(TextIO, self)):
-            raise IOError(f"'{self.dxf_file_name}' is not a DXF file.")
-        self.dxf_file = open_dxf_file()  # restart
-        self.get_dxf_info()
+        with open_dxf_file() as self.dxf_file:
+            if not is_dxf_stream(cast(TextIO, self)):
+                raise IOError(f"'{self.dxf_file_name}' is not a DXF file.")
+        with open_dxf_file() as self.dxf_file:
+            self.get_dxf_info()
         self.dxf_file = open_dxf_file()  # restart
 
     def get_first_dxf_file_name(self) -> str:
@@ -71,8 +70,10 @@ class ZipReader:
         return str(next_line, self.encoding, self.errors)
 
     def close(self) -> None:
-        assert self.zip_archive is not None
-        self.zip_archive.close()
+        if self.dxf_file is not None:
+            self.dxf_file.close()
+        if self.zip_archive is not None:
+            self.zip_archive.close()
 
 
 @contextmanager
@@ -82,6 +83,8 @@ def ctxZipReader(
     errors: str = "surrogateescape",
 ) -> Iterator[ZipReader]:
     zip_reader = ZipReader(zipfilename, errors=errors)
-    zip_reader.open(filename)
-    yield zip_reader
-    zip_reader.close()
+    try:
+        zip_reader.open(filename)
+        yield zip_reader
+    finally:
+        zip_reader.close()
