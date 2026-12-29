@@ -1,4 +1,4 @@
-# Copyright (c) 2021-2022, Manfred Moitzi
+# Copyright (c) 2021-2026, Manfred Moitzi
 # License: MIT License
 from typing import Iterable, Sequence
 
@@ -16,17 +16,17 @@ def tag_compiler(tags: Tags) -> Iterable[DXFTag]:
 
     This compiler should never fail and always return printable tags:
 
-        - invalid point coordinates are returned as float("nan")
+        - invalid point coordinates are returned as strings
         - invalid ints are returned as string
         - invalid floats are returned as string
 
     """
 
-    def to_float(v: str) -> float:
+    def float_or_str(v: str) -> float | str:
         try:
             return float(v)
         except ValueError:
-            return float("NaN")
+            return v
 
     count = len(tags)
     index = 0
@@ -36,11 +36,11 @@ def tag_compiler(tags: Tags) -> Iterable[DXFTag]:
             try:
                 y_code, y_value = tags[index + 1]
             except IndexError:  # x-coord as last tag
-                yield DXFTag(code, to_float(value))
+                yield DXFTag(code, float_or_str(value))
                 return
 
             if y_code != code + 10:  # not an y-coord?
-                yield DXFTag(code, to_float(value))  # x-coord as single tag
+                yield DXFTag(code, float_or_str(value))  # x-coord as single tag
                 index += 1
                 continue
 
@@ -51,12 +51,16 @@ def tag_compiler(tags: Tags) -> Iterable[DXFTag]:
                 z_value = 0
             point: Sequence[float]
             if z_code == code + 20:  # is a z-coord?
-                point = (to_float(value), to_float(y_value), to_float(z_value))
+                point = (value, y_value, z_value)
                 index += 3
             else:  # a valid 2d point(x, y)
-                point = (to_float(value), to_float(y_value))
+                point = (value, y_value)
                 index += 2
-            yield DXFVertex(code, point)
+            try:
+                yield DXFVertex(code, point)
+            except ValueError:
+                for i, v in enumerate(point):
+                    yield DXFTag(code + 10 * i, str(v))
         else:  # a single tag
             try:
                 if code == 0:

@@ -148,6 +148,51 @@ def test_ext_coord_error_tag():
         list(external_tag_compiler(TAGS_WITH_COORD_ERROR))
 
 
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_ext_tag_compiler_rejects_non_finite_floats(value):
+    with pytest.raises(DXFStructureError):
+        list(external_tag_compiler(f"50\n{value}\n"))
+
+
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
+def test_int_tag_compiler_rejects_non_finite_floats(value):
+    with pytest.raises(ValueError):
+        list(internal_tag_compiler(f"50\n{value}\n"))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "10\nnan\n20\n0\n30\n0\n",
+        "10\n0\n20\ninf\n30\n0\n",
+        "10\n0\n20\n0\n30\n-inf\n",
+        "10\nnan\n20\n0\n0\nEOF\n",
+    ],
+)
+def test_ext_tag_compiler_rejects_non_finite_point_coordinates(text):
+    with pytest.raises(DXFStructureError):
+        list(external_tag_compiler(text))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "10\nnan\n20\n0\n30\n0\n",
+        "10\n0\n20\ninf\n",
+        "10\n0\n20\n0\n30\n-inf\n",
+    ],
+)
+def test_int_tag_compiler_rejects_non_finite_point_coordinates(text):
+    with pytest.raises(ValueError):
+        list(internal_tag_compiler(text))
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_dxf_vertex_rejects_non_finite_coordinates(value):
+    with pytest.raises(ValueError):
+        DXFVertex(10, (0.0, value, 0.0))
+
+
 def test_polyline_with_xdata():
     tags = list(tag_compiler(ascii_tags_loader(StringIO(POLYLINE_WITH_XDATA))))
     assert len(tags) == 49

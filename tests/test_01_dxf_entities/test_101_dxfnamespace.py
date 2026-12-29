@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
+import math
 import pytest
 from copy import deepcopy
 from ezdxf.math import Vec3
@@ -106,6 +107,28 @@ def test_value_types(entity, processor):
     assert attribs.start.x == 1
     assert attribs.start.y == 2
     assert attribs.start.z == 3
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_rejects_non_finite_float_attribute(entity, value):
+    attribs = DXFNamespace(entity=entity)
+    with pytest.raises(ValueError):
+        attribs.thickness = value
+
+
+@pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
+def test_rejects_non_finite_point_attribute(entity, value):
+    attribs = DXFNamespace(entity=entity)
+    with pytest.raises(ValueError):
+        attribs.start = (0.0, value, 0.0)
+
+
+def test_accepts_finite_float_and_point_attributes(entity):
+    attribs = DXFNamespace(entity=entity)
+    attribs.thickness = 1.5
+    attribs.start = (1.0, 2.0, 3.0)
+    assert attribs.thickness == 1.5
+    assert attribs.start == (1.0, 2.0, 3.0)
 
 
 def test_delete_attribs(entity, processor):

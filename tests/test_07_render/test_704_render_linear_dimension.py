@@ -152,7 +152,7 @@ def test_override_all_colors(color):
 
 @pytest.mark.parametrize(
     "oblique_angle",
-    [None, 0, 0.0, 180.0, -180.0, 360.0, 1e-11, math.nan, math.inf, -math.inf],
+    [None, 0, 0.0, 180.0, -180.0, 360.0, 1e-11],
 )
 def test_linear_dim_parallel_oblique_angle_falls_back(oblique_angle):
     doc = ezdxf.new("R2007", setup=True)

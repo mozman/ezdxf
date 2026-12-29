@@ -1,4 +1,4 @@
-# Copyright (c) 2016-2022, Manfred Moitzi
+# Copyright (c) 2016-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import Iterable, TextIO, Iterator, Any, Optional, Sequence
@@ -38,7 +38,7 @@ def internal_tag_compiler(s: str) -> Iterable[DXFTag]:
         lines.pop()
     pos: int = 0
     count: int = len(lines)
-    point: tuple[float, ...]
+    point: tuple[str, ...]
     while pos < count:
         code = int(lines[pos])
         value = lines[pos + 1]
@@ -56,9 +56,9 @@ def internal_tag_compiler(s: str) -> Iterable[DXFTag]:
                 z_code, z = -1, ""
             if z_code == code + 20:  # 3d point
                 pos += 2
-                point = (float(value), float(y), float(z))
+                point = (value, y, z)
             else:  # 2d point
-                point = (float(value), float(y))
+                point = (value, y)
             yield DXFVertex(code, point)  # 2d/3d point
         elif code in BINARY_DATA:
             yield DXFBinaryTag.from_string(code, value)
@@ -304,15 +304,19 @@ def tag_compiler(tags: Iterator[DXFTag]) -> Iterator[DXFTag]:
                 try:
                     # z-axis like (30, 0.0) for base x-code 10
                     if z.code == code + 20:
-                        point = (float(x.value), float(y.value), float(z.value))
+                        point = (
+                            x.value,
+                            y.value,
+                            z.value,
+                        )
                     else:
-                        point = (float(x.value), float(y.value))
+                        point = (x.value, y.value)
                         undo_tag = z
+                    yield DXFVertex(code, point)
                 except ValueError:
                     raise DXFStructureError(
                         f"Invalid floating point values near line: {line}."
                     )
-                yield DXFVertex(code, point)
             elif code in BINARY_DATA:
                 # Maybe pre compiled in low level tagger (binary DXF):
                 if isinstance(x, DXFBinaryTag):

@@ -304,9 +304,6 @@ class TestTransformThicknessAndExtrusionWithoutOCS:
         non_finite[0, 0] = math.inf
         with pytest.raises(ValueError):
             transform_thickness_and_extrusion_without_ocs(line, non_finite)
-        line.dxf.thickness = math.nan
-        with pytest.raises(ValueError):
-            transform_thickness_and_extrusion_without_ocs(line, Matrix44())
 
 
 class TestOCSTransformValidation:

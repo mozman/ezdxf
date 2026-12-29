@@ -149,7 +149,8 @@ class TestTagCompiler:
 
     def test_compile_nan_coords_2d(self):
         tags = compile_tags(txt2tags("10\nx.2\n20\n2.3"))
-        assert math.isnan(tags[0].value[0])
+        assert len(tags) == 2
+        assert tags[0].value == "x.2"
 
     def test_compile_single_3d_point(self):
         tags = compile_tags(txt2tags("10\n1.2\n20\n2.3\n30\n3.4"))
@@ -157,7 +158,8 @@ class TestTagCompiler:
 
     def test_compile_nan_coords_3d(self):
         tags = compile_tags(txt2tags("10\n1\n20\n2\n30\nx"))
-        assert math.isnan(tags[0].value[2])
+        assert len(tags) == 3
+        assert tags[2].value == "x"
 
     def test_compile_single_group_code_10(self):
         tags = compile_tags(txt2tags("10\n1.1"))

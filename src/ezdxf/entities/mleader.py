@@ -1,4 +1,4 @@
-# Copyright (c) 2018-2024, Manfred Moitzi
+# Copyright (c) 2018-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import TYPE_CHECKING, Union, Optional, Iterable, Any, Iterator
@@ -9,7 +9,7 @@ import math
 from collections import namedtuple
 
 from ezdxf.lldxf import const
-from ezdxf.lldxf.types import DXFTag, cast_value
+from ezdxf.lldxf.types import DXFTag, cast_value, finite_float
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -996,7 +996,7 @@ class MTextData:
     def parse(self, code: int, value) -> bool:
         # return True if data belongs to mtext else False (end of mtext section)
         if code == 144:
-            self.column_sizes.append(float(value))
+            self.column_sizes.append(finite_float(value))
             return True
         attrib = MTextData.ATTRIBS.get(code)
         if attrib:
@@ -1118,7 +1118,7 @@ class BlockData:
         if attrib:
             self.__setattr__(attrib, cast_value(code, value))
         elif code == 47:
-            self._matrix.append(float(value))
+            self._matrix.append(finite_float(value))
         else:
             return False
         # return True if data belongs to block else False (end of block section)

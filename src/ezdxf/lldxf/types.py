@@ -1,4 +1,4 @@
-# Copyright (c) 2014-2022, Manfred Moitzi
+# Copyright (c) 2014-2026, Manfred Moitzi
 # License: MIT License
 """
 DXF Types
@@ -12,6 +12,7 @@ Required DXF tag interface:
     - :meth:`clone`: returns a deep copy of tag
 
 """
+
 from __future__ import annotations
 from typing import (
     Union,
@@ -24,8 +25,8 @@ from array import array
 from itertools import chain
 from binascii import unhexlify, hexlify
 import reprlib
+import math
 from ezdxf.math import Vec3
-
 
 TAG_STRING_FORMAT = "%3d\n%s\n"
 POINT_CODES = {
@@ -139,10 +140,22 @@ def _build_type_table(types):
     return table
 
 
+def finite_float(s: Any) -> float:
+    """Returns `s` as a finite ``float`` value.
+
+    Raises:
+        ValueError: not a float, inf or nan
+    """
+    v = float(s)
+    if not math.isfinite(v):
+        raise ValueError("not a finite number")
+    return v
+
+
 TYPE_TABLE = _build_type_table(
     [
         # all group code < 0 are spacial tags for internal use
-        (float, DOUBLE),
+        (finite_float, DOUBLE),
         (int, BYTES),
         (int, INT16),
         (int, INT32),
@@ -291,8 +304,10 @@ class DXFVertex(DXFTag):
 
     __slots__ = ()
 
-    def __init__(self, code: int, value: Iterable[float]):
-        super(DXFVertex, self).__init__(code, array("d", value))
+    def __init__(self, code: int, value: Iterable[Any]):
+        super(DXFVertex, self).__init__(
+            code, array("d", (finite_float(v) for v in value))
+        )
 
     def __str__(self) -> str:
         return str(self.value)
@@ -408,7 +423,7 @@ def cast_tag_value(code: int, value: Any) -> Any:
     return TYPE_TABLE.get(code, str)(value)
 
 
-def tag_type(code: int) -> Type:
+def tag_type(code: int) -> Any:
     return TYPE_TABLE.get(code, str)
 
 
@@ -424,7 +439,7 @@ def get_xcode_for(code) -> int:
     type_ = TYPE_TABLE.get(code, str)
     if type_ is int:
         return 1070
-    if type_ is float:
+    if type_ is finite_float:
         return 1040
     return 1000
 
@@ -432,7 +447,10 @@ def get_xcode_for(code) -> int:
 def cast_value(code: int, value):
     if value is not None:
         if code in POINT_CODES:
-            return Vec3(value)
+            vec3 = Vec3(value)
+            if vec3.is_finite:
+                return vec3
+            raise ValueError("not a finite vector")
         return TYPE_TABLE.get(code, str)(value)
     else:
         return None
@@ -440,7 +458,7 @@ def cast_value(code: int, value):
 
 TAG_TYPES = {
     int: "<int>",
-    float: "<float>",
+    finite_float: "<float>",
     str: "<str>",
 }
 
