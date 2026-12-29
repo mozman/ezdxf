@@ -141,7 +141,7 @@ def _is_closed_polyline2d(entity: et.Polyline) -> bool:
     if entity.is_2d_polyline or entity.is_3d_polyline:
         # Note: does not check if all vertices of a 3D polyline are placed on a
         # common plane.
-        vertices = entity.curve_vertices()
+        vertices = entity.vertices
         if len(vertices) < 2:
             return False
         if entity.is_closed:
@@ -461,11 +461,7 @@ def _edge_from_polyline(entity: et.Polyline, *, gap_tol=GAP_TOL) -> em.Edge | No
     if _is_closed_polyline2d(entity):
         return None
     # polyline projected onto the xy-plane
-    points = [
-        Vec2(point)
-        for point, vertex in zip(entity.points_in_wcs(), entity.vertices)
-        if not vertex.is_spline_frame_control_point
-    ]
+    points = Vec2.list(entity.points_in_wcs())
     if len(points) < 2:
         return None
 
@@ -671,7 +667,7 @@ def _polyline2d_to_bulge_points(edge: em.Edge, max_sagitta: float) -> BulgePoint
     pl: et.Polyline = edge.payload
 
     if pl.is_2d_polyline and Z_AXIS.isclose(pl.dxf.extrusion):
-        points = [(Vec2(v.dxf.location), v.dxf.bulge) for v in pl.curve_vertices()]
+        points = [(Vec2(v.dxf.location), v.dxf.bulge) for v in pl.vertices]
         if edge.is_reverse:
             return _revert_bulge_points(points)
         return points

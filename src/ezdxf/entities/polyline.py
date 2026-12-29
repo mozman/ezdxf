@@ -367,16 +367,6 @@ class Polyline(LinkedEntities):
         ocs = self.ocs()
         return ocs.points_to_wcs(points)
 
-    def curve_vertices(self) -> list[DXFVertex]:
-        """Returns the vertices that define the visible curve of a 2D or 3D polyline.
-
-        A spline-fit polyline also stores the control points of the spline frame as
-        :class:`Vertex` entities. These control points are not part of the curve.
-
-        (internal API)
-        """
-        return [v for v in self.vertices if not v.is_spline_frame_control_point]
-
     def _append_vertex(self, vertex: DXFVertex) -> None:
         self.vertices.append(vertex)
 
@@ -1097,10 +1087,6 @@ class DXFVertex(DXFGraphic):
     @property
     def is_face_record(self) -> bool:
         return (self.dxf.flags & self.FACE_FLAGS) == self.POLYFACE_MESH_VERTEX
-
-    @property
-    def is_spline_frame_control_point(self) -> bool:
-        return bool(self.dxf.flags & self.SPLINE_FRAME_CONTROL_POINT)
 
     def transform(self, m: Matrix44) -> DXFVertex:
         """Transform the VERTEX entity by transformation matrix `m` inplace."""

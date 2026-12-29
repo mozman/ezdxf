@@ -80,11 +80,12 @@ def virtual_polyline2d_entities(
     """
     assert polyline.dxftype() == "POLYLINE"
     assert polyline.is_2d_polyline
-    vertices = polyline.curve_vertices()
-    if len(vertices) < 2:
+    if len(polyline.vertices) < 2:
         return
 
-    points = [(v.dxf.location.x, v.dxf.location.y, v.dxf.bulge) for v in vertices]
+    points = [
+        (v.dxf.location.x, v.dxf.location.y, v.dxf.bulge) for v in polyline.vertices
+    ]
     if polyline.is_closed:
         points.append(points[0])
 
@@ -143,10 +144,10 @@ def virtual_polyline3d_entities(polyline: Polyline) -> Iterable[Line]:
     """
     assert polyline.dxftype() == "POLYLINE"
     assert polyline.is_3d_polyline
-    vertices = polyline.curve_vertices()
-    if len(vertices) < 2:
+    if len(polyline.vertices) < 2:
         return
     doc = polyline.doc
+    vertices = polyline.vertices
     dxfattribs = polyline.graphic_properties()
     start = -1 if polyline.is_closed else 0
     for index in range(start, len(vertices) - 1):

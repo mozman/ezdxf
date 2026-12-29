@@ -178,19 +178,6 @@ class TestLineAndArcToPolyline:
         assert path.has_lines is True
 
 
-def test_polyline2d_edge_ignores_spline_frame_control_points():
-    polyline = VirtualLayout().add_polyline2d([])
-    # vertex flags: 8 = curve vertex, 16 = spline frame control point
-    polyline.append_vertices([(0, 0), (3, 4), (6, 0)], dxfattribs={"flags": 8})
-    polyline.append_vertices([(0, 0), (3, 8), (6, 0)], dxfattribs={"flags": 16})
-
-    edge = es.make_edge_2d(polyline)
-    assert edge.length == pytest.approx(10)
-
-    result = es.lwpolyline_from_chain([edge])
-    assert Vec2.list(result.vertices()) == Vec2.list([(0, 0), (3, 4), (6, 0)])
-
-
 class TestReversedPolylineWithBulges:
     """The same loop as in TestLineAndArcToPolyline, but the half circle is a
     polyline with a bulge, drawn against the direction of the loop.

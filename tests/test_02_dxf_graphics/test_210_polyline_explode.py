@@ -4,8 +4,6 @@ import pytest
 import math
 import ezdxf
 from ezdxf.layouts import VirtualLayout
-from ezdxf.lldxf import const
-from ezdxf.math import Vec3
 
 POINTS = [(0, 0), (1, 0, 1), (2, 0), (3, 0)]
 
@@ -215,42 +213,3 @@ def test_polyface_virtual_entities():
     assert len(vertices) == 8
     assert (-0.5, -0.5, -0.5) in vertices
     assert (0.5, 0.5, 0.5) in vertices
-
-
-SPLINE_CURVE = [(0, 0), (2, 1), (4, 0)]
-SPLINE_FRAME = [(0, 0), (2, 2), (4, 0)]
-
-
-def add_spline_fit_vertices(polyline):
-    # CAD applications store the curve and the control points of the spline frame
-    flags = polyline.dxf.flags | polyline.SPLINE_FIT_VERTICES_ADDED
-    polyline.dxf.flags = flags
-    polyline.append_vertices(
-        SPLINE_CURVE, dxfattribs={"flags": const.VTX_SPLINE_VERTEX_CREATED}
-    )
-    polyline.append_vertices(
-        SPLINE_FRAME, dxfattribs={"flags": const.VTX_SPLINE_FRAME_CONTROL_POINT}
-    )
-    return polyline
-
-
-@pytest.mark.parametrize("method", ["add_polyline2d", "add_polyline3d"])
-def test_open_spline_fit_polyline_ignores_frame_control_points(method):
-    polyline = add_spline_fit_vertices(getattr(VirtualLayout(), method)([]))
-
-    lines = list(polyline.virtual_entities())
-    assert [(e.dxf.start, e.dxf.end) for e in lines] == [
-        ((0, 0), (2, 1)),
-        ((2, 1), (4, 0)),
-    ]
-
-
-@pytest.mark.parametrize("method", ["add_polyline2d", "add_polyline3d"])
-def test_closed_spline_fit_polyline_ignores_frame_control_points(method):
-    polyline = add_spline_fit_vertices(getattr(VirtualLayout(), method)([]))
-    polyline.close(True)
-
-    lines = list(polyline.virtual_entities())
-    assert len(lines) == 3
-    points = set(e.dxf.start for e in lines) | set(e.dxf.end for e in lines)
-    assert points == set(Vec3.list(SPLINE_CURVE))
