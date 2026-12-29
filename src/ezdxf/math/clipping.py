@@ -1486,7 +1486,7 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         self._clipping_polygon = make_inverted_clipping_polygon(
             clip, outer_bounds, self.abs_tol
         )
-        self._inner_polygon = clip
+        self._inner_polygon = _dedupe_consecutive(clip, _dedupe_tolerance(clip))
         self._outer_clipper = ConvexClippingPolygon2d(outer_bounds.rect_vertices())
         self._bbox = outer_bounds
         open_clip = self._clipping_polygon[:-1]
@@ -1498,11 +1498,37 @@ class InvertedClippingPolygon2d(ConcaveClippingPolygon2d):
         self._local_topology_tolerance = _local_topology_tolerance(local)
 
     def clip_polygon(self, polygon: Sequence[Vec2]) -> Sequence[Sequence[Vec2]]:
+        """Return the parts of the clipped polygon.
+
+        A polygon is a closed and filled shape. The method subtracts the inner
+        polygon from `polygon` and clips the remaining parts at the outer bounds.
+        If `polygon` surrounds the inner polygon, a connection line joins both
+        boundaries in the result. Use :meth:`clip_polyline` for unfilled shapes.
+
+        The result can be incorrect if the polygons share an edge line, or a vertex
+        of one polygon is on the boundary of the other. This occurs mostly if the
+        polygons partly overlap.
+
+        Args:
+            polygon: closed polygon as a sequence of :class:`Vec2` compatible
+                objects or a 2D NumPy array
+
+        Returns:
+            sequence of clipped polygons
+
+        Raises:
+            TypeError: a vertex is not a point compatible object
+            ValueError: a coordinate is not finite
+
+        """
         # The Greiner-Hormann algorithm does not support the connection line in
         # self._clipping_polygon. Subtract the inner polygon and clip the remaining
         # parts at the outer bounds.
         vertices = as_vec2_list(polygon, "polygon")
+        vertices = _dedupe_consecutive(vertices, _dedupe_tolerance(vertices))
         if _zero_area(vertices):
+            return tuple()
+        if not _bbox_overlaps(self._bbox, BoundingBox2d(vertices), self.abs_tol):
             return tuple()
         result: list[Sequence[Vec2]] = []
         for part in _subtract_hole(vertices, self._inner_polygon):

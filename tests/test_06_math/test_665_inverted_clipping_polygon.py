@@ -349,12 +349,56 @@ def test_clip_polygon_that_contains_the_hole(hole, reverse):
 
 @pytest.mark.parametrize(
     "polygon",
-    [rect(5, 5, 7, 7), rect(9, 1, 12, 3), []],
-    ids=["equal to the hole", "outside of the outer bounds", "empty"],
+    [rect(5, 5, 7, 7), rect(10, 1, 12, 3), rect(9, 1, 12, 3), []],
+    ids=[
+        "equal to the hole",
+        "outside of the outer bounds",
+        "touches the outer bounds",
+        "empty",
+    ],
 )
 def test_clip_polygon_without_a_visible_part(polygon):
     clipper = ICP(rect(5, 5, 7, 7), BoundingBox2d([(0, 0), (9, 9)]))
     assert len(clipper.clip_polygon(polygon)) == 0
+
+
+def closed(vertices, offset):
+    return [*vertices, vertices[0] + Vec2(offset, 0)]
+
+
+@pytest.mark.parametrize("offset", [0, 1e-12], ids=["exact", "within tolerance"])
+@pytest.mark.parametrize(
+    "close_hole, close_polygon",
+    [(True, False), (False, True), (True, True)],
+    ids=["closed hole", "closed polygon", "both closed"],
+)
+@pytest.mark.parametrize(
+    "polygon, expected_area",
+    [(rect(2, 2, 8, 8), 32), (rect(5, 2, 8, 8), 14), (rect(2, 4, 6, 6), 7)],
+    ids=["contains the hole", "contains the hole, shares an edge", "overlaps the hole"],
+)
+def test_clip_polygon_with_closed_input(
+    polygon, expected_area, close_hole, close_polygon, offset
+):
+    hole = rect(5, 5, 7, 7)
+    if close_hole:
+        hole = closed(hole, offset)
+    if close_polygon:
+        polygon = closed(polygon, offset)
+    result = ICP(hole, BoundingBox2d([(0, 0), (9, 9)])).clip_polygon(polygon)
+    assert len(result) == 1
+    assert area(result[0]) == pytest.approx(expected_area)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="The Greiner-Hormann algorithm does not support shared edges.",
+)
+def test_clip_polygon_that_overlaps_the_hole_and_shares_an_edge_line():
+    clipper = ICP(rect(5, 5, 7, 7), BoundingBox2d([(0, 0), (9, 9)]))
+    result = clipper.clip_polygon(rect(4, 5, 6, 6))
+    # the right half of the polygon is inside the hole
+    assert sum(area(p) for p in result) == pytest.approx(1)
 
 
 def test_hole_fills_a_notch_of_the_polygon():
