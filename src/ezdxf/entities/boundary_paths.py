@@ -1436,10 +1436,10 @@ class SplineEdge(AbstractEdge):
             ocs.transform_2d_vertex(v, elevation) for v in self.fit_points
         )
         if self.start_tangent is not None:
-            t = Vec3(self.start_tangent).replace(z=elevation)
+            t = Vec3(self.start_tangent).replace(z=0)
             self.start_tangent = ocs.transform_direction(t).vec2
         if self.end_tangent is not None:
-            t = Vec3(self.end_tangent).replace(z=elevation)
+            t = Vec3(self.end_tangent).replace(z=0)
             self.end_tangent = ocs.transform_direction(t).vec2
 
     def construction_tool(self) -> BSpline:
