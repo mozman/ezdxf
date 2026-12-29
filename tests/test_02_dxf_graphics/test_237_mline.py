@@ -157,6 +157,59 @@ class TestMLine:
             assert s0.isclose(s1, abs_tol=1e-9)
             assert e0.isclose(e1, abs_tol=1e-9)
 
+    @pytest.mark.parametrize(
+        "m",
+        [
+            Matrix44.scale(-1, 1, 1),
+            Matrix44.scale(1, 1, -1),
+            Matrix44.x_rotate(math.pi / 2),
+            Matrix44.axis_rotate(Vec3(1, 2, 3), 0.7) @ Matrix44.translate(3, -4, 5),
+            Matrix44.z_rotate(0.7) @ Matrix44.scale(-2, 2, 2),
+        ],
+        ids=[
+            "mirror-x",
+            "mirror-z",
+            "x-rotate-90",
+            "oblique-3d",
+            "rotate-mirror-scale",
+        ],
+    )
+    def test_transformed_round_caps(self, m):
+        doc = ezdxf.new()
+        style = doc.mline_styles.new("ROUND_CAPS")
+        style.dxf.flags = (
+            MLineStyle.START_ROUND
+            | MLineStyle.END_ROUND
+            | MLineStyle.START_INNER_ARC
+            | MLineStyle.END_INNER_ARC
+        )
+        style.elements.append(2.0, color=1)
+        style.elements.append(1.0, color=2)
+        style.elements.append(-1.0, color=3)
+        style.elements.append(-2.0, color=1)
+
+        mline = doc.modelspace().add_mline(
+            [(2, 3, 4), (12, 3, 4), (12, 8, 4)],
+            dxfattribs={"style_name": "ROUND_CAPS"},
+        )
+        expected_arcs = []
+        for entity in mline.virtual_entities():
+            if entity.dxftype() == "ARC":
+                entity.transform(m)
+                pts = list(entity.vertices(entity.angles(5)))
+                expected_arcs.append((entity.dxf.color, pts))
+
+        mline.transform(m)
+        result_arcs = [e for e in mline.virtual_entities() if e.dxftype() == "ARC"]
+        assert len(result_arcs) == len(expected_arcs) == 6
+        for (exp_color, exp_pts), arc in zip(expected_arcs, result_arcs):
+            assert arc.dxf.extrusion.isclose(mline.dxf.extrusion, abs_tol=1e-9)
+            assert arc.dxf.color == exp_color
+            res_pts = list(arc.vertices(arc.angles(5)))
+            assert len(res_pts) == len(exp_pts)
+            for p0, p1 in zip(exp_pts, res_pts):
+                assert p0.isclose(p1, abs_tol=1e-9)
+
     def test_support_virtual_entities_protocol(self, msp):
         mline = msp.add_mline([(1, 2, 3), (3, 4, 3)])
         assert isinstance(mline, SupportsVirtualEntities)
