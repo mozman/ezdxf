@@ -183,6 +183,33 @@ def test_arrow_has_the_elevation_of_the_leader():
     assert all(v.z == pytest.approx(5) for v in vertices) is True
 
 
+@pytest.mark.parametrize(
+    "annotation_type, offset",
+    [(2, "leader_offset_block_ref"), (0, "leader_offset_annotation_placement")],
+)
+def test_transformed_offset_connects_the_annotation_to_the_last_vertex(
+    annotation_type, offset
+):
+    leader = VirtualLayout().add_leader(
+        VERTICES, dxfattribs={"annotation_type": annotation_type, offset: (1, -2, 0)}
+    )
+    anchor = leader.vertices[-1] - leader.dxf.get(offset)
+    m = Matrix44.scale(2) @ Matrix44.x_rotate(math.pi / 2) @ Matrix44.translate(3, 4, 5)
+
+    leader.transform(m)
+
+    assert (m.transform(anchor) + leader.dxf.get(offset)).isclose(leader.vertices[-1])
+
+
+def test_transform_does_not_add_missing_annotation_offsets():
+    leader = VirtualLayout().add_leader(VERTICES)
+
+    leader.transform(Matrix44.translate(1, 2, 3))
+
+    assert not leader.dxf.hasattr("leader_offset_block_ref")
+    assert not leader.dxf.hasattr("leader_offset_annotation_placement")
+
+
 @pytest.mark.parametrize("arrow_name", ["", "OPEN30", "DOT", "OBLIQUE", "MY_ARROW"])
 def test_transformed_leader_includes_the_arrow(arrow_name):
     doc = ezdxf.new()
