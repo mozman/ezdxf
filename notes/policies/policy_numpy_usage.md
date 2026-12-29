@@ -3,7 +3,12 @@
 ## Rule
 
 NumPy is a hard dependency, but the Cython tools in `ezdxf.acc` are the primary
-hot path. Apply these rules when adding or recommending NumPy code:
+hot path. Apply these rules when adding or recommending NumPy code.
+
+These rules apply to the supported coordinate domain of the precision policy
+(`precision_policy.md`). Extreme synthetic ranges, subnormal values, and
+overflowing intermediates are unsupported. Do not add overflow fallbacks or
+validation branches for them.
 
 - Use NumPy only where it clearly improves an `ndarray` consumer or a bulk
   array operation without adding per-point Python conversions.
@@ -20,16 +25,20 @@ hot path. Apply these rules when adding or recommending NumPy code:
   `src/ezdxf/math/typesafe_vectors.py`. Do not reinvent validation helpers.
 - Preserve the "validate all inputs before the first yield" contract for
   generators, including `ndarray` input paths.
-- Do not leak NumPy `RuntimeWarning` messages. Do not silence them with
-  `np.errstate()` on Cython paths. Use numerically stable translation or
-  scaling, or overflow fallbacks instead. Suppressing warnings is acceptable
-  only on pure-Python fallback paths where overflow is expected and handled.
-- Preserve precision. Translate coordinates to a local origin before scaling.
-  Use absolute-coordinate pre-scaling only as an overflow fallback. Avoid
-  multiplying unscaled shoelace or cross-product terms that can overflow.
+- Keep supported coordinate paths free of NumPy `RuntimeWarning` messages.
+  Do not hide warnings for supported inputs with `np.errstate()` on Cython
+  paths. Use local-origin translation and numerically stable formulations to
+  preserve precision. Unsupported extreme inputs do not require warning-free
+  results.
+- Preserve precision for far-from-origin coordinates. Translate coordinates
+  to a local origin before scaling or forming products. Do not add
+  absolute-coordinate pre-scaling or overflow fallbacks for unsupported
+  extreme ranges. Avoid forming shoelace or cross-product terms from absolute
+  far-from-origin coordinates without local translation.
 - Verify both the Cython-enabled path and the pure-Python fallback with
   `EZDXF_DISABLE_C_EXT=1`. The pure-Python implementation is second-class and
-  does not need to be fast, but it must remain correct and warning-clean.
+  does not need to be fast, but it must remain correct and warning-clean for
+  supported inputs.
 
 Do not write:
 
@@ -55,10 +64,11 @@ validated vector and Cython paths. Clear list/array helpers keep input
 validation consistent, preserve generator error behavior, and avoid leaking
 intermediate arrays into code that only needs vectors.
 
-Numerically unstable array expressions can overflow or lose precision for
-large coordinates, and NumPy reports these conditions as `RuntimeWarning`
-messages. Translation to a local origin and careful scaling keep results
-finite and accurate on both the Cython and pure-Python paths.
+Numerically unstable array expressions can lose precision for far-from-origin
+coordinates, and extreme values can overflow and emit NumPy `RuntimeWarning`
+messages. Translation to a local origin preserves precision for supported
+survey and GIS coordinates on both the Cython and pure-Python paths. Extreme
+ranges are unsupported and do not have a guaranteed result.
 
 ## Allowed Exceptions
 
@@ -69,9 +79,10 @@ NumPy use is allowed when:
 - a bulk batch transformation operates on large arrays and one-time conversion
   is not a per-point cost in the hot path
 - a numerical algorithm needs vectorized array operations for performance,
-  with validated input and stable scaling
+  with validated input in the supported coordinate domain and local-origin
+  translation for far-from-origin coordinates
 - the code implements an `ndarray`-specific path and has a correct, warning-clean
-  pure-Python fallback
+  pure-Python fallback for supported inputs
 
 If a missing helper would force ad hoc validation or conversion code, add or
 extend the helpers in `typesafe.py` or `typesafe_vectors.py`. Do not duplicate
@@ -86,10 +97,13 @@ Reject changes that:
 - use `as_vec2_array()` or `as_vec3_array()` where a list or vector loop is
   sufficient
 - generate without validating all inputs before the first `yield`
-- silence overflow or invalid-value warnings with `np.errstate()` on a Cython
-  path instead of using stable scaling or an overflow fallback
-- compute unscaled shoelace or cross-product terms that can overflow
+- hide overflow or invalid-value warnings for supported inputs with
+  `np.errstate()` on a Cython path instead of using local-origin translation
+  or a numerically stable formulation
+- compute shoelace or cross-product terms from absolute far-from-origin
+  coordinates without local translation
+- add overflow fallbacks or validation branches for unsupported extreme ranges
 - duplicate validation logic instead of using `typesafe.py` or
   `typesafe_vectors.py`
-- leave the pure-Python fallback untested or emit warnings with
-  `EZDXF_DISABLE_C_EXT=1`
+- leave the pure-Python fallback untested for supported inputs or emit
+  warnings for supported inputs with `EZDXF_DISABLE_C_EXT=1`

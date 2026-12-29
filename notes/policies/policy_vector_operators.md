@@ -6,6 +6,10 @@ Code that operates on `Vec2`, `Vec3`, or compatible vector objects must use the
 vector operators and properties. Do not rebuild vectors from their `.x`, `.y`,
 and `.z` components.
 
+These rules apply to the supported coordinate domain of the precision policy
+(`precision_policy.md`). Extreme and subnormal inputs are not a compatibility
+target.
+
 Use:
 
 - arithmetic: `a + b`, `a - b`, `a * s`, `s * a`, `a / s`, `-a`
@@ -35,7 +39,7 @@ v.is_finite
 
 Component arithmetic bypasses the vector operators, which the Cython vector
 implementation accelerates. It also loses behavior that the vector methods
-already implement: rescaling of huge and subnormal values in `normalize()`,
+already implement: normalization through the shared magnitude calculation,
 exact vector equality, finite checks, and consistent error handling. Manual
 component math duplicates these rules and drifts when the vector classes
 change.

@@ -59,9 +59,12 @@ Use NumPy only for real `ndarray` consumers and bulk array operations. Do not
 convert vectors or small point sets to NumPy arrays only to vectorize a loop.
 Use `as_vec2_list()` / `as_vec3_list()` for arbitrary point iterables and
 `as_vec2_array()` / `as_vec3_array()` only where an `ndarray` is required.
-Do not silence overflow warnings with `np.errstate()` on Cython paths, and keep
-the pure-Python fallback correct and warning-clean (`EZDXF_DISABLE_C_EXT=1`).
-Read `notes/policies/policy_numpy_usage.md` for the full policy.
+Keep supported inputs warning-clean with NumPy. Do not hide warnings for
+supported inputs with `np.errstate()` on Cython paths, and keep the pure-Python
+fallback correct and warning-clean for supported inputs
+(`EZDXF_DISABLE_C_EXT=1`). Do not add overflow fallbacks for unsupported
+extreme coordinate ranges. Read `notes/policies/policy_numpy_usage.md` for the
+full policy.
 
 ## Precision policy
 
