@@ -30,11 +30,11 @@ Optional DXF Attributs
 ----------------------
 
 Many DXF attributes are optional, you can check if an attribute exists by the 
-:meth:`hasattrib` method:
+:meth:`hasattr` method:
 
 .. code-block:: Python
 
-    assert line.dxf.hasattrib("linetype") is False
+    assert line.dxf.hasattr("linetype") is False
 
 Default Values
 --------------

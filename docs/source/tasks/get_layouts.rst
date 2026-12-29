@@ -82,7 +82,7 @@ Count block references:
     counter = blkrefs.BlockReferenceCounter(doc)
 
     count = counter.by_name("MyBlock")
-    print(f"MyBlock is referenced {count} times."
+    print(f"MyBlock is referenced {count} times.")
 
 Find unused (unreferenced) block definitions:
 
@@ -94,7 +94,7 @@ Find unused (unreferenced) block definitions:
 
     ...
 
-    for name in blkrefs.find_unreferenced_blocks(doc)
+    for name in blkrefs.find_unreferenced_blocks(doc):
         block = doc.blocks.get(name)
 
 .. seealso::

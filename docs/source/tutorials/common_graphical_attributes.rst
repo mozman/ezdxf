@@ -68,7 +68,7 @@ Setting and getting the :attr:`true_color` DXF attribute directly is possible
 and the :mod:`ezdxf.colors` module has helper function to convert RGB tuples to
 24-bit value and back::
 
-    entity.dxf.true_color = ezdxf.colors.rgb2int(255, 128, 16)
+    entity.dxf.true_color = ezdxf.colors.rgb2int((255, 128, 16))
 
 The :attr:`true_color` attribute is optional does not have a default value and
 therefore it is not safe to use the attribute directly, check if the attribute
@@ -80,7 +80,7 @@ exists beforehand::
 or use the :meth:`get` method of the :attr:`dxf` namespace attribute to get a
 default value if the attribute does not exist::
 
-    r, g, b = ezdxf.colors.int2rgb(entity.dxf.get("true_color", 0)
+    r, g, b = ezdxf.colors.int2rgb(entity.dxf.get("true_color", 0))
 
 .. seealso::
 

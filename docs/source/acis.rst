@@ -106,7 +106,7 @@ Example script to extracts all flat polygonal faces as meshes:
     msp_out = doc_out.modelspace()
 
     for e in msp.query("3DSOLID"):
-        for body in acis.load_dxf(data):
+        for body in acis.load_dxf(e):
             for mesh in acis.mesh_from_body(body):
                 mesh.render_mesh(msp_out)
     doc_out.saveas("meshes.dxf")

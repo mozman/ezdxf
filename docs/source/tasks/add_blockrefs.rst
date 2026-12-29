@@ -67,7 +67,7 @@ The method also ensures that the relative position of each attribute within the 
 reference mirrors the position of its corresponding ATTDEF entity relative to the 
 block origin::
 
-    my_block_ref.add_auto_attrib({"MY_TAG": "VALUE_STR"})
+    my_block_ref.add_auto_attribs({"MY_TAG": "VALUE_STR"})
 
 
 - :meth:`ezdxf.entities.Insert.add_auto_attribs`

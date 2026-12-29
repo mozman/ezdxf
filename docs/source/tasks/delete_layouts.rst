@@ -18,7 +18,7 @@ Delete a paperspace layout and it's entities.
     name = "MyLayout"
     try:
         doc.layouts.delete(name)
-    except ezdxf.DXFKeyError:
+    except KeyError:
         print(f"layout '{name}' not found")
     except ezdxf.DXFValueError:
         print(f"layout '{name}' cannot be deleted")
@@ -49,7 +49,7 @@ Purge/delete unused (unreferenced) block definitions:
 
     ...
 
-    for name in blkrefs.find_unreferenced_blocks(doc)
+    for name in blkrefs.find_unreferenced_blocks(doc):
         doc.blocks.delete_block(name, safe=False)
 
 .. seealso::

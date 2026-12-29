@@ -33,7 +33,7 @@ It's important that the AppID is registered in the AppID table::
 Example::
 
     point = msp.add_point((10, 10))
-    point.set_xdata("YOUR_ID", (1040, 3.1415))
+    point.set_xdata("YOUR_ID", [(1040, 3.1415)])
 
 - :meth:`ezdxf.entities.DXFEntity.set_xdata`
 

@@ -52,10 +52,11 @@ centimeters, x-, y- and z-scaling has to be 0.01:
 
 .. code-block:: python
 
+    msp = doc.modelspace()
     doc.units = units.M
     my_block = doc.blocks.new('MYBLOCK')
     my_block.units = units.CM
-    block_ref = msp.add_block_ref('MYBLOCK')
+    block_ref = msp.add_blockref('MYBLOCK', (0, 0))
     # Set uniform scaling for x-, y- and z-axis
     block_ref.set_scale(0.01)
 

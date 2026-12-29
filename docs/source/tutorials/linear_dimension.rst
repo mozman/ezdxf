@@ -615,7 +615,7 @@ Using arrows:
 .. code-block:: Python
 
     dim = msp.add_linear_dim(base=(3, 2), p1=(3, 0), p2=(6, 0))
-    dim.set_arrow(blk="OPEN_30", size=0.25)
+    dim.set_arrows(blk="OPEN30", size=0.25)
     dim.render()
 
 
@@ -638,7 +638,7 @@ DIMVAR              Description
         override={
             "dimtsz": 0,  # set tick size to 0 to enable arrow usage
             "dimasz": 0.25,  # arrow size in drawing units
-            "dimblk": "OPEN_30",  # arrow block name
+            "dimblk": "OPEN30",  # arrow block name
         }
     ).render()
 
@@ -712,8 +712,10 @@ Same upper and lower tolerance value:
 
 .. code-block:: python
 
+    from ezdxf.enums import MTextLineAlignment
+
     dim = msp.add_linear_dim(base=(0, 3), p1=(3, 0), p2=(6.5, 0))
-    dim.set_tolerance(.1, hfactor=.4, align="top", dec=2)
+    dim.set_tolerance(.1, hfactor=.4, align=MTextLineAlignment.TOP, dec=2)
     dim.render()
 
 .. image:: gfx/dim_linear_tol.png
@@ -723,7 +725,9 @@ Different upper and lower tolerance values:
 .. code-block:: python
 
     dim = msp.add_linear_dim(base=(0, 3), p1=(3, 0), p2=(6.5, 0))
-    dim.set_tolerance(upper=.1, lower=.15, hfactor=.4, align="middle", dec=2)
+    dim.set_tolerance(
+        upper=.1, lower=.15, hfactor=.4, align=MTextLineAlignment.MIDDLE, dec=2
+    )
     dim.render()
 
 .. image:: gfx/dim_linear_tol_upr_lwr.png

@@ -133,7 +133,7 @@ relational operators:
 
 .. code-block:: Python
 
-    msp.add_line((0, 0), (1, 0), dxfattribs={"layer": "MyLayer})
+    msp.add_line((0, 0), (1, 0), dxfattribs={"layer": "MyLayer"})
     lines = msp.query("LINE")
     # select all entities on layer "MyLayer"
     entities = lines["layer"] == "MyLayer"

@@ -15,11 +15,12 @@ for more information about that go to: :ref:`tut_ocs`.
 
 Prelude to all following examples::
 
+    import math
     import ezdxf
     from ezdxf.gfxattribs import GfxAttribs
 
     doc = ezdxf.new()
-    doc.layers.new("ENTITY", color=1)
+    doc.layers.add("ENTITY", color=1)
     msp = doc.modelspace()
     attribs = GfxAttribs(layer="ENTITY")
 

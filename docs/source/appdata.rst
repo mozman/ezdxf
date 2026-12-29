@@ -26,7 +26,7 @@ application-defined data tags.
 
 Set application-defined data::
 
-    entity.set_app_data("YOURAPPID", [(1, "DataString")]))
+    entity.set_app_data("YOURAPPID", [(1, "DataString")])
 
 Setting the content tags can contain the opening structure tag
 (102, "{YOURAPPID") and the closing tag (102, "}"), but doesn't have to.

@@ -200,7 +200,7 @@ but excluding entities with linetype ``DASHED``:
 
 .. code-block:: Python
 
-    not_dashed_entities = msp.query('*[layer=="construction" and linetype!="DASHED"]')
+    not_dashed_entities = msp.query('*[layer=="construction" & linetype!="DASHED"]')
 
 Extended EntityQuery Features
 -----------------------------
@@ -215,7 +215,7 @@ Same task as in the previous section but using features of the
 .. code-block:: Python
 
     # The overloaded rational operators return an EntityQuery object and not a bool value!
-    lines = msp.query("LINES").layer == "construction"
+    lines = msp.query("LINE").layer == "construction"
     not_dashed_lines = lines.linetype != "DASHED"
 
 .. seealso::

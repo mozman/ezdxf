@@ -578,9 +578,9 @@ class Drawing:
         is :code:`errors='dxfreplace'`!
 
         If writing to a :class:`StringIO` stream, use :meth:`Drawing.encode` to
-        encode the result string from :meth:`StringIO.get_value`::
+        encode the result string from :meth:`StringIO.getvalue`::
 
-            binary = doc.encode(stream.get_value())
+            binary = doc.encode(stream.getvalue())
 
         Args:
             stream: output text stream or binary stream

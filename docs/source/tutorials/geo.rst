@@ -157,6 +157,7 @@ WGS84 coordinates to 2D map coordinates EPSG:3395 "World Mercator":
 .. code-block:: python
 
     from osgeo import osr
+    from ezdxf.addons.geo import GeoProxy
     from ezdxf.math import Vec3
 
     # GPS track in WGS84, load_gpx_track() code see above
@@ -187,6 +188,7 @@ The same example with the pyproj package:
 .. code-block:: python
 
     from pyproj import Transformer
+    from ezdxf.addons.geo import GeoProxy
     from ezdxf.math import Vec3
 
     # GPS track in WGS84, load_gpx_track() code see above
@@ -264,7 +266,7 @@ has builtin support for the GeoJSON format:
     from ezdxf.render import random_2d_path
     import json
 
-    p = geo.GeoProxy({'type': 'LineString', 'coordinates': list(random_2d_path(20))})
+    p = geo.GeoProxy.parse({'type': 'LineString', 'coordinates': list(random_2d_path(20))})
     # Create a GeoJSON string from the __geo_interface__ object by the json
     # module and feed the result into ogr:
     line_string = ogr.CreateGeometryFromJson(json.dumps(p.__geo_interface__))

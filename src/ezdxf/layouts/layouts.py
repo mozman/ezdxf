@@ -308,7 +308,7 @@ class Layouts:
             name (str): layout name as shown in tabs
 
         Raises:
-            DXFKeyError: if layout `name` do not exist
+            KeyError: if layout `name` do not exist
             DXFValueError: deleting modelspace layout is not possible
             DXFValueError: deleting last paperspace layout is not possible
 
