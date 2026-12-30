@@ -198,7 +198,7 @@ class Leader(DXFGraphic, OverrideMixin):
     def load_vertices(self, tags: Tags) -> Iterable[DXFTag]:
         for tag in tags:
             if tag.code == 10:
-                self.vertices.append(tag.value)
+                self.vertices.append(Vec3(tag.value))
             elif tag.code == 76:
                 # Number of vertices in leader (ignored for OPEN)
                 pass
@@ -312,6 +312,7 @@ class Leader(DXFGraphic, OverrideMixin):
         self.dxf.horizontal_direction = m.transform_direction(
             self.dxf.horizontal_direction
         )
+        # Groups 212 and 213 are displacements. Keep the scale and omit translation.
         for name in ("leader_offset_block_ref", "leader_offset_annotation_placement"):
             if self.dxf.hasattr(name):
                 self.dxf.set(name, m.transform_direction(self.dxf.get(name)))

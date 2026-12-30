@@ -8,7 +8,7 @@ from ezdxf.disassemble import to_primitives, to_vertices
 from ezdxf.entities.leader import Leader
 from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 from ezdxf.layouts import VirtualLayout
-from ezdxf.math import Matrix44
+from ezdxf.math import Matrix44, Vec3
 from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 
 LEADER = """0
@@ -131,6 +131,7 @@ def test_load_from_text(entity):
     assert entity.dxf.leader_offset_block_ref == (0, 0, 0)
     assert entity.dxf.leader_offset_annotation_placement == (0, 0, 0)
     assert len(entity.vertices) == 3
+    assert all(isinstance(vertex, Vec3) for vertex in entity.vertices)
 
 
 def test_write_dxf():
@@ -199,6 +200,25 @@ def test_transformed_offset_connects_the_annotation_to_the_last_vertex(
     leader.transform(m)
 
     assert (m.transform(anchor) + leader.dxf.get(offset)).isclose(leader.vertices[-1])
+
+
+@pytest.mark.parametrize(
+    "matrix, block_offset, annotation_offset",
+    [
+        (Matrix44.translate(1, 2, 3), (1, -2, 3), (-4, 5, 6)),
+        (Matrix44.scale(-2, 3, 4), (-2, -6, 12), (8, 15, 24)),
+    ],
+)
+def test_transform_both_offsets_independently(
+    entity, matrix, block_offset, annotation_offset
+):
+    entity.dxf.leader_offset_block_ref = (1, -2, 3)
+    entity.dxf.leader_offset_annotation_placement = (-4, 5, 6)
+
+    entity.transform(matrix)
+
+    assert entity.dxf.leader_offset_block_ref == block_offset
+    assert entity.dxf.leader_offset_annotation_placement == annotation_offset
 
 
 def test_transform_does_not_add_missing_annotation_offsets():
