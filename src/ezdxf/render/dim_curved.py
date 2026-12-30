@@ -70,16 +70,25 @@ def format_angular_text(
     def dms_format(_value: float) -> str:
         if dimrnd is not None:
             _value = xround(_value, dimrnd)
-        d, m, s = decdeg2dms(_value)
-        if dimdec > 4:
-            places = dimdec - 5
-            s = round(s, places)
-            return f"{d:.0f}°{m:.0f}'{decimal_format(s)}\""
+        # The sign applies to the whole angle, the parts are non-negative:
+        sign = "-" if _value < 0.0 else ""
+        d, m, s = decdeg2dms(abs(_value))
         if dimdec > 2:
-            return f"{d:.0f}°{m:.0f}'{s:.0f}\""
+            places = dimdec - 5 if dimdec > 4 else 0
+            s = round(s, places)
+            if s >= 60.0:  # carry rounded seconds into minutes and degrees
+                s -= 60.0
+                m += 1.0
+                if m >= 60.0:
+                    m -= 60.0
+                    d += 1.0
+            seconds = format_text(
+                s, dimrnd=None, dimdec=places, dimzin=dimzin, dimdsep=dimdsep
+            )
+            return f"{sign}{d:.0f}°{m:.0f}'{seconds}\""
         if dimdec > 0:
-            return f"{d:.0f}°{m:.0f}'"
-        return f"{d:.0f}°"
+            return f"{sign}{d:.0f}°{m:.0f}'"
+        return f"{sign}{d:.0f}°"
 
     # angular_unit:
     # 0 = Decimal degrees
