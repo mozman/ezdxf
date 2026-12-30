@@ -2,7 +2,6 @@
 # License: MIT License
 from __future__ import annotations
 from typing import (
-    Any,
     List,
     Iterable,
     Iterator,
@@ -100,9 +99,9 @@ BoundaryFactory = Callable[[BoundaryPaths, Path, int], None]
 logger = logging.getLogger("ezdxf")
 
 
-def _get_validated_options(kwargs: dict[str, Any]) -> tuple[int, int]:
-    segments = _validate_segments(kwargs.get("segments", 1))
-    level = _validate_level(kwargs.get("level", 4))
+def _get_validated_options(segments: int = 1, level: int = 4) -> tuple[int, int]:
+    segments = _validate_segments(segments)
+    level = _validate_level(level)
     return segments, level
 
 
@@ -118,8 +117,8 @@ def make_path(entity, segments: int = 1, level: int = 4) -> Path:
 
     Args:
         entity: DXF entity
-        segments: minimum count of cubic Bézier curves for elliptical arcs in
-            the range [1, 1000000]
+        segments: minimum count of cubic Bézier curves for elliptical arcs
+            and HATCH curves in the range [1, 1000000]
         level: subdivision level for SPLINE approximation in the range
             [1, 1000000]
 
@@ -137,14 +136,13 @@ def make_path(entity, segments: int = 1, level: int = 4) -> Path:
     # renders for each overloaded function a signature, which is ugly
     # and wrong signatures for multiple overloaded function
     # e.g. 3 equal signatures for type Solid.
-    _validate_segments(segments)
-    _validate_level(level)
+    _get_validated_options(segments, level)
     raise TypeError(f"unsupported DXF type: {entity.dxftype()}")
 
 
 @make_path.register(LWPolyline)
-def _from_lwpolyline(lwpolyline: LWPolyline, **kwargs) -> Path:
-    segments, _ = _get_validated_options(kwargs)
+def _from_lwpolyline(lwpolyline: LWPolyline, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     tools.add_2d_polyline(
         path,
@@ -158,8 +156,8 @@ def _from_lwpolyline(lwpolyline: LWPolyline, **kwargs) -> Path:
 
 
 @make_path.register(Polyline)
-def _from_polyline(polyline: Polyline, **kwargs) -> Path:
-    segments, _ = _get_validated_options(kwargs)
+def _from_polyline(polyline: Polyline, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     if polyline.is_polygon_mesh or polyline.is_poly_face_mesh:
         raise TypeError("Unsupported DXF type PolyMesh or PolyFaceMesh")
 
@@ -205,32 +203,32 @@ def _get_curve_vertices(polyline: Polyline) -> list[DXFVertex]:
 
 @make_path.register(Helix)
 @make_path.register(Spline)
-def _from_spline(spline: Spline, **kwargs) -> Path:
-    _, level = _get_validated_options(kwargs)
+def _from_spline(spline: Spline, segments: int = 1, level: int = 4) -> Path:
+    _, level = _get_validated_options(segments, level)
     path = Path()
     tools.add_spline(path, spline.construction_tool(), level=level, reset=True)
     return path
 
 
 @make_path.register(Ellipse)
-def _from_ellipse(ellipse: Ellipse, **kwargs) -> Path:
-    segments, _ = _get_validated_options(kwargs)
+def _from_ellipse(ellipse: Ellipse, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     tools.add_ellipse(path, ellipse.construction_tool(), segments=segments, reset=True)
     return path
 
 
 @make_path.register(Line)
-def _from_line(line: Line, **kwargs) -> Path:
-    _get_validated_options(kwargs)
+def _from_line(line: Line, segments: int = 1, level: int = 4) -> Path:
+    _get_validated_options(segments, level)
     path = Path(line.dxf.start)
     path.line_to(line.dxf.end)
     return path
 
 
 @make_path.register(Arc)
-def _from_arc(arc: Arc, **kwargs) -> Path:
-    segments, _ = _get_validated_options(kwargs)
+def _from_arc(arc: Arc, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     radius = abs(arc.dxf.radius)
     if radius > 1e-12:
@@ -246,8 +244,8 @@ def _from_arc(arc: Arc, **kwargs) -> Path:
 
 
 @make_path.register(Circle)
-def _from_circle(circle: Circle, **kwargs) -> Path:
-    segments, _ = _get_validated_options(kwargs)
+def _from_circle(circle: Circle, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     radius = abs(circle.dxf.radius)
     if radius > 1e-12:
@@ -263,15 +261,15 @@ def _from_circle(circle: Circle, **kwargs) -> Path:
 @make_path.register(Face3d)
 @make_path.register(Trace)
 @make_path.register(Solid)
-def _from_quadrilateral(solid: "Solid", **kwargs) -> Path:
-    _get_validated_options(kwargs)
+def _from_quadrilateral(solid: "Solid", segments: int = 1, level: int = 4) -> Path:
+    _get_validated_options(segments, level)
     vertices = solid.wcs_vertices()
     return from_vertices(vertices, close=True)
 
 
 @make_path.register(Viewport)
-def _from_viewport(vp: "Viewport", **kwargs) -> Path:
-    segments, level = _get_validated_options(kwargs)
+def _from_viewport(vp: "Viewport", segments: int = 1, level: int = 4) -> Path:
+    segments, level = _get_validated_options(segments, level)
     if vp.has_extended_clipping_path:
         handle = vp.dxf.clipping_boundary_handle
         if handle != "0" and vp.doc:  # exist
@@ -287,15 +285,15 @@ def _from_viewport(vp: "Viewport", **kwargs) -> Path:
 
 @make_path.register(Wipeout)
 @make_path.register(Image)
-def _from_image(image: "Image", **kwargs) -> Path:
-    _get_validated_options(kwargs)
+def _from_image(image: "Image", segments: int = 1, level: int = 4) -> Path:
+    _get_validated_options(segments, level)
     return from_vertices(image.boundary_path_wcs(), close=True)
 
 
 @make_path.register(MPolygon)
 @make_path.register(Hatch)
-def _from_hatch(hatch: Hatch, **kwargs) -> Path:
-    _get_validated_options(kwargs)
+def _from_hatch(hatch: Hatch, segments: int = 1, level: int = 4) -> Path:
+    segments, level = _get_validated_options(segments, level)
     ocs = hatch.ocs()
     elevation = hatch.dxf.elevation.z
     offset = NULLVEC
@@ -303,7 +301,9 @@ def _from_hatch(hatch: Hatch, **kwargs) -> Path:
         offset = Vec3(hatch.dxf.get("offset_vector", NULLVEC))
     try:
         paths = [
-            _from_hatch_boundary_path(boundary, ocs, elevation, offset)
+            _from_hatch_boundary_path(
+                boundary, ocs, elevation, offset, segments=segments, level=level
+            )
             for boundary in hatch.paths
         ]
     except const.DXFStructureError:
@@ -379,11 +379,13 @@ def _from_hatch_boundary_path(
     ocs: Optional[OCS],
     elevation: float,
     offset: Vec3,
+    segments: int = 1,
+    level: int = 4,
 ) -> Path:
     if isinstance(boundary, EdgePath):
-        p = _from_hatch_edge_path(boundary, ocs, elevation)
+        p = _from_hatch_edge_path(boundary, ocs, elevation, segments, level)
     elif isinstance(boundary, PolylinePath):
-        p = _from_hatch_polyline_path(boundary, ocs, elevation)
+        p = _from_hatch_polyline_path(boundary, ocs, elevation, segments)
     else:
         raise TypeError(
             "boundary must be an EdgePath or PolylinePath object, "
@@ -411,7 +413,8 @@ def from_hatch_boundary_path(
     """Return a :class:`Path` object from a HATCH boundary path.
 
     The function checks endpoint coincidence with a fixed absolute tolerance
-    with a floating-point resolution floor.
+    plus an 8-ULP coordinate resolution floor. The tolerance is not a relative
+    tolerance. For edge paths, the edges must follow boundary order.
 
     Args:
         boundary: polyline- or edge boundary path of a HATCH entity
@@ -438,7 +441,10 @@ def from_hatch_boundary_path(
 
 
 def _from_hatch_polyline_path(
-    polyline: PolylinePath, ocs: Optional[OCS], elevation: float
+    polyline: PolylinePath,
+    ocs: Optional[OCS],
+    elevation: float,
+    segments: int = 1,
 ) -> Path:
     path = Path()
     tools.add_2d_polyline(
@@ -447,6 +453,7 @@ def _from_hatch_polyline_path(
         close=polyline.is_closed,
         ocs=ocs or OCS(),
         elevation=elevation,
+        segments=segments,
     )
     return path
 
@@ -457,7 +464,8 @@ def from_hatch_polyline_path(
     """Return a :class:`Path` object from a HATCH polyline boundary path.
 
     The function checks endpoint coincidence with a fixed absolute tolerance
-    with a floating-point resolution floor.
+    plus an 8-ULP coordinate resolution floor. The tolerance is not a relative
+    tolerance.
 
     Args:
         polyline: polyline boundary path of a HATCH entity
@@ -487,8 +495,10 @@ def from_hatch_edge_path(
     """Return a :class:`Path` object from a HATCH edge boundary path.
 
     The function checks endpoint coincidence and loop closure with a fixed
-    absolute tolerance with a floating-point resolution floor. Arc and ellipse
-    edges follow the stored ``ccw`` orientation flag.
+    absolute tolerance plus an 8-ULP coordinate resolution floor. The tolerance
+    is not a relative tolerance. Arc and ellipse edges follow the stored ``ccw``
+    orientation flag. The edges must follow boundary order. Unordered edges can
+    produce bridging lines or self-crossing paths.
 
     Args:
         edges: edge boundary path of a HATCH entity
@@ -514,6 +524,8 @@ def _from_hatch_edge_path(
     edges: EdgePath,
     ocs: Optional[OCS],
     elevation: float,
+    segments: int = 1,
+    level: int = 4,
 ) -> Path:
     def line(edge: LineEdge):
         start = wcs(edge.start)
@@ -534,7 +546,7 @@ def _from_hatch_edge_path(
             end_angle=edge.end_angle,
         )
         segment = Path()
-        tools.add_ellipse(segment, ellipse, reset=True)
+        tools.add_ellipse(segment, ellipse, segments=segments, reset=True)
         if not edge.ccw:
             segment = segment.reversed()
         return segment
@@ -553,7 +565,7 @@ def _from_hatch_edge_path(
             end_param=ocs_ellipse.end_param,
         )
         segment = Path()
-        tools.add_ellipse(segment, ellipse, reset=True)
+        tools.add_ellipse(segment, ellipse, segments=segments, reset=True)
         if not edge.ccw:
             segment = segment.reversed()
         return segment
@@ -571,7 +583,7 @@ def _from_hatch_edge_path(
         else:
             bspline = from_control_points(edge, control_points)
         segment = Path()
-        tools.add_spline(segment, bspline, reset=True)
+        tools.add_spline(segment, bspline, level=level, reset=True)
         return segment
 
     def from_fit_points(edge: SplineEdge, fit_points):
@@ -619,6 +631,8 @@ def _from_hatch_edge_path(
             loop.close()
         path.extend_multi_path(loop)
 
+    # The edge order defines the boundary path; unordered edges produce
+    # bridging lines or self-crossing paths.
     for edge in edges:
         next_segment: Optional[Path] = None
         if isinstance(edge, LineEdge):
@@ -673,8 +687,8 @@ def from_vertices(vertices: Iterable[UVec], close=False) -> Path:
 
     The function validates all vertices before it creates the path. It removes
     consecutive duplicate vertices and closes the path with a fixed absolute
-    tolerance with a floating-point resolution floor. The tolerance does not
-    depend on the coordinate scale.
+    tolerance plus an 8-ULP coordinate resolution floor. The tolerance is not a
+    relative tolerance.
 
     Args:
         vertices: iterable of points as :class:`Vec3` compatible objects, or a
@@ -698,12 +712,12 @@ def from_vertices(vertices: Iterable[UVec], close=False) -> Path:
     for vertex in _vertices[1:]:
         if not _points_coincident(unique_vertices[-1], vertex):
             unique_vertices.append(vertex)
-    if (
-        close
-        and len(unique_vertices) > 1
-        and not _points_coincident(unique_vertices[0], unique_vertices[-1])
-    ):
-        unique_vertices.append(unique_vertices[0])
+    if close and len(unique_vertices) > 1:
+        if not _points_coincident(unique_vertices[0], unique_vertices[-1]):
+            unique_vertices.append(unique_vertices[0])
+        elif unique_vertices[-1] != unique_vertices[0]:
+            # snap the last endpoint to the exact start point
+            unique_vertices[-1] = unique_vertices[0]
     commands = [Command.LINE_TO] * (len(unique_vertices) - 1)
     return Path.from_vertices_and_commands(unique_vertices, commands)
 

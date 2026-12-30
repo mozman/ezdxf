@@ -572,9 +572,9 @@ def add_bezier4p(path: Path, curves: Iterable[Bezier4P]) -> None:
     """Add multiple cubic Bézier curves to the given `path`.
 
     The function connects consecutive curves and checks connection points with
-    a fixed absolute tolerance with a floating-point resolution floor. It adds
-    a line segment if the start point of a curve does not match the end point
-    of `path`.
+    a fixed absolute tolerance plus an 8-ULP coordinate resolution floor. The
+    tolerance is not a relative tolerance. It adds a line segment if the start
+    point of a curve does not match the end point of `path`.
 
     Args:
         path: :class:`~ezdxf.path.Path` object
@@ -605,9 +605,9 @@ def add_bezier3p(path: Path, curves: Iterable[Bezier3P]) -> None:
     """Add multiple quadratic Bézier curves to the given `path`.
 
     The function connects consecutive curves and checks connection points with
-    a fixed absolute tolerance with a floating-point resolution floor. It adds
-    a line segment if the start point of a curve does not match the end point
-    of `path`.
+    a fixed absolute tolerance plus an 8-ULP coordinate resolution floor. The
+    tolerance is not a relative tolerance. It adds a line segment if the start
+    point of a curve does not match the end point of `path`.
 
     Args:
         path: :class:`~ezdxf.path.Path` object
@@ -645,7 +645,8 @@ def add_2d_polyline(
     **empty** path.
 
     The function checks endpoint coincidence with a fixed absolute tolerance
-    with a floating-point resolution floor.
+    plus an 8-ULP coordinate resolution floor. The tolerance is not a relative
+    tolerance.
 
     """
 

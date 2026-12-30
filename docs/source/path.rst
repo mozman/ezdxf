@@ -87,10 +87,10 @@ Factory Functions
 
 Functions to create :class:`Path` objects from other objects. Conversion
 checks such as duplicate removal, endpoint coincidence and path closure use
-fixed absolute tolerances with a floating-point resolution floor. These
-tolerances do not scale with the distance from the world origin. The
-`distance` argument uses drawing units, and the `g1_tol` argument is an
-absolute tolerance. The `segments` argument defines a curve count.
+a fixed absolute tolerance plus an 8-ULP coordinate resolution floor. These
+tolerances are not relative tolerances. The `distance` argument uses drawing
+units, and the `g1_tol` argument is an absolute tolerance. The `segments`
+argument defines a curve count.
 
 .. function:: make_path(entity: DXFEntity, segments: int = 1, level: int = 4) -> Path
 
@@ -111,7 +111,7 @@ absolute tolerance. The `segments` argument defines a curve count.
 
     :param entity: DXF entity
     :param segments: minimum count of cubic Bézier curves for elliptical arcs
-        in the range [1, 1000000]
+        and HATCH curves in the range [1, 1000000]
     :param level: subdivision level for SPLINE approximation in the range
         [1, 1000000]
     :raises TypeError: if `entity` is an unsupported DXF type, or `segments`
@@ -247,13 +247,13 @@ The Path Class
 .. class:: Path
 
     The :class:`Path` class assumes normal finite CAD coordinate ranges.
-    Closure checks use a fixed absolute tolerance with a floating-point
-    resolution floor that does not scale with the distance from the world
-    origin. Self-concatenation of a path is not supported. The
+    Closure checks use a fixed absolute tolerance plus an 8-ULP coordinate
+    resolution floor. This tolerance is not a relative tolerance.
+    Self-concatenation of a path is not supported. The
     :class:`~ezdxf.npshapes.NumpyPath2d` class uses relative endpoint
-    comparisons. Path conversion functions use fixed absolute tolerances with a
-    floating-point resolution floor for duplicate removal, endpoint coincidence
-    and closure.
+    comparisons. Path conversion functions use a fixed absolute tolerance plus
+    an 8-ULP coordinate resolution floor for duplicate removal, endpoint
+    coincidence and closure.
 
     .. autoproperty:: end
 

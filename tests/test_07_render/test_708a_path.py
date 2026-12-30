@@ -1599,6 +1599,24 @@ def test_from_vertices_duplicate_removal_uses_resolution_floor():
     assert len(path) == 1
 
 
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_from_vertices_snaps_near_closed_endpoint(origin):
+    ulp = math.ulp(origin)
+    path = converter.from_vertices(
+        [
+            (origin, origin),
+            (origin + 10, origin),
+            (origin + 10, origin + 10),
+            (origin + 2 * ulp, origin),
+        ],
+        close=True,
+    )
+    assert len(path) == 3
+    assert path.is_closed is True
+    assert path.start == Vec3(origin, origin)
+    assert path.end == path.start
+
+
 @pytest.mark.parametrize(
     "vertices",
     [
@@ -1670,6 +1688,44 @@ def test_make_path_from_hatch_polyline_far_from_origin(origin):
     path = make_path(hatch)
     assert len(path) == 4
     assert path.is_closed is True
+
+
+@pytest.mark.parametrize("edge_type", ["arc", "ellipse"])
+def test_make_path_from_hatch_edge_uses_segments(edge_type):
+    hatch = Hatch.new()
+    edge_path = hatch.paths.add_edge_path()
+    if edge_type == "arc":
+        edge_path.add_arc(center=(0, 0), radius=1, start_angle=0, end_angle=360)
+    else:
+        edge_path.add_ellipse(
+            center=(0, 0),
+            major_axis=(2, 0),
+            ratio=0.5,
+            start_angle=0,
+            end_angle=360,
+        )
+    assert len(make_path(hatch)) == 4
+    assert len(make_path(hatch, segments=8)) == 8
+    assert len(make_path(hatch, 16)) == 16
+
+
+def test_make_path_from_hatch_polyline_bulge_uses_segments():
+    hatch = Hatch.new()
+    hatch.paths.add_polyline_path([(0, 0, 1), (1, 0, 1)], is_closed=True)
+    assert len(make_path(hatch)) == 4
+    assert len(make_path(hatch, segments=12)) == 8
+    assert len(make_path(hatch, 16)) == 12
+
+
+def test_make_path_from_hatch_spline_edge_uses_level():
+    hatch = Hatch.new()
+    edge_path = hatch.paths.add_edge_path()
+    edge_path.add_spline(
+        control_points=[(0, 0), (1, 2), (2, 0)],
+        knot_values=[0, 0, 0, 1, 1, 1],
+        degree=2,
+    )
+    assert len(make_path(hatch, level=2)) != len(make_path(hatch, level=4))
 
 
 @pytest.mark.parametrize("origin", [1e9, -1e9])
@@ -1914,6 +1970,27 @@ def test_make_path_rejects_invalid_level_type(level):
     line = factory.new("LINE")
     with pytest.raises(TypeError):
         make_path(line, level=level)  # type: ignore
+
+
+def test_make_path_accepts_positional_segments_and_level():
+    from ezdxf.entities import Spline
+
+    circle = factory.new("CIRCLE", dxfattribs={"center": (1, 0, 0), "radius": 1})
+    assert make_path(circle, 8).commands() == make_path(circle, segments=8).commands()
+    assert len(make_path(circle, 8)) == 8
+
+    spline = Spline.new(dxfattribs={"degree": 2})
+    spline.control_points = [(0, 0), (1, 2), (2, 0)]
+    spline.knot_values = [0, 0, 0, 1, 1, 1]
+    expected = make_path(spline, segments=1, level=2)
+    assert make_path(spline, 1, 2).commands() == expected.commands()
+    assert len(expected) != len(make_path(spline, 1, 4))
+
+
+def test_make_path_rejects_unknown_keyword():
+    line = factory.new("LINE")
+    with pytest.raises(TypeError):
+        make_path(line, unknown=True)
 
 
 def _failing_paths():

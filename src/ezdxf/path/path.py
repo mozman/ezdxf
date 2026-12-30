@@ -320,9 +320,8 @@ class Path:
     def is_closed(self) -> bool:
         """Return ``True`` if the start point is close to the end point.
 
-        The method uses a fixed absolute tolerance with a floating-point
-        resolution floor. The tolerance does not scale with the distance from
-        the world origin.
+        The method uses a fixed absolute tolerance plus an 8-ULP coordinate
+        resolution floor. The tolerance is not a relative tolerance.
 
         """
         vertices = self._vertices
@@ -751,7 +750,7 @@ class Path:
 
         The method adds a line segment from the end point to the start point of
         `path` when the points are not coincident within the fixed absolute
-        tolerance with a floating-point resolution floor. The method ignores
+        tolerance plus an 8-ULP coordinate resolution floor. The method ignores
         empty paths. Self-concatenation is not supported.
 
         Args:
