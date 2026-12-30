@@ -1,12 +1,13 @@
 #  Copyright (c) 2024, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
+from functools import lru_cache
 from typing import Iterable, Sequence, no_type_check, Any, Callable, Dict, List, Tuple
 from typing_extensions import TypeAlias, override
 import abc
 import json
 
-from ezdxf.math import Vec2, world_mercator_to_gps
+from ezdxf.math import Vec2, is_point_in_polygon_2d, world_mercator_to_gps
 from ezdxf.path import Command, nesting
 from ezdxf.npshapes import orient_paths, single_paths
 
@@ -561,6 +562,21 @@ def geojson_polygons(
 
     geojson_polygons: list[GeoJsonPolygon] = []
 
+    @lru_cache(maxsize=1)
+    def boundary(exterior: BkPath2d) -> list[Vec2]:
+        # Test all candidates against the same flattened exterior.
+        return list(exterior.flattening(max_sagitta))
+
+    def contains(exterior: BkPath2d, candidate: BkPath2d) -> bool:
+        # For non-crossing rings, one vertex off the boundary is sufficient.
+        # The center of a concave ring can lie outside the ring.
+        outline = boundary(exterior)
+        for vertex in candidate.flattening(max_sagitta):
+            side = is_point_in_polygon_2d(vertex, outline)
+            if side:
+                return side > 0
+        return False
+
     def add_polygon(polygon: Sequence[Any]) -> None:
         exterior, *holes = polygon
         rings = [geojson_ring(exterior, False, max_sagitta, tf)]
@@ -571,6 +587,6 @@ def geojson_polygons(
             for island in hole[1:]:
                 add_polygon(island)
 
-    for polygon in nesting.make_polygon_structure(sub_paths):
+    for polygon in nesting.make_polygon_structure(sub_paths, contains=contains):
         add_polygon(polygon)
     return geojson_polygons
