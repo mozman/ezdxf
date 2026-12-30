@@ -419,7 +419,7 @@ class Matrix44:
         """
         if not self.is_orthogonal:
             return False
-        return self.uy.cross(self.uz).normalize().isclose(self.ux.normalize())
+        return self.uy.cross(self.uz).dot(self.ux) > 0.0
 
     @property
     def is_orthogonal(self) -> bool:
@@ -592,8 +592,8 @@ class Matrix44:
 
     @staticmethod
     def shear_xy(angle_x: float = 0, angle_y: float = 0) -> Matrix44:
-        """Returns a translation matrix for shear mapping (visually similar
-        to slanting) in the xy-plane.
+        """Returns a shear mapping matrix (visually similar to slanting) in
+        the xy-plane.
 
         Args:
             angle_x: slanting angle in x direction in radians
@@ -688,8 +688,9 @@ class Matrix44:
         uz: Vec3 = Z_AXIS,
         origin: Vec3 = NULLVEC,
     ) -> Matrix44:
-        """Returns a matrix for coordinate transformation from WCS to UCS.
-        For transformation from UCS to WCS, transpose the returned matrix.
+        """Returns a matrix for coordinate transformation from UCS to WCS.
+        The reverse transformation from WCS to UCS is provided by
+        :meth:`ucs_vertex_from_wcs` and :meth:`ucs_direction_from_wcs`.
 
         Args:
             ux: x-axis for UCS as unit vector
@@ -892,10 +893,8 @@ class Matrix44:
         _ndim = _as_int_variable(ndim)
         if _ndim == 2:
             assert array.shape[1] > 1
-            m = np.array(self.get_2d_transformation(), dtype=np.float64).reshape(3, 3)
         elif _ndim == 3:
             assert array.shape[1] > 2
-            m = self._matrix.reshape(4, 4)
         else:
             raise ValueError("ndim has to be 2 or 3")
 
@@ -916,14 +915,21 @@ class Matrix44:
 
         # Extreme coordinate ranges are unsupported. Suppress the expected
         # floating-point limit warnings in this pure-Python fallback only.
-        with np.errstate(over="ignore", under="ignore", invalid="ignore"):
-            v = np.matmul(
-                np.concatenate(
-                    (array[:, :_ndim], np.ones((array.shape[0], 1))), axis=1
-                ),
-                m,
-            )
-        array[:, :_ndim] = v[:, :_ndim]
+        with np.errstate(over="ignore", under="ignore"):
+            if _ndim == 2:
+                m0, m1, _, m4, m5, _, m12, m13, _ = self.get_2d_transformation()
+                x = array[:, 0].copy()
+                y = array[:, 1].copy()
+                array[:, 0] = x * m0 + y * m4 + m12
+                array[:, 1] = x * m1 + y * m5 + m13
+            else:
+                m = self._matrix
+                x = array[:, 0].copy()
+                y = array[:, 1].copy()
+                z = array[:, 2].copy()
+                array[:, 0] = x * m[0] + y * m[4] + z * m[8] + m[12]
+                array[:, 1] = x * m[1] + y * m[5] + z * m[9] + m[13]
+                array[:, 2] = x * m[2] + y * m[6] + z * m[10] + m[14]
 
     def transform_directions(
         self, vectors: Iterable[UVec], normalize=False
@@ -986,6 +992,9 @@ class Matrix44:
 
     def inverse(self) -> None:
         """Calculates the inverse of the matrix in place.
+
+        Only an exactly zero determinant is rejected. A rounded near-zero
+        determinant can produce very large matrix entries.
 
         Raises:
             ZeroDivisionError: the matrix has no inverse.

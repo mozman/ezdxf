@@ -7,6 +7,7 @@ import numpy as np
 
 # Import from 'ezdxf.math._matrix44' to test Python implementation
 from ezdxf.math import (
+    Vec3,
     close_vectors,
     has_matrix_2d_stretching,
     has_matrix_3d_stretching,
@@ -297,6 +298,17 @@ class TestMatrix44:
         matrix = m44.ucs(ux=(1, 2))
         assert matrix.get_row(0) == (1.0, 2.0, 0.0, 0.0)
 
+    def test_ucs_vertex_from_wcs_far_origin(self, m44):
+        ucs = m44.ucs(
+            ux=(0, 1, 0),
+            uy=(-1, 0, 0),
+            uz=(0, 0, 1),
+            origin=(1e7, -2e7, 3e7),
+        )
+        local = Vec3(1.5, -2.5, 3.5)
+        wcs = ucs.transform(local)
+        assert ucs.ucs_vertex_from_wcs(wcs).isclose(local, abs_tol=1e-9)
+
     def test_skewed_basis_is_not_cartesian(self, m44):
         matrix = m44.ucs(ux=(0, 0, 1), uy=(1, 1, 0), uz=(0, 1, 0))
         assert matrix.is_orthogonal is False
@@ -308,6 +320,16 @@ class TestMatrix44:
 
     def test_mirrored_matrix_is_not_cartesian(self, m44):
         assert m44.scale(2, 2, -2).is_cartesian is False
+
+    def test_near_orthogonal_right_handed_frame_is_cartesian(self, m44):
+        matrix = m44.ucs(ux=(1, 0, 0), uy=(0, 1, 0), uz=(1e-10, 0, 1))
+        assert matrix.is_orthogonal is True
+        assert matrix.is_cartesian is True
+
+    def test_near_orthogonal_mirrored_frame_is_not_cartesian(self, m44):
+        matrix = m44.ucs(ux=(1, 0, 0), uy=(0, 1, 0), uz=(1e-10, 0, -1))
+        assert matrix.is_orthogonal is True
+        assert matrix.is_cartesian is False
 
     def test_translate(self, m44):
         t = m44.translate(10, 20, 30)
@@ -608,6 +630,31 @@ class TestMatrix44:
         matrix.inverse()
         assert matrix[3, 3] == pytest.approx(1e12)
 
+    def test_inverse_rounded_singular_matrix(self, m44):
+        matrix = m44(
+            (0.1, 0.2, 0.3, 0.4),
+            (0.5, 0.6, 0.7, 0.8),
+            (0.9, 1.0, 1.1, 1.3),
+            (1.5, 1.8, 2.1, 2.5),
+        )
+        # Only an exact zero determinant is rejected, so this numerically
+        # singular matrix inverts to very large values.
+        assert matrix.determinant() != 0.0
+        matrix.inverse()
+        assert max(abs(value) for value in matrix) > 1e12
+
+    def test_inverse_far_origin_round_trip(self, m44):
+        matrix = m44.chain(
+            m44.translate(1e7, -2e7, 3e7),
+            m44.z_rotate(pi / 7),
+            m44.scale(2, 3, 4),
+        )
+        inverse = matrix.copy()
+        inverse.inverse()
+        point = Vec3(1e7 + 1.5, -2e7 + 2.5, 3e7 - 3.5)
+        result = inverse.transform(matrix.transform(point))
+        assert result.isclose(point, abs_tol=1e-8)
+
 
 def test_has_matrix_2d_stretching():
     """Note: Uniform scaling is not stretching in this context."""
@@ -756,3 +803,29 @@ class TestTransformArrayInplace:
         matrix.transform_array_inplace(array, ndim=3)
         assert tuple(array[0]) == (1.0, 2.0, 3.0, 9.0, 8.0)
         assert tuple(array[1]) == (2.0, 3.0, 4.0, 7.0, 6.0)
+
+    @pytest.mark.parametrize(
+        "ndim, points",
+        [
+            (2, ((1e7, -2e7), (1e7 + 1.5, -2e7 + 2.5))),
+            (
+                3,
+                (
+                    (1e7, -2e7, 3e7),
+                    (1e7 + 1.5, -2e7 + 2.5, 3e7 - 3.5),
+                ),
+            ),
+        ],
+    )
+    def test_far_origin_coordinates(self, m44, ndim, points):
+        matrix = m44.chain(
+            m44.z_rotate(angle=pi / 7),
+            m44.translate(100.0, -200.0, 300.0),
+        )
+        array = np.array(points, dtype=np.float64)
+        if ndim == 2:
+            control = list(matrix.fast_2d_transform(points))
+        else:
+            control = list(matrix.transform_vertices(points))
+        matrix.transform_array_inplace(array, ndim=ndim)
+        assert close_vectors(control, array) is True

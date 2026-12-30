@@ -8,7 +8,7 @@ import numpy as np
 import cython
 
 from .vector cimport (
-Vec2, Vec3, v3_normalize, v3_isclose, v3_cross, v3_dot,
+Vec2, Vec3, v3_normalize, v3_cross, v3_dot,
 )
 from .vector import X_AXIS, Y_AXIS, Z_AXIS, NULLVEC
 
@@ -16,10 +16,6 @@ from libc.math cimport fabs, sin, cos, tan, isfinite
 
 if TYPE_CHECKING:
     from ezdxf.math import UVec
-
-cdef extern from "constants.h":
-    const double ABS_TOL
-    const double REL_TOL
 
 cdef double[16] IDENTITY = [
     1.0, 0.0, 0.0, 0.0,
@@ -224,8 +220,7 @@ cdef class Matrix44:
             and fabs(v3_dot(uy, uz)) < 1e-9
         ):
             return False
-        cdef Vec3 x_axis = v3_normalize(v3_cross(uy, uz), 1.0)
-        return v3_isclose(x_axis, ux, REL_TOL, ABS_TOL)
+        return v3_dot(v3_cross(uy, uz), ux) > 0.0
 
     @property
     def is_orthogonal(self) -> bool:
@@ -451,6 +446,15 @@ cdef class Matrix44:
                m[3] * m[6] * m[8] * m[13] + m[3] * m[6] * m[9] * m[12]
 
     def inverse(self) -> None:
+        """Calculates the inverse of the matrix in place.
+
+        Only an exactly zero determinant is rejected. A rounded near-zero
+        determinant can produce very large matrix entries.
+
+        Raises:
+            ZeroDivisionError: the matrix has no inverse.
+
+        """
         cdef double[16] m = self.m  # memcopy
         cdef double det = self.determinant()
         cdef double f = 1. / det
