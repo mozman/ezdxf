@@ -583,6 +583,31 @@ class TestToEntityConverter:
         assert outline.end == (9, 9)
         assert hole.end == (8, 3)
 
+    @pytest.mark.parametrize("converter", [to_hatches, to_mpolygons])
+    def test_polygon_converters_preserve_nested_islands(self, converter):
+        outer = from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)])
+        hole = from_vertices([(2, 2), (2, 8), (8, 8), (8, 2)])
+        island = from_vertices([(4, 4), (6, 4), (6, 6), (4, 6)])
+        polygons = list(converter([outer, hole, island]))
+
+        assert len(polygons) == 2
+        assert len(polygons[0].paths) == 2
+        assert len(polygons[1].paths) == 1
+
+    @pytest.mark.parametrize("converter", [to_hatches, to_mpolygons])
+    def test_polygon_converters_preserve_deep_nesting(self, converter):
+        outer = from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)])
+        hole = from_vertices([(1, 1), (1, 9), (9, 9), (9, 1)])
+        island = from_vertices([(2, 2), (8, 2), (8, 8), (2, 8)])
+        sub_hole = from_vertices([(3, 3), (3, 7), (7, 7), (7, 3)])
+        inner_island = from_vertices([(4, 4), (6, 4), (6, 6), (4, 6)])
+        polygons = list(converter([outer, hole, island, sub_hole, inner_island]))
+
+        assert len(polygons) == 3
+        assert len(polygons[0].paths) == 2
+        assert len(polygons[1].paths) == 2
+        assert len(polygons[2].paths) == 1
+
     def test_to_splines_and_polylines(self, path):
         entities = list(to_splines_and_polylines([path]))
         assert len(entities) == 2

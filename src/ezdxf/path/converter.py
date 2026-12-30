@@ -1,10 +1,12 @@
-# Copyright (c) 2020-2023, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
+    Any,
     List,
     Iterable,
     Iterator,
+    Sequence,
     Union,
     Optional,
     Callable,
@@ -74,7 +76,7 @@ from .path import (
 )
 from .commands import Command
 from . import tools
-from .nesting import group_paths
+from .nesting import make_polygon_structure
 
 __all__ = [
     "make_path",
@@ -1029,23 +1031,28 @@ def _polygon_converter(
     _dxfattribs.setdefault("pattern_name", "SOLID")
     _dxfattribs.setdefault("color", const.BYLAYER)
 
-    for group in group_paths(tools.single_paths(paths)):
-        if len(group) == 0:
-            continue
-        polygon = cls.new(dxfattribs=_dxfattribs)
-        boundaries = polygon.paths
+    def add_path_to_boundary(boundaries: BoundaryPaths, path: Path, flags: int) -> None:
         # The paths can be the source objects of the caller, do not modify them.
-        external = group[0]
-        if not external.is_closed:
-            external = external.clone()
-            external.close()
-        add_boundary(boundaries, external, 1)
-        for hole in group[1:]:
-            if not hole.is_closed:
-                hole = hole.clone()
-                hole.close()
-            add_boundary(boundaries, hole, 0)
-        yield polygon
+        if not path.is_closed:
+            path = path.clone()
+            path.close()
+        add_boundary(boundaries, path, flags)
+
+    def polygon_entities(polygon: Sequence[Any]) -> Iterator[TPolygon]:
+        if len(polygon) == 0:
+            return
+        entity = cls.new(dxfattribs=_dxfattribs)
+        boundaries = entity.paths
+        add_path_to_boundary(boundaries, polygon[0], 1)
+        for hole_polygon in polygon[1:]:
+            add_path_to_boundary(boundaries, hole_polygon[0], 0)
+        yield entity
+        for hole_polygon in polygon[1:]:
+            for nested_polygon in hole_polygon[1:]:
+                yield from polygon_entities(nested_polygon)
+
+    for polygon in make_polygon_structure(tools.single_paths(paths)):
+        yield from polygon_entities(polygon)
 
 
 def to_polylines3d(

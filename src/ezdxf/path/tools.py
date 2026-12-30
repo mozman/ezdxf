@@ -1,4 +1,4 @@
-# Copyright (c) 2020-2024, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
@@ -205,7 +205,7 @@ def fit_paths_into_box(
     them into the xz-plane.
 
     The function returns the paths unchanged for empty input and for a source
-    box without data.
+    box without data. It validates `size` only when it scales the paths.
 
     Args:
         paths: iterable of :class:`~ezdxf.path.Path` objects
@@ -218,9 +218,10 @@ def fit_paths_into_box(
         list of transformed :class:`~ezdxf.path.Path` objects
 
     Raises:
-        TypeError: if `size` is not a point compatible object
+        TypeError: if `size` is not a point compatible object when scaling
+            is required
         ValueError: if `size` has non-finite or negative values, or if all
-            dimensions are zero
+            dimensions are zero when scaling is required
 
     """
     paths = list(paths)
@@ -1060,8 +1061,8 @@ def polygonal_fillet(points: Sequence[Vec3], radius: float, count: int = 32) -> 
         points: coordinates of the line segments as :class:`Vec3` compatible
             objects
         radius: fillet radius, must be positive and finite
-        count: polygon vertex count for a full circle in the range
-            [1, 1000000], values below 4 are clamped to 4
+        count: polygon vertex count for a full circle, maximum is 1000000;
+            values below 4, including negative values, are clamped to 4
 
     Returns:
         :class:`Path` object
