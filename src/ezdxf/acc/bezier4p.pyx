@@ -36,9 +36,6 @@ cdef extern from "constants.h":
 cdef double DEG2RAD = M_PI / 180.0
 cdef int RECURSION_LIMIT = 1000
 cdef Py_ssize_t MAX_SEGMENTS = 1_000_000
-# Relative tolerance for treating a curve segment as collinear.
-cdef double COLLINEAR_TOL = 16.0 * 2.220446049250313e-16
-cdef double COLLINEAR_TOL_SQR = COLLINEAR_TOL * COLLINEAR_TOL
 
 
 cdef double _as_float(object value) except *:
@@ -317,30 +314,6 @@ cdef class _Flattening:
         self._recursion_level = 0
         self._recursion_error = 0
 
-    cdef bint is_monotone_collinear(
-        self, Vec3 start, Vec3 mid, Vec3 end
-    ):
-        cdef double dx = end.x - start.x
-        cdef double dy = end.y - start.y
-        cdef double dz = end.z - start.z
-        cdef double chord_sqr = dx * dx + dy * dy + dz * dz
-        if chord_sqr == 0.0:
-            return False
-        # The virtual control point of the curve segment at midpoint `mid`:
-        cdef double rx = 2.0 * mid.x - 0.5 * (start.x + end.x) - start.x
-        cdef double ry = 2.0 * mid.y - 0.5 * (start.y + end.y) - start.y
-        cdef double rz = 2.0 * mid.z - 0.5 * (start.z + end.z) - start.z
-        cdef double cx = dy * rz - dz * ry
-        cdef double cy = dz * rx - dx * rz
-        cdef double cz = dx * ry - dy * rx
-        cdef double cross_sqr = cx * cx + cy * cy + cz * cz
-        if cross_sqr > COLLINEAR_TOL_SQR * chord_sqr * (
-            rx * rx + ry * ry + rz * rz
-        ):
-            return False
-        cdef double projection = rx * dx + ry * dy + rz * dz
-        return projection >= 0.0 and projection <= chord_sqr
-
     cdef void flatten(
         self,
         Vec3 start_point,
@@ -357,11 +330,8 @@ cdef class _Flattening:
         self._recursion_level += 1
         cdef double mid_t = (start_t + end_t) * 0.5
         cdef Vec3 mid_point = self.curve.local_point(mid_t)
-        cdef Vec3 chk_point = v3_lerp(start_point, end_point, 0.5)
-        cdef double d = v3_dist(mid_point, chk_point)
-        if d < self.distance or self.is_monotone_collinear(
-            start_point, mid_point, end_point
-        ):
+        cdef double d = v3_dist(mid_point, v3_lerp(start_point, end_point, 0.5))
+        if d < self.distance:
             if end_t == 1.0:
                 self.points.append(self.curve_end_point)
             else:

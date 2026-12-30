@@ -314,6 +314,16 @@ cdef class _Flattening:
             rx * rx + ry * ry + rz * rz
         ):
             return False
+        cdef double mx = mid.x - start.x
+        cdef double my = mid.y - start.y
+        cdef double mz = mid.z - start.z
+        cdef double mcx = dy * mz - dz * my
+        cdef double mcy = dz * mx - dx * mz
+        cdef double mcz = dx * my - dy * mx
+        if mcx * mcx + mcy * mcy + mcz * mcz >= (
+            self.distance * self.distance * chord_sqr
+        ):
+            return False
         cdef double projection = rx * dx + ry * dy + rz * dz
         return projection >= 0.0 and projection <= chord_sqr
 

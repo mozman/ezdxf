@@ -318,6 +318,14 @@ def test_flattening_accepts_monotone_collinear_curves(bezier):
         assert len(result) == 2
 
 
+def test_flattening_near_collinear_curve_respects_distance(bezier):
+    curve_cls, _, vec3_cls, _ = bezier
+    curve = curve_cls(
+        vec3_cls.list([(0, 0, 0), (1e9, 1e-6, 0), (2e9, 0, 0)])
+    )
+    assert len(curve.flattening(1e-7, segments=1)) > 2
+
+
 def test_flattening_subdivides_backtracking_collinear_curves(bezier):
     curve_cls, _, vec3_cls, _ = bezier
     for points in (

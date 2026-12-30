@@ -94,7 +94,9 @@ def curve_length(curve, segments) -> float:
     return length
 
 
-def _is_monotone_collinear(start: Vec3, mid: Vec3, end: Vec3) -> bool:
+def _is_monotone_collinear(
+    start: Vec3, mid: Vec3, end: Vec3, distance: float
+) -> bool:
     """Returns ``True`` if a quadratic segment is straight and monotone."""
     chord = end - start
     chord_sqr = chord.magnitude_square
@@ -106,6 +108,10 @@ def _is_monotone_collinear(start: Vec3, mid: Vec3, end: Vec3) -> bool:
     cross = chord.cross(offset)
     if cross.magnitude_square > _COLLINEAR_TOL_SQR * chord_sqr * offset.magnitude_square:
         return False
+    mid_offset = mid - start
+    mid_cross = chord.cross(mid_offset)
+    if mid_cross.magnitude_square >= distance * distance * chord_sqr:
+        return False
     projection = offset.dot(chord)
     return 0.0 <= projection <= chord_sqr
 
@@ -116,6 +122,7 @@ def flatten_curve(curve, distance, segments) -> list[Vec3]:
     count = as_segment_count(segments)
     dt = 1.0 / count
     cp = curve.control_points
+    allow_collinear = len(cp) == 3
     offset: Vec3 = cp[0]
     curve_end_point: Vec3 = cp[-1]
     points: list[Vec3] = [offset]
@@ -144,9 +151,9 @@ def flatten_curve(curve, distance, segments) -> list[Vec3]:
             mid_t = (start_t + end_t) * 0.5
             mid_point = curve._get_curve_point_local(mid_t)
             chk_point = s_point.lerp(e_point)
-            if (
-                chk_point.distance(mid_point) < distance
-                or _is_monotone_collinear(s_point, mid_point, e_point)
+            if chk_point.distance(mid_point) < distance or (
+                allow_collinear
+                and _is_monotone_collinear(s_point, mid_point, e_point, distance)
             ):
                 if end_t == 1.0:
                     points.append(curve_end_point)

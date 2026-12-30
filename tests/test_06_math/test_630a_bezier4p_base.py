@@ -368,6 +368,15 @@ def test_flattening_for_equal_start_and_end_points(impl):
     assert all(type(point) is result_cls for point in result)
 
 
+def test_flattening_does_not_treat_curved_cubic_as_collinear(impl):
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
+    curve = curve_cls(
+        vec3_cls.list([(0, 0, 0), (5, 1, 0), (7, -1, 0), (10, 0, 0)])
+    )
+    result = curve.flattening(0.1, segments=1)
+    assert len(result) > 2
+
+
 @pytest.mark.parametrize("offset", [1e9, 1e12, 1e15])
 def test_far_from_origin_flattening_and_length(impl, offset):
     curve_cls, _, _, _, _, vec3_cls, result_cls, _, _ = impl
