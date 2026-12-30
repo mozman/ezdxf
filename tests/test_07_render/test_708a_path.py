@@ -1071,6 +1071,66 @@ def test_append_empty_path():
     assert start == path.start and end == path.end, "path should be unchanged"
 
 
+@pytest.mark.parametrize("method_name", ["append_path", "extend_multi_path"])
+def test_rejects_self_concatenation(method_name):
+    path = Path((0, 0))
+    path.line_to((1, 0))
+    path.curve3_to((2, 0), (1.5, 1))
+    path.move_to((3, 0))
+    path.line_to((4, 0))
+    state = _path_state(path)
+    with pytest.raises(ValueError, match="cannot append a path to itself"):
+        getattr(path, method_name)(path)
+    assert _path_state(path) == state
+
+
+@pytest.mark.parametrize("method_name", ["append_path", "extend_multi_path"])
+def test_rejects_self_concatenation_of_empty_path(method_name):
+    path = Path((1, 2))
+    with pytest.raises(ValueError):
+        getattr(path, method_name)(path)
+    assert len(path) == 0
+    assert path.start == (1, 2)
+
+
+def test_append_path_preserves_curves_and_sub_paths():
+    path = Path((0, 0))
+    path.curve3_to((2, 0), (1, 1))
+    other = Path((2, 0))
+    other.curve4_to((4, 0), (2.5, 1), (3.5, 1))
+    other.move_to((5, 0))
+    other.line_to((6, 0))
+    path.append_path(other)
+    assert path.command_codes() == [
+        Command.CURVE3_TO,
+        Command.CURVE4_TO,
+        Command.MOVE_TO,
+        Command.LINE_TO,
+    ]
+    assert path._start_index == [1, 3, 6, 7]
+    assert path.has_sub_paths is True
+    assert path.end == (6, 0)
+
+
+def test_sub_paths_preserves_curves():
+    path = Path((1, 2))
+    path.curve3_to((3, 4), (2, 5))
+    path.move_to((6, 7))
+    path.curve4_to((9, 8), (7, 1), (8, 9))
+    sub0, sub1 = path.sub_paths()
+    assert sub0.command_codes() == [Command.CURVE3_TO]
+    assert sub0.control_vertices() == [Vec3(1, 2), Vec3(2, 5), Vec3(3, 4)]
+    assert sub0.user_data is path.user_data
+    assert sub1.command_codes() == [Command.CURVE4_TO]
+    assert sub1.control_vertices() == [
+        Vec3(6, 7),
+        Vec3(7, 1),
+        Vec3(8, 9),
+        Vec3(9, 8),
+    ]
+    assert sub1.user_data is path.user_data
+
+
 def test_append_path_without_a_gap():
     p1 = Path((1, 0, 0))
     p1.line_to((2, 0, 0))
@@ -1127,6 +1187,17 @@ class TestCloseSubPath:
         p.line_to((3, 0, 0))
         p.close_sub_path()
         assert p.end == (1, 0, 0)
+
+
+@pytest.mark.parametrize("method_name", ["close", "close_sub_path"])
+@pytest.mark.parametrize("start", [(0, 0), (1, 2)])
+def test_close_does_nothing_for_empty_path(start, method_name):
+    path = Path(start)
+    getattr(path, method_name)()
+    assert len(path) == 0
+    assert path.has_lines is False
+    assert path.is_closed is False
+    assert path.start == Vec3(start)
 
 
 def _path_state(path):
@@ -1240,6 +1311,31 @@ def test_append_path_element_rejects_non_finite_coordinate():
     state = _path_state(path)
     with pytest.raises(ValueError):
         path.append_path_element(LineTo((math.nan, 0)))
+    assert _path_state(path) == state
+
+
+def test_from_vertices_and_commands_preserves_user_data_for_empty_path():
+    data = ["data"]
+    path = Path.from_vertices_and_commands([], [], user_data=data)
+    assert len(path) == 0
+    assert path.user_data is data
+
+
+def test_close_sub_path_rejects_inconsistent_multi_path_state():
+    path = Path((0, 0))
+    path.line_to((1, 0))
+    path._has_sub_paths = True
+    with pytest.raises(ValueError, match="required MOVE_TO command not found"):
+        path.close_sub_path()
+
+
+def test_start_setter_checks_empty_path_before_point_validation():
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    for location in [(math.nan, 0), "invalid"]:
+        with pytest.raises(ValueError, match=r"^Requires an empty path\.$"):
+            path.start = location
     assert _path_state(path) == state
 
 
@@ -1408,6 +1504,23 @@ def test_transform_rejects_non_finite_matrix(matrix):
     path.line_to((3, 4))
     state = _path_state(path)
     with pytest.raises(ValueError):
+        path.transform(matrix)
+    assert _path_state(path) == state
+
+
+class _FakeMatrix:
+    is_finite = True
+
+    def transform_vertices(self, vertices):
+        return vertices
+
+
+@pytest.mark.parametrize("matrix", [None, object(), _FakeMatrix()])
+def test_transform_rejects_invalid_matrix_type(matrix):
+    path = Path((1, 2))
+    path.line_to((3, 4))
+    state = _path_state(path)
+    with pytest.raises(TypeError, match="^m must be a Matrix44 object$"):
         path.transform(matrix)
     assert _path_state(path) == state
 

@@ -231,6 +231,12 @@ The Path Class
 
 .. class:: Path
 
+    The :class:`Path` class assumes normal finite CAD coordinate ranges.
+    Closure checks use an absolute tolerance that does not scale with the
+    distance from the world origin. Self-concatenation of a path is not
+    supported. The :class:`~ezdxf.npshapes.NumpyPath2d` class uses relative
+    endpoint comparisons.
+
     .. autoproperty:: end
 
     .. autoproperty:: has_curves

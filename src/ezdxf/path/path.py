@@ -55,7 +55,8 @@ class Path:
     """Sequence of line segments and Bézier curves.
 
     The path validates scalar and point arguments before it changes its state.
-    The start and end points must have finite coordinates.
+    The start and end points must have finite coordinates. The class assumes
+    normal finite CAD coordinate ranges.
 
     Args:
         start: start point as :class:`Vec3` compatible object
@@ -86,7 +87,8 @@ class Path:
 
         This method is a fast path for :meth:`ezdxf.npshapes.NumpyPath2d.to_path`
         and performs no validation. The method takes ownership of both input
-        lists.
+        lists. Validation is intentionally omitted for performance, and must
+        not be added to this hot path.
 
         Preconditions:
 
@@ -104,18 +106,24 @@ class Path:
         # Used for fast conversion from NumpyPath2d to Path.
         # This is "hacky" but also 8x faster than the correct way using only public
         # methods and properties.
+        # Validation is intentionally omitted for performance. Callers must
+        # satisfy the documented preconditions. Do not add validation to this
+        # hot path.
         new_path = cls()
+        new_path._user_data = user_data
         if len(vertices) == 0:
             return new_path
         new_path._vertices = vertices
         new_path._commands = command_codes
         new_path._start_index = make_vertex_index(command_codes)
         new_path._has_sub_paths = any(cmd == Command.MOVE_TO for cmd in command_codes)
-        new_path._user_data = user_data
         return new_path
 
     def transform(self, m: Matrix44) -> Self:
         """Return a new transformed path.
+
+        The method assumes normal finite CAD coordinate ranges. Out-of-range
+        transformations follow the normal ``float64`` limits.
 
         Args:
             m: transformation matrix of type :class:`~ezdxf.math.Matrix44`
@@ -124,12 +132,16 @@ class Path:
             new :class:`Path` object
 
         Raises:
+            TypeError: if `m` is not a :class:`~ezdxf.math.Matrix44` object
             ValueError: if a matrix entry is NaN or infinite
 
         """
+        if not isinstance(m, Matrix44):
+            raise TypeError("m must be a Matrix44 object")
         if not m.is_finite:
             raise ValueError("m must have finite entries")
-        new_path = self.clone()
+        new_path = self.__class__()
+        self._copy_properties(new_path)
         new_path._vertices = list(m.transform_vertices(self._vertices))
         return new_path
 
@@ -189,6 +201,37 @@ class Path:
         # copy by reference: user data should be immutable data!
         clone._user_data = self._user_data
 
+    def _append_validated_path(self, path: Path) -> None:
+        """Append the commands of `path` without validation. (internal API)"""
+        offset = len(self._vertices) - 1
+        self._vertices.extend(path._vertices[1:])
+        self._commands.extend(path._commands)
+        self._start_index.extend(index + offset for index in path._start_index)
+        if path._has_sub_paths:
+            self._has_sub_paths = True
+
+    def _append_validated_command(
+        self, code: Command, vertices: list[Vec3], index: int
+    ) -> None:
+        """Append one validated command without validation. (internal API)"""
+        self._commands.append(code)
+        self._start_index.append(len(self._vertices))
+        if code == Command.LINE_TO:
+            self._vertices.append(vertices[index])
+        elif code == Command.CURVE3_TO:
+            self._vertices.extend((vertices[index], vertices[index + 1]))
+        elif code == Command.CURVE4_TO:
+            self._vertices.extend(
+                (vertices[index], vertices[index + 1], vertices[index + 2])
+            )
+        else:
+            raise ValueError(f"Invalid command: {code}")
+
+    def _new_sub_path(self, start: Vec3) -> Self:
+        path = self.__class__(start=start)
+        path._user_data = self._user_data
+        return path
+
     clone = __copy__
 
     @property
@@ -219,14 +262,13 @@ class Path:
 
         Raises:
             TypeError: if `location` is not a point compatible object
-            ValueError: if `location` has non-finite coordinates, or the path
-                is not empty
+            ValueError: if the path is not empty, or `location` has non-finite
+                coordinates
 
         """
-        location = as_vec3(location, "location")
         if self._commands:
             raise ValueError("Requires an empty path.")
-        self._vertices[0] = location
+        self._vertices[0] = as_vec3(location, "location")
 
     @property
     def end(self) -> Vec3:
@@ -415,7 +457,11 @@ class Path:
     def close(self) -> None:
         """Close the path with a line segment from the end point to the start
         point.
+
+        The method does nothing if the path is empty or already closed.
         """
+        if not self._commands:
+            return
         if not self.is_closed:
             self.line_to(self.start)
 
@@ -427,9 +473,8 @@ class Path:
         """
         if self.has_sub_paths:
             start_point = self._start_of_last_sub_path()
-            assert (
-                start_point is not None
-            ), "internal error: required MOVE_TO command not found"
+            if start_point is None:
+                raise ValueError("internal error: required MOVE_TO command not found")
             if self.end.distance(start_point) > ABS_TOL:
                 self.line_to(start_point)
         else:
@@ -503,8 +548,10 @@ class Path:
         The `segments` argument is the count of approximation segments for each
         Bézier curve. The method yields no vertices for an empty path, which
         has only a start point. Multi-path approximation is possible, but gaps
-        are indistinguishable from line segments. The method validates
-        `segments` before it returns the iterator.
+        are indistinguishable from line segments. The total vertex count is
+        the curve count multiplied by `segments`. The caller must limit this
+        value for untrusted input. The method validates `segments` before it
+        returns the iterator.
 
         Args:
             segments: count of approximation segments per Bézier curve in the
@@ -536,8 +583,10 @@ class Path:
         from the curve midpoint to the chord midpoint is larger than `distance`.
         The method yields no vertices for an empty path, which has only a start
         point. Multi-path flattening is possible, but gaps are indistinguishable
-        from line segments. The method validates all arguments before it returns
-        the iterator.
+        from line segments. A small `distance` can generate a very large output
+        for untrusted input. The caller must limit `distance`, `segments` and
+        the total path size. The method validates all arguments before it
+        returns the iterator.
 
         Args:
             distance: maximum distance from the curve midpoint to the chord
@@ -641,16 +690,15 @@ class Path:
             sub-paths as :class:`Path` objects
 
         """
-        path = self.__class__(start=self.start)
-        path._user_data = self._user_data
+        path = self._new_sub_path(self.start)
         move_to = Command.MOVE_TO
-        for cmd in self.commands():
-            if cmd.type == move_to:
+        vertices = self._vertices
+        for code, index in zip(self._commands, self._start_index):
+            if code == move_to:
                 yield path
-                path = self.__class__(start=cmd.end)
-                path._user_data = self._user_data
+                path = self._new_sub_path(vertices[index])
             else:
-                path.append_path_element(cmd)
+                path._append_validated_command(code, vertices, index)
         yield path
 
     def extend_multi_path(self, path: Path) -> None:
@@ -659,26 +707,38 @@ class Path:
         The source path becomes a :term:`Multi-Path` object, even if the
         previous end point matches the start point of the appended path. The
         method ignores paths without any commands (empty paths).
+        Self-concatenation is not supported.
 
         Args:
             path: path to append
 
+        Raises:
+            ValueError: if `path` is this path
+
         """
+        if path is self:
+            raise ValueError("cannot append a path to itself")
         if len(path):
             self.move_to(path.start)
-            for cmd in path.commands():
-                self.append_path_element(cmd)
+            self._append_validated_path(path)
 
     def append_path(self, path: Path) -> None:
         """Append another path to this path.
 
         The method adds a line segment from the end point to the start point of
-        `path` when the end point is not close to the start point of `path`.
+        `path` when the distance between the two points is greater than the
+        absolute tolerance. The method ignores empty paths.
+        Self-concatenation is not supported.
 
         Args:
             path: path to append
 
+        Raises:
+            ValueError: if `path` is this path
+
         """
+        if path is self:
+            raise ValueError("cannot append a path to itself")
         if len(path) == 0:
             return  # do not append an empty path
         if self._commands:
@@ -686,8 +746,7 @@ class Path:
                 self.line_to(path.start)
         else:
             self.start = path.start
-        for cmd in path.commands():
-            self.append_path_element(cmd)
+        self._append_validated_path(path)
 
 
 CMD_SIZE = {
