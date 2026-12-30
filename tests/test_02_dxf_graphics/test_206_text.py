@@ -335,6 +335,41 @@ def test_non_uniform_scaling_of_rotated_oblique_text(text2):
         assert corner.isclose(expected_corner)
 
 
+@pytest.fixture(params=[TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED])
+def stretched_text(request, text2):
+    """The alignment points define the text direction, the rotation is not set."""
+    text2.dxf.discard("rotation")
+    return text2.set_placement((0, 0), (0, 4), align=request.param)
+
+
+def test_non_uniform_scaling_of_vertical_stretched_text(stretched_text):
+    stretched_text.scale(3, 1, 1)
+
+    assert stretched_text.dxf.height == pytest.approx(3)
+    assert stretched_text.dxf.width == pytest.approx(1 / 3)
+    assert stretched_text.dxf.rotation == pytest.approx(90)
+
+
+def test_stretched_text_does_not_require_the_rotation(stretched_text):
+    stretched_text.dxf.align_point = (3, 4)
+    with_rotation = stretched_text.copy()
+    with_rotation.dxf.rotation = Vec3(3, 4).angle_deg
+    stretched_text.scale(3, 1, 1)
+    with_rotation.scale(3, 1, 1)
+
+    for name in ("height", "width", "oblique", "rotation"):
+        expected = with_rotation.dxf.get(name)
+        assert stretched_text.dxf.get(name) == pytest.approx(expected)
+
+
+def test_stretched_text_without_a_length_uses_the_rotation(stretched_text):
+    stretched_text.dxf.align_point = stretched_text.dxf.insert
+    stretched_text.dxf.rotation = 90
+    stretched_text.scale(3, 1, 1)
+
+    assert stretched_text.dxf.height == pytest.approx(3)
+
+
 def test_is_backward(text):
     assert text.is_backward is False
 

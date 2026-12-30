@@ -319,9 +319,9 @@ class Text(DXFGraphic):
         if not dxf.hasattr("align_point"):
             dxf.align_point = dxf.insert
         ocs = OCSTransform(self.dxf.extrusion, m)
+        old_rotation = self._text_direction_angle()
         dxf.insert = ocs.transform_vertex(dxf.insert)
         dxf.align_point = ocs.transform_vertex(dxf.align_point)
-        old_rotation = dxf.rotation
         new_rotation = ocs.transform_deg_angle(old_rotation)
         x_scale = ocs.transform_length(Vec3.from_deg_angle(old_rotation))
         y_scale = ocs.transform_length(Vec3.from_deg_angle(old_rotation + 90.0))
@@ -349,6 +349,17 @@ class Text(DXFGraphic):
         dxf.extrusion = ocs.new_extrusion
         self.post_transform(m)
         return self
+
+    def _text_direction_angle(self) -> float:
+        """Returns the angle of the text direction in the OCS in degrees. The
+        alignment points define the direction of FIT and ALIGNED text.
+        """
+        align, p1, p2 = self.get_placement()
+        if align in (TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED):
+            assert p2 is not None
+            if not p1.isclose(p2):
+                return (p2 - p1).angle_deg
+        return self.dxf.rotation
 
     def translate(self, dx: float, dy: float, dz: float) -> Text:
         """Optimized TEXT/ATTRIB/ATTDEF translation about `dx` in x-axis, `dy`
