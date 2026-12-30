@@ -1,7 +1,14 @@
 #  Copyright (c) 2020, Manfred Moitzi
 #  License: MIT License
 
+from __future__ import annotations
+from collections.abc import Sequence
+import math
+import sys
+from types import SimpleNamespace
+
 import pytest
+from ezdxf.math import BoundingBox2d, Vec2
 from ezdxf.render.forms import square, translate
 from ezdxf.path import Path, nesting, from_vertices
 
@@ -132,6 +139,247 @@ def test_flatten_polygons(polygons, n):
 
     assert nlists == 0
     assert npaths == n
+
+
+class FakePath:
+    def __init__(self, bbox):
+        self._bbox = bbox
+
+    def bbox(self):
+        return self._bbox
+
+
+class FakeBBox:
+    def __init__(self, extmin=None, extmax=None, has_data=True):
+        self.has_data = has_data
+        if extmin is not None:
+            self.extmin = extmin
+        if extmax is not None:
+            self.extmax = extmax
+
+
+class SequencePath(Sequence):
+    def __init__(self, bbox):
+        self._bbox = bbox
+
+    def __getitem__(self, index):
+        raise IndexError(index)
+
+    def __len__(self):
+        return 0
+
+    def bbox(self):
+        return self._bbox
+
+
+@pytest.mark.parametrize(
+    "candidate_extents",
+    [
+        pytest.param([(8, 4), (12, 6)], id="center inside, right side outside"),
+        pytest.param([(5, 1), (15, 3)], id="center on border, extends outside"),
+        pytest.param([(-1, 4), (11, 6)], id="long box crosses both sides"),
+    ],
+)
+def test_partial_overlap_is_not_a_hole(candidate_extents):
+    exterior = FakePath(BoundingBox2d([(0, 0), (10, 10)]))
+    candidate = FakePath(BoundingBox2d(candidate_extents))
+
+    result = nesting.make_polygon_structure([candidate, exterior])
+
+    assert result == [[exterior], [candidate]]
+
+
+def test_touching_borders():
+    exterior = FakePath(BoundingBox2d([(0, 0), (10, 10)]))
+    inner = FakePath(BoundingBox2d([(0, 0), (5, 5)]))
+    adjacent = FakePath(BoundingBox2d([(10, 0), (15, 5)]))
+
+    result = nesting.make_polygon_structure([inner, adjacent, exterior])
+
+    assert result == [[exterior, [inner]], [adjacent]]
+
+
+def test_duplicate_boxes():
+    first = FakePath(BoundingBox2d([(0, 0), (10, 10)]))
+    second = FakePath(BoundingBox2d([(0, 0), (10, 10)]))
+
+    result = nesting.make_polygon_structure([first, second])
+
+    assert result == [[second, [first]]]
+
+
+def test_full_containment_at_large_coordinates():
+    origin = 1e9
+    exterior = FakePath(BoundingBox2d([(origin, origin), (origin + 10, origin + 10)]))
+    near_edge = FakePath(
+        BoundingBox2d(
+            [
+                (origin + 5, origin + 5),
+                (math.nextafter(origin + 10, math.inf), origin + 10),
+            ]
+        )
+    )
+    outside = FakePath(
+        BoundingBox2d([(origin + 5, origin + 5), (origin + 10 + 1e-3, origin + 10)])
+    )
+
+    result = nesting.make_polygon_structure([near_edge, outside, exterior])
+
+    assert result == [[exterior, [near_edge]], [outside]]
+
+
+def test_far_origin_small_hole():
+    origin = 1e9
+    exterior = from_vertices(translate(EXTERIOR, (origin, origin)))
+    hole = from_vertices(translate(square(0.01), (origin + 2, origin + 2)))
+
+    result = nesting.make_polygon_structure([hole, exterior])
+
+    assert result == [[exterior, [hole]]]
+
+
+def test_large_coordinate_center_on_border_is_not_contained():
+    origin = 1e9
+    exterior = FakePath(BoundingBox2d([(origin, origin), (origin + 10, origin + 10)]))
+    candidate = FakePath(
+        BoundingBox2d([(origin + 5, origin + 1), (origin + 15, origin + 3)])
+    )
+
+    result = nesting.make_polygon_structure([candidate, exterior])
+
+    assert result == [[exterior], [candidate]]
+
+
+def test_large_and_small_normal_spans():
+    large = FakePath(BoundingBox2d([(0, 0), (1e6, 1e6)]))
+    large_hole = FakePath(BoundingBox2d([(1, 1), (2, 2)]))
+    small = FakePath(BoundingBox2d([(0, 0), (1e-6, 1e-6)]))
+    small_hole = FakePath(BoundingBox2d([(1e-7, 1e-7), (2e-7, 2e-7)]))
+
+    assert nesting.make_polygon_structure([large_hole, large]) == [
+        [large, [large_hole]]
+    ]
+    assert nesting.make_polygon_structure([small_hole, small]) == [
+        [small, [small_hole]]
+    ]
+
+
+class PathWithoutBBox:
+    pass
+
+
+class PathWithNonCallableBBox:
+    bbox = BoundingBox2d([(0, 0), (1, 1)])
+
+
+class NoneBBoxPath:
+    def bbox(self):
+        return None
+
+
+class MissingHasDataPath:
+    def bbox(self):
+        return object()
+
+
+class MissingExtentsPath:
+    def bbox(self):
+        return FakeBBox()
+
+
+class InvalidCoordinatePath:
+    def bbox(self):
+        point = SimpleNamespace(x="invalid", y=0.0)
+        return FakeBBox(point, Vec2(1, 1))
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        pytest.param(PathWithoutBBox(), id="missing bbox()"),
+        pytest.param(PathWithNonCallableBBox(), id="non-callable bbox"),
+        pytest.param(NoneBBoxPath(), id="None bbox"),
+        pytest.param(MissingHasDataPath(), id="missing has_data"),
+        pytest.param(MissingExtentsPath(), id="missing extents"),
+        pytest.param(InvalidCoordinatePath(), id="invalid coordinate"),
+    ],
+)
+def test_invalid_bbox_objects_raise_type_error(path):
+    with pytest.raises(TypeError):
+        nesting.make_polygon_structure([path])
+
+
+@pytest.mark.parametrize(
+    "extmin,extmax",
+    [
+        pytest.param(Vec2(math.inf, 0), Vec2(1, 1), id="infinite minimum"),
+        pytest.param(Vec2(0, math.nan), Vec2(1, 1), id="NaN minimum"),
+        pytest.param(Vec2(0, 0), Vec2(math.inf, 1), id="infinite maximum"),
+        pytest.param(Vec2(2, 2), Vec2(1, 1), id="inverted both axes"),
+        pytest.param(Vec2(0, 2), Vec2(1, 1), id="inverted y-axis"),
+        pytest.param(Vec2(-1e308, 0), Vec2(1e308, 1), id="infinite span"),
+        pytest.param(Vec2(0, 0), Vec2(1e200, 1e200), id="infinite area"),
+        pytest.param(Vec2(0, 0), Vec2(1e-200, 1e-200), id="underflow area"),
+    ],
+)
+def test_invalid_bbox_extents_raise_value_error(extmin, extmax):
+    path = FakePath(FakeBBox(extmin, extmax))
+    with pytest.raises(ValueError):
+        nesting.make_polygon_structure([path])
+
+
+def test_zero_span_boxes():
+    line = FakePath(BoundingBox2d([(0, 5), (10, 5)]))
+    point = FakePath(BoundingBox2d([(5, 5), (5, 5)]))
+
+    result = nesting.make_polygon_structure([point, line])
+
+    assert result == [[line, [point]]]
+
+
+def test_empty_bbox_is_ignored():
+    empty_bbox = FakePath(BoundingBox2d())
+    empty_custom = FakePath(FakeBBox(has_data=False))
+    valid = FakePath(BoundingBox2d([(0, 0), (1, 1)]))
+
+    result = nesting.make_polygon_structure([empty_bbox, empty_custom, valid])
+
+    assert result == [[valid]]
+
+
+def test_deep_nesting_beyond_recursion_limit():
+    depth = sys.getrecursionlimit() + 50
+    extent = 2 * depth + 2
+    paths = [
+        FakePath(BoundingBox2d([(index, index), (extent - index, extent - index)]))
+        for index in range(depth)
+    ]
+
+    polygons = nesting.make_polygon_structure(paths)
+
+    assert len(polygons) == 1
+    polygon = polygons[0]
+    count = 0
+    while True:
+        assert polygon[0] is paths[count]
+        count += 1
+        if len(polygon) == 1:
+            break
+        polygon = polygon[1]
+    assert count == depth
+    assert list(nesting.flatten_polygons(polygons)) == paths
+    ccw, cw = nesting.winding_deconstruction(polygons)
+    assert ccw == paths[::2]
+    assert cw == paths[1::2]
+
+
+def test_custom_sequence_path_is_not_a_container():
+    path = SequencePath(BoundingBox2d([(0, 0), (10, 10)]))
+
+    assert list(nesting.flatten_polygons([[path]])) == [path]
+    assert nesting.winding_deconstruction([[path]]) == ([path], [])
+    assert nesting.group_paths([path]) == [[path]]
+    assert nesting.make_polygon_structure([path]) == [[path]]
 
 
 if __name__ == "__main__":

@@ -220,6 +220,17 @@ Utility Functions
 
 .. autofunction:: triangulate
 
+Polygon Nesting
+---------------
+
+.. autofunction:: make_polygon_structure
+
+.. autofunction:: winding_deconstruction
+
+.. autofunction:: flatten_polygons
+
+.. autofunction:: group_paths
+
 Basic Shapes
 ------------
 
