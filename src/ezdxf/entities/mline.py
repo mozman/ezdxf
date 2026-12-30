@@ -955,7 +955,7 @@ class MLineStyle(DXFObject):
         """Translate resources from self to the copied entity."""
         assert isinstance(clone, MLineStyle)
         super().map_resources(clone, mapping)
-        self.elements.elements = [
+        clone.elements.elements = [
             MLineStyleElement(
                 element.offset,
                 element.color,

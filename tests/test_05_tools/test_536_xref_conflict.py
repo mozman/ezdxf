@@ -393,6 +393,21 @@ class TestLoadMaterials:
 class TestLoadMLineStyles:
     """MLineStyles are stored in object collections like Materials."""
 
+    def test_rename_linetype_in_copied_style_only(self):
+        sdoc = ezdxf.new()
+        sdoc.linetypes.add("DASH", [0.75, 0.5, -0.25])
+        style = sdoc.mline_styles.new("Wall")
+        style.elements.append(0.5, linetype="DASH")
+        tdoc = ezdxf.new()
+        tdoc.linetypes.add("DASH", [0.0])
+
+        loader = xref.Loader(sdoc, tdoc, conflict_policy=xref.ConflictPolicy.NUM_PREFIX)
+        loader.load_mline_styles(["Wall"])
+        loader.execute()
+
+        assert style.elements[0].linetype == "DASH"
+        assert tdoc.mline_styles.get("Wall").elements[0].linetype == "$0$DASH"
+
     @pytest.fixture(scope="class")
     @classmethod
     def sdoc(cls) -> Drawing:
