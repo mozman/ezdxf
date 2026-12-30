@@ -367,6 +367,14 @@ class TestIsConvexPolygon2d:
         assert construct.is_convex_polygon_2d(polygon) is True
         assert construct.is_convex_polygon_2d(polygon, strict=True) is True
 
+    def test_rejects_degenerate_180_degree_reversal(self, construct):
+        polygon = [(0, 0), (1, 0), (0, 0), (0, 1)]
+        assert construct.is_convex_polygon_2d(polygon) is False
+        assert construct.is_convex_polygon_2d(polygon, strict=True) is False
+        polygon.reverse()
+        assert construct.is_convex_polygon_2d(polygon) is False
+        assert construct.is_convex_polygon_2d(polygon, strict=True) is False
+
     def test_accepts_custom_point_objects(self, construct):
         polygon = [CustomPoint(x, y) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
         assert construct.is_convex_polygon_2d(polygon, strict=True) is True

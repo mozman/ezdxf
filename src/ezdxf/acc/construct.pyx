@@ -116,6 +116,7 @@ cdef inline bint _ray_crosses_point(
 def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
     """Return ``True`` if the 2D `vertices` have clockwise orientation.
     The function ignores the z-axis of all vertices and closes open polygons.
+    Custom objects with ``x`` and ``y`` attributes are accepted.
 
     Args:
         vertices: iterable of :class:`Vec2` compatible objects.
@@ -424,10 +425,11 @@ def is_convex_polygon_2d(
 
     The function supports open and closed polygons with clockwise or
     counter-clockwise vertex orientation. It ignores the z-axis of all
-    vertices. Coincident vertices within ``TOLERANCE`` are skipped. The
-    `epsilon` argument only controls the normalized turn test. If `strict` is
-    ``True``, polygons with collinear vertices are not convex. The function
-    works only for simple non-self-intersecting polygons.
+    vertices. Custom objects with ``x`` and ``y`` attributes are accepted.
+    Coincident vertices within ``TOLERANCE`` are skipped. The `epsilon` argument
+    only controls the normalized turn test. If `strict` is ``True``, polygons
+    with collinear vertices are not convex. The function works only for simple
+    non-self-intersecting polygons.
 
     Args:
         polygon: iterable of polygon vertices as :class:`Vec2` compatible
@@ -509,6 +511,10 @@ def is_convex_polygon_2d(
             normalized = cross / lengths
         else:
             normalized = 0.0
+        # A zero cross product with a negative dot product is a retraced
+        # edge, which is not a valid simple polygon.
+        if cross == 0.0 and dot < 0.0:
+            return False
         # A small normalized cross product is collinear only for a forward
         # turn. A signed turn near pi has a small sine but a negative dot
         # product, so it is a sharp corner and not a collinear vertex.
@@ -538,8 +544,9 @@ def is_point_in_polygon_2d(
     test and works for far-from-origin coordinates.
 
     Supports convex and concave polygons with clockwise or counter-clockwise
-    orientation. Does not raise an exception for degenerated polygons with
-    fewer than 3 vertices.
+    orientation. Custom objects with ``x`` and ``y`` attributes are accepted,
+    and the z-axis of :class:`Vec3` points is ignored. Does not raise an
+    exception for degenerated polygons with fewer than 3 vertices.
 
     Args:
         point: 2D point to test as :class:`Vec2` compatible object

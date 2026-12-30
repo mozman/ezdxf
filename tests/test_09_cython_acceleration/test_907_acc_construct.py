@@ -66,6 +66,15 @@ def test_is_convex_polygon_2d_sharp_convex_triangle():
     assert construct.is_convex_polygon_2d(polygon, strict=True) is True
 
 
+def test_is_convex_polygon_2d_rejects_degenerate_180_degree_reversal():
+    polygon = [(0, 0), (1, 0), (0, 0), (0, 1)]
+    assert construct.is_convex_polygon_2d(polygon) is False
+    assert construct.is_convex_polygon_2d(polygon, strict=True) is False
+    polygon.reverse()
+    assert construct.is_convex_polygon_2d(polygon) is False
+    assert construct.is_convex_polygon_2d(polygon, strict=True) is False
+
+
 def test_has_clockwise_orientation_open_polygon_far_from_origin():
     local = [(0.0, 0.0), (1.0, 0.8), (0.5, 0.5)]
     for offset in (1e9, 1e12):
