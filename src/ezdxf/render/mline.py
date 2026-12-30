@@ -95,6 +95,7 @@ def virtual_entities(mline: MLine) -> list[DXFGraphic]:
         angle = (start - center).angle_deg
         attribs["center"] = center
         attribs["radius"] = radius
+        attribs["extrusion"] = mline.dxf.extrusion
         attribs["color"] = color1
         attribs["start_angle"] = angle
         attribs["end_angle"] = angle + (180 if color1 == color2 else 90)
