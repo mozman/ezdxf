@@ -24,7 +24,7 @@ from ezdxf.enums import (
 from ezdxf.math import Vec3, UVec, Matrix44, NULLVEC, Z_AXIS
 from ezdxf.math.transformtools import OCSTransform
 from ezdxf.audit import Auditor
-from ezdxf.tools.text import plain_text
+from ezdxf.tools.text import plain_text, is_text_vertical_stacked
 
 from .dxfentity import base_class, SubclassProcessor
 from .dxfgfx import (
@@ -319,7 +319,7 @@ class Text(DXFGraphic):
         if not dxf.hasattr("align_point"):
             dxf.align_point = dxf.insert
         ocs = OCSTransform(self.dxf.extrusion, m)
-        old_rotation = self._text_direction_angle()
+        old_rotation = self._get_rotation()
         dxf.insert = ocs.transform_vertex(dxf.insert)
         dxf.align_point = ocs.transform_vertex(dxf.align_point)
         new_rotation = ocs.transform_deg_angle(old_rotation)
@@ -350,16 +350,23 @@ class Text(DXFGraphic):
         self.post_transform(m)
         return self
 
-    def _text_direction_angle(self) -> float:
-        """Returns the angle of the text direction in the OCS in degrees. The
-        alignment points define the direction of FIT and ALIGNED text.
+    def _get_rotation(self) -> float:
+        """Returns the text rotation in degrees. CAD applications store the
+        rotation of FIT and ALIGNED text, but :meth:`set_placement` does not
+        set it. The alignment points define the rotation in this case.
         """
-        align, p1, p2 = self.get_placement()
-        if align in (TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED):
-            assert p2 is not None
-            if not p1.isclose(p2):
-                return (p2 - p1).angle_deg
-        return self.dxf.rotation
+        dxf = self.dxf
+        if (
+            not dxf.hasattr("rotation")
+            and self.get_align_enum()
+            in (TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED)
+            # the rotation of vertical stacked text is not the text direction
+            and not is_text_vertical_stacked(self)
+        ):
+            direction = dxf.align_point - dxf.insert
+            if not direction.is_null:
+                return direction.angle_deg
+        return dxf.rotation
 
     def translate(self, dx: float, dy: float, dz: float) -> Text:
         """Optimized TEXT/ATTRIB/ATTDEF translation about `dx` in x-axis, `dy`

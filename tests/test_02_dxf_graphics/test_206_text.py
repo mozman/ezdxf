@@ -362,12 +362,35 @@ def test_stretched_text_does_not_require_the_rotation(stretched_text):
         assert stretched_text.dxf.get(name) == pytest.approx(expected)
 
 
-def test_stretched_text_without_a_length_uses_the_rotation(stretched_text):
+def test_stretched_text_without_a_length(stretched_text):
     stretched_text.dxf.align_point = stretched_text.dxf.insert
-    stretched_text.dxf.rotation = 90
+    stretched_text.scale(3, 1, 1)
+
+    assert stretched_text.dxf.height == pytest.approx(1)
+    assert stretched_text.dxf.width == pytest.approx(3)
+
+
+def test_existing_rotation_of_stretched_text_has_priority(stretched_text):
+    # CAD applications add 180 degrees to the rotation of backward text
+    stretched_text.is_backward = True
+    stretched_text.dxf.rotation = 270
     stretched_text.scale(3, 1, 1)
 
     assert stretched_text.dxf.height == pytest.approx(3)
+    assert stretched_text.dxf.rotation % 360 == pytest.approx(270)
+
+
+def test_non_uniform_scaling_of_vertical_stacked_text():
+    doc = ezdxf.new()
+    doc.styles.add("STACKED", font="txt").is_vertical_stacked = True
+    text = doc.modelspace().add_text("TEXT", height=1, dxfattribs={"style": "STACKED"})
+    # the characters are upright and the text runs from the top to the bottom
+    text.set_placement((0, 4), (0, 0), align=TextEntityAlignment.ALIGNED)
+    text.scale(3, 1, 1)
+
+    assert text.dxf.height == pytest.approx(1)
+    assert text.dxf.width == pytest.approx(3)
+    assert text.dxf.rotation == pytest.approx(0)
 
 
 def test_is_backward(text):
