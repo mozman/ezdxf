@@ -1154,6 +1154,19 @@ class TestCurveAdditionOrientation:
         path = make_path(ellipse)
         assert path.has_clockwise_orientation() is False
 
+    def test_add_far_origin_rotated_ellipse_preserves_orientation(self):
+        ellipse = ConstructionEllipse.from_arc(
+            center=(1e9, -1e9),
+            radius=123.45,
+            extrusion=(1, 1, 1),
+            start_angle=0,
+            end_angle=360,
+        )
+        path = Path()
+        tools.add_ellipse(path, ellipse)
+        assert path.has_clockwise_orientation() is False
+        assert path.start == ellipse.start_point
+
     def test_add_closed_spline_preserves_orientation(self):
         spline = BSpline.from_fit_points([(0, 0), (1, -1), (2, 0), (1, 1), (0, 0)])
         path = Path()

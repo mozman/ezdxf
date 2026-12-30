@@ -625,11 +625,7 @@ def add_bezier4p(path: Path, curves: Iterable[Bezier4P]) -> None:
         return
     start = curves[0].control_points[0]
     end = curves[-1].control_points[-1]
-    if (
-        len(path) > 0
-        and _points_coincident(path.end, end)
-        and not _points_coincident(path.end, start)
-    ):
+    if _points_coincident(path.end, end) and not _points_coincident(path.end, start):
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
@@ -663,11 +659,7 @@ def add_bezier3p(path: Path, curves: Iterable[Bezier3P]) -> None:
         return
     start = curves[0].control_points[0]
     end = curves[-1].control_points[-1]
-    if (
-        len(path) > 0
-        and _points_coincident(path.end, end)
-        and not _points_coincident(path.end, start)
-    ):
+    if _points_coincident(path.end, end) and not _points_coincident(path.end, start):
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
