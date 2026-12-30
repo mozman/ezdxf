@@ -192,6 +192,22 @@ def test_missing_block_geometry_name():
     assert dim.get_geometry_block() is None
 
 
+def test_zero_dimrnd_disables_increment_rounding():
+    assert format_text(13.2, dimrnd=0.0, dimzin=8) == "13.2"
+    assert format_text(-13.2, dimrnd=0.0) == "-13.20"
+
+
+def test_linear_dimension_with_zero_dimrnd():
+    doc = ezdxf.new()
+    doc.dimstyles.new(
+        "MM", dxfattribs={"dimrnd": 0.0, "dimdec": 2, "dimzin": 8, "dimdsep": 46}
+    )
+    dim = doc.modelspace().add_linear_dim((0, 3), (0, 0), (14.5, 0), dimstyle="MM")
+    dim.render()
+    block = dim.dimension.get_geometry_block()
+    assert block.query("MTEXT")[0].plain_text() == "14.5"
+
+
 def test_format_text():
     assert format_text(0, dimrnd=0, dimdec=1, dimzin=0) == "0.0"
     assert format_text(0, dimrnd=0, dimdec=1, dimzin=4) == "0"
