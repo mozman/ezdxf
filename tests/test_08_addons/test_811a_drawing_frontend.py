@@ -837,6 +837,23 @@ class TestObliqueAngleOfTextEntities:
         assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
         assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
 
+    @pytest.mark.parametrize(
+        "align",
+        [
+            TextEntityAlignment.BOTTOM_LEFT,
+            TextEntityAlignment.MIDDLE_LEFT,
+            TextEntityAlignment.MIDDLE,
+            TextEntityAlignment.TOP_LEFT,
+        ],
+    )
+    def test_text_is_slanted_at_the_baseline(self, align):
+        # CAD applications store the start point of the baseline for all alignments,
+        # see examples_dxf/text_oblique_rotate.dxf
+        upright, slanted = self.text_bbox(0.0, align), self.text_bbox(30.0, align)
+        shift = 2.0 * math.tan(math.radians(30.0))
+        assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
+        assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
+
     def test_mirror_x_moves_the_top_to_the_left(self):
         flag = {"text_generation_flag": const.MIRROR_X}
         upright, slanted = self.text_bbox(0.0, **flag), self.text_bbox(30.0, **flag)

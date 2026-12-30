@@ -1,6 +1,7 @@
 #  Copyright (c) 2021-2023, Manfred Moitzi
 #  License: MIT License
 
+import math
 import pytest
 from ezdxf.fonts.font_face import FontFace
 from ezdxf.addons import text2path
@@ -350,6 +351,29 @@ class TestMakePathsFromEntity:
         assert bbox.size.x / bbox.size.y == pytest.approx(
             ratio
         ), "expected same width/height ratio"
+
+    @pytest.mark.parametrize(
+        "align",
+        [
+            TextEntityAlignment.LEFT,
+            TextEntityAlignment.BOTTOM_LEFT,
+            TextEntityAlignment.MIDDLE_LEFT,
+            TextEntityAlignment.MIDDLE,
+            TextEntityAlignment.TOP_LEFT,
+        ],
+    )
+    @pytest.mark.parametrize("width", [1.0, 1.5])
+    def test_oblique_text_is_slanted_at_the_baseline(self, align, width, get_bbox):
+        # CAD applications store the start point of the baseline for all alignments,
+        # see examples_dxf/text_oblique_rotate.dxf
+        text = make_text("HHH", (7, 7), align)
+        text.dxf.width = width
+        upright = get_bbox(text)
+        text.dxf.oblique = 30
+        slanted = get_bbox(text)
+        shift = math.tan(math.radians(30)) * width
+        assert slanted.extmin.isclose(upright.extmin)
+        assert slanted.extmax.isclose(upright.extmax + (shift, 0))
 
     def test_rotation_90(self, get_bbox):
         # Horizontal reference measurements:

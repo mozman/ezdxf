@@ -3,6 +3,7 @@
 from __future__ import annotations
 from typing import Union
 import enum
+import math
 
 from ezdxf.entities import Text, Attrib, Hatch, DXFGraphic
 from ezdxf.lldxf import const
@@ -150,21 +151,22 @@ def basic_alignment_transformation(
         shift_x = -bbox.center.x
     else:
         raise ValueError(f"invalid halign argument: {halign}")
-    cap_height = fm.cap_height
-    descender_height = fm.descender_height
-    if valign == const.BASELINE:
-        shift_y = 0.0
-    elif valign == const.TOP:
-        shift_y = -cap_height
-    elif valign == const.MIDDLE:
-        shift_y = -cap_height / 2
-    elif valign == const.BOTTOM:
-        shift_y = descender_height
-    else:
-        raise ValueError(f"invalid valign argument: {valign}")
+    return Matrix44.translate(shift_x, _baseline_shift(fm, halign, valign), 0)
+
+
+def _baseline_shift(fm: fonts.FontMeasurements, halign: int, valign: int) -> float:
+    """Returns the y-coordinate of the baseline, the alignment point is the origin."""
     if halign == 4:  # MIDDLE
-        shift_y = -cap_height + fm.total_height / 2.0
-    return Matrix44.translate(shift_x, shift_y, 0)
+        return -fm.cap_height + fm.total_height / 2.0
+    if valign == const.BASELINE:
+        return 0.0
+    if valign == const.TOP:
+        return -fm.cap_height
+    if valign == const.MIDDLE:
+        return -fm.cap_height / 2
+    if valign == const.BOTTOM:
+        return fm.descender_height
+    raise ValueError(f"invalid valign argument: {valign}")
 
 
 def make_hatches_from_str(
@@ -232,14 +234,24 @@ def make_path_from_entity(entity: AnyText) -> Path:
 
     check_entity_type(entity)
     text = entity.plain_text()
+    font_face = fonts.get_font_face(entity.font_name())
+    size = entity.dxf.height  # cap height in drawing units
+    align = entity.get_align_enum()
     p = make_path_from_str(
         text,
-        fonts.get_font_face(entity.font_name()),
-        size=entity.dxf.height,  # cap height in drawing units
-        align=entity.get_align_enum(),
+        font_face,
+        size=size,
+        align=align,
         length=entity.fit_length(),
     )
     m = entity.wcs_transformation_matrix()
+    if entity.dxf.oblique:
+        # The matrix slants the text at the alignment point, but CAD applications slant
+        # the text at the baseline.
+        fm = get_font(font_face).measurements.scale_from_baseline(size)
+        shift_y = _baseline_shift(fm, *MAP_TEXT_ENUM_TO_ALIGN_FLAGS[align])
+        shift_x = -shift_y * math.tan(math.radians(entity.dxf.oblique))
+        m = Matrix44.translate(shift_x, 0, 0) @ m
     return p.transform(m)
 
 
