@@ -300,6 +300,12 @@ def plain_text(text: str) -> str:
                     # TEXT, ATTRIB and ATTDEF:
                     scanner.consume(3)
                     continue
+                # %%nnn: nnn is the decimal value of the character
+                number = code + scanner.peek(3) + scanner.peek(4)
+                if len(number) == 3 and number.isdecimal() and int(number) > 31:
+                    scanner.consume(5)
+                    result += chr(int(number))
+                    continue
         scanner.consume(1)
         # slightly faster then "".join(chars)
         result += char

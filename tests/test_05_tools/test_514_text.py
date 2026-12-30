@@ -229,6 +229,19 @@ def test_plain_text():
     assert plain_text("abc^@def") == "abc\0def"
 
 
+def test_plain_text_decodes_character_numbers():
+    # %%nnn: nnn is the decimal value of the character
+    assert plain_text("45%%176") == "45°"
+    assert plain_text("%%1770.5") == "±0.5"
+    assert plain_text("%%21650") == "Ø50"
+    assert plain_text("%%065%%066") == "AB"
+    # not a character number
+    assert plain_text("%%17") == "%%17"
+    assert plain_text("%%17x") == "%%17x"
+    # control characters
+    assert plain_text("%%010") == "%%010"
+
+
 def test_caret_decode():
     assert caret_decode("") == ""
     assert caret_decode("^") == "^"  # no match
