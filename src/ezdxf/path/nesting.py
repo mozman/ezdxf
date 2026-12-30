@@ -55,9 +55,9 @@ Sort by Area
 ------------
 
 A path cannot contain another path with a larger area. The module sorts the
-paths by their bounding box area. Equal-area paths, including zero-area boxes,
-are sorted by their total bounding box span so that a containing box is
-processed before its contents.
+paths by their bounding box area. Zero-area boxes use their total bounding box
+span as a tie-breaker so that a containing box is processed before its
+contents. Positive-area boxes with equal area keep their stable input order.
 """
 from __future__ import annotations
 import math
@@ -203,11 +203,14 @@ def _separate(exterior: _Box, candidates: list[_Box]) -> tuple[list[_Box], list[
 
 
 def _sort_key(box: _Box) -> tuple[float, float]:
-    # Break area ties for zero-area boxes so that a containing box is always
-    # processed before its contents. Stable sorting keeps the original order
-    # for identical boxes.
-    total_span = (box.max_x - box.min_x) + (box.max_y - box.min_y)
-    return box.area, total_span
+    # Break area ties only for zero-area boxes so that a containing box is
+    # always processed before its contents. Positive-area equal-area boxes
+    # keep their stable input order, and stable sorting keeps the original
+    # order for identical boxes.
+    if box.area == 0.0:
+        total_span = (box.max_x - box.min_x) + (box.max_y - box.min_y)
+        return box.area, total_span
+    return box.area, 0.0
 
 
 def _build_polygon_structure(boxes: list[_Box]) -> list[Polygon]:

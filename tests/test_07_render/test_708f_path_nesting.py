@@ -375,6 +375,14 @@ def test_zero_span_boxes_are_order_independent():
         assert nesting.make_polygon_structure(paths) == [[long_line, [point]]]
 
 
+def test_equal_area_positive_boxes_keep_stable_order():
+    wide = FakePath(BoundingBox2d([(0, 0), (10, 1)]))
+    tall = FakePath(BoundingBox2d([(20, 0), (25, 2)]))
+
+    assert nesting.make_polygon_structure([wide, tall]) == [[tall], [wide]]
+    assert nesting.make_polygon_structure([tall, wide]) == [[wide], [tall]]
+
+
 def test_empty_bbox_is_ignored():
     empty_bbox = FakePath(BoundingBox2d())
     empty_custom = FakePath(FakeBBox(has_data=False))
