@@ -73,15 +73,6 @@ def _hypot3(x: float, y: float, z: float) -> float:
     return m * math.sqrt(x * x + y * y + z * z)
 
 
-def _clamp_unit(value: float) -> float:
-    """Clamp `value` to the range [-1.0, 1.0] without changing NaN."""
-    if value < -1.0:
-        return -1.0
-    if value > 1.0:
-        return 1.0
-    return value
-
-
 def _is_real_sequence(other: object) -> bool:
     """Returns ``True`` for real sequences except strings and byte strings."""
     if isinstance(other, (str, bytes, bytearray)):
@@ -426,8 +417,12 @@ class Vec3:
     @property
     def spatial_angle(self) -> float:
         """Spatial angle between vector and x-axis in radians."""
-        d = self.normalize().x
-        return math.acos(_clamp_unit(d))
+        x, y, z = self._x, self._y, self._z
+        if x == 0.0 and y == 0.0 and z == 0.0:
+            raise ZeroDivisionError("float division")
+        if not math.isfinite(x):
+            return math.nan
+        return math.atan2(_hypot2(y, z), x)
 
     @property
     def spatial_angle_deg(self) -> float:
@@ -466,6 +461,10 @@ class Vec3:
         """
         o = Vec3(other)
         factor = _as_float(factor)
+        if factor == 0.0:
+            return Vec3(self._x, self._y, self._z)
+        if factor == 1.0:
+            return Vec3(o._x, o._y, o._z)
         return Vec3(
             self._x + (o._x - self._x) * factor,
             self._y + (o._y - self._y) * factor,
@@ -632,9 +631,16 @@ class Vec3:
 
         """
         o = Vec3(other)
-        cos_theta = self.normalize().dot(o.normalize())
-        # avoid domain errors caused by floating point imprecision:
-        return math.acos(_clamp_unit(cos_theta))
+        x1, y1, z1 = self._x, self._y, self._z
+        x2, y2, z2 = o._x, o._y, o._z
+        if (x1 == 0.0 and y1 == 0.0 and z1 == 0.0) or (
+            x2 == 0.0 and y2 == 0.0 and z2 == 0.0
+        ):
+            raise ZeroDivisionError("float division")
+        cx = y1 * z2 - z1 * y2
+        cy = z1 * x2 - x1 * z2
+        cz = x1 * y2 - y1 * x2
+        return math.atan2(_hypot3(cx, cy, cz), x1 * x2 + y1 * y2 + z1 * z2)
 
     def angle_about(self, base: UVec, target: UVec) -> float:
         """Returns counter-clockwise angle in radians about `self` from `base`
@@ -652,8 +658,15 @@ class Vec3:
         # (c) 2020 by Matt Broadway, MIT License
         b = Vec3(base)
         t = Vec3(target)
-        x_axis = (b - self.project(b)).normalize()
-        y_axis = self.cross(x_axis).normalize()
+        orthogonal = self.cross(b)
+        if (
+            orthogonal._x == 0.0
+            and orthogonal._y == 0.0
+            and orthogonal._z == 0.0
+        ):
+            raise ZeroDivisionError("float division")
+        y_axis = orthogonal.normalize()
+        x_axis = orthogonal.cross(self).normalize()
         target_projected_x = x_axis.dot(t)
         target_projected_y = y_axis.dot(t)
         return math.atan2(target_projected_y, target_projected_x) % math.tau
@@ -667,8 +680,13 @@ class Vec3:
         """
         angle = _as_float(angle)
         x, y = self._x, self._y
-        v = Vec3.from_angle(math.atan2(y, x) + angle, _hypot2(x, y))
-        return Vec3(v._x, v._y, self._z)
+        cos_angle = math.cos(angle)
+        sin_angle = math.sin(angle)
+        return Vec3(
+            x * cos_angle - y * sin_angle,
+            x * sin_angle + y * cos_angle,
+            self._z,
+        )
 
     def rotate_deg(self, angle: float) -> Vec3:
         """Returns vector rotated about `angle` around the z-axis.
@@ -935,6 +953,10 @@ class Vec2:
         """
         o = Vec2(other)
         factor = _as_float(factor)
+        if factor == 0.0:
+            return Vec2(self._x, self._y)
+        if factor == 1.0:
+            return Vec2(o._x, o._y)
         return Vec2(
             self._x + (o._x - self._x) * factor,
             self._y + (o._y - self._y) * factor,
@@ -1069,9 +1091,11 @@ class Vec2:
 
         """
         o = Vec2(other)
-        cos_theta = self.normalize().dot(o.normalize())
-        # avoid domain errors caused by floating point imprecision:
-        return math.acos(_clamp_unit(cos_theta))
+        x1, y1 = self._x, self._y
+        x2, y2 = o._x, o._y
+        if (x1 == 0.0 and y1 == 0.0) or (x2 == 0.0 and y2 == 0.0):
+            raise ZeroDivisionError("float division")
+        return math.atan2(abs(x1 * y2 - y1 * x2), x1 * x2 + y1 * y2)
 
     def rotate(self, angle: float) -> Vec2:
         """Rotate vector around origin.
@@ -1082,7 +1106,12 @@ class Vec2:
         """
         angle = _as_float(angle)
         x, y = self._x, self._y
-        return Vec2.from_angle(math.atan2(y, x) + angle, _hypot2(x, y))
+        cos_angle = math.cos(angle)
+        sin_angle = math.sin(angle)
+        return Vec2(
+            x * cos_angle - y * sin_angle,
+            x * sin_angle + y * cos_angle,
+        )
 
     def rotate_deg(self, angle: float) -> Vec2:
         """Rotate vector around origin.

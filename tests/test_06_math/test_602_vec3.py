@@ -9,15 +9,17 @@ import pickle
 import pytest
 
 # Import from 'ezdxf.math._vector' to test Python implementation
-from ezdxf.math._vector import Vec3
+from ezdxf.math._vector import Vec3, lerp as py_lerp
 from ezdxf.acc import USE_C_EXT
 
 vec3_classes = [Vec3]
+lerp_functions = [py_lerp]
 
 if USE_C_EXT:
-    from ezdxf.acc.vector import Vec3 as CVec3
+    from ezdxf.acc.vector import Vec3 as CVec3, lerp as c_lerp
 
     vec3_classes.append(CVec3)
+    lerp_functions.append(c_lerp)
 
 
 @pytest.fixture(params=vec3_classes)
@@ -245,6 +247,18 @@ def test_spatial_angle(vec3):
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
 def test_spatial_angle_non_finite_values(vec3, value):
     assert math.isnan(vec3(value, 0, 0).spatial_angle)
+
+
+def test_spatial_angle_precision(vec3):
+    assert math.isclose(
+        vec3(1, 0, 1e-9).spatial_angle, 1e-9, rel_tol=0, abs_tol=1e-15
+    )
+    assert math.isclose(
+        vec3(-1, 1e-9, 0).spatial_angle,
+        math.pi - 1e-9,
+        rel_tol=0,
+        abs_tol=1e-14,
+    )
 
 
 def test_compare_vectors(vec3):
@@ -709,6 +723,28 @@ def test_angle_about_parallel_base_raises(vec3):
         vec3(0, 0, 1).angle_about((0, 0, 1), (1, 0, 0))
 
 
+def test_angle_about_non_axis_aligned_parallel_base_raises(vec3):
+    normal = vec3(1, 3, 7)
+    with pytest.raises(ZeroDivisionError):
+        normal.angle_about(normal, (0, 1, 0))
+    with pytest.raises(ZeroDivisionError):
+        normal.angle_about(-normal, (0, 1, 0))
+    with pytest.raises(ZeroDivisionError):
+        normal.angle_about((2, 6, 14), (0, 1, 0))
+
+
+def test_angle_about_near_parallel_base(vec3):
+    normal = vec3(1, 2, 3)
+    base = vec3(1e7 + 1 / 1024, 2e7, 3e7)
+    target = vec3(0, 3, -2)
+    assert math.isclose(
+        normal.angle_about(base, target),
+        math.pi / 2,
+        rel_tol=0,
+        abs_tol=1e-9,
+    )
+
+
 def test_cross_product(vec3):
     v1 = vec3(2, 7, 9)
     v2 = vec3(3, 9, 1)
@@ -725,6 +761,14 @@ def test_lerp(vec3):
     assert v1.lerp(v2, 0.5) == vec3(2.5, 2.5, 2.5)
     assert v1.lerp(v2, 0) == vec3(1, 1, 1)
     assert v1.lerp(v2, 1) == vec3(4, 4, 4)
+
+
+def test_module_level_lerp_returns_exact_endpoints():
+    p1 = (1e7, 0, 7.5)
+    p2 = (0.1250000001, 0, -2.5)
+    for lerp in lerp_functions:
+        assert lerp(p1, p2, 0).xyz == p1
+        assert lerp(p1, p2, 1).xyz == p2
 
 
 def test_replace(vec3):

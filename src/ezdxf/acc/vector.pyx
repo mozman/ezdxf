@@ -13,7 +13,6 @@ from libc.math cimport (
     cos,
     M_PI,
     atan2,
-    acos,
     sqrt,
     fmod,
     isfinite,
@@ -70,13 +69,6 @@ def _normalize_deg_angle(double angle):
     # just for testing
     return normalize_deg_angle(angle)
 
-
-cdef double clamp_unit(double value):
-    if value < -1.0:
-        return -1.0
-    if value > 1.0:
-        return 1.0
-    return value
 
 
 cdef inline double v2_hypot(double x, double y):
@@ -377,9 +369,12 @@ cdef class Vec2:
         return v2_angle_between(self, o)
 
     def rotate(self, double angle) -> Vec2:
-        cdef double self_angle = atan2(self.y, self.x)
-        cdef double magnitude = v2_hypot(self.x, self.y)
-        return v2_from_angle(self_angle + angle, magnitude)
+        cdef double sin_angle = sin(angle)
+        cdef double cos_angle = cos(angle)
+        cdef Vec2 res = Vec2()
+        res.x = self.x * cos_angle - self.y * sin_angle
+        res.y = self.x * sin_angle + self.y * cos_angle
+        return res
 
     def rotate_deg(self, double angle) -> Vec2:
         return self.rotate(angle * DEG2RAD)
@@ -442,9 +437,13 @@ cdef Vec2 v2_from_angle(double angle, double length):
     return res
 
 cdef double v2_angle_between(Vec2 a, Vec2 b) except -1000:
-    cdef double cos_theta = v2_dot(v2_normalize(a, 1.0), v2_normalize(b, 1.0))
-    # avoid domain errors caused by floating point imprecision:
-    return acos(clamp_unit(cos_theta))
+    cdef double ax = a.x
+    cdef double ay = a.y
+    cdef double bx = b.x
+    cdef double by = b.y
+    if (ax == 0.0 and ay == 0.0) or (bx == 0.0 and by == 0.0):
+        raise ZeroDivisionError("float division")
+    return atan2(fabs(ax * by - ay * bx), ax * bx + ay * by)
 
 cdef Vec2 v2_normalize(Vec2 a, double length):
     cdef double x = a.x
@@ -460,8 +459,15 @@ cdef Vec2 v2_normalize(Vec2 a, double length):
 
 cdef Vec2 v2_lerp(Vec2 a, Vec2 b, double factor):
     cdef Vec2 res = Vec2()
-    res.x = a.x + (b.x - a.x) * factor
-    res.y = a.y + (b.y - a.y) * factor
+    if factor == 0.0:
+        res.x = a.x
+        res.y = a.y
+    elif factor == 1.0:
+        res.x = b.x
+        res.y = b.y
+    else:
+        res.x = a.x + (b.x - a.x) * factor
+        res.y = a.y + (b.y - a.y) * factor
     return res
 
 cdef Vec2 v2_ortho(Vec2 a, bint ccw):
@@ -699,8 +705,15 @@ cdef class Vec3:
 
     @property
     def spatial_angle(self) -> float:
-        cdef Vec3 normalized = v3_normalize(self, 1.0)
-        return acos(clamp_unit(normalized.x))
+        cdef double x = self.x
+        cdef double y = self.y
+        cdef double z = self.z
+        if x == 0.0 and y == 0.0 and z == 0.0:
+            raise ZeroDivisionError("float division")
+        if not isfinite(x):
+            # x * 0.0 produces NaN for both infinity and NaN.
+            return x * 0.0
+        return atan2(v2_hypot(y, z), x)
 
     @property
     def spatial_angle_deg(self) -> float:
@@ -838,9 +851,11 @@ cdef class Vec3:
         return v3_angle_about(self, b, t)
 
     def rotate(self, double angle) -> Vec3:
-        cdef double angle_ = atan2(self.y, self.x) + angle
-        cdef double magnitude_ = v2_hypot(self.x, self.y)
-        cdef Vec3 res = Vec3.from_angle(angle_, magnitude_)
+        cdef double sin_angle = sin(angle)
+        cdef double cos_angle = cos(angle)
+        cdef Vec3 res = Vec3()
+        res.x = self.x * cos_angle - self.y * sin_angle
+        res.y = self.x * sin_angle + self.y * cos_angle
         res.z = self.z
         return res
 
@@ -927,16 +942,47 @@ cdef Vec3 v3_from_angle(double angle, double length):
 
 
 cdef double v3_angle_between(Vec3 a, Vec3 b) except -1000:
-    cdef double cos_theta = v3_dot(v3_normalize(a, 1.0), v3_normalize(b, 1.0))
-    # avoid domain errors caused by floating point imprecision:
-    return acos(clamp_unit(cos_theta))
+    cdef double ax = a.x
+    cdef double ay = a.y
+    cdef double az = a.z
+    cdef double bx = b.x
+    cdef double by = b.y
+    cdef double bz = b.z
+    if (ax == 0.0 and ay == 0.0 and az == 0.0) or (
+        bx == 0.0 and by == 0.0 and bz == 0.0
+    ):
+        raise ZeroDivisionError("float division")
+    cdef double cx = ay * bz - az * by
+    cdef double cy = az * bx - ax * bz
+    cdef double cz = ax * by - ay * bx
+    return atan2(v3_hypot(cx, cy, cz), ax * bx + ay * by + az * bz)
 
 
 cdef double v3_angle_about(Vec3 a, Vec3 base, Vec3 target):
-    cdef Vec3 x_axis = v3_normalize(v3_sub(base, v3_project(a, base)), 1.0)
-    cdef Vec3 y_axis = v3_normalize(v3_cross(a, x_axis), 1.0)
-    cdef double target_projected_x = v3_dot(x_axis, target)
-    cdef double target_projected_y = v3_dot(y_axis, target)
+    cdef double cx = a.y * base.z - a.z * base.y
+    cdef double cy = a.z * base.x - a.x * base.z
+    cdef double cz = a.x * base.y - a.y * base.x
+    if cx == 0.0 and cy == 0.0 and cz == 0.0:
+        raise ZeroDivisionError("float division")
+    cdef double c_norm = v3_hypot(cx, cy, cz)
+    cdef double y_axis_x = cx / c_norm
+    cdef double y_axis_y = cy / c_norm
+    cdef double y_axis_z = cz / c_norm
+    cdef double dx = cy * a.z - cz * a.y
+    cdef double dy = cz * a.x - cx * a.z
+    cdef double dz = cx * a.y - cy * a.x
+    cdef double x_norm = v3_hypot(dx, dy, dz)
+    if x_norm == 0.0:
+        raise ZeroDivisionError("float division")
+    cdef double x_axis_x = dx / x_norm
+    cdef double x_axis_y = dy / x_norm
+    cdef double x_axis_z = dz / x_norm
+    cdef double target_projected_x = (
+        x_axis_x * target.x + x_axis_y * target.y + x_axis_z * target.z
+    )
+    cdef double target_projected_y = (
+        y_axis_x * target.x + y_axis_y * target.y + y_axis_z * target.z
+    )
     return normalize_rad_angle(atan2(target_projected_y, target_projected_x))
 
 
@@ -957,9 +1003,18 @@ cdef Vec3 v3_normalize(Vec3 a, double length):
 
 cdef Vec3 v3_lerp(Vec3 a, Vec3 b, double factor):
     cdef Vec3 res = Vec3()
-    res.x = a.x + (b.x - a.x) * factor
-    res.y = a.y + (b.y - a.y) * factor
-    res.z = a.z + (b.z - a.z) * factor
+    if factor == 0.0:
+        res.x = a.x
+        res.y = a.y
+        res.z = a.z
+    elif factor == 1.0:
+        res.x = b.x
+        res.y = b.y
+        res.z = b.z
+    else:
+        res.x = a.x + (b.x - a.x) * factor
+        res.y = a.y + (b.y - a.y) * factor
+        res.z = a.z + (b.z - a.z) * factor
     return res
 
 

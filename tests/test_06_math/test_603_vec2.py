@@ -673,6 +673,22 @@ def test_angle_between_non_finite_values(vcls, value):
     assert math.isnan(vcls(1, 0).angle_between(vcls(value, 0)))
 
 
+def test_angle_between_precision(vcls):
+    assert math.isclose(
+        vcls(1, 0).angle_between(vcls(1, 1e-9)),
+        1e-9,
+        rel_tol=0,
+        abs_tol=1e-15,
+    )
+    assert math.isclose(
+        vcls(1, 0).angle_between(vcls(-1, 1e-9)),
+        math.pi - 1e-9,
+        rel_tol=0,
+        abs_tol=1e-14,
+    )
+    assert vcls(1, 1).angle_between(vcls(1, 1)) == 0.0
+
+
 def test_angle_between_outside_domain(vec3):
     v1 = vec3(721.046967113573, 721.0469671135688, 0.0)
     v2 = vec3(-721.0469671135725, -721.0469671135688, 0.0)
@@ -687,12 +703,25 @@ def test_rotate(vcls):
     assert vcls(2, 2).rotate_deg(90).isclose(vcls(-2, 2))
 
 
+def test_rotate_zero_angle_keeps_coordinates_exact(vcls):
+    v = vcls(-1e7, 0, 7.5)
+    assert v.rotate(0) == v
+    assert v.rotate_deg(0) == v
+
+
 def test_lerp(vcls):
     v1 = vcls(1, 1)
     v2 = vcls(4, 4)
     assert v1.lerp(v2, 0.5) == vcls(2.5, 2.5)
     assert v1.lerp(v2, 0) == vcls(1, 1)
     assert v1.lerp(v2, 1) == vcls(4, 4)
+
+
+def test_lerp_returns_exact_endpoints(vcls):
+    start = vcls(1e7, 0, 7.5)
+    end = (0.1250000001, 0, -2.5)
+    assert start.lerp(end, 0) == start
+    assert start.lerp(end, 1) == vcls(end)
 
 
 def test_project(vcls):
