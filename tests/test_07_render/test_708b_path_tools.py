@@ -309,6 +309,23 @@ class TestFitPathsIntoBoxUniformScaling:
         box = bbox(result)
         assert box.size.isclose((5e-8, 1e-7, 1.5e-7), rel_tol=1e-9, abs_tol=1e-18)
 
+    @pytest.mark.parametrize(
+        "points,target",
+        [
+            (((10, 0, 0),), (0, 6, 6)),
+            (((0, 10, 0),), (6, 0, 6)),
+            (((0, 0, 10),), (6, 6, 0)),
+        ],
+    )
+    def test_degenerate_line_projection(self, points, target):
+        p = Path()
+        p.line_to(points[0])
+        result = fit_paths_into_box([p], target)
+        box = bbox(result)
+        assert box.size == (0, 0, 0)
+        assert result[0].has_curves is False
+        assert all(cmd.type == Command.LINE_TO for cmd in result[0])
+
 
 class TestFitPathsIntoBoxNonUniformScaling:
     @pytest.fixture
@@ -953,6 +970,25 @@ class TestIsRectangular:
         p.line_to((origin + 0.5, origin))
         assert is_rectangular(p) is False
 
+    @pytest.mark.parametrize("origin", [1e6, 1e9, 1e10, 1e12])
+    @pytest.mark.parametrize("angle", [17.5, 61.2, 123.4, -31.7])
+    def test_rotated_far_origin_rectangle(self, origin, angle):
+        points = [
+            Vec3(point) + Vec3(origin, origin)
+            for point in forms.rotate(forms.square(10), angle)
+        ]
+        p = from_vertices(points)
+        assert is_rectangular(p, aligned=False) is True
+
+    def test_far_origin_bowtie_is_not_a_rectangle(self):
+        origin = 1e9
+        points = [
+            Vec3(point) + Vec3(origin, origin)
+            for point in forms.rotate([(0, 0), (10, 0), (0, 10), (10, 10)], 61.2)
+        ]
+        p = from_vertices(points)
+        assert is_rectangular(p, aligned=False) is False
+
 
 def test_polyline_with_bulge_value_greater_one():
     msp = VirtualLayout()
@@ -1103,6 +1139,27 @@ def test_have_close_control_vertices_accepts_equal_paths():
     a = from_vertices([(0, 0), (1, 0), (1, 1)])
     b = from_vertices([(0, 0), (1, 0), (1, 1)])
     assert tools.have_close_control_vertices(a, b) is True
+
+
+class TestCurveAdditionOrientation:
+    def test_make_path_from_circle_preserves_orientation(self):
+        msp = VirtualLayout()
+        circle = msp.add_circle((0, 0), 5)
+        path = make_path(circle)
+        assert path.has_clockwise_orientation() is False
+
+    def test_make_path_from_full_ellipse_preserves_orientation(self):
+        msp = VirtualLayout()
+        ellipse = msp.add_ellipse((0, 0), major_axis=(5, 0), ratio=0.5)
+        path = make_path(ellipse)
+        assert path.has_clockwise_orientation() is False
+
+    def test_add_closed_spline_preserves_orientation(self):
+        spline = BSpline.from_fit_points([(0, 0), (1, -1), (2, 0), (1, 1), (0, 0)])
+        path = Path()
+        tools.add_spline(path, spline)
+        assert path.is_closed is True
+        assert path.has_clockwise_orientation() is False
 
 
 class TestAddEllipseValidation:

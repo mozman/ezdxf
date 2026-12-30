@@ -174,19 +174,37 @@ def test_add_curves4_with_gap():
     assert path.end == (0, -1, 0)
 
 
-def test_add_curves3_reverse():
+def test_add_curves3_to_empty_path_does_not_reverse():
     path = Path(start=(0, 0))
     c1 = Bezier3P(Vec2.list(((2, 0), (1, 1), (0, 0))))
     tools.add_bezier3p(path, [c1])
-    assert len(path) == 1
-    assert path.end == (2, 0, 0)
+    assert [cmd.type for cmd in path] == [Command.LINE_TO, Command.CURVE3_TO]
+    assert path.end == (0, 0, 0)
 
 
-def test_add_curves4_reverse():
+def test_add_curves4_to_empty_path_does_not_reverse():
     path = Path(start=(0, 0, 0))
     c1 = Bezier4P(Vec3.list(((2, 0, 0), (2, 1, 0), (0, 1, 0), (0, 0, 0))))
     tools.add_bezier4p(path, [c1])
-    assert len(path) == 1
+    assert [cmd.type for cmd in path] == [Command.LINE_TO, Command.CURVE4_TO]
+    assert path.end == (0, 0, 0)
+
+
+def test_add_curves3_reverse_connects_to_existing_path_end():
+    path = Path((1, 0))
+    path.line_to((0, 0))
+    c1 = Bezier3P(Vec2.list(((2, 0), (1, 1), (0, 0))))
+    tools.add_bezier3p(path, [c1])
+    assert [cmd.type for cmd in path] == [Command.LINE_TO, Command.CURVE3_TO]
+    assert path.end == (2, 0, 0)
+
+
+def test_add_curves4_reverse_connects_to_existing_path_end():
+    path = Path((1, 0))
+    path.line_to((0, 0))
+    c1 = Bezier4P(Vec3.list(((2, 0, 0), (2, 1, 0), (0, 1, 0), (0, 0, 0))))
+    tools.add_bezier4p(path, [c1])
+    assert [cmd.type for cmd in path] == [Command.LINE_TO, Command.CURVE4_TO]
     assert path.end == (2, 0, 0)
 
 
@@ -309,11 +327,12 @@ def test_add_spline():
 
     # set start point to end of spline
     path = Path(start=(8, 0))
-    # add reversed spline, by default the start of
-    # an empty path is set to the spline start
+    # an empty path is not reversed, but connected by a line segment
     tools.add_spline(path, spline, reset=False)
     assert path.start == (8, 0)
-    assert path.end == (2, 0)
+    assert path.end == (8, 0)
+    assert path[0].type == Command.LINE_TO
+    assert path[0].end == (2, 0)
 
     path = Path()
     # add a line segment from (0, 0) to start of spline
@@ -347,11 +366,12 @@ def test_add_ellipse():
 
     # set start point to end of ellipse
     path = Path(start=(2, 0))
-    # add reversed ellipse, by default the start of
-    # an empty path is set to the ellipse start
+    # an empty path is not reversed, but connected by a line segment
     tools.add_ellipse(path, ellipse, reset=False)
     assert path.start.isclose((2, 0))
-    assert path.end.isclose((4, 0))
+    assert path.end.isclose((2, 0))
+    assert path[0].type == Command.LINE_TO
+    assert path[0].end.isclose((4, 0))
 
     path = Path()
     # add a line segment from (0, 0) to start of ellipse

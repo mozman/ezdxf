@@ -44,6 +44,7 @@ from .path import (
     MIN_SEGMENTS,
     MAX_SEGMENTS,
     G1_TOL,
+    _endpoint_tolerance,
     _points_coincident,
     _validate_distance,
     _validate_level,
@@ -260,7 +261,9 @@ def _get_uniform_scaling(
 
     uniform_scale = min(scale_x, scale_y, scale_z)
     if math.isinf(uniform_scale):
-        raise ArithmeticError("internal error")
+        # No positive source extent requires scaling; keep the remaining
+        # positive target axes unconstrained.
+        uniform_scale = 1.0
     scale_x = uniform_scale if target_size.x > 0.0 else 0.0
     scale_y = uniform_scale if target_size.y > 0.0 else 0.0
     scale_z = uniform_scale if target_size.z > 0.0 else 0.0
@@ -620,8 +623,13 @@ def add_bezier4p(path: Path, curves: Iterable[Bezier4P]) -> None:
     curves = list(curves)
     if not len(curves):
         return
+    start = curves[0].control_points[0]
     end = curves[-1].control_points[-1]
-    if _points_coincident(path.end, end):
+    if (
+        len(path) > 0
+        and _points_coincident(path.end, end)
+        and not _points_coincident(path.end, start)
+    ):
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
@@ -653,8 +661,13 @@ def add_bezier3p(path: Path, curves: Iterable[Bezier3P]) -> None:
     curves = list(curves)
     if not len(curves):
         return
+    start = curves[0].control_points[0]
     end = curves[-1].control_points[-1]
-    if _points_coincident(path.end, end):
+    if (
+        len(path) > 0
+        and _points_coincident(path.end, end)
+        and not _points_coincident(path.end, start)
+    ):
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
@@ -1267,30 +1280,39 @@ def is_rectangular(path: Path, aligned=True) -> bool:
     if any(length <= 0.0 for length in lengths):
         return False
     tol = 1e-9
+    resolution = max(_endpoint_tolerance(point, point) for point in points)
+
+    def linear_tolerance(length: float) -> float:
+        return tol * length + resolution
+
+    def pairwise_tolerance(length_a: float, length_b: float) -> float:
+        return tol * length_a * length_b + resolution * (length_a + length_b)
+
     if aligned:
         for edge, length in zip(edges, lengths):
-            if abs(edge.z) > tol * length:
+            limit = linear_tolerance(length)
+            if abs(edge.z) > limit:
                 return False
-            if abs(edge.y) <= tol * length:
+            if abs(edge.y) <= limit:
                 continue  # parallel to the x-axis
-            if abs(edge.x) <= tol * length:
+            if abs(edge.x) <= limit:
                 continue  # parallel to the y-axis
             return False
 
     # opposite edges must have equal length and opposite direction:
-    if (edges[0] + edges[2]).magnitude > tol * max(lengths[0], lengths[2]):
+    if (edges[0] + edges[2]).magnitude > linear_tolerance(max(lengths[0], lengths[2])):
         return False
-    if (edges[1] + edges[3]).magnitude > tol * max(lengths[1], lengths[3]):
+    if (edges[1] + edges[3]).magnitude > linear_tolerance(max(lengths[1], lengths[3])):
         return False
     # adjacent edges must be perpendicular:
     for i in range(4):
         j = (i + 1) % 4
-        if abs(edges[i].dot(edges[j])) > tol * lengths[i] * lengths[j]:
+        if abs(edges[i].dot(edges[j])) > pairwise_tolerance(lengths[i], lengths[j]):
             return False
     # all edge normals must point in the same in-plane direction:
     normals = [edges[i].cross(edges[(i + 1) % 4]) for i in range(4)]
     first_normal = normals[0]
-    if first_normal.magnitude <= tol * lengths[0] * lengths[1]:
+    if first_normal.magnitude <= pairwise_tolerance(lengths[0], lengths[1]):
         return False
     for normal in normals[1:]:
         if normal.dot(first_normal) <= 0.0:
