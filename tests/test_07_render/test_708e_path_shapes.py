@@ -98,6 +98,12 @@ def test_ngon():
     assert square.is_closed is True
 
 
+def test_ngon_length_takes_priority_over_radius():
+    ngon = shapes.ngon(4, length=1.0, radius=0.0)
+    expected = shapes.ngon(4, length=1.0)
+    assert list(ngon.control_vertices()) == list(expected.control_vertices())
+
+
 def test_star():
     # basic star tool is tested here: test_702_render_forms.py
     star4 = shapes.star(4, r1=1, r2=0.5)

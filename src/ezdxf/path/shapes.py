@@ -253,25 +253,27 @@ def ngon(
     Args:
         count: count of polygon corners in the range [3, 1000000]
         length: length of a polygon side as a positive finite number
-        radius: circum radius as a positive finite number, default is 1
+        radius: circum radius as a positive finite number, used when `length`
+            is ``None``, default is 1
         transform: transformation matrix applied to the ngon
 
     Returns:
         :class:`Path` object
 
     Raises:
-        TypeError: if `count` is not an integer, a scalar argument is not a
-            real number, or `transform` is not a
-            :class:`~ezdxf.math.Matrix44` object
-        ValueError: if `count` is outside the range [3, 1000000], `length` or
-            `radius` is not positive and finite, or `transform` has non-finite
-            entries
+        TypeError: if `count` is not an integer, `length` is not a real
+            number, `radius` is not a real number when `length` is ``None``,
+            or `transform` is not a :class:`~ezdxf.math.Matrix44` object
+        ValueError: if `count` is outside the range [3, 1000000], `length` is
+            not positive and finite, `radius` is not positive and finite when
+            `length` is ``None``, or `transform` has non-finite entries
 
     """
     count = _validate_count(count, "count", minimum=3)
     if length is not None:
         length = _validate_positive_float(length, "length")
-    radius = _validate_positive_float(radius, "radius")
+    else:
+        radius = _validate_positive_float(radius, "radius")
     transform = _validate_transform(transform)
     vertices = forms.ngon(count, length=length, radius=radius)
     if transform is not None:
