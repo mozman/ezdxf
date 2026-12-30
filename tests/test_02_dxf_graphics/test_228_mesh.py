@@ -220,6 +220,17 @@ def test_vertex_format(msp: Modelspace):
             mesh_data.add_vertex((0, 0))  # only (x, y, z) vertices allowed
 
 
+def test_optimize_preserves_short_edges_at_survey_coordinates(msp: Modelspace):
+    y = 5_000_000.0
+    mesh = msp.add_mesh()
+    with mesh.edit_data() as data:
+        data.add_face([(0, y, 0), (0, y + 0.002, 0), (1, y, 0)])
+        data.add_edge_crease(0, 1, 1.0)
+        data.optimize()
+        assert len(set(data.faces[0])) == 3
+        assert data.edges[0][0] != data.edges[0][1]
+
+
 def test_optimize(msp: Modelspace):
     vertices = [
         (0, 0, 0),
