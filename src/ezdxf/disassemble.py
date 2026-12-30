@@ -350,18 +350,13 @@ class MTextPrimitive(ConvertedPrimitive):
 
         def get_content() -> list[str]:
             text = mtext.plain_text(split=False)
-            return text_wrap(text, box_width, font.text_width)  # type: ignore
-
-        def get_max_str() -> str:
-            return max(content, key=lambda s: len(s))
+            # text without a width is not wrapped
+            return text_wrap(text, box_width or None, font.text_width)  # type: ignore
 
         def get_rect_width() -> float:
             if box_width:
                 return box_width
-            s = get_max_str()
-            if len(s) == 0:
-                s = " "
-            return font.text_width(s)
+            return max(font.text_width(line) for line in content)
 
         def get_rect_height() -> float:
             line_height = font.measurements.total_height
