@@ -114,6 +114,30 @@ def map_version(version: str) -> str:
     return VERSION_MAP.get(version.upper(), version.upper())
 
 
+@contextmanager
+def _stage_ascii_input(src_path: Path):
+    """Yield `src_path` directly when its path is ASCII, or copy it to a
+    temporary directory with an ASCII filename.
+
+    ODA File Converter on Windows can fail to match non-ASCII filenames
+    (such as German 'ß') passed in the input filter argument.
+    """
+    if src_path.name.isascii() and str(src_path.parent).isascii():
+        yield src_path
+        return
+    with tempfile.TemporaryDirectory(prefix="odafc_in_") as tmp_in_dir:
+        staged = Path(tmp_in_dir) / f"source{src_path.suffix}"
+        shutil.copy2(src_path, staged)
+        yield staged
+
+
+def _move_or_copy(src: Path, dst: Path) -> None:
+    try:
+        shutil.move(src, dst)
+    except IOError:
+        shutil.copy(src, dst)
+
+
 def readfile(
     filename: str | os.PathLike, version: Optional[str] = None, *, audit: bool = False
 ) -> Drawing:
@@ -143,17 +167,20 @@ def readfile(
     else:
         version = _detect_version(filename)
 
-    with tempfile.TemporaryDirectory(prefix="odafc_") as tmp_dir:
+    with (
+        _stage_ascii_input(infile) as odafc_infile,
+        tempfile.TemporaryDirectory(prefix="odafc_") as tmp_dir,
+    ):
         args = _odafc_arguments(
-            infile.name,
-            str(infile.parent),
+            odafc_infile.name,
+            str(odafc_infile.parent),
             tmp_dir,
             output_format="DXF",
             version=version,
             audit=audit,
         )
         _execute_odafc(args)
-        out_file = Path(tmp_dir) / infile.with_suffix(".dxf").name
+        out_file = Path(tmp_dir) / odafc_infile.with_suffix(".dxf").name
         if out_file.exists():
             doc = ezdxf.readfile(str(out_file))
             doc.filename = str(infile.with_suffix(".dxf"))
@@ -195,7 +222,7 @@ def export_dwg(
     if version is None:
         version = doc.dxfversion
     export_version = VERSION_MAP[version]
-    dwg_file = Path(filename).absolute()
+    dwg_file = Path(filename).absolute().with_suffix(".dwg")
     out_folder = Path(dwg_file.parent)
     if dwg_file.exists():
         if replace:
@@ -203,23 +230,49 @@ def export_dwg(
         else:
             raise FileExistsError(f"File already exists: {dwg_file}")
     if out_folder.exists():
+        use_ascii_staging = not (
+            dwg_file.name.isascii() and str(out_folder).isascii()
+        )
         with tempfile.TemporaryDirectory(prefix="odafc_") as tmp_dir:
-            dxf_file = Path(tmp_dir) / dwg_file.with_suffix(".dxf").name
+            dxf_name = (
+                "source.dxf"
+                if use_ascii_staging
+                else dwg_file.with_suffix(".dxf").name
+            )
+            dxf_file = Path(tmp_dir) / dxf_name
 
             # Save DXF document
             old_filename = doc.filename
             doc.saveas(dxf_file)
             doc.filename = old_filename
 
-            arguments = _odafc_arguments(
-                dxf_file.name,
-                tmp_dir,
-                str(out_folder),
-                output_format="DWG",
-                version=export_version,
-                audit=audit,
-            )
-            _execute_odafc(arguments)
+            if use_ascii_staging:
+                with tempfile.TemporaryDirectory(prefix="odafc_out_") as tmp_out_dir:
+                    arguments = _odafc_arguments(
+                        dxf_file.name,
+                        tmp_dir,
+                        tmp_out_dir,
+                        output_format="DWG",
+                        version=export_version,
+                        audit=audit,
+                    )
+                    _execute_odafc(arguments)
+                    out_file = Path(tmp_out_dir) / "source.dwg"
+                    if not out_file.exists():
+                        raise UnknownODAFCError(
+                            "Failed to convert file: Unknown Error"
+                        )
+                    _move_or_copy(out_file, dwg_file)
+            else:
+                arguments = _odafc_arguments(
+                    dxf_file.name,
+                    tmp_dir,
+                    str(out_folder),
+                    output_format="DWG",
+                    version=export_version,
+                    audit=audit,
+                )
+                _execute_odafc(arguments)
     else:
         raise FileNotFoundError(f"No such file or directory: '{str(out_folder)}'")
 
@@ -287,10 +340,13 @@ def convert(
     if fmt not in ("DXF", "DWG"):
         raise UnsupportedFileFormat(f"Unsupported file format: '{ext}'")
 
-    with tempfile.TemporaryDirectory(prefix="odafc_") as tmp_dir:
+    with (
+        _stage_ascii_input(src_path) as odafc_src,
+        tempfile.TemporaryDirectory(prefix="odafc_") as tmp_dir,
+    ):
         arguments = _odafc_arguments(
-            src_path.name,
-            in_folder=str(src_path.parent),
+            odafc_src.name,
+            in_folder=str(odafc_src.parent),
             out_folder=str(tmp_dir),
             output_format=fmt,
             version=version,
@@ -299,10 +355,7 @@ def convert(
         _execute_odafc(arguments)
         result = list(Path(tmp_dir).iterdir())
         if result:
-            try:
-                shutil.move(result[0], dest_path)
-            except IOError:
-                shutil.copy(result[0], dest_path)
+            _move_or_copy(result[0], dest_path)
         else:
             raise UnknownODAFCError(f"Unknown error: no {fmt} file was created")
 
