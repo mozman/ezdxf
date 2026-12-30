@@ -2,15 +2,18 @@
 # License: MIT License
 from __future__ import annotations
 from typing import cast
+import struct
 import pytest
 
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.tagwriter import TagCollector
 from ezdxf.entities import Hatch, LWPolyline
+from ezdxf.math import BoundingBox, OCS, Vec3
 from ezdxf.proxygraphic import (
     load_proxy_graphic,
     export_proxy_graphic,
     ProxyGraphic,
+    ProxyGraphicTypes,
 )
 from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 
@@ -212,6 +215,139 @@ class TestProxyGraphic:
         polygon_path = hatch.paths[0]
         bulge_values = [bulge for x, y, bulge in polygon_path.vertices]
         assert bulge_values == [0, 0, 0], "expected all bulge values to be 0"
+
+    def test_multi_leader_in_a_tilted_plane(self):
+        # The block of the MULTILEADER is a frame with the two texts "X1" and "X2"
+        parser = ProxyGraphic(
+            load_proxy_graphic(Tags.from_text(LWPOLYLINE_DATA_R2000)),
+            dxfversion="AC1015",
+        )
+        entities = list(parser.virtual_entities())
+        frame = next(e for e in entities if e.dxftype() == "LWPOLYLINE")
+        plane = frame.ocs()
+        frame_box = BoundingBox(plane.points_from_wcs(frame.vertices_in_wcs()))
+
+        texts = [e for e in entities if e.dxftype() == "TEXT"]
+        assert [text.dxf.text for text in texts] == ["X1", "X2"]
+        for text in texts:
+            location = plane.from_wcs(text.ocs().to_wcs(text.dxf.insert))
+            assert location.z == pytest.approx(0)
+            assert frame_box.extmin.x < location.x < frame_box.extmax.x
+            assert frame_box.extmin.y < location.y < frame_box.extmax.y
+
+        arrows = [e for e in entities if e.dxftype() == "HATCH"]
+        assert len(arrows) > 0
+        for arrow in arrows:
+            for vertex in hatch_vertices_in_wcs(arrow):
+                assert plane.from_wcs(vertex).z == pytest.approx(0)
+
+
+def hatch_vertices_in_wcs(hatch: Hatch) -> list[Vec3]:
+    elevation = hatch.dxf.elevation.z
+    return list(
+        hatch.ocs().points_to_wcs(
+            Vec3(x, y, elevation) for x, y, _ in hatch.paths[0].vertices
+        )
+    )
+
+
+def make_proxy_graphic(*commands: tuple[ProxyGraphicTypes, bytes]) -> bytes:
+    data = b"".join(
+        struct.pack("<2L", len(data) + 8, type_) + data for type_, data in commands
+    )
+    return struct.pack("<2L", len(data) + 8, len(commands)) + data
+
+
+class TestTextLocation:
+    """The start point and the text direction are WCS vectors."""
+
+    @staticmethod
+    def load_text(type_: ProxyGraphicTypes, start, normal, direction):
+        def encode(s: str) -> bytes:
+            is_unicode = type_.name.startswith("UNICODE")
+            data = (s + "\0").encode("utf-16-le" if is_unicode else "cp1252")
+            return data + bytes(-len(data) % 4)
+
+        data = struct.pack("<9d", *start, *normal, *direction)
+        if type_ in (ProxyGraphicTypes.TEXT, ProxyGraphicTypes.UNICODE_TEXT):
+            data += struct.pack("<3d", 2.5, 1.0, 0.0) + encode("X1")
+        else:
+            data += encode("X1")
+            data += struct.pack("<2l4d5L", -1, 0, 2.5, 1.0, 0.0, 1.0, 0, 0, 0, 0, 0)
+            if type_ == ProxyGraphicTypes.UNICODE_TEXT2:
+                data += struct.pack("<4L", 0, 0, 0, 0) + encode("Arial")
+            data += encode("arial.ttf") + encode("")
+        (text,) = ProxyGraphic(make_proxy_graphic((type_, data))).virtual_entities()
+        assert text.dxf.text == "X1"
+        assert text.dxf.height == 2.5
+        return text
+
+    @pytest.fixture(
+        params=["TEXT", "TEXT2", "UNICODE_TEXT", "UNICODE_TEXT2"],
+    )
+    def type_(self, request) -> ProxyGraphicTypes:
+        return ProxyGraphicTypes[request.param]
+
+    @pytest.mark.parametrize(
+        "normal, direction",
+        [
+            ((0, 0, 1), (0.6, 0.8, 0)),
+            ((0, 0, -1), (1, 0, 0)),
+            ((0, 0, -1), (0.6, 0.8, 0)),
+            ((0, -0.6, 0.8), (1, 0, 0)),
+            ((0, -0.6, 0.8), (0, 0.8, 0.6)),
+            ((1, 0, 0), (0, 0, 1)),
+        ],
+    )
+    def test_text_location(self, type_, normal, direction):
+        start = Vec3(3, 2, 1)
+        text = self.load_text(type_, start, normal, direction)
+        ocs = OCS(text.dxf.extrusion)
+        assert text.dxf.extrusion.isclose(normal)
+        assert ocs.to_wcs(text.dxf.insert).isclose(start)
+        text_direction = ocs.to_wcs(Vec3.from_deg_angle(text.dxf.rotation))
+        assert text_direction.isclose(direction)
+
+    def test_null_vector_as_normal(self, type_):
+        text = self.load_text(type_, (3, 2, 1), (0, 0, 0), (0, 1, 0))
+        assert text.dxf.extrusion.isclose((0, 0, 1))
+        assert text.dxf.insert.isclose((3, 2, 1))
+        assert text.dxf.rotation == pytest.approx(90)
+
+
+@pytest.mark.parametrize(
+    "vertices",
+    [
+        [(1, 0, 0), (4, 0, 3), (1, 5, 0)],
+        [(1, 0, 0), (1, 5, 0), (4, 0, 3)],  # opposite orientation
+        [(1, 0, 0), (1, 5, 0), (1, 5, 3), (1, 0, 3)],  # vertical plane
+        [(1, 2, 7), (4, 2, 7), (4, 5, 7)],  # parallel to the xy-plane
+    ],
+)
+def test_filled_polygon_returns_the_source_vertices(vertices):
+    data = struct.pack("<L", len(vertices))
+    data += b"".join(struct.pack("<3d", *v) for v in vertices)
+    (hatch,) = ProxyGraphic(
+        make_proxy_graphic(
+            (ProxyGraphicTypes.ATTRIBUTE_FILL, struct.pack("<L", 1)),
+            (ProxyGraphicTypes.POLYGON, data),
+        )
+    ).virtual_entities()
+    for a, b in zip(hatch_vertices_in_wcs(hatch), vertices, strict=True):
+        assert a.isclose(b)
+
+
+def test_filled_polygon_without_a_plane():
+    vertices = [(0, 0, 0), (1, 1, 1), (2, 2, 2)]
+    data = struct.pack("<L9d", 3, *(c for v in vertices for c in v))
+    (hatch,) = ProxyGraphic(
+        make_proxy_graphic(
+            (ProxyGraphicTypes.ATTRIBUTE_FILL, struct.pack("<L", 1)),
+            (ProxyGraphicTypes.POLYGON, data),
+        )
+    ).virtual_entities()
+    assert hatch.dxf.extrusion.isclose((0, 0, 1))
+    assert len(hatch.paths[0].vertices) == 3
 
 
 DATA = """160
