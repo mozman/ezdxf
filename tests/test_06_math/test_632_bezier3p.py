@@ -301,7 +301,7 @@ def test_flattening(bezier):
     assert all(type(point) is result_cls for point in result)
 
 
-def test_flattening_accepts_monotone_collinear_curves(bezier):
+def test_flattening_monotone_collinear_curves(bezier):
     curve_cls, _, vec3_cls, result_cls = bezier
     for points in (
         [(0, 0, 0), (10, 0, 0), (10, 0, 0)],
@@ -310,12 +310,18 @@ def test_flattening_accepts_monotone_collinear_curves(bezier):
     ):
         curve = curve_cls(vec3_cls.list(points))
         result = curve.flattening(0.01, segments=1)
-        assert len(result) == 2
+        assert len(result) >= 2
         assert all(type(point) is result_cls for point in result)
-        result = curve.flattening(0.01, segments=4)
-        assert len(result) == 5
-        result = curve.flattening(1e-4, segments=1)
-        assert len(result) == 2
+        assert result[0] == curve.start_point
+        assert result[-1] == curve.end_point
+        chord = result[-1] - result[0]
+        assert all(
+            chord.cross(point - result[0]).magnitude
+            <= 1e-12 * chord.magnitude_square
+            for point in result
+        )
+        params = [(point - result[0]).dot(chord) for point in result]
+        assert all(a <= b + 1e-12 for a, b in zip(params, params[1:]))
 
 
 def test_flattening_near_collinear_curve_respects_distance(bezier):

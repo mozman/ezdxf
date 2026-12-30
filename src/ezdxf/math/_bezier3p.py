@@ -162,8 +162,7 @@ class Bezier3P(Generic[T]):
         """Returns an adaptive recursive flattening of the curve.
 
         The method subdivides each initial segment until the distance from the
-        curve midpoint to the chord midpoint is less than `distance`. Monotone
-        collinear segments are accepted without subdivision.
+        curve midpoint to the chord midpoint is less than `distance`.
 
         A small `distance` can generate a very large output for untrusted input.
         The caller must limit `distance`, `segments` and the total curve size.

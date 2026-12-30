@@ -13,9 +13,6 @@ from ._vector import ABS_TOL, REL_TOL, Vec2, Vec3
 _VECTOR_TYPES = (Vec2, Vec3)
 RECURSION_LIMIT = 1000
 MAX_SEGMENTS = 1_000_000
-# Relative tolerance for treating a quadratic segment as collinear.
-_COLLINEAR_TOL = 16.0 * 2.220446049250313e-16
-_COLLINEAR_TOL_SQR = _COLLINEAR_TOL * _COLLINEAR_TOL
 
 
 def as_float(value: Any) -> float:
@@ -94,35 +91,12 @@ def curve_length(curve, segments) -> float:
     return length
 
 
-def _is_monotone_collinear(
-    start: Vec3, mid: Vec3, end: Vec3, distance: float
-) -> bool:
-    """Returns ``True`` if a quadratic segment is straight and monotone."""
-    chord = end - start
-    chord_sqr = chord.magnitude_square
-    if chord_sqr == 0.0:
-        return False
-    # The virtual control point of the quadratic segment at midpoint `mid`:
-    control = mid * 2.0 - (start + end) * 0.5
-    offset = control - start
-    cross = chord.cross(offset)
-    if cross.magnitude_square > _COLLINEAR_TOL_SQR * chord_sqr * offset.magnitude_square:
-        return False
-    mid_offset = mid - start
-    mid_cross = chord.cross(mid_offset)
-    if mid_cross.magnitude_square >= distance * distance * chord_sqr:
-        return False
-    projection = offset.dot(chord)
-    return 0.0 <= projection <= chord_sqr
-
-
 def flatten_curve(curve, distance, segments) -> list[Vec3]:
     """Returns a flattened polyline approximation of the curve."""
     distance = validate_distance(distance)
     count = as_segment_count(segments)
     dt = 1.0 / count
     cp = curve.control_points
-    allow_collinear = len(cp) == 3
     offset: Vec3 = cp[0]
     curve_end_point: Vec3 = cp[-1]
     points: list[Vec3] = [offset]
@@ -151,10 +125,7 @@ def flatten_curve(curve, distance, segments) -> list[Vec3]:
             mid_t = (start_t + end_t) * 0.5
             mid_point = curve._get_curve_point_local(mid_t)
             chk_point = s_point.lerp(e_point)
-            if chk_point.distance(mid_point) < distance or (
-                allow_collinear
-                and _is_monotone_collinear(s_point, mid_point, e_point, distance)
-            ):
+            if chk_point.distance(mid_point) < distance:
                 if end_t == 1.0:
                     points.append(curve_end_point)
                 else:
