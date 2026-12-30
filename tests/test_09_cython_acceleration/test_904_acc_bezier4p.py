@@ -154,6 +154,12 @@ def test_transform(curve):
     assert r.control_points == Vec3.tuple([(1, 1), (2, 1), (2, 2), (1, 2)])
 
 
+def test_transform_rejects_invalid_matrix(curve):
+    for matrix in (object(), "translate", None):
+        with pytest.raises(TypeError):
+            curve.transform(matrix)
+
+
 @pytest.mark.parametrize(
     "s, e",
     [
@@ -197,6 +203,21 @@ def test_correctness_bezier_from_arc(s, e):
 
 
 @pytest.mark.parametrize(
+    "span, expected",
+    [(90, 1), (180, 2), (270, 3), (360, 4)],
+)
+def test_arc_segment_count_rounding(span, expected):
+    for start in (33.78945123872456, 123.456789, 253.2591157543169):
+        curves = list(
+            bezier.cubic_bezier_from_arc(
+                start_angle=start,
+                end_angle=start + span,
+            )
+        )
+        assert len(curves) == expected
+
+
+@pytest.mark.parametrize(
     "s, e",
     [
         (0, math.pi),
@@ -215,6 +236,25 @@ def test_correctness_bezier_from_ellipse(s, e):
     result = list(bezier.cubic_bezier_from_ellipse(ellipse))
     assert result[0].control_points[0].isclose(ellipse.start_point)
     assert result[-1].control_points[-1].isclose(ellipse.end_point)
+
+
+def test_full_ellipse_segment_count_rounding():
+    for start in (
+        0.0,
+        0.123456789,
+        0.429259255353,
+        1.5707963267948966,
+        1.716913564623,
+        4.42,
+    ):
+        ellipse = ConstructionEllipse(
+            center=(1, 2),
+            major_axis=(2, 0),
+            ratio=0.5,
+            start_param=start,
+            end_param=start + math.tau,
+        )
+        assert len(list(bezier.cubic_bezier_from_ellipse(ellipse))) == 4
 
 
 if __name__ == "__main__":

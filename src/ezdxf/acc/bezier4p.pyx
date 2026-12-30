@@ -16,7 +16,7 @@ from .vector cimport (
     normalize_rad_angle,
 )
 from .matrix44 cimport Matrix44
-from libc.math cimport ceil, tan, M_PI, isfinite
+from libc.math cimport ceil, fabs, floor, tan, M_PI, isfinite
 from .construct import arc_angle_span_deg
 
 if TYPE_CHECKING:
@@ -34,6 +34,9 @@ cdef extern from "constants.h":
     const double M_TAU
 
 cdef double DEG2RAD = M_PI / 180.0
+cdef double HALF_PI = M_PI / 2.0
+cdef double FLOAT_EPSILON = 2.220446049250313e-16
+cdef double SNAP_ULP_FACTOR = 64.0
 cdef int RECURSION_LIMIT = 1000
 cdef Py_ssize_t MAX_SEGMENTS = 1_000_000
 
@@ -203,6 +206,9 @@ cdef class Bezier4P:
         The method subdivides each initial segment until the distance from the
         curve midpoint to the chord midpoint is less than `distance`.
 
+        A small `distance` can generate a very large output for untrusted input.
+        The caller must limit `distance`, `segments` and the total curve size.
+
         Args:
             distance: maximum distance from the curve midpoint to the chord
                 midpoint, must be a positive finite number.
@@ -281,11 +287,14 @@ cdef class Bezier4P:
         """Returns a new curve with the control points in reverse order."""
         return Bezier4P((self.end_point, self.cp2, self.cp1, self.start_point))
 
-    def transform(self, Matrix44 m) -> Bezier4P:
+    def transform(self, Matrix44 m not None) -> Bezier4P:
         """Returns a new transformed curve as 3D curve.
 
         Args:
             m: 4x4 transformation matrix (:class:`~ezdxf.math.Matrix44`).
+
+        Raises:
+            TypeError: `m` is not a :class:`~ezdxf.math.Matrix44` object.
 
         """
         return Bezier4P(tuple(m.transform_vertices(self.control_points)))
@@ -382,7 +391,22 @@ def cubic_bezier_arc_parameters(
     cdef double delta_angle = end - start
     if not isfinite(delta_angle) or delta_angle <= 0.0:
         raise ValueError("Delta angle from start- to end angle has to be > 0.")
-    cdef double arc_count_double = ceil(delta_angle / M_PI * 2.0)
+    cdef double ratio = delta_angle / HALF_PI
+    cdef double nearest = floor(ratio + 0.5)
+    cdef double arc_count_double = ceil(ratio)
+    cdef double magnitude
+    cdef double quarter_magnitude
+    if nearest >= 1.0:
+        magnitude = fabs(delta_angle)
+        quarter_magnitude = fabs(nearest * HALF_PI)
+        if quarter_magnitude > magnitude:
+            magnitude = quarter_magnitude
+        # Snap quarter-multiple spans within a few ULPs to compensate for
+        # rounding in angles derived from start and end angles.
+        if fabs(delta_angle - nearest * HALF_PI) <= (
+            SNAP_ULP_FACTOR * FLOAT_EPSILON * magnitude
+        ):
+            arc_count_double = nearest
     if arc_count_double > MAX_SEGMENTS:
         raise ValueError(f"arc segment count must be <= {MAX_SEGMENTS}")
     cdef Py_ssize_t arc_count = <Py_ssize_t> arc_count_double
@@ -399,13 +423,16 @@ def _cubic_bezier_arc_parameters(
 ) -> Iterator[tuple[Vec3, Vec3, Vec3, Vec3]]:
     cdef double segment_angle = delta_angle / arc_count
     cdef double tangent_length = TANGENT_FACTOR * tan(segment_angle / 4.0)
-    cdef double angle = start_angle
+    cdef double end_angle = start_angle + delta_angle
+    cdef double angle
     cdef Vec3 start_point, end_point, cp1, cp2
-    end_point = v3_from_angle(angle, 1.0)
+    start_point = v3_from_angle(start_angle, 1.0)
 
-    for _ in range(arc_count):
-        start_point = end_point
-        angle += segment_angle
+    for index in range(1, arc_count + 1):
+        if index == arc_count:
+            angle = end_angle
+        else:
+            angle = start_angle + segment_angle * index
         end_point = v3_from_angle(angle, 1.0)
         cp1 = Vec3()
         cp1.x = start_point.x - start_point.y * tangent_length
@@ -414,6 +441,7 @@ def _cubic_bezier_arc_parameters(
         cp2.x = end_point.x + end_point.y * tangent_length
         cp2.y = end_point.y - end_point.x * tangent_length
         yield start_point, cp1, cp2, end_point
+        start_point = end_point
 
 
 def cubic_bezier_from_arc(

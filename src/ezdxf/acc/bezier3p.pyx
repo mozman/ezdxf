@@ -251,7 +251,7 @@ cdef class Bezier3P:
         """Returns a new curve with the control points in reverse order."""
         return Bezier3P((self.end_point, self.cp1, self.start_point))
 
-    def transform(self, Matrix44 m) -> Bezier3P:
+    def transform(self, Matrix44 m not None) -> Bezier3P:
         """Returns a new transformed curve as 3D curve.
 
         Args:
@@ -261,8 +261,6 @@ cdef class Bezier3P:
             TypeError: `m` is not a :class:`~ezdxf.math.Matrix44` object.
 
         """
-        if not isinstance(m, Matrix44):
-            raise TypeError("m must be a Matrix44 object")
         return Bezier3P(tuple(m.transform_vertices(self.control_points)))
 
 

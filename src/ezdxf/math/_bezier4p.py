@@ -164,6 +164,9 @@ class Bezier4P(Generic[T]):
         The method subdivides each initial segment until the distance from the
         curve midpoint to the chord midpoint is less than `distance`.
 
+        A small `distance` can generate a very large output for untrusted input.
+        The caller must limit `distance`, `segments` and the total curve size.
+
         Args:
             distance: maximum distance from the curve midpoint to the chord
                 midpoint, must be a positive finite number.
@@ -238,7 +241,12 @@ class Bezier4P(Generic[T]):
         Args:
             m: 4x4 transformation matrix (:class:`~ezdxf.math.Matrix44`).
 
+        Raises:
+            TypeError: `m` is not a :class:`~ezdxf.math.Matrix44` object.
+
         """
+        if not isinstance(m, Matrix44):
+            raise TypeError("m must be a Matrix44 object")
         defpoints = Vec3.generate(self.control_points)
         return Bezier4P(tuple(m.transform_vertices(defpoints)))
 
@@ -356,6 +364,10 @@ OPTIMIZED_TANGENT_FACTOR = 1.3324407374108935
 # so i stick to the original version for now:
 TANGENT_FACTOR = DEFAULT_TANGENT_FACTOR
 
+_HALF_PI = math.pi / 2.0
+_FLOAT_EPSILON = 2.220446049250313e-16
+_SNAP_ULP_FACTOR = 64.0
+
 
 def cubic_bezier_arc_parameters(
     start_angle: float, end_angle: float, segments: int = 1
@@ -391,9 +403,20 @@ def cubic_bezier_arc_parameters(
     delta_angle = end - start
     if not math.isfinite(delta_angle) or delta_angle <= 0.0:
         raise ValueError("Delta angle from start- to end angle has to be > 0.")
-    arc_count = max(math.ceil(delta_angle / math.pi * 2.0), count)
+    ratio = delta_angle / _HALF_PI
+    nearest = math.floor(ratio + 0.5)
+    arc_count = math.ceil(ratio)
+    if nearest >= 1:
+        magnitude = max(abs(delta_angle), abs(nearest * _HALF_PI))
+        # Snap quarter-multiple spans within a few ULPs to compensate for
+        # rounding in angles derived from start and end angles.
+        if abs(delta_angle - nearest * _HALF_PI) <= (
+            _SNAP_ULP_FACTOR * _FLOAT_EPSILON * magnitude
+        ):
+            arc_count = nearest
     if arc_count > MAX_SEGMENTS:
         raise ValueError(f"arc segment count must be <= {MAX_SEGMENTS}")
+    arc_count = max(arc_count, count)
     return _cubic_bezier_arc_parameters(start, delta_angle, arc_count)
 
 
@@ -402,12 +425,14 @@ def _cubic_bezier_arc_parameters(
 ) -> Iterator[tuple[Vec3, Vec3, Vec3, Vec3]]:
     segment_angle = delta_angle / arc_count
     tangent_length = TANGENT_FACTOR * math.tan(segment_angle / 4.0)
+    end_angle = start_angle + delta_angle
+    start_point = Vec3.from_angle(start_angle)
 
-    angle = start_angle
-    end_point = Vec3.from_angle(angle)
-    for _ in range(arc_count):
-        start_point = end_point
-        angle += segment_angle
+    for index in range(1, arc_count + 1):
+        if index == arc_count:
+            angle = end_angle
+        else:
+            angle = start_angle + segment_angle * index
         end_point = Vec3.from_angle(angle)
         control_point_1 = start_point + (
             -start_point.y * tangent_length,
@@ -418,3 +443,4 @@ def _cubic_bezier_arc_parameters(
             -end_point.x * tangent_length,
         )
         yield start_point, control_point_1, control_point_2, end_point
+        start_point = end_point

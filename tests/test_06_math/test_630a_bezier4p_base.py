@@ -333,6 +333,14 @@ def test_transform_returns_always_3d_curves(impl):
     assert new.control_points[0].z == pytest.approx(3.0)
 
 
+def test_transform_rejects_invalid_matrix(impl):
+    curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
+    curve = curve_cls(defpoints3d(vec3_cls))
+    for matrix in (object(), "translate", None):
+        with pytest.raises(TypeError):
+            curve.transform(matrix)
+
+
 def test_flattening(impl):
     curve_cls, _, _, _, vec2_cls, _, result_cls, _, _ = impl
     curve = curve_cls(
@@ -648,6 +656,28 @@ def test_from_circular_arc_normalizes_start_angle(impl):
     assert len(list(arc(start_angle=start_angle, end_angle=start_angle + 360))) == 4
 
 
+@pytest.mark.parametrize(
+    "span_angle, expected",
+    [
+        (90, 1),
+        (180, 2),
+        (270, 3),
+        (360, 4),
+    ],
+)
+def test_arc_segment_count_is_stable_for_quarter_multiples(
+    impl, span_angle, expected
+):
+    _, _, arc, _, _, _, _, _, _ = impl
+    start_angles = [float(degrees) for degrees in range(0, 360, 7)]
+    start_angles.extend([33.78945123872456, 253.2591157543169, 10000000000.0])
+    for start_angle in start_angles:
+        curves = list(
+            arc(start_angle=start_angle, end_angle=start_angle + span_angle)
+        )
+        assert len(curves) == expected
+
+
 def test_from_circular_arc_validation(impl):
     _, _, arc, _, _, _, _, _, _ = impl
     for segments in (0, -1, 10**15):
@@ -701,6 +731,23 @@ def test_bezier_curves_from_simple_elliptic_arc(impl):
     assert p3.isclose((2.104569499661587, 2.0, 0))
     assert p4.isclose((1, 2, 0))
     assert type(curves[0].point(0.5)) is factory_result_cls
+
+
+@pytest.mark.parametrize(
+    "start_param",
+    [0.0, 0.123456789, 0.429259255353, 1.716913564623, math.pi / 2, 4.42],
+)
+def test_full_ellipse_segment_count_is_stable(impl, start_param):
+    _, _, _, ellipse, _, _, _, _, _ = impl
+    ellipse_ = ConstructionEllipse(
+        center=(1, 2, 0),
+        major_axis=(3, 0, 0),
+        ratio=0.5,
+        start_param=start_param,
+        end_param=start_param + math.tau,
+    )
+    curves = list(ellipse(ellipse_))
+    assert len(curves) == 4
 
 
 def test_bezier_curves_from_complex_elliptic_arc(impl):
