@@ -202,6 +202,8 @@ Utility Functions
 
 .. autofunction:: have_close_control_vertices
 
+.. autofunction:: is_rectangular
+
 .. autofunction:: lines_to_curve3
 
 .. autofunction:: lines_to_curve4

@@ -4,7 +4,7 @@
 import pytest
 import math
 from ezdxf.math import basic_transformation, BoundingBox, Matrix44
-from ezdxf.path import shapes, bbox, triangulate
+from ezdxf.path import shapes, bbox, triangulate, from_vertices
 
 
 def test_unit_circle():
@@ -165,6 +165,60 @@ def test_triangulate_doughnut():
     circle1 = circle0.transform(Matrix44.scale(3))
     triangles = list(triangulate([circle1, circle0], 0.01))
     assert len(triangles) == 258
+
+
+def _triangulation_area(triangles) -> float:
+    area = 0.0
+    for a, b, c in triangles:
+        area += abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)) / 2.0
+    return area
+
+
+def test_triangulate_nested_island():
+    outer = from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)])
+    hole = from_vertices([(2, 2), (2, 8), (8, 8), (8, 2)])
+    island = from_vertices([(4, 4), (6, 4), (6, 6), (4, 6)])
+    triangles = list(triangulate([outer, hole, island], 0.01))
+    # 10 * 10 - 6 * 6 + 2 * 2 = 68
+    assert _triangulation_area(triangles) == pytest.approx(68.0)
+
+
+def _failing_triangulation_paths():
+    raise AssertionError("paths must not be consumed before validation")
+    yield  # pragma: no cover
+
+
+@pytest.mark.parametrize("kwargs", [{"max_sagitta": 0.0}, {"max_sagitta": -1.0}])
+def test_triangulate_rejects_invalid_max_sagitta(kwargs):
+    with pytest.raises(ValueError):
+        list(triangulate(_failing_triangulation_paths(), **kwargs))
+
+
+@pytest.mark.parametrize(
+    "kwargs", [{"max_sagitta": math.nan}, {"max_sagitta": math.inf}]
+)
+def test_triangulate_rejects_non_finite_max_sagitta(kwargs):
+    with pytest.raises(ValueError):
+        list(triangulate(_failing_triangulation_paths(), **kwargs))
+
+
+@pytest.mark.parametrize("min_segments", [0, -1, 1_000_001])
+def test_triangulate_rejects_invalid_min_segments(min_segments):
+    with pytest.raises(ValueError):
+        list(triangulate(_failing_triangulation_paths(), min_segments=min_segments))
+
+
+@pytest.mark.parametrize("min_segments", [2.5, "4", None])
+def test_triangulate_rejects_invalid_min_segments_type(min_segments):
+    with pytest.raises(TypeError):
+        list(triangulate(_failing_triangulation_paths(), min_segments=min_segments))
+
+
+def test_triangulate_validates_empty_input():
+    with pytest.raises(ValueError):
+        list(triangulate([], max_sagitta=-1.0))
+    with pytest.raises(ValueError):
+        list(triangulate([], min_segments=0))
 
 
 if __name__ == "__main__":

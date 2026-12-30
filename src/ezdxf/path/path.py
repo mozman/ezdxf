@@ -69,10 +69,10 @@ def _validate_level(level: Any) -> int:
     return _validate_bounded_count(level, "level")
 
 
-def _validate_distance(distance: Any) -> float:
-    value = as_float(distance, "distance")
+def _validate_distance(distance: Any, name: str = "distance") -> float:
+    value = as_float(distance, name)
     if value <= 0.0:
-        raise ValueError("distance must be a positive finite number")
+        raise ValueError(f"{name} must be a positive finite number")
     return value
 
 
