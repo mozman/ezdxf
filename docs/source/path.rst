@@ -234,6 +234,11 @@ Polygon Nesting
 Basic Shapes
 ------------
 
+Basic shape functions validate all scalar arguments before they create
+geometry. Non-finite values raise a :class:`ValueError`. Arguments with
+invalid types raise a :class:`TypeError`. The functions assume normal finite
+CAD coordinate ranges.
+
 .. autofunction:: elliptic_transformation
 
 .. autofunction:: gear

@@ -160,6 +160,293 @@ def test_partial_turn_of_helix_has_the_requested_segment_density(turns, count):
         assert math.hypot(v.x, v.y) == pytest.approx(100.0, abs=1e-4)
 
 
+NON_FINITE = (math.nan, math.inf, -math.inf)
+INVALID_POSITIVE = NON_FINITE + (0.0, -1.0)
+INVALID_REAL_TYPES = ("1", [])
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda value: shapes.unit_circle(start_angle=value),
+        lambda value: shapes.unit_circle(end_angle=value),
+        lambda value: shapes.wedge(start_angle=value, end_angle=1.0),
+        lambda value: shapes.wedge(start_angle=0.0, end_angle=value),
+    ],
+    ids=["unit-circle-start", "unit-circle-end", "wedge-start", "wedge-end"],
+)
+@pytest.mark.parametrize("value", NON_FINITE)
+def test_arc_shapes_reject_non_finite_angles(factory, value):
+    with pytest.raises(ValueError):
+        factory(value)
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda value: shapes.unit_circle(start_angle=value),
+        lambda value: shapes.unit_circle(end_angle=value),
+        lambda value: shapes.wedge(start_angle=value, end_angle=1.0),
+        lambda value: shapes.wedge(start_angle=0.0, end_angle=value),
+    ],
+    ids=["unit-circle-start", "unit-circle-end", "wedge-start", "wedge-end"],
+)
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES)
+def test_arc_shapes_reject_invalid_angle_types(factory, value):
+    with pytest.raises(TypeError):
+        factory(value)
+
+
+@pytest.mark.parametrize("segments", [0, -1, 1_000_001])
+def test_arc_shapes_reject_invalid_segment_counts(segments):
+    with pytest.raises(ValueError):
+        shapes.unit_circle(segments=segments)
+    with pytest.raises(ValueError):
+        shapes.wedge(0, math.pi / 2, segments=segments)
+
+
+@pytest.mark.parametrize("segments", [1.5, "1", None, math.nan])
+def test_arc_shapes_reject_invalid_segment_count_types(segments):
+    with pytest.raises(TypeError):
+        shapes.unit_circle(segments=segments)
+    with pytest.raises(TypeError):
+        shapes.wedge(0, math.pi / 2, segments=segments)
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda transform: shapes.unit_circle(transform=transform),
+        lambda transform: shapes.wedge(0, math.pi / 2, transform=transform),
+        lambda transform: shapes.rect(transform=transform),
+        lambda transform: shapes.ngon(3, transform=transform),
+        lambda transform: shapes.star(3, 1, 0.5, transform=transform),
+        lambda transform: shapes.gear(3, 0.1, 0.2, 0.1, 1, transform=transform),
+    ],
+    ids=["unit-circle", "wedge", "rect", "ngon", "star", "gear"],
+)
+def test_shapes_reject_invalid_transforms(factory):
+    with pytest.raises(TypeError):
+        factory("not a matrix")
+    with pytest.raises(ValueError):
+        factory(Matrix44.translate(math.nan, 0, 0))
+
+
+@pytest.mark.parametrize("name", ["radius", "ratio"])
+@pytest.mark.parametrize("value", INVALID_POSITIVE + (0.999e-6,))
+def test_elliptic_transformation_rejects_invalid_scale(name, value):
+    with pytest.raises(ValueError):
+        shapes.elliptic_transformation(**{name: value})
+
+
+@pytest.mark.parametrize("name", ["radius", "ratio"])
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES + (None,))
+def test_elliptic_transformation_rejects_invalid_scale_types(name, value):
+    with pytest.raises(TypeError):
+        shapes.elliptic_transformation(**{name: value})
+
+
+@pytest.mark.parametrize("value", NON_FINITE)
+def test_elliptic_transformation_rejects_non_finite_center_and_rotation(value):
+    with pytest.raises(ValueError):
+        shapes.elliptic_transformation(center=(value, 0, 0))
+    with pytest.raises(ValueError):
+        shapes.elliptic_transformation(rotation=value)
+
+
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES + (None,))
+def test_elliptic_transformation_rejects_invalid_center_and_rotation_types(value):
+    with pytest.raises(TypeError):
+        shapes.elliptic_transformation(center=value)
+    with pytest.raises(TypeError):
+        shapes.elliptic_transformation(rotation=value)
+
+
+def test_elliptic_transformation_preserves_minimum_values():
+    assert shapes.elliptic_transformation(radius=1e-6).is_finite
+    assert shapes.elliptic_transformation(ratio=1e-6).is_finite
+
+
+def test_elliptic_transformation_large_coordinates():
+    m = shapes.elliptic_transformation(
+        center=(1e9, 1e9, 0), radius=3.0, ratio=0.5, rotation=math.pi / 2
+    )
+    ellipse = shapes.unit_circle(transform=m)
+    extends = bbox([ellipse])
+    assert extends.extmin.isclose((1e9 - 1.5, 1e9 - 3.0), abs_tol=1e-6)
+    assert extends.extmax.isclose((1e9 + 1.5, 1e9 + 3.0), abs_tol=1e-6)
+
+
+@pytest.mark.parametrize("name", ["width", "height"])
+@pytest.mark.parametrize("value", INVALID_POSITIVE + (0.999e-9,))
+def test_rect_rejects_invalid_dimensions(name, value):
+    with pytest.raises(ValueError):
+        shapes.rect(**{name: value})
+
+
+@pytest.mark.parametrize("name", ["width", "height"])
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES + (None,))
+def test_rect_rejects_invalid_dimension_types(name, value):
+    with pytest.raises(TypeError):
+        shapes.rect(**{name: value})
+
+
+def test_rect_preserves_minimum_dimensions():
+    rect = shapes.rect(1e-9, 1e-9)
+    assert rect.is_closed is True
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda count: shapes.ngon(count),
+        lambda count: shapes.star(count, 1, 0.5),
+        lambda count: shapes.gear(count, 0.1, 0.2, 0.1, 1),
+    ],
+    ids=["ngon", "star", "gear"],
+)
+@pytest.mark.parametrize("count", [0, 2, -1, 1_000_001])
+def test_radial_shapes_reject_invalid_count(factory, count):
+    with pytest.raises(ValueError):
+        factory(count)
+
+
+@pytest.mark.parametrize(
+    "factory",
+    [
+        lambda count: shapes.ngon(count),
+        lambda count: shapes.star(count, 1, 0.5),
+        lambda count: shapes.gear(count, 0.1, 0.2, 0.1, 1),
+    ],
+    ids=["ngon", "star", "gear"],
+)
+@pytest.mark.parametrize("count", [3.0, "4", None])
+def test_radial_shapes_reject_invalid_count_types(factory, count):
+    with pytest.raises(TypeError):
+        factory(count)
+
+
+@pytest.mark.parametrize("name", ["length", "radius"])
+@pytest.mark.parametrize("value", INVALID_POSITIVE)
+def test_ngon_rejects_invalid_dimensions(name, value):
+    with pytest.raises(ValueError):
+        shapes.ngon(4, **{name: value})
+
+
+@pytest.mark.parametrize("name", ["length", "radius"])
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES)
+def test_ngon_rejects_invalid_dimension_types(name, value):
+    with pytest.raises(TypeError):
+        shapes.ngon(4, **{name: value})
+
+
+@pytest.mark.parametrize("name", ["r1", "r2"])
+@pytest.mark.parametrize("value", INVALID_POSITIVE)
+def test_star_rejects_invalid_radii(name, value):
+    kwargs = {"r1": 0.5, "r2": 0.5}
+    kwargs[name] = value
+    with pytest.raises(ValueError):
+        shapes.star(4, **kwargs)
+
+
+@pytest.mark.parametrize("name", ["r1", "r2"])
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES)
+def test_star_rejects_invalid_radius_types(name, value):
+    kwargs = {"r1": 0.5, "r2": 0.5}
+    kwargs[name] = value
+    with pytest.raises(TypeError):
+        shapes.star(4, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "name", ["top_width", "bottom_width", "height", "outside_radius"]
+)
+@pytest.mark.parametrize("value", INVALID_POSITIVE)
+def test_gear_rejects_invalid_dimensions(name, value):
+    kwargs = dict(top_width=0.1, bottom_width=0.2, height=0.1, outside_radius=1.0)
+    kwargs[name] = value
+    with pytest.raises(ValueError):
+        shapes.gear(8, **kwargs)
+
+
+@pytest.mark.parametrize(
+    "name", ["top_width", "bottom_width", "height", "outside_radius"]
+)
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES)
+def test_gear_rejects_invalid_dimension_types(name, value):
+    kwargs = dict(top_width=0.1, bottom_width=0.2, height=0.1, outside_radius=1.0)
+    kwargs[name] = value
+    with pytest.raises(TypeError):
+        shapes.gear(8, **kwargs)
+
+
+def test_gear_rejects_invalid_dimension_relations():
+    with pytest.raises(ValueError):
+        shapes.gear(8, top_width=0.1, bottom_width=0.2, height=1.0, outside_radius=1.0)
+    with pytest.raises(ValueError):
+        shapes.gear(8, top_width=2.1, bottom_width=0.2, height=0.1, outside_radius=1.0)
+    with pytest.raises(ValueError):
+        shapes.gear(8, top_width=0.1, bottom_width=1.9, height=0.1, outside_radius=1.0)
+
+
+@pytest.mark.parametrize("value", INVALID_POSITIVE)
+def test_helix_rejects_invalid_radius(value):
+    with pytest.raises(ValueError):
+        shapes.helix(radius=value, pitch=1, turns=1)
+
+
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES + (None,))
+def test_helix_rejects_invalid_radius_types(value):
+    with pytest.raises(TypeError):
+        shapes.helix(radius=value, pitch=1, turns=1)
+
+
+@pytest.mark.parametrize("value", NON_FINITE)
+def test_helix_rejects_non_finite_pitch_and_turns(value):
+    with pytest.raises(ValueError):
+        shapes.helix(radius=1, pitch=value, turns=1)
+    with pytest.raises(ValueError):
+        shapes.helix(radius=1, pitch=1, turns=value)
+
+
+@pytest.mark.parametrize("value", INVALID_REAL_TYPES + (None,))
+def test_helix_rejects_invalid_pitch_and_turns_types(value):
+    with pytest.raises(TypeError):
+        shapes.helix(radius=1, pitch=value, turns=1)
+    with pytest.raises(TypeError):
+        shapes.helix(radius=1, pitch=1, turns=value)
+
+
+@pytest.mark.parametrize("turns", [-1e-9, -0.5, -1.0])
+def test_helix_rejects_negative_turns(turns):
+    with pytest.raises(ValueError):
+        shapes.helix(radius=1, pitch=1, turns=turns)
+
+
+def test_helix_zero_turns_returns_start_only_path():
+    h = shapes.helix(radius=2, pitch=1, turns=0)
+    assert len(h) == 0
+    assert h.start.isclose((2, 0, 0))
+    assert h.end.isclose((2, 0, 0))
+
+
+@pytest.mark.parametrize("segments", [0, -1, 1_000_001])
+def test_helix_rejects_invalid_segments(segments):
+    with pytest.raises(ValueError):
+        shapes.helix(radius=1, pitch=1, turns=1, segments=segments)
+
+
+@pytest.mark.parametrize("segments", [1.5, 1.0, "4", None, math.nan])
+def test_helix_rejects_invalid_segment_types(segments):
+    with pytest.raises(TypeError):
+        shapes.helix(radius=1, pitch=1, turns=1, segments=segments)
+
+
+def test_helix_rejects_excessive_curve_count():
+    with pytest.raises(ValueError):
+        shapes.helix(radius=1, pitch=1, turns=300_000)
+
+
 def test_triangulate_doughnut():
     circle0 = shapes.unit_circle(segments=8)
     circle1 = circle0.transform(Matrix44.scale(3))
