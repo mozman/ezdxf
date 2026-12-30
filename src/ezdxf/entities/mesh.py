@@ -483,7 +483,9 @@ class MeshData:
             prev_vertex = sentinel = Vec3()
             index = 0
             for _, original_index, vertex in original_vertices:
-                if prev_vertex is sentinel or not vertex.isclose(prev_vertex):
+                if prev_vertex is sentinel or not vertex.isclose(
+                    prev_vertex, rel_tol=0.0
+                ):
                     index = len(self.vertices)
                     self.vertices.append(vertex)
                     index_map[original_index] = index
