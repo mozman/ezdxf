@@ -11,6 +11,7 @@ from ezdxf.path import (
     tools,
 )
 from ezdxf.math import (
+    ABS_TOL,
     Vec3,
     Vec2,
     Matrix44,
@@ -27,6 +28,7 @@ from ezdxf.entities import (
     PolylinePath,
     EdgePath,
     Hatch,
+    MPolygon,
 )
 
 
@@ -515,7 +517,7 @@ def test_make_path_from_full_circle_lwpolyline_issue_424():
     ]
     pline.append_points(points, format="xyb")
     path = make_path(pline)
-    assert len(path) == 2
+    assert len(path) == 4
 
 
 S_SHAPE = [
@@ -1557,6 +1559,347 @@ def test_npshapes_path_roundtrip():
     assert result.control_vertices() == source.control_vertices()
     assert result.commands() == source.commands()
     assert result.has_sub_paths == source.has_sub_paths
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_from_vertices_uses_absolute_tolerance(origin):
+    path = converter.from_vertices([(origin, origin), (origin + 0.1, origin)])
+    assert len(path) == 1
+    assert path.end.isclose((origin + 0.1, origin), rel_tol=0.0, abs_tol=1e-6)
+
+    closed = converter.from_vertices(
+        [
+            (origin, origin),
+            (origin + 0.1, origin),
+            (origin + 0.1, origin + 0.1),
+            (origin, origin + 0.1),
+        ],
+        close=True,
+    )
+    assert len(closed) == 4
+    assert closed.is_closed is True
+
+
+def test_from_vertices_preserves_duplicate_removal_and_closure():
+    assert len(converter.from_vertices([(0, 0), (0, 0)])) == 0
+    assert converter.from_vertices([(0, 0), (0, 0)]).start == (0, 0)
+    path = converter.from_vertices([(0, 0), (0, 0), (1, 0), (1, 0)], close=True)
+    assert len(path) == 2
+    assert path.start == (0, 0)
+    assert path.end == (0, 0)
+
+
+@pytest.mark.parametrize(
+    "vertices",
+    [
+        [(math.nan, 0)],
+        [(0, 0), (math.inf, 0)],
+        [(10**400, 0)],
+    ],
+)
+def test_from_vertices_validates_before_length_check(vertices):
+    with pytest.raises(ValueError):
+        converter.from_vertices(vertices)
+
+
+def test_from_vertices_rejects_invalid_point_type():
+    with pytest.raises(TypeError):
+        converter.from_vertices(["invalid"])
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_make_path_from_lwpolyline_far_from_origin(origin):
+    pline = LWPolyline.new()
+    pline.closed = True
+    pline.append_points(
+        [
+            (origin, origin),
+            (origin + 10, origin),
+            (origin + 10, origin + 10),
+            (origin + 0.1, origin),
+        ],
+        format="xy",
+    )
+    path = make_path(pline)
+    assert len(path) == 4
+    assert path.is_closed is True
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_make_path_from_2d_polyline_far_from_origin(origin):
+    from ezdxf.entities import Polyline
+
+    pline = Polyline.new()
+    pline.close(True)
+    pline.append_formatted_vertices(
+        [
+            (origin, origin, 0),
+            (origin + 10, origin, 0),
+            (origin + 10, origin + 10, 0),
+            (origin + 0.1, origin, 0),
+        ],
+        format="xyb",
+    )
+    path = make_path(pline)
+    assert len(path) == 4
+    assert path.is_closed is True
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_make_path_from_hatch_polyline_far_from_origin(origin):
+    hatch = Hatch.new()
+    hatch.paths.add_polyline_path(
+        [
+            (origin, origin),
+            (origin + 10, origin),
+            (origin + 10, origin + 10),
+            (origin + 0.1, origin),
+        ],
+        is_closed=True,
+    )
+    path = make_path(hatch)
+    assert len(path) == 4
+    assert path.is_closed is True
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_from_hatch_polyline_path_with_bulge_far_from_origin(origin):
+    polyline_path = PolylinePath()
+    polyline_path.set_vertices(
+        [(origin, origin, 0.5), (origin + 0.1, origin, 0)], is_closed=False
+    )
+    path = converter.from_hatch_polyline_path(polyline_path)
+    assert len(path) > 0
+    assert path.start == (origin, origin)
+    assert path.end.isclose((origin + 0.1, origin), rel_tol=0.0, abs_tol=1e-6)
+
+
+def test_from_hatch_edge_path_gap_closing_far_from_origin():
+    origin = 1e9
+    ep = EdgePath()
+    ep.add_line((origin, origin), (origin + 0.1, origin))
+    ep.add_line((origin + 0.2, origin + 0.1), (origin, origin + 0.1))
+    path = converter.from_hatch_edge_path(ep)
+    assert len(path) == 4
+    assert path.is_closed is True
+    assert path.start == (origin, origin)
+
+
+def test_from_hatch_edge_path_keeps_touching_loops_separate():
+    ep = EdgePath()
+    for start, end in [
+        ((0, 0), (1, 0)),
+        ((1, 0), (1, 1)),
+        ((1, 1), (0, 1)),
+        ((0, 1), (0, 0)),
+        ((0, 0), (-1, 0)),
+        ((-1, 0), (-1, -1)),
+        ((-1, -1), (0, -1)),
+        ((0, -1), (0, 0)),
+    ]:
+        ep.add_line(start, end)
+    path = converter.from_hatch_edge_path(ep)
+    sub_paths = list(path.sub_paths())
+    assert len(sub_paths) == 2
+    assert all(sub_path.is_closed for sub_path in sub_paths)
+    assert [len(sub_path) for sub_path in sub_paths] == [4, 4]
+
+
+def test_from_hatch_edge_path_respects_clockwise_arc_orientation():
+    ep = EdgePath()
+    edge = ep.add_arc(center=(0, 0), radius=1, start_angle=90, end_angle=180, ccw=False)
+    path = converter.from_hatch_edge_path(ep)
+    assert path.start.distance(Vec3(edge.real_start_point)) <= ABS_TOL
+    assert path[0].end.distance(Vec3(edge.real_end_point)) <= ABS_TOL
+
+
+def test_from_hatch_edge_path_respects_clockwise_ellipse_orientation():
+    ep = EdgePath()
+    edge = ep.add_ellipse(
+        center=(0, 0),
+        major_axis=(2, 0),
+        ratio=0.5,
+        start_angle=90,
+        end_angle=180,
+        ccw=False,
+    )
+    path = converter.from_hatch_edge_path(ep)
+    assert path.start.distance(Vec3(edge.real_start_point)) <= ABS_TOL
+    assert path[0].end.distance(Vec3(edge.real_end_point)) <= ABS_TOL
+
+
+@pytest.mark.parametrize("polygon_cls", [Hatch, MPolygon])
+@pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1)])
+def test_from_hatch_and_from_hatch_ocs_apply_tuple_offset(polygon_cls, extrusion):
+    polygon = polygon_cls.new(
+        dxfattribs={"extrusion": extrusion, "elevation": (0, 0, 3)}
+    )
+    polygon.paths.add_polyline_path([(0, 0), (4, 0), (4, 2), (0, 2)], is_closed=True)
+    offset = (10, 20)
+    ocs = polygon.ocs()
+    expected_wcs = ocs.to_wcs(Vec3(10, 20, 3))
+
+    wcs_path = next(converter.from_hatch(polygon, offset=offset))
+    assert wcs_path.start.isclose(expected_wcs, rel_tol=0.0, abs_tol=1e-12)
+
+    ocs_path = next(converter.from_hatch_ocs(polygon, offset=offset))
+    assert ocs_path.start.isclose((10, 20, 3), rel_tol=0.0, abs_tol=1e-12)
+
+
+def test_from_hatch_boundary_path_applies_offset_without_ocs():
+    hatch = Hatch.new()
+    hatch.paths.add_polyline_path([(0, 0), (4, 0), (4, 2), (0, 2)], is_closed=True)
+    path = converter.from_hatch_boundary_path(hatch.paths[0], offset=(10, 20))
+    assert path.start.isclose((10, 20), rel_tol=0.0, abs_tol=1e-12)
+
+
+def _line_hatch():
+    hatch = Hatch.new(dxfattribs={"elevation": (0, 0, 0)})
+    hatch.paths.add_polyline_path([(0, 0), (1, 0)], is_closed=False)
+    return hatch
+
+
+@pytest.mark.parametrize("offset", [(math.nan, 0), (0, math.inf), (0, -math.inf)])
+@pytest.mark.parametrize("func", [converter.from_hatch, converter.from_hatch_ocs])
+def test_from_hatch_generators_reject_non_finite_offset(func, offset):
+    iterator = func(_line_hatch(), offset=offset)
+    with pytest.raises(ValueError):
+        next(iterator)
+
+
+@pytest.mark.parametrize("func", [converter.from_hatch, converter.from_hatch_ocs])
+def test_from_hatch_generators_reject_invalid_offset_type(func):
+    iterator = func(_line_hatch(), offset="invalid")
+    with pytest.raises(TypeError):
+        next(iterator)
+
+
+@pytest.mark.parametrize("elevation", [math.nan, math.inf, -math.inf])
+def test_from_hatch_path_converters_reject_non_finite_elevation(elevation):
+    polyline_path = PolylinePath()
+    polyline_path.set_vertices([(0, 0), (1, 0)], is_closed=False)
+    with pytest.raises(ValueError):
+        converter.from_hatch_boundary_path(polyline_path, elevation=elevation)
+    with pytest.raises(ValueError):
+        converter.from_hatch_polyline_path(polyline_path, elevation=elevation)
+    with pytest.raises(ValueError):
+        converter.from_hatch_edge_path(EdgePath(), elevation=elevation)
+
+
+def test_from_hatch_path_converters_reject_invalid_argument_types():
+    polyline_path = PolylinePath()
+    polyline_path.set_vertices([(0, 0), (1, 0)], is_closed=False)
+    with pytest.raises(TypeError):
+        converter.from_hatch_boundary_path(object())  # type: ignore
+    with pytest.raises(TypeError):
+        converter.from_hatch_boundary_path(polyline_path, ocs="invalid")  # type: ignore
+    with pytest.raises(TypeError):
+        converter.from_hatch_polyline_path(polyline_path, elevation="1")  # type: ignore
+    with pytest.raises(TypeError):
+        converter.from_hatch_edge_path(EdgePath(), ocs="invalid")  # type: ignore
+    with pytest.raises(TypeError):
+        converter.from_hatch_boundary_path(polyline_path, offset="invalid")  # type: ignore
+
+
+@pytest.mark.parametrize("segments", [0, -1, 1_000_001])
+def test_make_path_rejects_invalid_segments(segments):
+    pline = LWPolyline.new()
+    pline.append_points([(0, 0), (1, 0)], format="xy")
+    line = factory.new("LINE")
+    for entity in (pline, line):
+        with pytest.raises(ValueError):
+            make_path(entity, segments=segments)
+
+
+@pytest.mark.parametrize("segments", [1.5, "x", None])
+def test_make_path_rejects_invalid_segment_type(segments):
+    line = factory.new("LINE")
+    with pytest.raises(TypeError):
+        make_path(line, segments=segments)  # type: ignore
+
+
+@pytest.mark.parametrize("level", [0, -1, 1_000_001])
+def test_make_path_rejects_invalid_level_for_exact_cubic_spline(level):
+    from ezdxf.entities import Spline
+
+    spline = Spline.new(dxfattribs={"degree": 3})
+    spline.control_points = [(0, 0), (1, 1), (2, 1), (3, 0)]
+    spline.knot_values = [0, 0, 0, 0, 1, 1, 1, 1]
+    assert len(make_path(spline)) == 1
+    with pytest.raises(ValueError):
+        make_path(spline, level=level)
+
+
+@pytest.mark.parametrize("level", [1.5, "x", None])
+def test_make_path_rejects_invalid_level_type(level):
+    line = factory.new("LINE")
+    with pytest.raises(TypeError):
+        make_path(line, level=level)  # type: ignore
+
+
+def _failing_paths():
+    raise AssertionError("paths must not be consumed before validation")
+    yield Path()  # pragma: no cover
+
+
+@pytest.mark.parametrize(
+    "func,kwargs",
+    [
+        (converter.to_lwpolylines, {"distance": -1}),
+        (converter.to_lwpolylines, {"segments": 0}),
+        (converter.to_lwpolylines, {"extrusion": (math.nan, 0, 0)}),
+        (converter.to_polylines2d, {"distance": -1}),
+        (converter.to_polylines2d, {"segments": 0}),
+        (converter.to_hatches, {"distance": -1}),
+        (converter.to_hatches, {"segments": 0}),
+        (converter.to_hatches, {"g1_tol": -1, "edge_path": False}),
+        (converter.to_hatches, {"extrusion": (math.inf, 0, 0)}),
+        (converter.to_hatches, {"extrusion": (0, 0, 0)}),
+        (converter.to_mpolygons, {"distance": -1}),
+        (converter.to_mpolygons, {"segments": 0}),
+        (converter.to_polylines3d, {"distance": -1}),
+        (converter.to_polylines3d, {"segments": 0}),
+        (converter.to_lines, {"distance": -1}),
+        (converter.to_lines, {"segments": 0}),
+        (converter.to_splines_and_polylines, {"g1_tol": -1}),
+        (converter.to_bsplines_and_vertices, {"g1_tol": -1}),
+    ],
+)
+def test_to_entity_converters_validate_before_iteration(func, kwargs):
+    path = Path()
+    path.curve4_to((1, 0), (0, 1), (1, 1))
+    if func is converter.to_bsplines_and_vertices:
+        iterator = func(path, **kwargs)
+    else:
+        iterator = func(_failing_paths(), **kwargs)
+    with pytest.raises(ValueError):
+        next(iterator)
+
+
+@pytest.mark.parametrize(
+    "func,kwargs",
+    [
+        (converter.to_lwpolylines, {"segments": "x"}),
+        (converter.to_polylines2d, {"distance": "x"}),
+        (converter.to_hatches, {"g1_tol": "x"}),
+        (converter.to_mpolygons, {"segments": "x"}),
+        (converter.to_polylines3d, {"distance": "x"}),
+        (converter.to_lines, {"segments": "x"}),
+        (converter.to_splines_and_polylines, {"g1_tol": "x"}),
+        (converter.to_bsplines_and_vertices, {"g1_tol": "x"}),
+        (converter.to_polylines2d, {"extrusion": "invalid"}),
+        (converter.to_mpolygons, {"extrusion": "invalid"}),
+    ],
+)
+def test_to_entity_converters_reject_invalid_argument_types(func, kwargs):
+    path = Path()
+    path.curve4_to((1, 0), (0, 1), (1, 1))
+    if func is converter.to_bsplines_and_vertices:
+        iterator = func(path, **kwargs)
+    else:
+        iterator = func(_failing_paths(), **kwargs)
+    with pytest.raises(TypeError):
+        next(iterator)
 
 
 if __name__ == "__main__":

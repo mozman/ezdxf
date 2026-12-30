@@ -21,7 +21,8 @@ from ezdxf.math import (
     BoundingBox,
     ABS_TOL,
 )
-from ezdxf.math.typesafe import as_float, as_int
+from ezdxf.math.bspline import _MAX_SEGMENTS, _validate_bounded_count
+from ezdxf.math.typesafe import as_float
 from ezdxf.math.typesafe_vectors import as_vec3
 
 from .commands import (
@@ -37,18 +38,24 @@ __all__ = ["Path"]
 
 MAX_DISTANCE = 0.01
 MIN_SEGMENTS = 4
-MAX_SEGMENTS = 1_000_000
+MAX_SEGMENTS = _MAX_SEGMENTS
 G1_TOL = 1e-4
 _slots = ("_vertices", "_start_index", "_commands", "_has_sub_paths", "_user_data")
 
 
 def _validate_segments(segments: Any) -> int:
-    count = as_int(segments, "segments")
-    if count < 1:
-        raise ValueError("segments must be >= 1")
-    if count > MAX_SEGMENTS:
-        raise ValueError(f"segments must be <= {MAX_SEGMENTS}")
-    return count
+    return _validate_bounded_count(segments, "segments")
+
+
+def _validate_level(level: Any) -> int:
+    return _validate_bounded_count(level, "level")
+
+
+def _validate_distance(distance: Any) -> float:
+    value = as_float(distance, "distance")
+    if value <= 0.0:
+        raise ValueError("distance must be a positive finite number")
+    return value
 
 
 class Path:
@@ -604,9 +611,7 @@ class Path:
                 is outside the range [1, 1000000], or a command is invalid
 
         """
-        distance = as_float(distance, "distance")
-        if distance <= 0.0:
-            raise ValueError("distance must be a positive finite number")
+        distance = _validate_distance(distance)
         segments = _validate_segments(segments)
 
         def curve3(p0: Vec3, p1: Vec3, p2: Vec3) -> Iterator[Vec3]:

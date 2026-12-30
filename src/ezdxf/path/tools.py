@@ -9,9 +9,9 @@ from typing import (
     Sequence,
 )
 import math
-import numpy as np
 
 from ezdxf.math import (
+    ABS_TOL,
     Vec2,
     Vec3,
     UVec,
@@ -36,7 +36,7 @@ from ezdxf.math import (
 from ezdxf.math.triangulation import mapbox_earcut_2d
 from ezdxf.query import EntityQuery
 
-from .path import Path
+from .path import Path, MAX_DISTANCE, MIN_SEGMENTS, G1_TOL
 from .commands import Command
 from . import converter, nesting
 
@@ -75,11 +75,6 @@ __all__ = [
     "triangulate",
     "is_rectangular",
 ]
-
-MAX_DISTANCE = 0.01
-MIN_SEGMENTS = 4
-G1_TOL = 1e-4
-IS_CLOSE_TOL = 1e-10
 
 
 def to_multi_path(paths: Iterable[Path]) -> Path:
@@ -569,65 +564,65 @@ def add_ellipse(
 
 
 def add_bezier4p(path: Path, curves: Iterable[Bezier4P]) -> None:
-    """Add multiple cubic Bèzier-curves to the given `path`.
+    """Add multiple cubic Bézier curves to the given `path`.
 
-    Auto-detect the connection point to the given `path`, if neither the start-
-    nor the end point of the curves is close to the path end point, a line from
-    the path end point to the start point of the first curve will be added
-    automatically.
+    The function connects consecutive curves and checks connection points with
+    a fixed absolute tolerance. It adds a line segment if the start point of a
+    curve does not match the end point of `path` and the distance is greater
+    than the absolute tolerance.
+
+    Args:
+        path: :class:`~ezdxf.path.Path` object
+        curves: iterable of :class:`~ezdxf.math.Bezier4P` objects
 
     """
-    rel_tol = 1e-15
-    abs_tol = 0.0
     curves = list(curves)
     if not len(curves):
         return
     end = curves[-1].control_points[-1]
-    if path.end.isclose(end):
+    if path.end.distance(end) <= ABS_TOL:
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
     for curve in curves:
         start, ctrl1, ctrl2, end = curve.control_points
-        if not start.isclose(path.end):
+        if start.distance(path.end) > ABS_TOL:
             path.line_to(start)
 
         # add linear bezier segments as LINE_TO commands
-        if start.isclose(ctrl1, rel_tol=rel_tol, abs_tol=abs_tol) and end.isclose(
-            ctrl2, rel_tol=rel_tol, abs_tol=abs_tol
-        ):
+        if start.distance(ctrl1) <= ABS_TOL and end.distance(ctrl2) <= ABS_TOL:
             path.line_to(end)
         else:
             path.curve4_to(end, ctrl1, ctrl2)
 
 
 def add_bezier3p(path: Path, curves: Iterable[Bezier3P]) -> None:
-    """Add multiple quadratic Bèzier-curves to the given `path`.
+    """Add multiple quadratic Bézier curves to the given `path`.
 
-    Auto-detect the connection point to the given `path`, if neither the start-
-    nor the end point of the curves is close to the path end point, a line from
-    the path end point to the start point of the first curve will be added
-    automatically.
+    The function connects consecutive curves and checks connection points with
+    a fixed absolute tolerance. It adds a line segment if the start point of a
+    curve does not match the end point of `path` and the distance is greater
+    than the absolute tolerance.
+
+    Args:
+        path: :class:`~ezdxf.path.Path` object
+        curves: iterable of :class:`~ezdxf.math.Bezier3P` objects
 
     """
-    rel_tol = 1e-15
-    abs_tol = 0.0
     curves = list(curves)
     if not len(curves):
         return
     end = curves[-1].control_points[-1]
-    if path.end.isclose(end):
+    if path.end.distance(end) <= ABS_TOL:
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
     for curve in curves:
         start, ctrl, end = curve.control_points
-        if not start.isclose(path.end, rel_tol=rel_tol, abs_tol=abs_tol):
+        if start.distance(path.end) > ABS_TOL:
             path.line_to(start)
 
-        if start.isclose(ctrl, rel_tol=rel_tol, abs_tol=abs_tol) or end.isclose(
-            ctrl, rel_tol=rel_tol, abs_tol=abs_tol
-        ):
+        if start.distance(ctrl) <= ABS_TOL or end.distance(ctrl) <= ABS_TOL:
             path.line_to(end)
         else:
             path.curve3_to(end, ctrl)
@@ -644,10 +639,12 @@ def add_2d_polyline(
     """Internal API to add 2D polylines which may include bulges to an
     **empty** path.
 
+    The function checks endpoint coincidence with a fixed absolute tolerance.
+
     """
 
     def bulge_to(p1: Vec3, p2: Vec3, bulge: float, segments: int):
-        if p1.isclose(p2, rel_tol=IS_CLOSE_TOL, abs_tol=0):
+        if p1.distance(p2) <= ABS_TOL:
             return
         # each cubic_bezier adds 3 segments, need 1 minimum
         num_bez = math.ceil(segments / 3)
@@ -657,22 +654,31 @@ def add_2d_polyline(
         end_angle = end_angle % math.tau
         if start_angle > end_angle:
             end_angle += math.tau
-        angles = list(np.linspace(start_angle, end_angle, num_bez + 1))
-        curves = []
-        for i in range(num_bez):
-            ellipse = ConstructionEllipse.from_arc(
-                center,
-                radius,
-                Z_AXIS,
-                math.degrees(angles[i]),
-                math.degrees(angles[i + 1]),
-            )
-            curves.extend(list(cubic_bezier_from_ellipse(ellipse)))
-        curve0 = curves[0]
-        cp0 = curve0.control_points[0]
-        if cp0.isclose(p2, rel_tol=IS_CLOSE_TOL, abs_tol=0):
-            curves = reverse_bezier_curves(curves)
-        add_bezier4p(path, curves)
+        step = (end_angle - start_angle) / num_bez
+        origin = Vec3(center)
+        reverse = bulge < 0
+        first_curve = True
+        indices = range(num_bez - 1, -1, -1) if reverse else range(num_bez)
+        for i in indices:
+            slice_start = start_angle + step * i
+            slice_end = end_angle if i == num_bez - 1 else slice_start + step
+            if reverse:
+                slice_curves = list(cubic_bezier_arc_parameters(slice_start, slice_end))
+                slice_curves.reverse()
+            else:
+                slice_curves = cubic_bezier_arc_parameters(slice_start, slice_end)
+            for points in slice_curves:
+                if reverse:
+                    points = tuple(reversed(points))
+                start, ctrl1, ctrl2, end = (origin + p * radius for p in points)
+                if first_curve:
+                    if start.distance(path.end) > ABS_TOL:
+                        path.line_to(start)
+                    first_curve = False
+                if start.distance(ctrl1) <= ABS_TOL and end.distance(ctrl2) <= ABS_TOL:
+                    path.line_to(end)
+                else:
+                    path.curve4_to(end, ctrl1, ctrl2)
 
     if len(path):
         raise ValueError("Requires an empty path.")
@@ -697,7 +703,7 @@ def add_2d_polyline(
         prev_point = point
         prev_bulge = bulge
 
-    if close and not path.start.isclose(path.end, rel_tol=IS_CLOSE_TOL, abs_tol=0):
+    if close and path.start.distance(path.end) > ABS_TOL:
         if prev_bulge:
             bulge_to(path.end, path.start, prev_bulge, segments)
         else:

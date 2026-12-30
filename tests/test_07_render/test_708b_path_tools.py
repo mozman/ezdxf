@@ -3,9 +3,10 @@
 import pytest
 import math
 from ezdxf.layouts import VirtualLayout
-from ezdxf.math import Matrix44, OCS, Vec3, close_vectors
+from ezdxf.math import Matrix44, OCS, Vec3, Bezier4P, close_vectors
 from ezdxf.path import (
     Path,
+    tools,
     bbox,
     precise_bbox,
     fit_paths_into_box,
@@ -814,3 +815,74 @@ def test_polyline_with_bulge_value_greater_one():
     p = make_path(pline, segments=12)
 
     assert len(p) == 4
+
+
+def test_to_bsplines_and_vertices_processes_multi_path_lines_independently():
+    path = Path((0, 0))
+    path.line_to((1, 0))
+    path.move_to((5, 5))
+    path.line_to((6, 5))
+    result = list(to_bsplines_and_vertices(path))
+    assert result == [
+        [Vec3(0, 0), Vec3(1, 0)],
+        [Vec3(5, 5), Vec3(6, 5)],
+    ]
+
+
+def test_to_bsplines_and_vertices_processes_multi_path_curves_independently():
+    from ezdxf.math import BSpline
+
+    path = Path((0, 0))
+    path.curve4_to((2, 0), (0.5, 1), (1.5, 1))
+    path.move_to((2, 0))
+    path.curve4_to((4, 0), (2.5, -1), (3.5, -1))
+    result = list(to_bsplines_and_vertices(path))
+    assert len(result) == 2
+    assert all(isinstance(item, BSpline) for item in result)
+    assert result[0].control_points[0].isclose((0, 0))
+    assert result[0].control_points[-1].isclose((2, 0))
+    assert result[1].control_points[0].isclose((2, 0))
+    assert result[1].control_points[-1].isclose((4, 0))
+
+
+def test_add_bezier4p_uses_absolute_tolerance_far_from_origin():
+    origin = 1e9
+    curve = Bezier4P(
+        Vec3.list(
+            [
+                (origin, origin),
+                (origin + 0.05, origin + 0.1),
+                (origin + 0.5, origin + 0.1),
+                (origin + 0.6, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier4p(path, [curve])
+    assert len(path) == 1
+    assert path[0].type == Command.CURVE4_TO
+    assert path.end.isclose((origin + 0.6, origin), rel_tol=0.0, abs_tol=1e-6)
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_add_2d_polyline_uses_absolute_tolerance_far_from_origin(origin):
+    path = Path()
+    points = [
+        (origin, origin, 0),
+        (origin + 10, origin, 0),
+        (origin + 10, origin + 10, 0),
+        (origin + 0.1, origin, 0),
+    ]
+    tools.add_2d_polyline(path, points, close=True, ocs=OCS(), elevation=0)
+    assert len(path) == 4
+    assert path.is_closed is True
+
+
+@pytest.mark.parametrize("origin", [0, 1e9])
+def test_add_2d_polyline_bulge_far_from_origin(origin):
+    path = Path()
+    points = [(origin, origin, 0.5), (origin + 0.1, origin, 0)]
+    tools.add_2d_polyline(path, points, close=False, ocs=OCS(), elevation=0)
+    assert len(path) == 2
+    assert path.start == (origin, origin, 0)
+    assert path.end.isclose((origin + 0.1, origin), rel_tol=0.0, abs_tol=1e-6)
