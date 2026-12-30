@@ -40,11 +40,24 @@ The input paths must implement the SupportsBoundingBox protocol. The bbox()
 method must return an object with a has_data attribute and extmin and extmax
 extents. Empty bounding boxes are ignored.
 
+Containment Tolerance
+---------------------
+
+Bounding-box containment is approximate near boundaries. The containment test
+compares the bounding boxes on each axis. The tolerance is 1e-13 times the
+candidate span plus 4 ULPs of the largest coordinate of the compared axis. The
+relative term uses the candidate span, not the exterior span, so a large
+exterior box does not hide a small candidate protrusion. Touching or nearly
+touching boxes can be grouped because of this tolerance. The module assumes
+normal finite CAD coordinate ranges.
+
 Sort by Area
 ------------
 
 A path cannot contain another path with a larger area. The module sorts the
-paths by their bounding box area.
+paths by their bounding box area. Equal-area paths, including zero-area boxes,
+are sorted by their total bounding box span so that a containing box is
+processed before its contents.
 """
 from __future__ import annotations
 import math
@@ -72,7 +85,10 @@ __all__ = [
 T = TypeVar("T", bound=SupportsBoundingBox)
 
 Polygon: TypeAlias = list[Union[T, "Polygon"]]
-_CONTAINMENT_REL_TOL = 1e-12
+# Relative containment tolerance applied to the candidate span only, plus a
+# coordinate resolution floor of a few ULPs. Using the exterior span would let
+# a large exterior box absorb small candidate protrusions.
+_CONTAINMENT_REL_TOL = 1e-13
 _CONTAINMENT_ULP_FACTOR = 4.0
 
 
@@ -148,14 +164,17 @@ def _axis_tolerance(
     candidate_min: float,
     candidate_max: float,
 ) -> float:
-    span = max(exterior_max - exterior_min, candidate_max - candidate_min)
+    # The relative term uses the candidate span only. The exterior span would
+    # let a large exterior box absorb small candidate protrusions.
+    candidate_span = candidate_max - candidate_min
     magnitude = max(
         abs(exterior_min),
         abs(exterior_max),
         abs(candidate_min),
         abs(candidate_max),
     )
-    return _CONTAINMENT_REL_TOL * span + _CONTAINMENT_ULP_FACTOR * math.ulp(magnitude)
+    ulp_tolerance = _CONTAINMENT_ULP_FACTOR * math.ulp(magnitude)
+    return _CONTAINMENT_REL_TOL * candidate_span + ulp_tolerance
 
 
 def _contains(exterior: _Box, candidate: _Box) -> bool:
@@ -183,6 +202,14 @@ def _separate(exterior: _Box, candidates: list[_Box]) -> tuple[list[_Box], list[
     return holes, outside
 
 
+def _sort_key(box: _Box) -> tuple[float, float]:
+    # Break area ties for zero-area boxes so that a containing box is always
+    # processed before its contents. Stable sorting keeps the original order
+    # for identical boxes.
+    total_span = (box.max_x - box.min_x) + (box.max_y - box.min_y)
+    return box.area, total_span
+
+
 def _build_polygon_structure(boxes: list[_Box]) -> list[Polygon]:
     result: list[Polygon] = []
     stack: list[tuple[list[_Box], list[Any]]] = [(boxes, result)]
@@ -206,8 +233,10 @@ def make_polygon_structure(paths: Iterable[T]) -> list[Polygon]:
 
     The function uses 2D bounding boxes to detect containment. A candidate
     path is inside an exterior path when the full candidate bounding box is
-    inside the exterior bounding box. Empty bounding boxes are ignored. The
-    function assumes normal finite CAD coordinate ranges and does not resolve
+    inside the exterior bounding box within the containment tolerance described
+    in the module documentation. Touching or nearly touching boxes can be
+    grouped by this tolerance. Empty bounding boxes are ignored. The function
+    assumes normal finite CAD coordinate ranges and does not resolve
     overlapping paths.
 
     Args:
@@ -230,7 +259,7 @@ def make_polygon_structure(paths: Iterable[T]) -> list[Polygon]:
         box = _make_box(path)
         if box is not None:
             boxed_paths.append(box)
-    boxed_paths.sort(key=lambda box: box.area)
+    boxed_paths.sort(key=_sort_key)
     return _build_polygon_structure(boxed_paths)
 
 

@@ -208,6 +208,33 @@ def test_duplicate_boxes():
     assert result == [[second, [first]]]
 
 
+def test_near_coincident_duplicate_boxes():
+    first = FakePath(BoundingBox2d([(0, 0), (10, 10)]))
+    second = FakePath(BoundingBox2d([(0, 0), (10 + 1e-12, 10 + 1e-12)]))
+
+    result = nesting.make_polygon_structure([first, second])
+
+    assert result == [[second, [first]]]
+
+
+def test_mixed_scale_protrusion_is_not_a_hole():
+    exterior = FakePath(BoundingBox2d([(-1e9, -1e9), (1e9, 1e9)]))
+    candidate = FakePath(BoundingBox2d([(0, 0), (1e9 + 0.001, 1e8)]))
+
+    result = nesting.make_polygon_structure([candidate, exterior])
+
+    assert result == [[exterior], [candidate]]
+
+
+def test_large_span_small_protrusion_is_not_a_hole():
+    exterior = FakePath(BoundingBox2d([(0, 0), (1e6, 1e6)]))
+    candidate = FakePath(BoundingBox2d([(1e6 - 100, 0), (1e6 + 1e-7, 100)]))
+
+    result = nesting.make_polygon_structure([candidate, exterior])
+
+    assert result == [[exterior], [candidate]]
+
+
 def test_full_containment_at_large_coordinates():
     origin = 1e9
     exterior = FakePath(BoundingBox2d([(origin, origin), (origin + 10, origin + 10)]))
@@ -335,6 +362,17 @@ def test_zero_span_boxes():
     result = nesting.make_polygon_structure([point, line])
 
     assert result == [[line, [point]]]
+
+
+def test_zero_span_boxes_are_order_independent():
+    long_line = FakePath(BoundingBox2d([(0, 0), (10, 0)]))
+    short_line = FakePath(BoundingBox2d([(2, 0), (5, 0)]))
+    point = FakePath(BoundingBox2d([(5, 0), (5, 0)]))
+
+    for paths in ([long_line, short_line], [short_line, long_line]):
+        assert nesting.make_polygon_structure(paths) == [[long_line, [short_line]]]
+    for paths in ([long_line, point], [point, long_line]):
+        assert nesting.make_polygon_structure(paths) == [[long_line, [point]]]
 
 
 def test_empty_bbox_is_ignored():
