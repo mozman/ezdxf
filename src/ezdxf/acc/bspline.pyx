@@ -31,6 +31,18 @@ cdef double _ulp(double value):
     return nextafter(magnitude, INFINITY) - magnitude
 
 
+cdef int _dominant_basis_index(list values):
+    cdef int i, best_index = 0
+    cdef double best_value = fabs(<double> values[0])
+    cdef double value
+    for i in range(1, len(values)):
+        value = fabs(<double> values[i])
+        if value > best_value:
+            best_value = value
+            best_index = i
+    return best_index
+
+
 cdef double _snap_end_parameter(double u, double max_t):
     cdef double magnitude = fabs(u)
     cdef double max_magnitude = fabs(max_t)
@@ -641,7 +653,7 @@ cdef class Evaluator:
         span = basis._find_span(u)
         N = basis._basis_funcs(span, u)
         start = span - p
-        ref = <Vec3> control_points[start]
+        ref = <Vec3> control_points[start + _dominant_basis_index(N)]
 
         for i in range(p + 1):
             factor = <double> N[i]
@@ -719,17 +731,24 @@ cdef class Evaluator:
         cdef double wder, bas_func_weight, bas_func
         cdef double coefficient
         cdef int k, j, i, span, start
-        cdef list basis_funcs_ders
+        cdef list basis_funcs_ders, reference_values
         u = _snap_end_parameter(u, basis.max_t)
         span = basis._find_span(u)
         start = span - p
-        ref = <Vec3> control_points[start]
         basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n_deriv)
+        if basis.is_rational:
+            weights = basis.weights_
+            reference_values = [
+                (<double> basis_funcs_ders[0][j]) * (<double> weights[start + j])
+                for j in range(p + 1)
+            ]
+        else:
+            reference_values = basis_funcs_ders[0]
+        ref = <Vec3> control_points[start + _dominant_basis_index(reference_values)]
 
         if basis.is_rational:
             # Homogeneous point representation required:
             # (x*w, y*w, z*w, w)
-            weights = basis.weights_
             for k in range(n_deriv + 1):
                 v3_sum = Vec3()
                 wder = 0.0

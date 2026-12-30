@@ -412,6 +412,40 @@ def test_evaluator_far_origin_precision(impl, rational):
     assert evaluator.derivative(basis.max_t, 2)[0] == shifted_points[-1]
 
 
+@pytest.mark.parametrize("rational", [False, True])
+@pytest.mark.parametrize(
+    "coords",
+    [
+        [
+            (0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0),
+            (1.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0),
+            (0.0, 0.0, 0.0),
+            (0.1, 0.0, 0.0),
+        ],
+        [
+            (1e-7, -3.5e5, 0.333333333333),
+            (1e6, 1.0, -2.0),
+            (-1e3, 1e-4, 5.5),
+            (0.0, 0.0, 0.0),
+            (3e5, -7.25, 1e-9),
+            (0.1, -0.2, 0.3),
+        ],
+    ],
+)
+def test_evaluator_exact_endpoint_values(impl, rational, coords):
+    basis_cls, evaluator_cls, vec_cls = impl
+    knots = (0, 0, 0, 0, 1, 2, 3, 3, 3, 3)
+    weights = WEIGHTS[:6] if rational else None
+    basis = basis_cls(knots, 4, 6, weights)
+    points = vec_cls.list(coords)
+    evaluator = evaluator_cls(basis, points)
+    for u, expected in ((0.0, points[0]), (basis.max_t, points[-1])):
+        assert evaluator.point(u) == expected
+        assert evaluator.derivative(u, 2)[0] == expected
+
+
 def test_evaluator_large_parameter_domain_end(impl):
     basis_cls, evaluator_cls, vec_cls = impl
     scale = 1e9

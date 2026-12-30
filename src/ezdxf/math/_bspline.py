@@ -1,5 +1,7 @@
 # Copyright (c) 2021-2026, Manfred Moitzi
 # License: MIT License
+# IMPORTANT: This pure Python implementation must not import Cython objects
+# from ezdxf.acc. Keep it independent of the optional acceleration modules.
 # Pure Python implementation of the B-spline basis function.
 from __future__ import annotations
 from typing import Iterable, Sequence, Optional, Any
@@ -32,6 +34,18 @@ def _snap_end_parameter(u: float, max_t: float) -> float:
     if abs(u - max_t) <= tolerance:
         return max_t
     return u
+
+
+def _dominant_basis_index(values: Sequence[float]) -> int:
+    """Returns the index of the largest magnitude basis value."""
+    best_index = 0
+    best_value = abs(values[0])
+    for index in range(1, len(values)):
+        value = abs(values[index])
+        if value > best_value:
+            best_value = value
+            best_index = index
+    return best_index
 
 
 def _as_float_tuple(values: Iterable[Any]) -> tuple[float, ...]:
@@ -491,7 +505,7 @@ class Evaluator:
         span = basis._find_span(u)
         N = basis._basis_funcs(span, u)
         start = span - p
-        ref = control_points[start]
+        ref = control_points[start + _dominant_basis_index(N)]
         offset = Vec3.sum(
             N[i] * (control_points[start + i] - ref) for i in range(p + 1)
         )
@@ -554,12 +568,18 @@ class Evaluator:
         p = basis.degree
         span = basis._find_span(u)
         start = span - p
-        ref = control_points[start]
         basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n)
         if basis.is_rational:
             # Homogeneous point representation required:
             # (x*w, y*w, z*w, w)
             weights = basis.weights
+            reference_values = [
+                basis_funcs_ders[0][j] * weights[start + j] for j in range(p + 1)
+            ]
+        else:
+            reference_values = basis_funcs_ders[0]
+        ref = control_points[start + _dominant_basis_index(reference_values)]
+        if basis.is_rational:
             CKw: list[Vec3] = []
             wders: list[float] = []
             for k in range(n + 1):
