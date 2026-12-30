@@ -240,6 +240,9 @@ def test_plain_text_decodes_character_numbers():
     assert plain_text("%%17x") == "%%17x"
     # control characters
     assert plain_text("%%010") == "%%010"
+    assert plain_text("%%127") == "%%127"
+    assert plain_text("%%150") == "%%150"
+    assert plain_text("%%160") == "\xa0"  # no-break space
 
 
 def test_caret_decode():
