@@ -7,14 +7,13 @@ import operator
 import numpy as np
 from cpython.mem cimport PyMem_Malloc, PyMem_Free
 from libc.limits cimport INT_MAX
-from libc.math cimport isfinite, isnan
-from .vector cimport Vec3, isclose, v3_mul, v3_sub
+from libc.math cimport isfinite, isnan, fabs, nextafter, INFINITY
+from .vector cimport Vec3, v3_mul, v3_sub
 
 __all__ = ['Basis', 'Evaluator']
 
 cdef extern from "constants.h":
     const double ABS_TOL
-    const double REL_TOL
     const int MAX_SPLINE_ORDER
 
 # factorial from 0 to 18
@@ -23,6 +22,23 @@ cdef double[19] FACTORIAL = [
     39916800., 479001600., 6227020800., 87178291200., 1307674368000.,
     20922789888000., 355687428096000., 6402373705728000.
 ]
+
+
+cdef double _ulp(double value):
+    cdef double magnitude = fabs(value)
+    if magnitude == 0.0:
+        return 0.0
+    return nextafter(magnitude, INFINITY) - magnitude
+
+
+cdef double _snap_end_parameter(double u, double max_t):
+    cdef double magnitude = fabs(u)
+    cdef double max_magnitude = fabs(max_t)
+    if max_magnitude > magnitude:
+        magnitude = max_magnitude
+    if fabs(u - max_t) <= ABS_TOL + 4.0 * _ulp(magnitude):
+        return max_t
+    return u
 
 
 cdef double _as_float(object value) except *:
@@ -85,6 +101,8 @@ cdef void _validate_knots(tuple knots, int order, int count) except *:
             run_count = 1
     if run_count > order:
         raise ValueError("invalid knot multiplicity")
+    if <double> knots[count] <= <double> knots[count - 1]:
+        raise ValueError("last active knot span must have a positive length")
 
 
 cdef object _validate_parameters(object t):
@@ -158,7 +176,8 @@ cdef class Basis:
         TypeError: an argument has an invalid type.
         ValueError: an argument has an invalid value, a knot or weight is
             non-finite, the knot vector is not non-decreasing, has no positive
-            domain span, or has an invalid knot multiplicity.
+            domain span, the last active knot span has zero length, or has an
+            invalid knot multiplicity.
 
     """
     # public:
@@ -611,26 +630,28 @@ cdef class Evaluator:
     cdef Vec3 _point(self, double u):
         # Source: The NURBS Book: Algorithm A3.1
         cdef Basis basis = self._basis
-        if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
-            u = basis.max_t
-        cdef:
-            int p = basis.order - 1
-            int span = basis._find_span(u)
-            list N = basis._basis_funcs(span, u)
-            int i
-            Vec3 cpoint, v3_sum = Vec3()
-            tuple control_points = self._control_points
-            double factor
+        cdef int p = basis.order - 1
+        cdef int span
+        cdef list N
+        cdef int i, start
+        cdef Vec3 cpoint, ref
+        cdef tuple control_points = self._control_points
+        cdef double factor, local_x = 0.0, local_y = 0.0, local_z = 0.0
+        u = _snap_end_parameter(u, basis.max_t)
+        span = basis._find_span(u)
+        N = basis._basis_funcs(span, u)
+        start = span - p
+        ref = <Vec3> control_points[start]
 
         for i in range(p + 1):
             factor = <double> N[i]
             # _control_points contains only exact Vec3 instances because
             # __cinit__ validates or converts the input.
-            cpoint = <Vec3> control_points[span - p + i]
-            v3_sum.x += cpoint.x * factor
-            v3_sum.y += cpoint.y * factor
-            v3_sum.z += cpoint.z * factor
-        return v3_sum
+            cpoint = <Vec3> control_points[start + i]
+            local_x += (cpoint.x - ref.x) * factor
+            local_y += (cpoint.y - ref.y) * factor
+            local_z += (cpoint.z - ref.z) * factor
+        return Vec3(ref.x + local_x, ref.y + local_y, ref.z + local_z)
 
     def points(self, t: Iterable[float]) -> Iterator[Vec3]:
         """Yields curve points for parameter vector `t`.
@@ -694,14 +715,15 @@ cdef class Evaluator:
         cdef list CK = [], CKw = [], wders = []
         cdef tuple control_points = self._control_points
         cdef tuple weights
-        cdef Vec3 cpoint, v3_sum
+        cdef Vec3 cpoint, v3_sum, ref
         cdef double wder, bas_func_weight, bas_func
         cdef double coefficient
-        cdef int k, j, i, span
+        cdef int k, j, i, span, start
         cdef list basis_funcs_ders
-        if isclose(u, basis.max_t, REL_TOL, ABS_TOL):
-            u = basis.max_t
+        u = _snap_end_parameter(u, basis.max_t)
         span = basis._find_span(u)
+        start = span - p
+        ref = <Vec3> control_points[start]
         basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n_deriv)
 
         if basis.is_rational:
@@ -712,15 +734,15 @@ cdef class Evaluator:
                 v3_sum = Vec3()
                 wder = 0.0
                 for j in range(p + 1):
-                    i = span - p + j
+                    i = start + j
                     bas_func_weight = basis_funcs_ders[k][j] * (<double> weights[i])
                     # control_point * weight * bas_func_der = (x*w, y*w, z*w) * bas_func_der
                     # _control_points contains only exact Vec3 instances because
                     # __cinit__ validates or converts the input.
                     cpoint = <Vec3> control_points[i]
-                    v3_sum.x += cpoint.x * bas_func_weight
-                    v3_sum.y += cpoint.y * bas_func_weight
-                    v3_sum.z += cpoint.z * bas_func_weight
+                    v3_sum.x += (cpoint.x - ref.x) * bas_func_weight
+                    v3_sum.y += (cpoint.y - ref.y) * bas_func_weight
+                    v3_sum.z += (cpoint.z - ref.z) * bas_func_weight
                     wder += bas_func_weight
                 CKw.append(v3_sum)
                 wders.append(wder)
@@ -739,6 +761,11 @@ cdef class Evaluator:
                     )
                 v3_sum = v3_sum / (<double> wders[0])
                 CK.append(v3_sum)
+            CK[0] = Vec3(
+                (<Vec3> CK[0]).x + ref.x,
+                (<Vec3> CK[0]).y + ref.y,
+                (<Vec3> CK[0]).z + ref.z,
+            )
         else:
             for k in range(n_deriv + 1):
                 v3_sum = Vec3()
@@ -746,10 +773,14 @@ cdef class Evaluator:
                     bas_func = basis_funcs_ders[k][j]
                     # _control_points contains only exact Vec3 instances because
                     # __cinit__ validates or converts the input.
-                    cpoint = <Vec3> control_points[span - p + j]
-                    v3_sum.x += cpoint.x * bas_func
-                    v3_sum.y += cpoint.y * bas_func
-                    v3_sum.z += cpoint.z * bas_func
+                    cpoint = <Vec3> control_points[start + j]
+                    v3_sum.x += (cpoint.x - ref.x) * bas_func
+                    v3_sum.y += (cpoint.y - ref.y) * bas_func
+                    v3_sum.z += (cpoint.z - ref.z) * bas_func
+                if k == 0:
+                    v3_sum = Vec3(
+                        v3_sum.x + ref.x, v3_sum.y + ref.y, v3_sum.z + ref.z
+                    )
                 CK.append(v3_sum)
         return CK
 

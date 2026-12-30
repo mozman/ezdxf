@@ -286,5 +286,65 @@ def test_cython_generator_validates_before_yield():
         evaluator.points(failing_parameters())
 
 
+@pytest.mark.parametrize("rational", [False, True])
+def test_cython_evaluator_far_origin_precision(rational):
+    knots = (0, 0, 0, 0, 1, 2, 3, 3, 3, 3)
+    local_coords = [
+        (0.0, 0.0, 0.0),
+        (1.0, 2.0, 0.0),
+        (2.0, -1.0, 1.0),
+        (3.0, 0.0, 2.0),
+        (4.0, 3.0, 0.0),
+        (5.0, -2.0, 1.0),
+    ]
+    weights = WEIGHTS[:6] if rational else None
+    basis = Basis(knots, 4, 6, weights)
+    reference = Evaluator(basis, Vec3.list(local_coords))
+    offset = 2.0**50
+    shifted_points = Vec3.list(
+        (x + offset, y + offset, z + offset) for x, y, z in local_coords
+    )
+    evaluator = Evaluator(basis, shifted_points)
+    for u in (0.0, 0.5, 1.25, 2.0, 3.0):
+        point = reference.point(u)
+        shifted = evaluator.point(u)
+        assert (shifted.x, shifted.y, shifted.z) == (
+            offset + point.x,
+            offset + point.y,
+            offset + point.z,
+        )
+        expected = reference.derivative(u, 2)
+        result = evaluator.derivative(u, 2)
+        for k in (1, 2):
+            assert result[k].isclose(expected[k], abs_tol=1e-12)
+    assert evaluator.point(0.0) == shifted_points[0]
+    assert evaluator.point(basis.max_t) == shifted_points[-1]
+
+
+def test_cython_evaluator_large_parameter_domain_end():
+    scale = 1e9
+    normalized_knots = (0, 0, 0, 0, 1, 2, 3, 3, 3, 3)
+    knots = tuple(value * scale for value in normalized_knots)
+    points = POINTS[:6]
+    basis = Basis(knots, 4, 6)
+    reference_basis = Basis(normalized_knots, 4, 6)
+    evaluator = Evaluator(basis, points)
+    reference = Evaluator(reference_basis, points)
+    u = basis.max_t - 0.5
+    reference_u = u / scale
+    assert evaluator.point(u).isclose(reference.point(reference_u))
+    expected = reference.derivative(reference_u, 2)
+    result = evaluator.derivative(u, 2)
+    assert result[0].isclose(expected[0])
+    for k in (1, 2):
+        assert result[k].isclose(expected[k] * (1.0 / scale**k))
+    assert reference.point(reference_basis.max_t + 1e-16).isclose(points[-1])
+
+
+def test_cython_rejects_zero_length_last_active_span():
+    with pytest.raises(ValueError, match="positive length"):
+        Basis((0, 0, 0, 0, 1, 1, 1, 2, 2, 2), 4, 6)
+
+
 if __name__ == "__main__":
     pytest.main([__file__])

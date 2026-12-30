@@ -10,19 +10,28 @@ import operator
 import numpy as np
 
 # The pure Python implementation can't import from ._ctypes or ezdxf.math!
-from ._vector import Vec3, NULLVEC, ABS_TOL, REL_TOL
+from ._vector import Vec3, NULLVEC, ABS_TOL
 from .linalg import binomial_coefficient
 from .typesafe import as_float, as_float_list, as_float_tuple
 
 __all__ = ["Basis", "Evaluator"]
 
 MAX_SPLINE_ORDER = 12
+_ULP_FACTOR = 4.0
 _as_float = as_float
 
 
 def _as_int(value: Any) -> int:
     """Converts `value` to an int by the :func:`operator.index` protocol."""
     return operator.index(value)
+
+
+def _snap_end_parameter(u: float, max_t: float) -> float:
+    """Snaps a parameter near the upper domain end within ULP-scale tolerance."""
+    tolerance = ABS_TOL + _ULP_FACTOR * math.ulp(max(abs(u), abs(max_t)))
+    if abs(u - max_t) <= tolerance:
+        return max_t
+    return u
 
 
 def _as_float_tuple(values: Iterable[Any]) -> tuple[float, ...]:
@@ -53,6 +62,8 @@ def _validate_knots(knots: tuple[float, ...], order: int, count: int) -> None:
             run_count = 1
     if run_count > order:
         raise ValueError("invalid knot multiplicity")
+    if knots[count] <= knots[count - 1]:
+        raise ValueError("last active knot span must have a positive length")
 
 
 def _validate_parameters(t: Iterable[float]):
@@ -90,7 +101,8 @@ class Basis:
         TypeError: an argument has an invalid type.
         ValueError: an argument has an invalid value, a knot or weight is
             non-finite, the knot vector is not non-decreasing, has no positive
-            domain span, or has an invalid knot multiplicity.
+            domain span, the last active knot span has zero length, or has an
+            invalid knot multiplicity.
 
     """
 
@@ -473,13 +485,17 @@ class Evaluator:
     def _point(self, u: float) -> Vec3:
         basis = self._basis
         control_points = self._control_points
-        if math.isclose(u, basis.max_t, rel_tol=REL_TOL, abs_tol=ABS_TOL):
-            u = basis.max_t
+        u = _snap_end_parameter(u, basis.max_t)
 
         p = basis.degree
         span = basis._find_span(u)
         N = basis._basis_funcs(span, u)
-        return Vec3.sum(N[i] * control_points[span - p + i] for i in range(p + 1))
+        start = span - p
+        ref = control_points[start]
+        offset = Vec3.sum(
+            N[i] * (control_points[start + i] - ref) for i in range(p + 1)
+        )
+        return ref + offset
 
     def points(self, t: Iterable[float]) -> Iterable[Vec3]:
         """Yields curve points for parameter vector `t`.
@@ -533,11 +549,12 @@ class Evaluator:
     def _derivative(self, u: float, n: int) -> list[Vec3]:
         basis = self._basis
         control_points = self._control_points
-        if math.isclose(u, basis.max_t, rel_tol=REL_TOL, abs_tol=ABS_TOL):
-            u = basis.max_t
+        u = _snap_end_parameter(u, basis.max_t)
 
         p = basis.degree
         span = basis._find_span(u)
+        start = span - p
+        ref = control_points[start]
         basis_funcs_ders = basis._basis_funcs_derivatives(span, u, n)
         if basis.is_rational:
             # Homogeneous point representation required:
@@ -549,9 +566,9 @@ class Evaluator:
                 v = NULLVEC
                 wder = 0.0
                 for j in range(p + 1):
-                    index = span - p + j
+                    index = start + j
                     bas_func_weight = basis_funcs_ders[k][j] * weights[index]
-                    v += control_points[index] * bas_func_weight
+                    v += (control_points[index] - ref) * bas_func_weight
                     wder += bas_func_weight
                 CKw.append(v)
                 wders.append(wder)
@@ -567,14 +584,16 @@ class Evaluator:
                     v -= coefficient * CK[k - i]
                 v = v / wders[0]
                 CK.append(v)
+            CK[0] += ref
         else:
             CK = [
                 Vec3.sum(
-                    basis_funcs_ders[k][j] * control_points[span - p + j]
+                    basis_funcs_ders[k][j] * (control_points[start + j] - ref)
                     for j in range(p + 1)
                 )
                 for k in range(n + 1)
             ]
+            CK[0] += ref
         return CK
 
     def derivatives(self, t: Iterable[float], n: int = 1) -> Iterable[list[Vec3]]:

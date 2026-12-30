@@ -375,6 +375,78 @@ def test_evaluator_lower_domain_boundary(impl):
 
 
 @pytest.mark.parametrize("rational", [False, True])
+def test_evaluator_far_origin_precision(impl, rational):
+    basis_cls, evaluator_cls, vec_cls = impl
+    knots = (0, 0, 0, 0, 1, 2, 3, 3, 3, 3)
+    local_coords = [
+        (0.0, 0.0, 0.0),
+        (1.0, 2.0, 0.0),
+        (2.0, -1.0, 1.0),
+        (3.0, 0.0, 2.0),
+        (4.0, 3.0, 0.0),
+        (5.0, -2.0, 1.0),
+    ]
+    weights = WEIGHTS[:6] if rational else None
+    basis = basis_cls(knots, 4, 6, weights)
+    reference = evaluator_cls(basis, vec_cls.list(local_coords))
+    offset = 2.0**50
+    shifted_points = vec_cls.list(
+        (x + offset, y + offset, z + offset) for x, y, z in local_coords
+    )
+    evaluator = evaluator_cls(basis, shifted_points)
+    for u in (0.0, 0.5, 1.25, 2.0, 3.0):
+        point = reference.point(u)
+        shifted = evaluator.point(u)
+        assert (shifted.x, shifted.y, shifted.z) == (
+            offset + point.x,
+            offset + point.y,
+            offset + point.z,
+        )
+        expected = reference.derivative(u, 2)
+        result = evaluator.derivative(u, 2)
+        for k in (1, 2):
+            assert result[k].isclose(expected[k], abs_tol=1e-12)
+    assert evaluator.point(0.0) == shifted_points[0]
+    assert evaluator.point(basis.max_t) == shifted_points[-1]
+    assert evaluator.derivative(0.0, 2)[0] == shifted_points[0]
+    assert evaluator.derivative(basis.max_t, 2)[0] == shifted_points[-1]
+
+
+def test_evaluator_large_parameter_domain_end(impl):
+    basis_cls, evaluator_cls, vec_cls = impl
+    scale = 1e9
+    normalized_knots = (0, 0, 0, 0, 1, 2, 3, 3, 3, 3)
+    knots = tuple(value * scale for value in normalized_knots)
+    points = make_points(vec_cls)[:6]
+    basis = basis_cls(knots, 4, 6)
+    reference_basis = basis_cls(normalized_knots, 4, 6)
+    evaluator = evaluator_cls(basis, points)
+    reference = evaluator_cls(reference_basis, points)
+    u = basis.max_t - 0.5
+    reference_u = u / scale
+    assert evaluator.point(u).isclose(reference.point(reference_u))
+    expected = reference.derivative(reference_u, 2)
+    result = evaluator.derivative(u, 2)
+    assert result[0].isclose(expected[0])
+    for k in (1, 2):
+        assert result[k].isclose(expected[k] * (1.0 / scale**k))
+    assert reference.point(reference_basis.max_t + 1e-16).isclose(points[-1])
+
+
+@pytest.mark.parametrize(
+    "knots",
+    [
+        (0, 0, 0, 0, 1, 1, 1, 2, 2, 2),
+        (10, 10, 10, 10, 11, 11, 11, 12, 12, 12),
+    ],
+)
+def test_rejects_zero_length_last_active_span(impl, knots):
+    basis_cls, _, _ = impl
+    with pytest.raises(ValueError, match="positive length"):
+        basis_cls(knots, 4, 6)
+
+
+@pytest.mark.parametrize("rational", [False, True])
 def test_evaluator_derivative_validation(impl, rational):
     basis_cls, evaluator_cls, vec_cls = impl
     basis = make_basis(impl, rational=rational)
@@ -646,6 +718,10 @@ def test_python_cython_validation_parity():
         (
             lambda: PyBasis((0,) * 14, ORDER, COUNT),
             lambda: CyBasis((0,) * 14, ORDER, COUNT),
+        ),
+        (
+            lambda: PyBasis((0, 0, 0, 0, 1, 1, 1, 2, 2, 2), 4, 6),
+            lambda: CyBasis((0, 0, 0, 0, 1, 1, 1, 2, 2, 2), 4, 6),
         ),
         (lambda: py_wbasis(bad_weights), lambda: cy_wbasis(bad_weights)),
         (

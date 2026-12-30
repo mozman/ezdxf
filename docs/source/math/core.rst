@@ -1238,11 +1238,11 @@ Basis
 .. autoclass:: Basis
 
     ``Basis`` validates knot and weight values at construction. Knot values
-    must be finite, non-decreasing and have a positive domain span. Knot
-    multiplicities must not exceed the spline order. Weight values must be
-    finite. Zero and negative weights are accepted, but evaluation raises a
-    ``ValueError`` if the active weighted sum is zero or non-finite. Rational
-    evaluation normalizes active weights before it forms weighted sums.
+    must be finite, non-decreasing and have a positive domain span. The last
+    active knot span must have a positive length. Knot multiplicities must not
+    exceed the spline order. Weight values must be finite. Zero and negative
+    weights are accepted, but evaluation raises a ``ValueError`` if the active
+    weighted sum is zero.
 
     .. autoproperty:: order
 
