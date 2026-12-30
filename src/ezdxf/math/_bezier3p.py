@@ -1,5 +1,7 @@
 # Copyright (c) 2021-2026 Manfred Moitzi
 # License: MIT License
+# IMPORTANT: This pure Python implementation must not import Cython objects
+# from ezdxf.acc. Keep it independent of the optional acceleration modules.
 from __future__ import annotations
 from typing import Sequence, Generic, TypeVar
 
@@ -160,7 +162,11 @@ class Bezier3P(Generic[T]):
         """Returns an adaptive recursive flattening of the curve.
 
         The method subdivides each initial segment until the distance from the
-        curve midpoint to the chord midpoint is less than `distance`.
+        curve midpoint to the chord midpoint is less than `distance`. Monotone
+        collinear segments are accepted without subdivision.
+
+        A small `distance` can generate a very large output for untrusted input.
+        The caller must limit `distance`, `segments` and the total curve size.
 
         Args:
             distance: maximum distance from the curve midpoint to the chord
@@ -181,7 +187,7 @@ class Bezier3P(Generic[T]):
         """
         return flatten_curve(self, distance, segments)
 
-    def _get_curve_point(self, t: float) -> Vec3:
+    def _get_curve_point_local(self, t: float) -> Vec3:
         # 1st control point (p0) is always (0, 0, 0)
         # => p0 * a is always (0, 0, 0)
         _, p1, p2 = self._control_points
@@ -189,8 +195,11 @@ class Bezier3P(Generic[T]):
         # a = (1 - t) ** 2
         b = 2.0 * t * _1_minus_t
         c = t * t
+        return p1 * b + p2 * c
+
+    def _get_curve_point(self, t: float) -> Vec3:
         # add offset at last - it is maybe very large
-        return p1 * b + p2 * c + self._offset
+        return self._get_curve_point_local(t) + self._offset
 
     def _get_curve_tangent(self, t: float) -> Vec3:
         # tangent vector is independent from offset location!
@@ -212,6 +221,11 @@ class Bezier3P(Generic[T]):
         Args:
             m: 4x4 transformation matrix (:class:`~ezdxf.math.Matrix44`).
 
+        Raises:
+            TypeError: `m` is not a :class:`~ezdxf.math.Matrix44` object.
+
         """
+        if not isinstance(m, Matrix44):
+            raise TypeError("m must be a Matrix44 object")
         defpoints = Vec3.generate(self.control_points)
         return Bezier3P(tuple(m.transform_vertices(defpoints)))

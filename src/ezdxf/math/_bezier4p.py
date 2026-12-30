@@ -1,5 +1,7 @@
 # Copyright (c) 2010-2026 Manfred Moitzi
 # License: MIT License
+# IMPORTANT: This pure Python implementation must not import Cython objects
+# from ezdxf.acc. Keep it independent of the optional acceleration modules.
 from __future__ import annotations
 from typing import (
     TYPE_CHECKING,
@@ -181,10 +183,9 @@ class Bezier4P(Generic[T]):
         """
         return flatten_curve(self, distance, segments)
 
-    def _get_curve_point(self, t: float) -> Vec3:
+    def _get_curve_point_local(self, t: float) -> Vec3:
         # 1st control point (p0) is always (0, 0, 0)
         # => p0 * a is always (0, 0, 0)
-        # add offset at last - it is maybe very large
         _, p1, p2, p3 = self._control_points
         t2 = t * t
         _1_minus_t = 1.0 - t
@@ -192,7 +193,11 @@ class Bezier4P(Generic[T]):
         b = 3.0 * _1_minus_t * _1_minus_t * t
         c = 3.0 * _1_minus_t * t2
         d = t2 * t
-        return p1 * b + p2 * c + p3 * d + self._offset
+        return p1 * b + p2 * c + p3 * d
+
+    def _get_curve_point(self, t: float) -> Vec3:
+        # add offset at last - it is maybe very large
+        return self._get_curve_point_local(t) + self._offset
 
     def _get_curve_tangent(self, t: float) -> Vec3:
         # tangent vector is independent from offset location!

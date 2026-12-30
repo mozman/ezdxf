@@ -18,6 +18,9 @@ cdef extern from "constants.h":
 
 cdef int RECURSION_LIMIT = 1000
 cdef Py_ssize_t MAX_SEGMENTS = 1_000_000
+# Relative tolerance for treating a quadratic segment as collinear.
+cdef double COLLINEAR_TOL = 16.0 * 2.220446049250313e-16
+cdef double COLLINEAR_TOL_SQR = COLLINEAR_TOL * COLLINEAR_TOL
 
 
 cdef Py_ssize_t _as_segment_count(object segments) except -1:
@@ -169,7 +172,11 @@ cdef class Bezier3P:
         """Returns an adaptive recursive flattening of the curve.
 
         The method subdivides each initial segment until the distance from the
-        curve midpoint to the chord midpoint is less than `distance`.
+        curve midpoint to the chord midpoint is less than `distance`. Monotone
+        collinear segments are accepted without subdivision.
+
+        A small `distance` can generate a very large output for untrusted input.
+        The caller must limit `distance`, `segments` and the total curve size.
 
         Args:
             distance: maximum distance from the curve midpoint to the chord
@@ -194,25 +201,25 @@ cdef class Bezier3P:
         cdef double dt = 1.0 / count
         cdef double t0 = 0.0, t1
         cdef _Flattening f = _Flattening(self, distance)
-        cdef Vec3 start_point = self.start_point
-        cdef Vec3 end_point
+        cdef Vec3 local_start_point = self.curve.local_point(0.0)
+        cdef Vec3 local_end_point
         while t0 < 1.0:
             t1 = t0 + dt
             if t1 <= t0:
                 t1 = 1.0
             if isclose(t1, 1.0, REL_TOL, ABS_TOL):
-                end_point = self.end_point
                 t1 = 1.0
+                local_end_point = self.curve.local_point(1.0)
             else:
-                end_point = self.curve.point(t1)
+                local_end_point = self.curve.local_point(t1)
             f.reset_recursion_check()
-            f.flatten(start_point, end_point, t0, t1)
+            f.flatten(local_start_point, local_end_point, t0, t1)
             if f.has_recursion_error():
                 raise RecursionError(
                     "Bezier3P flattening error, check for very large coordinates"
                 )
             t0 = t1
-            start_point = end_point
+            local_start_point = local_end_point
         return f.points
 
     def approximated_length(self, segments = 128) -> float:
@@ -233,15 +240,15 @@ cdef class Bezier3P:
         cdef Py_ssize_t count = _as_segment_count(segments)
         cdef double delta_t = 1.0 / count
         cdef double length = 0.0
-        cdef Vec3 prev_point = self.start_point
+        cdef Vec3 prev_point = self.curve.local_point(0.0)
         cdef Vec3 point
         cdef Py_ssize_t segment
 
         for segment in range(1, count):
-            point = self.curve.point(delta_t * segment)
+            point = self.curve.local_point(delta_t * segment)
             length += v3_dist(prev_point, point)
             prev_point = point
-        length += v3_dist(prev_point, self.end_point)
+        length += v3_dist(prev_point, self.curve.local_point(1.0))
         return length
 
     def reverse(self) -> Bezier3P:
@@ -254,12 +261,18 @@ cdef class Bezier3P:
         Args:
             m: 4x4 transformation matrix (:class:`~ezdxf.math.Matrix44`).
 
+        Raises:
+            TypeError: `m` is not a :class:`~ezdxf.math.Matrix44` object.
+
         """
+        if not isinstance(m, Matrix44):
+            raise TypeError("m must be a Matrix44 object")
         return Bezier3P(tuple(m.transform_vertices(self.control_points)))
 
 
 cdef class _Flattening:
     cdef FastQuadCurve curve  # pyright: ignore
+    cdef Vec3 curve_end_point
     cdef double distance
     cdef list points
     cdef int _recursion_level
@@ -267,6 +280,7 @@ cdef class _Flattening:
 
     def __cinit__(self, Bezier3P curve, double distance):
         self.curve = curve.curve
+        self.curve_end_point = curve.end_point
         self.distance = distance
         self.points = [curve.start_point]
         self._recursion_level = 0
@@ -278,6 +292,30 @@ cdef class _Flattening:
     cdef void reset_recursion_check(self):
         self._recursion_level = 0
         self._recursion_error = 0
+
+    cdef bint is_monotone_collinear(
+        self, Vec3 start, Vec3 mid, Vec3 end
+    ):
+        cdef double dx = end.x - start.x
+        cdef double dy = end.y - start.y
+        cdef double dz = end.z - start.z
+        cdef double chord_sqr = dx * dx + dy * dy + dz * dz
+        if chord_sqr == 0.0:
+            return False
+        # The virtual control point of the quadratic segment at midpoint `mid`:
+        cdef double rx = 2.0 * mid.x - 0.5 * (start.x + end.x) - start.x
+        cdef double ry = 2.0 * mid.y - 0.5 * (start.y + end.y) - start.y
+        cdef double rz = 2.0 * mid.z - 0.5 * (start.z + end.z) - start.z
+        cdef double cx = dy * rz - dz * ry
+        cdef double cy = dz * rx - dx * rz
+        cdef double cz = dx * ry - dy * rx
+        cdef double cross_sqr = cx * cx + cy * cy + cz * cz
+        if cross_sqr > COLLINEAR_TOL_SQR * chord_sqr * (
+            rx * rx + ry * ry + rz * rz
+        ):
+            return False
+        cdef double projection = rx * dx + ry * dy + rz * dz
+        return projection >= 0.0 and projection <= chord_sqr
 
     cdef void flatten(
         self,
@@ -294,10 +332,16 @@ cdef class _Flattening:
             return
         self._recursion_level += 1
         cdef double mid_t = (start_t + end_t) * 0.5
-        cdef Vec3 mid_point = self.curve.point(mid_t)
-        cdef double d = v3_dist(mid_point, v3_lerp(start_point, end_point, 0.5))
-        if d < self.distance:
-            self.points.append(end_point)
+        cdef Vec3 mid_point = self.curve.local_point(mid_t)
+        cdef Vec3 chk_point = v3_lerp(start_point, end_point, 0.5)
+        cdef double d = v3_dist(mid_point, chk_point)
+        if d < self.distance or self.is_monotone_collinear(
+            start_point, mid_point, end_point
+        ):
+            if end_t == 1.0:
+                self.points.append(self.curve_end_point)
+            else:
+                self.points.append(self.curve.add_offset(end_point))
         else:
             self.flatten(start_point, mid_point, start_t, mid_t)
             if not self._recursion_error:
@@ -326,7 +370,7 @@ cdef class FastQuadCurve:
         self.p2[2] = p2.z - p0.z
 
 
-    cdef Vec3 point(self, double t):
+    cdef Vec3 local_point(self, double t):
         # 1st control point (p0) is always (0, 0, 0)
         # => p0 * a is always (0, 0, 0)
         cdef:
@@ -338,12 +382,17 @@ cdef class FastQuadCurve:
         iadd_mul(result, self.p1, b)
         iadd_mul(result, self.p2, c)
 
-        # add offset at last - it is maybe very large
-        result.x += self.offset[0]
-        result.y += self.offset[1]
-        result.z += self.offset[2]
-
         return result
+
+    cdef Vec3 add_offset(self, Vec3 local):
+        cdef Vec3 result = Vec3()
+        result.x = local.x + self.offset[0]
+        result.y = local.y + self.offset[1]
+        result.z = local.z + self.offset[2]
+        return result
+
+    cdef Vec3 point(self, double t):
+        return self.add_offset(self.local_point(t))
 
 
     cdef Vec3 tangent(self, double t):

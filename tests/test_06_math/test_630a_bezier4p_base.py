@@ -54,20 +54,6 @@ if USE_C_EXT:
         [
             pytest.param(
                 (
-                    Bezier4P,
-                    cubic_bezier_arc_parameters,
-                    cubic_bezier_from_arc,
-                    cubic_bezier_from_ellipse,
-                    CVec2,
-                    CVec3,
-                    CVec3,
-                    PyVec3,
-                    CMatrix44,
-                ),
-                id="python-cython-vectors",
-            ),
-            pytest.param(
-                (
                     CBezier4P,
                     cython_arc_parameters,
                     cython_arc_func,
@@ -209,34 +195,6 @@ def test_python_accepts_vector_subclasses(py_bezier):
     assert type(curve.control_points[0]) is Vec3_
     assert all(type(point) is Vec3_ for point in curve.control_points)
     assert curve.point(0.5).isclose((5.0, 5.0, 0.0))
-
-
-@pytest.mark.skipif(not USE_C_EXT, reason="Cython extension is not available")
-def test_python_accepts_mixed_vector_families():
-    from ezdxf.acc.vector import Vec2 as CVec2
-    from ezdxf.acc.vector import Vec3 as CVec3
-
-    curve = Bezier4P(
-        [
-            PyVec3(0, 0),
-            CVec3(3, 0),
-            PyVec2(7, 10),
-            CVec2(10, 10),
-        ]
-    )
-    assert all(type(point) is PyVec3 for point in curve.control_points)
-    assert type(curve.point(0.5)) is PyVec3
-
-    curve = Bezier4P(
-        [
-            CVec3(0, 0),
-            PyVec3(3, 0),
-            CVec2(7, 10),
-            PyVec2(10, 10),
-        ]
-    )
-    assert all(type(point) is CVec3 for point in curve.control_points)
-    assert type(curve.point(0.5)) is CVec3
 
 
 def test_rejects_tuple_points(impl):
@@ -408,6 +366,35 @@ def test_flattening_for_equal_start_and_end_points(impl):
     result = curve.flattening(0.1, segments=4)
     assert len(result) == 5
     assert all(type(point) is result_cls for point in result)
+
+
+@pytest.mark.parametrize("offset", [1e9, 1e12, 1e15])
+def test_far_from_origin_flattening_and_length(impl, offset):
+    curve_cls, _, _, _, _, vec3_cls, result_cls, _, _ = impl
+    shift = (offset, -offset, offset)
+    far_points = vec3_cls.list(
+        [
+            (shift[0] + 0, shift[1] + 0, shift[2] + 0),
+            (shift[0] + 3, shift[1] + 1, shift[2] + 0),
+            (shift[0] + 5, shift[1] + 3, shift[2] + 0),
+            (shift[0] + 0, shift[1] + 8, shift[2] + 0),
+        ]
+    )
+    far_curve = curve_cls(far_points)
+    local_points = [point - far_points[0] for point in far_points]
+    local_curve = curve_cls(local_points)
+    far_result = far_curve.flattening(0.01, segments=4)
+    local_result = local_curve.flattening(0.01, segments=4)
+    assert len(far_result) == len(local_result)
+    tolerance = 4.0 * math.ulp(offset)
+    for point, local_point in zip(far_result, local_result):
+        assert type(point) is result_cls
+        assert point.isclose(
+            far_points[0] + local_point, rel_tol=0.0, abs_tol=tolerance
+        )
+    assert far_curve.approximated_length(128) == pytest.approx(
+        local_curve.approximated_length(128), rel=1e-12
+    )
 
 
 def test_flattening_with_large_elevation(impl):

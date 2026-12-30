@@ -2,6 +2,8 @@
 #  License: MIT License
 import math
 import pickle
+from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 
@@ -12,9 +14,9 @@ from ezdxf.math._vector import Vec2 as PyVec2
 from ezdxf.math._vector import Vec3 as PyVec3
 from ezdxf.acc import USE_C_EXT
 
-# Each entry: curve class, Vec2 class, Vec3 class, result Vec3 class, is Cython
+# Each entry: curve class, Vec2 class, Vec3 class, result Vec3 class
 IMPLEMENTATIONS = [
-    pytest.param((Bezier3P, PyVec2, PyVec3, PyVec3, False), id="python"),
+    pytest.param((Bezier3P, PyVec2, PyVec3, PyVec3), id="python"),
 ]
 if USE_C_EXT:
     from ezdxf.acc.bezier3p import Bezier3P as CBezier3P
@@ -23,11 +25,7 @@ if USE_C_EXT:
 
     IMPLEMENTATIONS.extend(
         [
-            pytest.param(
-                (Bezier3P, CVec2, CVec3, CVec3, False),
-                id="python-cython-vectors",
-            ),
-            pytest.param((CBezier3P, CVec2, CVec3, CVec3, True), id="cython"),
+            pytest.param((CBezier3P, CVec2, CVec3, CVec3), id="cython"),
         ]
     )
 
@@ -36,6 +34,11 @@ DEFPOINTS3D_COORDS = [
     (0.0, 0.0, 0.0),
     (50.0, 50.0, 50.0),
     (100.0, 0.0, 0.0),
+]
+FRACTIONAL_COORDS = [
+    (1e12 + 0.123456789, -1e12 + 0.987654321, 1.0 / 3.0),
+    (2.1, 3.3, 4.4),
+    (5.123456789, 6.987654321, 7.1),
 ]
 
 
@@ -58,7 +61,7 @@ def defpoints3d(vec_cls):
 
 
 def test_accepts_2d_points(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+    curve_cls, vec2_cls, _, result_cls = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     for index, chk in enumerate(POINTS2D):
         point = curve.point(index * 0.1)
@@ -67,7 +70,7 @@ def test_accepts_2d_points(bezier):
 
 
 def test_objects_are_immutable(bezier):
-    curve_cls, _, vec3_cls, result_cls, _ = bezier
+    curve_cls, _, vec3_cls, result_cls = bezier
     curve = curve_cls(defpoints3d(vec3_cls))
     with pytest.raises(TypeError):
         curve.control_points[0] = (1, 2, 3)
@@ -82,7 +85,7 @@ def test_objects_are_immutable(bezier):
 
 
 def test_constructor_requires_three_points(bezier):
-    curve_cls, _, vec3_cls, _, _ = bezier
+    curve_cls, _, vec3_cls, _ = bezier
     points = defpoints3d(vec3_cls)
     for defpoints in (
         [],
@@ -95,7 +98,7 @@ def test_constructor_requires_three_points(bezier):
 
 
 def test_mixed_2d_and_3d_points_are_normalized(bezier):
-    curve_cls, vec2_cls, vec3_cls, result_cls, _ = bezier
+    curve_cls, vec2_cls, vec3_cls, result_cls = bezier
     curve = curve_cls([vec3_cls(0, 0, 1), vec2_cls(5, 5), vec3_cls(10, 0, 3)])
     assert all(type(point) is result_cls for point in curve.control_points)
     point = curve.point(0.5)
@@ -104,7 +107,7 @@ def test_mixed_2d_and_3d_points_are_normalized(bezier):
 
 
 def test_rejects_non_vector_points(bezier):
-    curve_cls, _, vec3_cls, _, _ = bezier
+    curve_cls, _, vec3_cls, _ = bezier
     for defpoints in (
         [object(), object(), object()],
         ["a", "b", "c"],
@@ -138,13 +141,13 @@ def test_python_accepts_vector_subclasses(py_bezier):
 
 
 def test_rejects_tuple_points(bezier):
-    curve_cls, _, _, _, _ = bezier
+    curve_cls, _, _, _ = bezier
     with pytest.raises(TypeError):
         curve_cls([(0, 0), (5, 5), (10, 0)])
 
 
 def test_approximate(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+    curve_cls, vec2_cls, _, result_cls = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     with pytest.raises(ValueError):
         curve.approximate(0)
@@ -172,7 +175,7 @@ def test_approximate(bezier):
 
 
 def test_first_derivative(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+    curve_cls, vec2_cls, _, result_cls = bezier
     dbcurve = curve_cls(defpoints2d(vec2_cls))
     for index, chk in enumerate(TANGENTS2D):
         tangent = dbcurve.tangent(index * 0.1)
@@ -181,17 +184,63 @@ def test_first_derivative(bezier):
 
 
 def test_point_and_tangent_validation(bezier):
-    curve_cls, vec2_cls, _, _, _ = bezier
+    curve_cls, vec2_cls, _, _ = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     for t in (-0.1, 1.1, math.nan):
         with pytest.raises(ValueError):
             curve.point(t)
         with pytest.raises(ValueError):
             curve.tangent(t)
+    for t in ("0.5", b"0.5", None):
+        with pytest.raises(TypeError):
+            curve.point(t)
+        with pytest.raises(TypeError):
+            curve.tangent(t)
+
+
+def test_float_subclass_coercion_matches_cython(bezier):
+    curve_cls, _, vec3_cls, _ = bezier
+
+    class WeirdFloat(float):
+        def __float__(self):
+            return 100.0
+
+    curve = curve_cls(vec3_cls.list(DEFPOINTS3D_COORDS))
+    assert curve.point(WeirdFloat(0.5)).isclose(curve.point(0.5))
+    assert curve.tangent(WeirdFloat(0.5)).isclose(curve.tangent(0.5))
+
+
+def test_point_and_tangent_decimal_and_fraction_parameters(bezier):
+    curve_cls, vec2_cls, _, result_cls = bezier
+    curve = curve_cls(defpoints2d(vec2_cls))
+    point = curve.point(0.5)
+    tangent = curve.tangent(0.5)
+    for value in (Decimal("0.5"), Fraction(1, 2)):
+        assert type(curve.point(value)) is result_cls
+        assert type(curve.tangent(value)) is result_cls
+        assert curve.point(value).isclose(point)
+        assert curve.tangent(value).isclose(tangent)
+
+
+def test_point_endpoints_return_stored_points(bezier):
+    curve_cls, _, vec3_cls, result_cls = bezier
+    points = vec3_cls.list(FRACTIONAL_COORDS)
+    curve = curve_cls(points)
+    for index, point in enumerate(curve.control_points):
+        assert type(point) is result_cls
+        assert point == points[index]
+    assert type(curve.start_point) is result_cls
+    assert type(curve.end_point) is result_cls
+    assert curve.start_point == points[0]
+    assert curve.end_point == points[-1]
+    assert type(curve.point(0.0)) is result_cls
+    assert type(curve.point(1.0)) is result_cls
+    assert curve.point(0.0) == points[0]
+    assert curve.point(1.0) == points[-1]
 
 
 def test_reverse_points(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+    curve_cls, vec2_cls, _, result_cls = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     vertices = curve.approximate(10)
     rev_curve = curve.reverse()
@@ -206,7 +255,7 @@ def _matrix_class(result_cls):
 
 
 def test_transformation_interface(bezier):
-    curve_cls, _, vec3_cls, result_cls, _ = bezier
+    curve_cls, _, vec3_cls, result_cls = bezier
     curve = curve_cls(defpoints3d(vec3_cls))
     matrix_cls = _matrix_class(result_cls)
     new = curve.transform(matrix_cls.translate(1, 2, 3))
@@ -219,7 +268,7 @@ def test_transformation_interface(bezier):
 
 
 def test_transformation_returns_always_3d_curves(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+    curve_cls, vec2_cls, _, result_cls = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     matrix_cls = _matrix_class(result_cls)
     new = curve.transform(matrix_cls.translate(1, 2, 3))
@@ -228,8 +277,16 @@ def test_transformation_returns_always_3d_curves(bezier):
     assert new.control_points[0].z == pytest.approx(3.0)
 
 
+def test_transformation_rejects_invalid_matrix(bezier):
+    curve_cls, _, vec3_cls, _ = bezier
+    curve = curve_cls(defpoints3d(vec3_cls))
+    for matrix in (object(), "translate", None):
+        with pytest.raises(TypeError):
+            curve.transform(matrix)
+
+
 def test_flattening(bezier):
-    curve_cls, vec2_cls, _, result_cls, _ = bezier
+    curve_cls, vec2_cls, _, result_cls = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     result = curve.flattening(1.0, segments=4)
     assert isinstance(result, list)
@@ -244,8 +301,73 @@ def test_flattening(bezier):
     assert all(type(point) is result_cls for point in result)
 
 
+def test_flattening_accepts_monotone_collinear_curves(bezier):
+    curve_cls, _, vec3_cls, result_cls = bezier
+    for points in (
+        [(0, 0, 0), (10, 0, 0), (10, 0, 0)],
+        [(0, 0, 0), (10, 10, 0), (10, 10, 0)],
+        [(0, 0, 0), (5, 5, 0), (10, 10, 0)],
+    ):
+        curve = curve_cls(vec3_cls.list(points))
+        result = curve.flattening(0.01, segments=1)
+        assert len(result) == 2
+        assert all(type(point) is result_cls for point in result)
+        result = curve.flattening(0.01, segments=4)
+        assert len(result) == 5
+        result = curve.flattening(1e-4, segments=1)
+        assert len(result) == 2
+
+
+def test_flattening_subdivides_backtracking_collinear_curves(bezier):
+    curve_cls, _, vec3_cls, _ = bezier
+    for points in (
+        [(0, 0, 0), (10, 0, 0), (0, 0, 0)],
+        [(0, 0, 0), (-5, 0, 0), (10, 0, 0)],
+    ):
+        curve = curve_cls(vec3_cls.list(points))
+        assert len(curve.flattening(0.01, segments=1)) > 2
+
+
+def test_flattening_for_equal_start_and_end_points(bezier):
+    curve_cls, _, vec3_cls, result_cls = bezier
+    curve = curve_cls(vec3_cls.list([(0, 0, 0), (1, 0, 0), (0, 0, 0)]))
+    result = curve.flattening(0.1, segments=4)
+    assert len(result) == 5
+    assert all(type(point) is result_cls for point in result)
+    assert result[0].isclose((0, 0, 0))
+    assert result[-1].isclose((0, 0, 0))
+
+
+@pytest.mark.parametrize("offset", [1e9, 1e12, 1e15])
+def test_far_from_origin_flattening_and_length(bezier, offset):
+    curve_cls, _, vec3_cls, result_cls = bezier
+    shift = (offset, -offset, offset)
+    far_points = vec3_cls.list(
+        [
+            (shift[0] + 0, shift[1] + 0, shift[2] + 0),
+            (shift[0] + 3, shift[1] + 1, shift[2] + 0),
+            (shift[0] + 5, shift[1] + 3, shift[2] + 0),
+        ]
+    )
+    far_curve = curve_cls(far_points)
+    local_points = [point - far_points[0] for point in far_points]
+    local_curve = curve_cls(local_points)
+    far_result = far_curve.flattening(0.01, segments=4)
+    local_result = local_curve.flattening(0.01, segments=4)
+    assert len(far_result) == len(local_result)
+    tolerance = 4.0 * math.ulp(offset)
+    for point, local_point in zip(far_result, local_result):
+        assert type(point) is result_cls
+        assert point.isclose(
+            far_points[0] + local_point, rel_tol=0.0, abs_tol=tolerance
+        )
+    assert far_curve.approximated_length(128) == pytest.approx(
+        local_curve.approximated_length(128), rel=1e-12
+    )
+
+
 def test_flattening_rejects_invalid_distance(bezier):
-    curve_cls, vec2_cls, _, _, _ = bezier
+    curve_cls, vec2_cls, _, _ = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     for distance in (0.0, -0.1, math.nan, math.inf, -math.inf):
         with pytest.raises(ValueError):
@@ -253,7 +375,7 @@ def test_flattening_rejects_invalid_distance(bezier):
 
 
 def test_flattening_rejects_invalid_segments(bezier):
-    curve_cls, vec2_cls, _, _, _ = bezier
+    curve_cls, vec2_cls, _, _ = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     for segments in (0, -1):
         with pytest.raises(ValueError):
@@ -264,7 +386,7 @@ def test_flattening_rejects_invalid_segments(bezier):
 
 
 def test_flattening_rejects_huge_segment_count(bezier):
-    curve_cls, vec2_cls, _, _, _ = bezier
+    curve_cls, vec2_cls, _, _ = bezier
     curve = curve_cls(defpoints2d(vec2_cls))
     for segments in (10**15, 10**16):
         with pytest.raises(ValueError):
@@ -272,7 +394,7 @@ def test_flattening_rejects_huge_segment_count(bezier):
 
 
 def test_flattening_recursion_limit_raises_quickly(bezier):
-    curve_cls, _, vec3_cls, _, _ = bezier
+    curve_cls, _, vec3_cls, _ = bezier
     curve = curve_cls(vec3_cls.list([(0, 0, 0), (math.inf, 0, 0), (1, 0, 0)]))
     with pytest.raises(RecursionError, match="Bezier3P flattening error"):
         curve.flattening(0.1)
@@ -302,7 +424,7 @@ def test_flattening_recursion_limit_raises_quickly(bezier):
 )
 def test_flattening_big_z_coordinates(bezier, z):
     """Test based on issue #574"""
-    curve_cls, _, vec3_cls, _, _ = bezier
+    curve_cls, _, vec3_cls, _ = bezier
     cp = vec3_cls.list(
         [
             (888, 770, z),
@@ -317,14 +439,14 @@ def test_flattening_big_z_coordinates(bezier, z):
 
 
 def test_approximated_length(bezier):
-    curve_cls, _, vec3_cls, _, _ = bezier
+    curve_cls, _, vec3_cls, _ = bezier
     length = curve_cls(defpoints3d(vec3_cls)).approximated_length(64)
     assert isinstance(length, float)
     assert length == pytest.approx(127.12269127455725)
 
 
 def test_approximated_length_validation(bezier):
-    curve_cls, _, vec3_cls, _, _ = bezier
+    curve_cls, _, vec3_cls, _ = bezier
     curve = curve_cls(defpoints3d(vec3_cls))
     for segments in (0, -1):
         with pytest.raises(ValueError):
@@ -340,7 +462,7 @@ def test_approximated_length_validation(bezier):
 
 
 def test_pickle_support(bezier):
-    curve_cls, _, vec3_cls, result_cls, _ = bezier
+    curve_cls, _, vec3_cls, result_cls = bezier
     curve = curve_cls(defpoints3d(vec3_cls))
     pickled_curve = pickle.loads(pickle.dumps(curve))
     assert type(pickled_curve) is curve_cls
