@@ -87,10 +87,10 @@ Factory Functions
 
 Functions to create :class:`Path` objects from other objects. Conversion
 checks such as duplicate removal, endpoint coincidence and path closure use
-fixed absolute tolerances. These tolerances do not scale with the distance
-from the world origin. The `distance` argument uses drawing units, and the
-`g1_tol` argument is an absolute tolerance. The `segments` argument defines a
-curve count.
+fixed absolute tolerances with a floating-point resolution floor. These
+tolerances do not scale with the distance from the world origin. The
+`distance` argument uses drawing units, and the `g1_tol` argument is an
+absolute tolerance. The `segments` argument defines a curve count.
 
 .. function:: make_path(entity: DXFEntity, segments: int = 1, level: int = 4) -> Path
 
@@ -247,11 +247,13 @@ The Path Class
 .. class:: Path
 
     The :class:`Path` class assumes normal finite CAD coordinate ranges.
-    Closure checks use an absolute tolerance that does not scale with the
-    distance from the world origin. Self-concatenation of a path is not
-    supported. The :class:`~ezdxf.npshapes.NumpyPath2d` class uses relative
-    endpoint comparisons. Path conversion functions use fixed absolute
-    tolerances for duplicate removal, endpoint coincidence and closure.
+    Closure checks use a fixed absolute tolerance with a floating-point
+    resolution floor that does not scale with the distance from the world
+    origin. Self-concatenation of a path is not supported. The
+    :class:`~ezdxf.npshapes.NumpyPath2d` class uses relative endpoint
+    comparisons. Path conversion functions use fixed absolute tolerances with a
+    floating-point resolution floor for duplicate removal, endpoint coincidence
+    and closure.
 
     .. autoproperty:: end
 

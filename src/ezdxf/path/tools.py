@@ -11,7 +11,6 @@ from typing import (
 import math
 
 from ezdxf.math import (
-    ABS_TOL,
     Vec2,
     Vec3,
     UVec,
@@ -36,7 +35,13 @@ from ezdxf.math import (
 from ezdxf.math.triangulation import mapbox_earcut_2d
 from ezdxf.query import EntityQuery
 
-from .path import Path, MAX_DISTANCE, MIN_SEGMENTS, G1_TOL
+from .path import (
+    Path,
+    MAX_DISTANCE,
+    MIN_SEGMENTS,
+    G1_TOL,
+    _points_coincident,
+)
 from .commands import Command
 from . import converter, nesting
 
@@ -567,9 +572,9 @@ def add_bezier4p(path: Path, curves: Iterable[Bezier4P]) -> None:
     """Add multiple cubic Bézier curves to the given `path`.
 
     The function connects consecutive curves and checks connection points with
-    a fixed absolute tolerance. It adds a line segment if the start point of a
-    curve does not match the end point of `path` and the distance is greater
-    than the absolute tolerance.
+    a fixed absolute tolerance with a floating-point resolution floor. It adds
+    a line segment if the start point of a curve does not match the end point
+    of `path`.
 
     Args:
         path: :class:`~ezdxf.path.Path` object
@@ -580,17 +585,17 @@ def add_bezier4p(path: Path, curves: Iterable[Bezier4P]) -> None:
     if not len(curves):
         return
     end = curves[-1].control_points[-1]
-    if path.end.distance(end) <= ABS_TOL:
+    if _points_coincident(path.end, end):
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
     for curve in curves:
         start, ctrl1, ctrl2, end = curve.control_points
-        if start.distance(path.end) > ABS_TOL:
+        if not _points_coincident(start, path.end):
             path.line_to(start)
 
         # add linear bezier segments as LINE_TO commands
-        if start.distance(ctrl1) <= ABS_TOL and end.distance(ctrl2) <= ABS_TOL:
+        if _points_coincident(start, ctrl1) and _points_coincident(end, ctrl2):
             path.line_to(end)
         else:
             path.curve4_to(end, ctrl1, ctrl2)
@@ -600,9 +605,9 @@ def add_bezier3p(path: Path, curves: Iterable[Bezier3P]) -> None:
     """Add multiple quadratic Bézier curves to the given `path`.
 
     The function connects consecutive curves and checks connection points with
-    a fixed absolute tolerance. It adds a line segment if the start point of a
-    curve does not match the end point of `path` and the distance is greater
-    than the absolute tolerance.
+    a fixed absolute tolerance with a floating-point resolution floor. It adds
+    a line segment if the start point of a curve does not match the end point
+    of `path`.
 
     Args:
         path: :class:`~ezdxf.path.Path` object
@@ -613,16 +618,16 @@ def add_bezier3p(path: Path, curves: Iterable[Bezier3P]) -> None:
     if not len(curves):
         return
     end = curves[-1].control_points[-1]
-    if path.end.distance(end) <= ABS_TOL:
+    if _points_coincident(path.end, end):
         # connect to new curves end point
         curves = reverse_bezier_curves(curves)
 
     for curve in curves:
         start, ctrl, end = curve.control_points
-        if start.distance(path.end) > ABS_TOL:
+        if not _points_coincident(start, path.end):
             path.line_to(start)
 
-        if start.distance(ctrl) <= ABS_TOL or end.distance(ctrl) <= ABS_TOL:
+        if _points_coincident(start, ctrl) or _points_coincident(end, ctrl):
             path.line_to(end)
         else:
             path.curve3_to(end, ctrl)
@@ -639,12 +644,13 @@ def add_2d_polyline(
     """Internal API to add 2D polylines which may include bulges to an
     **empty** path.
 
-    The function checks endpoint coincidence with a fixed absolute tolerance.
+    The function checks endpoint coincidence with a fixed absolute tolerance
+    with a floating-point resolution floor.
 
     """
 
     def bulge_to(p1: Vec3, p2: Vec3, bulge: float, segments: int):
-        if p1.distance(p2) <= ABS_TOL:
+        if _points_coincident(p1, p2):
             return
         # each cubic_bezier adds 3 segments, need 1 minimum
         num_bez = math.ceil(segments / 3)
@@ -657,8 +663,23 @@ def add_2d_polyline(
         step = (end_angle - start_angle) / num_bez
         origin = Vec3(center)
         reverse = bulge < 0
-        first_curve = True
         indices = range(num_bez - 1, -1, -1) if reverse else range(num_bez)
+        pending: Optional[tuple[Vec3, Vec3, Vec3, Vec3]] = None
+        first_curve = True
+
+        def add_curve(curve: tuple[Vec3, Vec3, Vec3, Vec3], last: bool) -> None:
+            nonlocal first_curve
+            start, ctrl1, ctrl2, end = curve
+            if first_curve:
+                start = path.end
+            if last:
+                end = p2
+            if _points_coincident(start, ctrl1) and _points_coincident(end, ctrl2):
+                path.line_to(end)
+            else:
+                path.curve4_to(end, ctrl1, ctrl2)
+            first_curve = False
+
         for i in indices:
             slice_start = start_angle + step * i
             slice_end = end_angle if i == num_bez - 1 else slice_start + step
@@ -671,14 +692,11 @@ def add_2d_polyline(
                 if reverse:
                     points = tuple(reversed(points))
                 start, ctrl1, ctrl2, end = (origin + p * radius for p in points)
-                if first_curve:
-                    if start.distance(path.end) > ABS_TOL:
-                        path.line_to(start)
-                    first_curve = False
-                if start.distance(ctrl1) <= ABS_TOL and end.distance(ctrl2) <= ABS_TOL:
-                    path.line_to(end)
-                else:
-                    path.curve4_to(end, ctrl1, ctrl2)
+                if pending is not None:
+                    add_curve(pending, False)
+                pending = (start, ctrl1, ctrl2, end)
+        if pending is not None:
+            add_curve(pending, True)
 
     if len(path):
         raise ValueError("Requires an empty path.")
@@ -703,7 +721,7 @@ def add_2d_polyline(
         prev_point = point
         prev_bulge = bulge
 
-    if close and path.start.distance(path.end) > ABS_TOL:
+    if close and not _points_coincident(path.start, path.end):
         if prev_bulge:
             bulge_to(path.end, path.start, prev_bulge, segments)
         else:

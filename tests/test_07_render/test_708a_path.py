@@ -17,6 +17,7 @@ from ezdxf.math import (
     Matrix44,
     Bezier4P,
     Bezier3P,
+    ConstructionEllipse,
     close_vectors,
     OCS,
 )
@@ -1589,6 +1590,15 @@ def test_from_vertices_preserves_duplicate_removal_and_closure():
     assert path.end == (0, 0)
 
 
+def test_from_vertices_duplicate_removal_uses_resolution_floor():
+    origin = 1e9
+    ulp = math.ulp(origin)
+    path = converter.from_vertices([(origin, origin), (origin + 2 * ulp, origin)])
+    assert len(path) == 0
+    path = converter.from_vertices([(origin, origin), (origin + 0.1, origin)])
+    assert len(path) == 1
+
+
 @pytest.mark.parametrize(
     "vertices",
     [
@@ -1671,7 +1681,76 @@ def test_from_hatch_polyline_path_with_bulge_far_from_origin(origin):
     path = converter.from_hatch_polyline_path(polyline_path)
     assert len(path) > 0
     assert path.start == (origin, origin)
-    assert path.end.isclose((origin + 0.1, origin), rel_tol=0.0, abs_tol=1e-6)
+    assert path.end == (origin + 0.1, origin)
+
+
+@pytest.mark.parametrize("origin", [1e6, 1e9])
+@pytest.mark.parametrize(
+    "angle,bulge",
+    [
+        (math.radians(123.456), 0.5),
+        (math.radians(-37.2), -0.5),
+        (math.radians(71.3), 1.0),
+    ],
+)
+def test_from_hatch_polyline_path_bulge_exact_vertices_far_from_origin(
+    origin, angle, bulge
+):
+    p1 = (origin, origin)
+    p2 = (origin + math.cos(angle) * 10.0, origin + math.sin(angle) * 10.0)
+    polyline_path = PolylinePath()
+    polyline_path.set_vertices(
+        [(p1[0], p1[1], bulge), (p2[0], p2[1], 0)], is_closed=False
+    )
+    path = converter.from_hatch_polyline_path(polyline_path)
+    assert path.start == Vec3(p1)
+    assert path.end == Vec3(p2)
+    assert all(cmd.type == Command.CURVE4_TO for cmd in path)
+
+
+@pytest.mark.parametrize("origin", [1e6, 1e9])
+@pytest.mark.parametrize(
+    "extrusion,start_angle,end_angle",
+    [
+        ((1, 1, 1), 17.3, 234.5),
+        ((0.3, -0.5, 0.8), -123.4, 45.6),
+    ],
+)
+def test_add_ellipse_far_from_origin_rotated_ocs(
+    origin, extrusion, start_angle, end_angle
+):
+    ellipse = ConstructionEllipse.from_arc(
+        center=(origin, -origin),
+        radius=123.45,
+        extrusion=extrusion,
+        start_angle=start_angle,
+        end_angle=end_angle,
+    )
+    path = Path()
+    tools.add_ellipse(path, ellipse, segments=1, reset=True)
+    assert all(cmd.type == Command.CURVE4_TO for cmd in path)
+    assert path.start == ellipse.start_point
+
+
+@pytest.mark.parametrize("origin", [1e6, 1e9])
+@pytest.mark.parametrize("extrusion", [(1, 1, 1), (0.3, -0.5, 0.8)])
+@pytest.mark.parametrize("ccw", [True, False])
+def test_from_hatch_edge_path_rotated_ocs_no_spurious_lines(origin, extrusion, ccw):
+    ep = EdgePath()
+    arc = ep.add_arc(
+        center=(origin, -origin),
+        radius=12.345,
+        start_angle=23.4,
+        end_angle=201.7,
+        ccw=ccw,
+    )
+    corner = (origin + 5.0, -origin + 5.0)
+    ep.add_line(arc.real_end_point, corner)
+    ep.add_line(corner, arc.real_start_point)
+    path = converter.from_hatch_edge_path(ep, ocs=OCS(extrusion), elevation=2.0)
+    assert [cmd.type for cmd in path].count(Command.LINE_TO) == 2
+    assert path.is_closed is True
+    assert path.start == path.end
 
 
 def test_from_hatch_edge_path_gap_closing_far_from_origin():

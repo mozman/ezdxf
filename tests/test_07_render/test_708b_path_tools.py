@@ -3,7 +3,7 @@
 import pytest
 import math
 from ezdxf.layouts import VirtualLayout
-from ezdxf.math import Matrix44, OCS, Vec3, Bezier4P, close_vectors
+from ezdxf.math import Matrix44, OCS, Vec3, Bezier3P, Bezier4P, close_vectors
 from ezdxf.path import (
     Path,
     tools,
@@ -864,6 +864,61 @@ def test_add_bezier4p_uses_absolute_tolerance_far_from_origin():
     assert path.end.isclose((origin + 0.6, origin), rel_tol=0.0, abs_tol=1e-6)
 
 
+def test_add_bezier4p_ignores_ulp_gap_far_from_origin():
+    origin = 1e9
+    delta = 2.0 * math.ulp(origin)
+    curve = Bezier4P(
+        Vec3.list(
+            [
+                (origin + delta, origin),
+                (origin + 1.0, origin + 1.0),
+                (origin + 2.0, origin + 1.0),
+                (origin + 3.0, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier4p(path, [curve])
+    assert len(path) == 1
+    assert path[0].type == Command.CURVE4_TO
+
+
+def test_add_bezier4p_keeps_visible_gap_far_from_origin():
+    origin = 1e9
+    curve = Bezier4P(
+        Vec3.list(
+            [
+                (origin + 0.05, origin),
+                (origin + 1.0, origin + 1.0),
+                (origin + 2.0, origin + 1.0),
+                (origin + 3.0, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier4p(path, [curve])
+    assert [cmd.type for cmd in path] == [Command.LINE_TO, Command.CURVE4_TO]
+    assert path[0].end == Vec3(origin + 0.05, origin)
+
+
+def test_add_bezier3p_ignores_ulp_gap_far_from_origin():
+    origin = 1e9
+    delta = 2.0 * math.ulp(origin)
+    curve = Bezier3P(
+        Vec3.list(
+            [
+                (origin + delta, origin),
+                (origin + 1.0, origin + 1.0),
+                (origin + 2.0, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier3p(path, [curve])
+    assert len(path) == 1
+    assert path[0].type == Command.CURVE3_TO
+
+
 @pytest.mark.parametrize("origin", [1e9, -1e9])
 def test_add_2d_polyline_uses_absolute_tolerance_far_from_origin(origin):
     path = Path()
@@ -884,5 +939,6 @@ def test_add_2d_polyline_bulge_far_from_origin(origin):
     points = [(origin, origin, 0.5), (origin + 0.1, origin, 0)]
     tools.add_2d_polyline(path, points, close=False, ocs=OCS(), elevation=0)
     assert len(path) == 2
+    assert all(cmd.type == Command.CURVE4_TO for cmd in path)
     assert path.start == (origin, origin, 0)
-    assert path.end.isclose((origin + 0.1, origin), rel_tol=0.0, abs_tol=1e-6)
+    assert path.end == Vec3(origin + 0.1, origin)

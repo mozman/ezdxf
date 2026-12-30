@@ -1,6 +1,7 @@
 # Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
+import math
 from typing import (
     Optional,
     Iterator,
@@ -40,7 +41,24 @@ MAX_DISTANCE = 0.01
 MIN_SEGMENTS = 4
 MAX_SEGMENTS = _MAX_SEGMENTS
 G1_TOL = 1e-4
+_ENDPOINT_ULP_FACTOR = 8
 _slots = ("_vertices", "_start_index", "_commands", "_has_sub_paths", "_user_data")
+
+
+def _endpoint_tolerance(a: Vec3, b: Vec3) -> float:
+    magnitude = max(
+        abs(a.x),
+        abs(a.y),
+        abs(a.z),
+        abs(b.x),
+        abs(b.y),
+        abs(b.z),
+    )
+    return max(ABS_TOL, _ENDPOINT_ULP_FACTOR * math.ulp(magnitude))
+
+
+def _points_coincident(a: Vec3, b: Vec3) -> bool:
+    return a.distance(b) <= _endpoint_tolerance(a, b)
 
 
 def _validate_segments(segments: Any) -> int:
@@ -302,13 +320,14 @@ class Path:
     def is_closed(self) -> bool:
         """Return ``True`` if the start point is close to the end point.
 
-        The method uses an absolute tolerance that does not scale with the
-        distance from the world origin.
+        The method uses a fixed absolute tolerance with a floating-point
+        resolution floor. The tolerance does not scale with the distance from
+        the world origin.
 
         """
         vertices = self._vertices
         if len(vertices) > 1:
-            return vertices[0].distance(vertices[-1]) <= ABS_TOL
+            return _points_coincident(vertices[0], vertices[-1])
         return False
 
     @property
@@ -482,7 +501,7 @@ class Path:
             start_point = self._start_of_last_sub_path()
             if start_point is None:
                 raise ValueError("internal error: required MOVE_TO command not found")
-            if self.end.distance(start_point) > ABS_TOL:
+            if not _points_coincident(self.end, start_point):
                 self.line_to(start_point)
         else:
             self.close()
@@ -731,9 +750,9 @@ class Path:
         """Append another path to this path.
 
         The method adds a line segment from the end point to the start point of
-        `path` when the distance between the two points is greater than the
-        absolute tolerance. The method ignores empty paths.
-        Self-concatenation is not supported.
+        `path` when the points are not coincident within the fixed absolute
+        tolerance with a floating-point resolution floor. The method ignores
+        empty paths. Self-concatenation is not supported.
 
         Args:
             path: path to append
@@ -747,7 +766,7 @@ class Path:
         if len(path) == 0:
             return  # do not append an empty path
         if self._commands:
-            if self.end.distance(path.start) > ABS_TOL:
+            if not _points_coincident(self.end, path.start):
                 self.line_to(path.start)
         else:
             self.start = path.start

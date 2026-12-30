@@ -68,6 +68,7 @@ from .path import (
     MAX_DISTANCE,
     MIN_SEGMENTS,
     G1_TOL,
+    _points_coincident,
     _validate_distance,
     _validate_level,
     _validate_segments,
@@ -109,10 +110,6 @@ def _validate_ocs(ocs: Optional[OCS]) -> Optional[OCS]:
     if ocs is not None and not isinstance(ocs, OCS):
         raise TypeError(f"ocs must be an OCS object, got {type(ocs).__name__}")
     return ocs
-
-
-def _points_coincident(a: Vec3, b: Vec3) -> bool:
-    return a.distance(b) <= ABS_TOL
 
 
 @singledispatch
@@ -413,7 +410,8 @@ def from_hatch_boundary_path(
 ) -> Path:
     """Return a :class:`Path` object from a HATCH boundary path.
 
-    The function checks endpoint coincidence with a fixed absolute tolerance.
+    The function checks endpoint coincidence with a fixed absolute tolerance
+    with a floating-point resolution floor.
 
     Args:
         boundary: polyline- or edge boundary path of a HATCH entity
@@ -458,7 +456,8 @@ def from_hatch_polyline_path(
 ) -> Path:
     """Return a :class:`Path` object from a HATCH polyline boundary path.
 
-    The function checks endpoint coincidence with a fixed absolute tolerance.
+    The function checks endpoint coincidence with a fixed absolute tolerance
+    with a floating-point resolution floor.
 
     Args:
         polyline: polyline boundary path of a HATCH entity
@@ -488,8 +487,8 @@ def from_hatch_edge_path(
     """Return a :class:`Path` object from a HATCH edge boundary path.
 
     The function checks endpoint coincidence and loop closure with a fixed
-    absolute tolerance. Arc and ellipse edges follow the stored ``ccw``
-    orientation flag.
+    absolute tolerance with a floating-point resolution floor. Arc and ellipse
+    edges follow the stored ``ccw`` orientation flag.
 
     Args:
         edges: edge boundary path of a HATCH entity
@@ -610,6 +609,16 @@ def _from_hatch_edge_path(
     extrusion = ocs.uz if ocs else Z_AXIS
     path = Path()
     loop: Optional[Path] = None
+
+    def finish_loop(loop: Path) -> None:
+        if len(loop) and _points_coincident(loop.start, loop.end):
+            if loop.end != loop.start:
+                # snap the last endpoint to the exact start point
+                loop._vertices[-1] = loop.start
+        else:
+            loop.close()
+        path.extend_multi_path(loop)
+
     for edge in edges:
         next_segment: Optional[Path] = None
         if isinstance(edge, LineEdge):
@@ -629,7 +638,7 @@ def _from_hatch_edge_path(
             continue
 
         if loop is not None and loop.is_closed:
-            path.extend_multi_path(loop)
+            finish_loop(loop)
             loop = None
         if loop is None:
             loop = next_segment
@@ -655,8 +664,7 @@ def _from_hatch_edge_path(
             loop.append_path(next_segment)
 
     if loop is not None:
-        loop.close()
-        path.extend_multi_path(loop)
+        finish_loop(loop)
     return path  # multi path
 
 
@@ -665,7 +673,8 @@ def from_vertices(vertices: Iterable[UVec], close=False) -> Path:
 
     The function validates all vertices before it creates the path. It removes
     consecutive duplicate vertices and closes the path with a fixed absolute
-    tolerance. The tolerance does not depend on the coordinate scale.
+    tolerance with a floating-point resolution floor. The tolerance does not
+    depend on the coordinate scale.
 
     Args:
         vertices: iterable of points as :class:`Vec3` compatible objects, or a
