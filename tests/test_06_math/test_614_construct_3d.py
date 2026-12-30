@@ -190,11 +190,16 @@ class TestIntersectionRayRay3dTolerance:
         result = func(ray1, ray2, 1e-3)
         assert len(result) == 2
 
-    def test_default_relative_tolerance_for_large_coordinates(self, func):
-        # The closest points are 5e-4 units apart, within the default relative
-        # tolerance of 1e-9 at coordinates of 1e6.
+    def test_default_tolerance_does_not_scale_with_large_coordinates(self, func):
+        # The closest points are 5e-4 units apart, far above abs_tol.
         ray1 = (Vec3(0, 1e6, 1e6), Vec3(2e6, 1e6, 1e6))
         ray2 = (Vec3(1e6, 0, 1e6 + 5e-4), Vec3(1e6, 2e6, 1e6 + 5e-4))
+        result = func(ray1, ray2)
+        assert len(result) == 2
+
+    def test_true_intersection_at_large_coordinates(self, func):
+        ray1 = (Vec3(0, 1e6, 1e6), Vec3(2e6, 1e6, 1e6))
+        ray2 = (Vec3(1e6, 0, 1e6), Vec3(1e6, 2e6, 1e6))
         result = func(ray1, ray2)
         assert len(result) == 1
 

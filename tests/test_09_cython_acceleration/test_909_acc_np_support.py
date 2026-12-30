@@ -28,6 +28,14 @@ class TestHasClockwiseOrientation:
         array = np.array([(0, 0, 10), (1, 0, 20), (1, 1, 30)], dtype=np.float64)
         assert np_support.has_clockwise_orientation(array) is False
 
+    def test_open_polygon_with_close_endpoints_far_from_origin(self):
+        local = [(0.0, 0.0), (1.0, 0.8), (0.5, 0.5)]
+        for offset in (1e9, 1e12):
+            array = np.array(
+                [(offset + x, offset + y) for x, y in local], dtype=np.float64
+            )
+            assert np_support.has_clockwise_orientation(array) is False
+
     @pytest.mark.parametrize(
         "vertices",
         [

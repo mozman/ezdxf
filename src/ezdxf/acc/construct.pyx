@@ -40,7 +40,6 @@ if TYPE_CHECKING:
 
 cdef extern from "constants.h":
     const double ABS_TOL
-    const double REL_TOL
     const double M_TAU
 
 cdef double RAD_ABS_TOL = 1e-15
@@ -142,7 +141,7 @@ def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
     p2 = <Vec2> _vertices[-1]
 
     # close polygon:
-    if not v2_isclose(p1, p2, REL_TOL, ABS_TOL):
+    if not v2_isclose(p1, p2, 0.0, ABS_TOL):
         _vertices.append(p1)
 
     # Translate all vertices by the first vertex to reduce the loss of
@@ -261,8 +260,7 @@ def intersection_ray_ray_3d(
         abs_tol: absolute tolerance for comparisons. This value is the threshold
             for the squared magnitude of the cross product of the normalized
             ray directions to detect parallel rays. It is also the absolute
-            distance tolerance to test if the closest points intersect. The
-            point comparison uses a fixed relative tolerance of 1e-9.
+            distance tolerance to test if the closest points intersect.
 
     Returns:
         0-tuple for parallel rays, 1-tuple for intersecting rays, or a 2-tuple
@@ -296,7 +294,7 @@ def intersection_ray_ray_3d(
             p1 = v3_add(o1, v3_mul(d1, (det1 / denominator)))
             p2 = v3_add(o2, v3_mul(d2, (det2 / denominator)))
 
-        if v3_isclose(p1, p2, REL_TOL, abs_tol):
+        if v3_isclose(p1, p2, 0.0, abs_tol):
             # ray1 and ray2 have an intersection point
             return p1,
         else:
@@ -317,17 +315,17 @@ def arc_angle_span_deg(double start, double end) -> float:
 
     """
     # Input values are equal, returns 0 by definition:
-    if isclose(start, end, REL_TOL, DEG_ABS_TOL):
+    if isclose(start, end, 0.0, DEG_ABS_TOL):
         return 0.0
 
     # Normalized start- and end angles are equal, but input values are
     # different, returns 360 by definition:
     start %= 360.0
-    if isclose(start, end % 360.0, REL_TOL, DEG_ABS_TOL):
+    if isclose(start, end % 360.0, 0.0, DEG_ABS_TOL):
         return 360.0
 
     # Special treatment for end angle == 360 deg:
-    if not isclose(end, 360.0, REL_TOL, DEG_ABS_TOL):
+    if not isclose(end, 360.0, 0.0, DEG_ABS_TOL):
         end %= 360.0
 
     if end < start:
@@ -347,17 +345,17 @@ def arc_angle_span_rad(double start, double end) -> float:
 
     """
     # Input values are equal, returns 0 by definition:
-    if isclose(start, end, REL_TOL, RAD_ABS_TOL):
+    if isclose(start, end, 0.0, RAD_ABS_TOL):
         return 0.0
 
     # Normalized start- and end angles are equal, but input values are
     # different, returns 360 by definition:
     start %= M_TAU
-    if isclose(start, end % M_TAU, REL_TOL, RAD_ABS_TOL):
+    if isclose(start, end % M_TAU, 0.0, RAD_ABS_TOL):
         return M_TAU
 
     # Special treatment for end angle == 2π:
-    if not isclose(end, M_TAU, REL_TOL, RAD_ABS_TOL):
+    if not isclose(end, M_TAU, 0.0, RAD_ABS_TOL):
         end %= M_TAU
 
     if end < start:
@@ -455,7 +453,7 @@ def is_convex_polygon_2d(
     cdef double coordinate_scale = 0.0
     cdef double ox, oy, dx, dy
     cdef double px, py, cx, cy, nx, ny
-    cdef double e1x, e1y, e2x, e2y, lengths, normalized
+    cdef double e1x, e1y, e2x, e2y, cross, dot, lengths, normalized
     cdef int global_sign = 0, current_sign
 
     size = len(vertices)
@@ -504,20 +502,25 @@ def is_convex_polygon_2d(
         e1y = cy - py
         e2x = nx - cx
         e2y = ny - cy
+        cross = e1x * e2y - e1y * e2x
+        dot = e1x * e2x + e1y * e2y
         lengths = hypot(e1x, e1y) * hypot(e2x, e2y)
         if lengths > 0.0:
-            normalized = (e1x * e2y - e1y * e2x) / lengths
+            normalized = cross / lengths
         else:
             normalized = 0.0
-        if fabs(normalized) >= tolerance:
-            if normalized != 0.0:
-                current_sign = 1 if normalized > 0.0 else -1
-                if global_sign == 0:
-                    global_sign = current_sign
-                elif global_sign != current_sign:
-                    return False
-        elif _strict:
-            return False
+        # A small normalized cross product is collinear only for a forward
+        # turn. A signed turn near pi has a small sine but a negative dot
+        # product, so it is a sharp corner and not a collinear vertex.
+        if cross == 0.0 or (dot > 0.0 and fabs(normalized) <= tolerance):
+            if _strict:
+                return False
+        else:
+            current_sign = 1 if cross > 0.0 else -1
+            if global_sign == 0:
+                global_sign = current_sign
+            elif global_sign != current_sign:
+                return False
         px = cx
         py = cy
         cx = nx

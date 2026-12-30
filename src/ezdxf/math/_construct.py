@@ -16,18 +16,18 @@ if TYPE_CHECKING:
     from ezdxf.math import UVec
 
 TOLERANCE = 1e-10
+ABS_TOL = 1e-12
 RAD_ABS_TOL = 1e-15
 DEG_ABS_TOL = 1e-13
 MAX_ITERATIONS = 100
 MAX_EXPONENT = 709.782712893384
 
-_CLOSE_REL_TOL = 1e-9
-_CLOSE_ABS_TOL = 1e-12
 
-
-def _as_point(point):
-    if hasattr(point, "x") and hasattr(point, "y"):
+def _as_vec2(point) -> Vec2:
+    if isinstance(point, Vec2):
         return point
+    if hasattr(point, "x") and hasattr(point, "y"):
+        return Vec2(point.x, point.y)
     return Vec2(point)
 
 
@@ -88,12 +88,12 @@ def has_clockwise_orientation(vertices: Iterable[UVec]) -> bool:
         ValueError: fewer than 3 vertices are provided.
 
     """
-    vertices = Vec2.list(vertices)
+    vertices = [_as_vec2(vertex) for vertex in vertices]
     if len(vertices) < 3:
         raise ValueError("At least 3 vertices required.")
 
     # close polygon:
-    if not vertices[0].isclose(vertices[-1]):
+    if not vertices[0].isclose(vertices[-1], rel_tol=0.0, abs_tol=ABS_TOL):
         vertices.append(vertices[0])
 
     # Translate all vertices by the first vertex to reduce the loss of
@@ -143,10 +143,10 @@ def intersection_line_line_2d(
     # chapter: Intersection point of two line segments in 2 dimensions
     s1, s2 = line1
     c1, c2 = line2
-    s1 = _as_point(s1)
-    s2 = _as_point(s2)
-    c1 = _as_point(c1)
-    c2 = _as_point(c2)
+    s1 = _as_vec2(s1)
+    s2 = _as_vec2(s2)
+    c1 = _as_vec2(c1)
+    c2 = _as_vec2(c2)
     s1x = s1.x
     s1y = s1.y
     s2x = s2.x
@@ -212,8 +212,7 @@ def intersection_ray_ray_3d(
         abs_tol: absolute tolerance for comparisons. This value is the threshold
             for the squared magnitude of the cross product of the normalized
             ray directions to detect parallel rays. It is also the absolute
-            distance tolerance to test if the closest points intersect. The
-            point comparison uses a fixed relative tolerance of 1e-9.
+            distance tolerance to test if the closest points intersect.
 
     Returns:
         0-tuple for parallel rays, 1-tuple for intersecting rays, or a 2-tuple
@@ -239,7 +238,7 @@ def intersection_ray_ray_3d(
         det2 = _determinant(o2_o1, d1, d1xd2)
         p1 = o1 + d1 * (det1 / denominator)
         p2 = o2 + d2 * (det2 / denominator)
-        if p1.isclose(p2, abs_tol=abs_tol):
+        if p1.isclose(p2, rel_tol=0.0, abs_tol=abs_tol):
             # ray1 and ray2 have an intersection point
             return (p1,)
         else:
@@ -260,17 +259,17 @@ def arc_angle_span_deg(start: float, end: float) -> float:
 
     """
     # Input values are equal, returns 0 by definition:
-    if math.isclose(start, end, abs_tol=DEG_ABS_TOL):
+    if math.isclose(start, end, rel_tol=0.0, abs_tol=DEG_ABS_TOL):
         return 0.0
 
     # Normalized start- and end angles are equal, but input values are
     # different, returns 360 by definition:
     start %= 360.0
-    if math.isclose(start, end % 360.0, abs_tol=DEG_ABS_TOL):
+    if math.isclose(start, end % 360.0, rel_tol=0.0, abs_tol=DEG_ABS_TOL):
         return 360.0
 
     # Special treatment for end angle == 360 deg:
-    if not math.isclose(end, 360.0, abs_tol=DEG_ABS_TOL):
+    if not math.isclose(end, 360.0, rel_tol=0.0, abs_tol=DEG_ABS_TOL):
         end %= 360.0
 
     if end < start:
@@ -291,17 +290,17 @@ def arc_angle_span_rad(start: float, end: float) -> float:
     """
     tau = math.tau
     # Input values are equal, returns 0 by definition:
-    if math.isclose(start, end, abs_tol=RAD_ABS_TOL):
+    if math.isclose(start, end, rel_tol=0.0, abs_tol=RAD_ABS_TOL):
         return 0.0
 
     # Normalized start- and end angles are equal, but input values are
     # different, returns 360 by definition:
     start %= tau
-    if math.isclose(start, end % tau, abs_tol=RAD_ABS_TOL):
+    if math.isclose(start, end % tau, rel_tol=0.0, abs_tol=RAD_ABS_TOL):
         return tau
 
     # Special treatment for end angle == 2π:
-    if not math.isclose(end, tau, abs_tol=RAD_ABS_TOL):
+    if not math.isclose(end, tau, rel_tol=0.0, abs_tol=RAD_ABS_TOL):
         end %= tau
 
     if end < start:
@@ -327,7 +326,7 @@ def _as_vec2_polygon(polygon: Iterable[Vec2]) -> list[Vec2]:
         return [Vec2(float(x), float(y)) for x, y in array]
     vertices: list[Vec2] = []
     for item in polygon:
-        vertex = Vec2(item)
+        vertex = _as_vec2(item)
         if not vertex.is_finite:
             raise ValueError("vertices must have finite coordinates")
         vertices.append(vertex)
@@ -401,20 +400,25 @@ def is_convex_polygon_2d(
         e1y = cy - py
         e2x = nx - cx
         e2y = ny - cy
+        cross = e1x * e2y - e1y * e2x
+        dot = e1x * e2x + e1y * e2y
         lengths = math.hypot(e1x, e1y) * math.hypot(e2x, e2y)
         if lengths > 0.0:
-            normalized = (e1x * e2y - e1y * e2x) / lengths
+            normalized = cross / lengths
         else:
             normalized = 0.0
-        if abs(normalized) >= tolerance:
-            if normalized != 0.0:
-                current_sign = 1 if normalized > 0.0 else -1
-                if global_sign == 0:
-                    global_sign = current_sign
-                elif global_sign != current_sign:
-                    return False
-        elif strict:
-            return False
+        # A small normalized cross product is collinear only for a forward
+        # turn. A signed turn near pi has a small sine but a negative dot
+        # product, so it is a sharp corner and not a collinear vertex.
+        if cross == 0.0 or (dot > 0.0 and abs(normalized) <= tolerance):
+            if strict:
+                return False
+        else:
+            current_sign = 1 if cross > 0.0 else -1
+            if global_sign == 0:
+                global_sign = current_sign
+            elif global_sign != current_sign:
+                return False
         px, py = cx, cy
         cx, cy = nx, ny
     return global_sign != 0
@@ -452,12 +456,12 @@ def is_point_in_polygon_2d(point: Vec2, polygon: list[Vec2], abs_tol=TOLERANCE) 
     if not isinstance(polygon, list):
         raise TypeError("polygon must be a list of Vec2 compatible objects")
     tolerance = as_tolerance(abs_tol)
-    p = _as_point(point)
+    p = _as_vec2(point)
     if not p.is_finite:
         raise ValueError("point must have finite coordinates")
     points = []
     for item in polygon:
-        vertex = _as_point(item)
+        vertex = _as_vec2(item)
         if not vertex.is_finite:
             raise ValueError("polygon must have finite coordinates")
         points.append(vertex)

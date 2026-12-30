@@ -10,6 +10,13 @@ from ezdxf.math import Vec2, Vec3
 from ezdxf.math import _construct as py_construct
 from ezdxf.acc import USE_C_EXT
 
+
+class CustomPoint:
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
 IMPLEMENTATIONS = [pytest.param(py_construct, id="python")]
 ORIENTATION_IMPLEMENTATIONS = [
     pytest.param(py_construct.has_clockwise_orientation, id="python")
@@ -78,6 +85,19 @@ class TestHasClockwiseOrientation:
         with pytest.raises(ValueError):
             orientation([(0, 0), (1, 0)])
 
+    @pytest.mark.parametrize("offset", [1e9, 1e12])
+    def test_open_polygon_with_close_endpoints_at_large_offset(
+        self, orientation, offset
+    ):
+        local = [(0.0, 0.0), (1.0, 0.8), (0.5, 0.5)]
+        translated = [(offset + x, offset + y) for x, y in local]
+        assert orientation(local) is False
+        assert orientation(translated) is False
+
+    def test_accepts_custom_point_objects(self, construct):
+        polygon = [CustomPoint(x, y) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        assert construct.has_clockwise_orientation(polygon) is False
+
 
 class TestIntersectionLineLine2d:
     def test_accepts_tuples_and_iterables(self, construct):
@@ -123,6 +143,12 @@ class TestIntersectionLineLine2d:
         hor = ((1, 1), (3, 1))
         vert = ((3.001, 1), (3.001, 5))
         assert construct.intersection_line_line_2d(hor, vert, virtual=False) is None
+
+    def test_accepts_custom_point_objects(self, construct):
+        line1 = (CustomPoint(0, 0), CustomPoint(2, 2))
+        line2 = (CustomPoint(0, 2), CustomPoint(2, 0))
+        point = construct.intersection_line_line_2d(line1, line2)
+        assert point.isclose((1, 1))
 
 
 class TestIntersectionRayRay3d:
@@ -170,6 +196,18 @@ class TestIntersectionRayRay3d:
         result = construct.intersection_ray_ray_3d(ray1, ray2)
         assert len(result) == 1
         assert result[0].isclose((offset + 0.5, offset + 1.0, offset), abs_tol=1e-6)
+
+    def test_skew_rays_far_from_origin(self, construct):
+        offset = 1e8
+        ray1 = ((offset, offset, offset), (offset + 1.0, offset, offset))
+        ray2 = (
+            (offset + 0.5, offset, offset + 0.01),
+            (offset + 0.5, offset + 1.0, offset + 0.01),
+        )
+        result = construct.intersection_ray_ray_3d(ray1, ray2)
+        assert len(result) == 2
+        assert result[0].isclose((offset + 0.5, offset, offset), abs_tol=1e-6)
+        assert result[1].isclose((offset + 0.5, offset, offset + 0.01), abs_tol=1e-6)
 
 
 class TestArcAngleSpan:
@@ -233,6 +271,11 @@ class TestArcAngleSpan:
         else:
             assert math.isnan(result)
 
+    def test_large_angles_with_small_spans(self, construct):
+        assert construct.arc_angle_span_deg(1e9, 1e9 + 0.5) == pytest.approx(0.5)
+        assert construct.arc_angle_span_deg(1e12, 1e12 + 100.0) == pytest.approx(100.0)
+        assert construct.arc_angle_span_rad(1e9, 1e9 + 0.5) == pytest.approx(0.5)
+
 
 class TestIsPointInPolygon2d:
     def test_accepts_point_and_polygon_tuples(self, construct):
@@ -292,6 +335,41 @@ class TestIsPointInPolygon2d:
         )
         closed = Vec2.list([(0, 0), (1, 0), (0, 0)])
         assert construct.is_point_in_polygon_2d(Vec2(0, 0), closed) == -1
+
+    def test_accepts_custom_point_objects(self, construct):
+        polygon = [CustomPoint(x, y) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        assert construct.is_point_in_polygon_2d(CustomPoint(0.5, 0.5), polygon) == 1
+
+    def test_ignores_non_finite_z_axis_of_vec3(self, construct):
+        polygon = Vec2.list([(0, 0), (1, 0), (1, 1), (0, 1)])
+        assert construct.is_point_in_polygon_2d(Vec3(0.5, 0.5, math.inf), polygon) == 1
+        polygon3 = [
+            Vec3(0, 0, math.nan),
+            Vec3(1, 0, 0),
+            Vec3(1, 1, 0),
+            Vec3(0, 1, 0),
+        ]
+        assert construct.is_point_in_polygon_2d(Vec2(0.5, 0.5), polygon3) == 1
+
+
+class TestIsConvexPolygon2d:
+    def test_collinear_vertices_with_strict_mode_and_zero_epsilon(self, construct):
+        polygon = [(0, 0), (1, 0), (2, 0), (2, 1)]
+        assert (
+            construct.is_convex_polygon_2d(polygon, strict=True, epsilon=0.0) is False
+        )
+        assert (
+            construct.is_convex_polygon_2d(polygon, strict=False, epsilon=0.0) is True
+        )
+
+    def test_sharp_convex_triangle_is_not_treated_as_collinear(self, construct):
+        polygon = [(0.0, 0.0), (1.0, 0.0), (0.5, 3e-7)]
+        assert construct.is_convex_polygon_2d(polygon) is True
+        assert construct.is_convex_polygon_2d(polygon, strict=True) is True
+
+    def test_accepts_custom_point_objects(self, construct):
+        polygon = [CustomPoint(x, y) for x, y in ((0, 0), (1, 0), (1, 1), (0, 1))]
+        assert construct.is_convex_polygon_2d(polygon, strict=True) is True
 
 
 class TestWgs84Transform:

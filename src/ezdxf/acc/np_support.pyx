@@ -13,7 +13,6 @@ from .vector cimport isclose
 
 cdef extern from "constants.h":
     const double ABS_TOL
-    const double REL_TOL
 
 
 NDArray: TypeAlias = npt.NDArray[np.float64]
@@ -117,8 +116,8 @@ cdef bint _has_clockwise_orientation(
     cdef double y1 = 0.0
     cdef double x2, y2
     cdef bint closed = isclose(
-        vertices[0][0], vertices[last][0], REL_TOL, ABS_TOL
-    ) and isclose(vertices[0][1], vertices[last][1], REL_TOL, ABS_TOL)
+        vertices[0][0], vertices[last][0], 0.0, ABS_TOL
+    ) and isclose(vertices[0][1], vertices[last][1], 0.0, ABS_TOL)
 
     # Translate all vertices by the first vertex to reduce the loss of
     # precision for polygons far from the origin. Keep this algorithm in sync
