@@ -141,6 +141,7 @@ This example shows how to sweep a gear profile along a helix:
 .. code-block:: Python
 
     import ezdxf
+    from ezdxf import path
     from ezdxf.render import forms
 
     doc = ezdxf.new()

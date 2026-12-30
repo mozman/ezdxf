@@ -92,7 +92,7 @@ blocks is complex:
 .. code-block:: python
 
     # Collect all anonymous block references starting with '*U'
-    anonymous_block_refs = modelspace.query('INSERT[name ? "^\*U.+"]')
+    anonymous_block_refs = msp.query(r'INSERT[name ? "^\*U.+"]')
 
     # Collect the references of the 'FLAG' block
     flag_refs = []

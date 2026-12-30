@@ -76,6 +76,7 @@ Example for the usage of the :mod:`Matplotlib` backend:
 
     import sys
     import matplotlib.pyplot as plt
+    import ezdxf
     from ezdxf import recover
     from ezdxf.addons.drawing import RenderContext, Frontend
     from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
@@ -226,6 +227,7 @@ Usage:
 
 .. code-block:: Python
 
+    import ezdxf
     from ezdxf.addons.drawing import Frontend, RenderContext
     from ezdxf.addons.drawing import layout, svg
 
@@ -235,7 +237,7 @@ Usage:
     Frontend(RenderContext(doc), backend).draw_layout(msp)
 
     with open("your.svg", "wt") as fp:
-        fp.write(backend.get_string(layout.Page(0, 0))
+        fp.write(backend.get_string(layout.Page(0, 0)))
 
 PyMuPdfBackend
 --------------
@@ -262,7 +264,7 @@ Usage:
     Frontend(RenderContext(doc), backend).draw_layout(msp)
 
     with open("your.pdf", "wb") as fp:
-        fp.write(backend.get_pdf_bytes(layout.Page(0, 0))
+        fp.write(backend.get_pdf_bytes(layout.Page(0, 0)))
 
 
 Load the output of the :class:`PyMuPdfBackend` into the :class:`Image` class of the `Pillow`_
@@ -311,7 +313,7 @@ Usage:
     page = layout.Page.from_dxf_layout(psp)
 
     with open("your.plt", "wb") as fp:
-        fp.write(backend.normal_quality(page)
+        fp.write(backend.normal_quality(page))
 
 You can check the output by the HPGL/2 viewer::
 

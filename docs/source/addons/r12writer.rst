@@ -88,7 +88,7 @@ A simple example of writing really many entities in a short time::
 
 Show all available line types::
 
-    import ezdxf
+    from ezdxf.addons import r12writer
 
     LINETYPES = [
         'CONTINUOUS', 'CENTER', 'CENTERX2', 'CENTER2',

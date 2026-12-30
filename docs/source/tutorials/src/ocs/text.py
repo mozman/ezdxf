@@ -3,7 +3,7 @@
 import ezdxf
 from ezdxf.math import UCS, Vec3
 from pathlib import Path
-
+from ezdxf.enums import TextEntityAlignment
 OUT_DIR = Path('~/Desktop/Outbox').expanduser()
 
 doc = ezdxf.new('R2010')
@@ -30,7 +30,7 @@ text = msp.add_text(
         'style': 'TXT',
     })
 # set text position in OCS
-text.set_pos(ucs.to_ocs((0, 0, 0)), align='MIDDLE_CENTER')
+text.set_placement(ucs.to_ocs((0, 0, 0)), align=TextEntityAlignment.MIDDLE_CENTER)
 
 ucs.render_axis(msp)
 doc.saveas(OUT_DIR / 'ocs_text.dxf')

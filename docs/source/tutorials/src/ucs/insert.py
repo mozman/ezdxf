@@ -5,7 +5,7 @@ import ezdxf
 from pathlib import Path
 
 OUT_DIR = Path('~/Desktop/Outbox').expanduser()
-
+from ezdxf.enums import TextEntityAlignment
 from ezdxf.lldxf.const import MIRROR_X
 from ezdxf.math import UCS, Vec3, Matrix44, Y_AXIS, X_AXIS, Z_AXIS
 
@@ -28,20 +28,20 @@ def setup_csys(blk, size=3):
         'color': RED,
     }
     # XY-plane text
-    blk.add_text('XY', dxfattribs=txt_props).set_pos((size2, size2), align='MIDDLE_CENTER')
+    blk.add_text('XY', dxfattribs=txt_props).set_placement((size2, size2), align=TextEntityAlignment.MIDDLE_CENTER)
 
     # YZ-plane text
     ucs = UCS(ux=(0, 1, 0), uy=(0, 0, 1))
     txt_props['extrusion'] = ucs.uz
     txt_props['color'] = GREEN
-    blk.add_text('YZ', dxfattribs=txt_props).set_pos(ucs.to_ocs((size2, size2, 0)), align='MIDDLE_CENTER')
+    blk.add_text('YZ', dxfattribs=txt_props).set_placement(ucs.to_ocs((size2, size2, 0)), align=TextEntityAlignment.MIDDLE_CENTER)
 
     # XZ-plane text
     ucs = UCS(ux=(1, 0, 0), uy=(0, 0, 1))
     txt_props['extrusion'] = ucs.uz
     txt_props['color'] = BLUE
     txt_props['text_generation_flag'] = MIRROR_X
-    blk.add_text('XZ', dxfattribs=txt_props).set_pos(ucs.to_ocs((size2, size2, 0)), align='MIDDLE_CENTER')
+    blk.add_text('XZ', dxfattribs=txt_props).set_placement(ucs.to_ocs((size2, size2, 0)), align=TextEntityAlignment.MIDDLE_CENTER)
 
 
 doc = ezdxf.new('R2010', setup=True)

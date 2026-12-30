@@ -105,5 +105,5 @@ Explode all MTEXT entities into the block "EXPLODE":
     with MTextExplode(blk) as xpl:
         for mtext in msp.query("MTEXT"):
             xpl.explode(mtext)
-    msp.add_block_ref("EXPLODE", (0, 0))
+    msp.add_blockref("EXPLODE", (0, 0))
     doc.saveas("xpl_into_block.dxf")

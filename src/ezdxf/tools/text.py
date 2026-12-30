@@ -975,7 +975,7 @@ class MTextEditor:
 
         For numbered lists just use numbers as bullets::
 
-            MTextEditor.bullet_list(
+            MTextEditor().bullet_list(
                 indent=2,
                 bullets=["1.", "2."],
                 content=["first", "second"],

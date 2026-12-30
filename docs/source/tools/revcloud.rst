@@ -21,7 +21,7 @@ Usage:
 
 
     import ezdxf
-    from ezdxf.render import revcloud
+    from ezdxf import revcloud
 
     doc = ezdxf.new()
     msp = doc.modelspace()

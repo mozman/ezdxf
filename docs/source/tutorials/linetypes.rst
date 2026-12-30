@@ -100,7 +100,7 @@ You can delete a linetype:
 
 .. code-block:: python
 
-    doc.layers.remove("DASHED")
+    doc.linetypes.remove("DASHED")
 
 This just removes the linetype definition, the :attr:`linetype` attribute of DXF
 entities may still refer the removed linetype definition "DASHED" and AutoCAD
@@ -136,7 +136,7 @@ Example for complex line type TEXT:
         pattern='A,.5,-.2,["GAS",STANDARD,S=.1,U=0.0,X=-0.1,Y=-.05],-.25',
         description= "Gasleitung2 ----GAS----GAS----GAS----GAS----GAS----",
         length=1,  # required for complex line types
-    })
+    )
 
 
 The pattern always starts with an "A", the following float values have the same
@@ -194,7 +194,7 @@ Example for complex line type SHAPE:
         pattern="A,.25,-.1,[132,ltypeshp.shx,x=-.1,s=.1],-.1,1",
         description="Grenze eckig ----[]-----[]----[]-----[]----[]--",
         length= 1.45,  # required for complex line types
-    })
+    )
 
 Complex line types with shapes only work if the associated shape file (e. g.
 ltypeshp.shx) and the DXF file are in the same directory or the shape file is

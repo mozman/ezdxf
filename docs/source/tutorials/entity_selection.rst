@@ -73,7 +73,7 @@ Example to select entities inside a window:
     from ezdxf import select
 
     doc = ezdxf.readfile("base.dxf")
-    msp 0 doc.modelspace()
+    msp = doc.modelspace()
 
     window = select.Window((150, 105), (280, 240))
     for entity in select.bbox_inside(window, msp):
@@ -185,7 +185,7 @@ Selects entities where the selection point lies within the bounding box.
 
 .. code-block:: Python
 
-    for entity in select.bbox_point((264, 140), msp):
+    for entity in select.point_in_bbox((264, 140), msp):
         print(str(entity))
 
 output::

@@ -182,6 +182,7 @@ block definition "GEAR", the "attach_host_dwg.dxf" file is the host DXF document
 .. code-block:: Python
 
     import ezdxf
+    from ezdxf import xref
     from ezdxf.addons import odafc
 
     doc = ezdxf.readfile("attach_host_dwg.dxf")
@@ -199,7 +200,7 @@ module use a lambda function:
 .. code-block:: Python
 
     import ezdxf
-    from ezdxf import recover
+    from ezdxf import recover, xref
 
     doc = ezdxf.readfile("attach_host_dxf.dxf")
     gear_xref = doc.blocks.get("GEAR")

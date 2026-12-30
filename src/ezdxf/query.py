@@ -401,7 +401,7 @@ class EntityQuery(abc.Sequence):
         attributes or to build complex queries::
 
             result = msp.query().filter(
-                lambda e: hasattr(e, "rgb") and e.rbg == (0, 0, 0)
+                lambda e: hasattr(e, "rgb") and e.rgb == (0, 0, 0)
             )
         """
         return self.__class__(filter(func, self.entities))

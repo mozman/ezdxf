@@ -93,9 +93,7 @@ msp.add_spline(fit_points=points, dxfattribs={"layer": "SPLINE"})
 
 # ezdxf provides a method to calculate the control points from the fit points
 # without given end tangents like AutoCAD, but the result is not a perfect match.
-spline = msp.add_cad_spline_control_frame(
-    points, estimate="5-p", dxfattribs={"layer": "EZDXF"}
-)
+spline = msp.add_cad_spline_control_frame(points, dxfattribs={"layer": "EZDXF"})
 
 add_fit_points(points)
 add_control_frame(spline)

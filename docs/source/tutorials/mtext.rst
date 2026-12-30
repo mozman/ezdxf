@@ -282,7 +282,7 @@ There are three ways to change the color inline:
     editor.rgb((0, 0, 255)).append("BLUE" + NP)
 
     # add the MTEXT entity to the model space:
-    msp.add_mtext(str(editor), attribs)
+    msp.add_mtext(str(editor), ATTRIBS)
 
 .. image:: gfx/mtext_editor_colors.png
     :align: center
@@ -333,7 +333,7 @@ height, you have to do this by yourself. The initial text height is
     current_height = desired_height
     # and back to 0.7
     editor.scale_height(0.7 / current_height).append("back to default height: 0.7" + NP)
-    msp.add_mtext(str(editor), attribs).set_location(insert=location)
+    msp.add_mtext(str(editor), attribs)
 
 Changing Font
 +++++++++++++
@@ -432,6 +432,7 @@ The first line indentation "indent" is relative to the "left" indentation.
 
     # import support classes:
     from ezdxf.tools.text import ParagraphProperties, MTextParagraphAlignment
+    from ezdxf.tools.text_layout import lorem_ipsum
 
     attribs = dict(ATTRIBS)
     attribs["char_height"] = 0.25
@@ -448,7 +449,7 @@ The first line indentation "indent" is relative to the "left" indentation.
     )
     editor.paragraph(props)
     editor.append(" ".join(lorem_ipsum(100)))
-    msp.add_mtext(str(editor), attribs).set_location(insert=location)
+    msp.add_mtext(str(editor), attribs)
 
 .. image:: gfx/mtext_editor_indent_left.png
     :align: center

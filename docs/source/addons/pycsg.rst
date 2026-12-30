@@ -117,6 +117,8 @@ Updated runtime in 2024 on an i7-12700K @ 3.60GHz (peak ~5GHz), Windows 11:
 
 .. code-block:: Python
 
+    import ezdxf
+
     from ezdxf.render.forms import sphere
     from ezdxf.addons import MengerSponge
     from ezdxf.addons.pycsg import CSG

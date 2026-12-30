@@ -153,7 +153,7 @@ AutoCAD supports thickness for the TEXT entity only for `.shx` fonts and not for
 true type fonts.
 
 .. literalinclude:: src/ocs/text.py
-    :lines: 12-33
+    :lines: 3-4, 6, 12-33
 
 .. image:: gfx/ocs-text-top.png
     :alt: text in ucs as top view

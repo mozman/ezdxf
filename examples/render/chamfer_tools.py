@@ -26,7 +26,7 @@ def chamfer_tool():
     for angle in range(-165, 180, 15):
         points = Vec3.list([(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)])
         p = chamfer(points, length=3.0)
-        msp.add_polyline3d(p.flattening(0))
+        msp.add_polyline3d(p.flattening(0.1))
 
     doc.saveas(CWD / "chamfer.dxf")
 
@@ -38,7 +38,7 @@ def chamfer2_tool():
     for angle in range(-165, 180, 15):
         points = Vec3.list([(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)])
         p = chamfer2(points, a=3, b=6)
-        msp.add_polyline3d(p.flattening(0))
+        msp.add_polyline3d(p.flattening(0.1))
 
     doc.saveas(CWD / "chamfer2.dxf")
 
@@ -62,7 +62,7 @@ def polygonal_fillet_tool():
     for angle in range(-165, 180, 15):
         points = Vec3.list([(-100, 0), (0, 0), Vec3.from_deg_angle(angle, 100)])
         p = polygonal_fillet(points, radius=10.0, count=16)
-        msp.add_polyline3d(p.flattening(0))
+        msp.add_polyline3d(p.flattening(0.1))
 
     doc.saveas(CWD / "polygonal_fillet.dxf")
 

@@ -16,11 +16,12 @@ entities inplace or to virtual copies of that entities in a convenient and safe 
 
     import ezdxf
     from ezdxf import transform
+    from ezdxf.math import Matrix44
 
     doc = ezdxf.readfile("my.dxf")
     msp = doc.modelspace()
 
-    log = transform.inplace(msp, m=transform.Matrix44.rotate_z(math.pi/2))
+    log = transform.inplace(msp, m=Matrix44.z_rotate(math.pi/2))
 
     # or more simple
     log = transform.z_rotate(msp, math.pi/2)

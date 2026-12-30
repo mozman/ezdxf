@@ -119,7 +119,6 @@ changes into a custom config file "my_config.ini":
 
     import ezdxf
 
-    test_files = Path("~/my-dxf-test-files").expand_user()
     ezdxf.options.set(
         ezdxf.options.CORE,  # section
         "test_files",  # key
@@ -148,7 +147,7 @@ This example shows how to load the previous created custom config file
 
     import ezdxf
 
-    ezdxf.options.read("my_config.ini")
+    ezdxf.options.read_file("my_config.ini")
 
 That is all and because this is the last loaded config file, it overrides all
 default config files and the config file specified by ``EZDXF_CONFIG_FILE``.
@@ -238,7 +237,7 @@ for a loaded DXF document:
 .. code-block:: Python
 
     import ezdxf
-    from ezdxf.tool.standard import setup_drawing
+    from ezdxf.tools.standards import setup_drawing
 
     doc = ezdxf.readfile("your.dxf")
     setup_drawing(doc)

@@ -32,6 +32,7 @@ use the :mod:`ezdxf.recover` module:
 .. code-block:: Python
 
     import sys
+    import ezdxf
     from ezdxf import recover
 
     try:  # low level structure repair:
@@ -175,8 +176,8 @@ Setting the initial view to the extents of just some entities:
 
 .. code-block:: Python
 
-    lines = msp.query("LINES")
-    zoom.objects(lines)
+    lines = msp.query("LINE")
+    zoom.objects(msp, lines)
 
 The :mod:`~ezdxf.zoom` module also works for paperspace layouts.
 

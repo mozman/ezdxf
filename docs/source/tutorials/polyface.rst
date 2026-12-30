@@ -67,7 +67,7 @@ for inspecting :class:`Polyface` entities:
 
     def process(mesh):
         # vertices is a sequence of 3D points
-        vertices = mses.vertices
+        vertices = mesh.vertices
         # a face is a sequence of indices into the vertices sequence
         faces = mesh.faces
         ...

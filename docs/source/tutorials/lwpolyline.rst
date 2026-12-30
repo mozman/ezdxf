@@ -94,7 +94,7 @@ and end width is 0:
     # set start_width, end_width to 0 to be ignored (x, y, 0, 0, bulge).
 
     points = [(0, 0, .1, .15), (3, 0, .2, .25), (6, 3, .3, .35), (6, 6)]
-    msp.add_lwpolyline(points)
+    line = msp.add_lwpolyline(points)
 
     doc.saveas("lwpolyline4.dxf")
 
@@ -108,7 +108,7 @@ unset, delete it to be sure it's unset:
 .. code-block:: python
 
     # no exception will be raised if const_width is already unset:
-    del line.dxf.const_width
+    line.dxf.discard("const_width")
 
 :class:`LWPolyline` can also have curved elements, they are defined by the
 :ref:`bulge value`:

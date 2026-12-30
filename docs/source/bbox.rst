@@ -112,7 +112,7 @@ entity results, using a :class:`Cache` object may speedup the calculation:
 
 .. code-block:: python
 
-    doc = ezdxf.readfile(CADKitSamples / 'A_000217.dxf.dxf')
+    doc = ezdxf.readfile(CADKitSamples / 'A_000217.dxf')
     msp = doc.modelspace()
     cache = bbox.Cache(uuid=False)
 

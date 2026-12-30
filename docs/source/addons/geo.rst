@@ -137,7 +137,7 @@ Helper Functions
 .. code-block:: Python
 
     def assign_layers(entity: DXFGraphic, mapping: GeoMapping) -> None:
-        properties = mapping.get("properties)
+        properties = mapping.get("properties")
         if properties is None:
             return
         layer = properties.get("layer")
