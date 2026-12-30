@@ -158,7 +158,7 @@ class Solid(_Base):
         if len(vertices) > 3:
             vertices[2], vertices[3] = vertices[3], vertices[2]
 
-        if close and not vertices[0].isclose(vertices[-1]):
+        if close and vertices[0] != vertices[-1]:
             vertices.append(vertices[0])
         return vertices
 

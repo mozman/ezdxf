@@ -252,6 +252,17 @@ def test_solid_close_triangle_ocs_vertices():
     assert solid.vertices(close=True) == [(0, 0), (1, 0), (0, 1), (0, 0)]
 
 
+@pytest.mark.parametrize("cls", [Solid, Trace])
+def test_close_triangle_at_survey_coordinates(cls):
+    # A 2 mm edge at a northing of 5,000 km.
+    points = [(500000, 5000000), (500001, 5000000), (500000, 5000000.002)]
+    entity = cls()
+    for index, point in enumerate([*points, points[-1]]):
+        entity[index] = point
+
+    assert entity.vertices(close=True) == [*points, points[0]]
+
+
 def test_solid_close_quad_ocs_vertices():
     solid = Solid()
     for index, vertex in enumerate([(0, 0), (1, 0), (1, 1), (0, 1)]):
