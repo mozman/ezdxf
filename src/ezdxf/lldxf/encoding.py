@@ -17,7 +17,8 @@ uppercase digits.
 
 Malformed tokens, lone surrogate escapes, and MIF tokens that cannot be
 decoded remain unchanged as literal text. Decoders combine only adjacent high
-and low surrogate escapes into one non-BMP character. The encoders and
+and low surrogate escapes into one non-BMP character. CAD applications accept
+CIF and MIF escapes that span MTEXT text chunk borders. The encoders and
 decoders validate that input values are Python strings.
 """
 from __future__ import annotations

@@ -89,8 +89,9 @@ The regular loading functions :func:`ezdxf.readfile` and :func:`ezdxf.read`
 keep CIF and MIF escapes as literal text. Only :mod:`ezdxf.recover` decodes
 both escape formats automatically.
 
-MTEXT splits long text into 250-character chunks. A writer must not split an
-escape between chunks.
+MTEXT splits long text into 250-character chunks. CAD applications accept CIF
+and MIF escapes that span a chunk border. This behavior was verified manually
+with DWG TrueView 2024 and BricsCAD 2027.
 
 Implementation: `encoding.py`_ (``src/ezdxf/lldxf/encoding.py``, module
 :mod:`ezdxf.lldxf.encoding`).
