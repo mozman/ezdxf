@@ -233,8 +233,9 @@ def test_out_of_sync_tags():
     assert len(result) == 10
 
 
-def _legacy_handle_dxf() -> bytes:
-    handles = [" 1", "+2", "-3", "1_0", "0x20", "4 "]
+def _legacy_handle_dxf(handseed: str = "FF", handles=None) -> bytes:
+    if handles is None:
+        handles = [" 1", "+2", "-3", "1_0", "0x20", "4 "]
     lines = [
         "0",
         "SECTION",
@@ -247,7 +248,7 @@ def _legacy_handle_dxf() -> bytes:
         "9",
         "$HANDSEED",
         "5",
-        "FF",
+        handseed,
         "0",
         "ENDSEC",
         "0",
@@ -291,6 +292,30 @@ def test_recover_normalizes_legacy_handle_junk():
     assert all(is_valid_handle(handle) for handle in handles)
     assert {"1", "2", "10", "20", "4"} <= set(handles)
     assert auditor.has_errors is False
+
+
+@pytest.mark.parametrize("handseed", ["0", "-1", " 1", "0x10"])
+def test_recover_keeps_header_handseed_value(handseed):
+    data = _legacy_handle_dxf(handseed=handseed, handles=["A1", "A2"])
+    doc, auditor = recover.read(BytesIO(data))
+    entities = list(doc.modelspace())
+    assert len(entities) == 2
+    assert [entity.dxf.handle for entity in entities] == ["A1", "A2"]
+    assert auditor.has_errors is False
+
+
+def test_handle_filters_skip_header_section():
+    tags = [
+        DXFTag(0, "SECTION"),
+        DXFTag(2, "HEADER"),
+        DXFTag(9, "$HANDSEED"),
+        DXFTag(5, "0"),
+        DXFTag(9, "$HANDSEED"),
+        DXFTag(5, "not-a-handle"),
+        DXFTag(0, "ENDSEC"),
+    ]
+    assert list(repair.filter_invalid_handles(tags)) == tags
+    assert list(repair.normalize_legacy_handles(tags)) == tags
 
 
 def test_filter_invalid_handles_stays_lenient():

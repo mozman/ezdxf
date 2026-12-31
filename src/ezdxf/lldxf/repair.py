@@ -201,15 +201,25 @@ def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
     line = -1
     handle_code = 5
     structure_tag = ""
+    in_header = False
+    expect_section_name = False
     for tag in tags:
         line += 2
         if tag.code == 0:
             structure_tag = tag.value
-            if _s(tag.value) == "DIMSTYLE":
+            name = _s(tag.value)
+            expect_section_name = name == "SECTION"
+            if name in ("ENDSEC", "EOF"):
+                in_header = False
+            if name == "DIMSTYLE":
                 handle_code = 105
             else:
                 handle_code = 5
-        elif tag.code == handle_code:
+        elif expect_section_name:
+            expect_section_name = False
+            if tag.code == 2:
+                in_header = _s(tag.value).strip().upper() == "HEADER"
+        elif tag.code == handle_code and not in_header:
             try:
                 int(tag.value, 16)
             except ValueError:
@@ -226,15 +236,25 @@ def normalize_legacy_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
     line = -1
     handle_code = 5
     structure_tag = ""
+    in_header = False
+    expect_section_name = False
     for tag in tags:
         line += 2
         if tag.code == 0:
             structure_tag = tag.value
-            if _s(tag.value) == "DIMSTYLE":
+            name = _s(tag.value)
+            expect_section_name = name == "SECTION"
+            if name in ("ENDSEC", "EOF"):
+                in_header = False
+            if name == "DIMSTYLE":
                 handle_code = 105
             else:
                 handle_code = 5
-        elif tag.code == handle_code:
+        elif expect_section_name:
+            expect_section_name = False
+            if tag.code == 2:
+                in_header = _s(tag.value).strip().upper() == "HEADER"
+        elif tag.code == handle_code and not in_header:
             normalized = _normalize_legacy_handle(tag.value)
             if normalized is None:
                 logger.warning(
