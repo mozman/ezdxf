@@ -279,12 +279,14 @@ def binary_tags_loader(
         for candidate_r12 in (True, False):
             try:
                 tags = _iter_binary_tags(data, candidate_r12)
-                first = next(tags, None)
+                for code, value in tags:
+                    if code == 999:
+                        continue
+                    if code == 0 and value == b"SECTION":
+                        return find_header_variable(tags, b"$ACADVER", 1)
+                    break
             except DXFStructureError:
                 continue
-            if first != (0, b"SECTION"):
-                continue
-            return find_header_variable(tags, b"$ACADVER", 1)
         return None
 
     def scan_params() -> tuple[str, str]:

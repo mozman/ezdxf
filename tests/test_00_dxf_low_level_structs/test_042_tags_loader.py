@@ -239,7 +239,10 @@ def test_ascii_tags_loader_accepts_empty_value_line():
 
 
 def make_binary_dxf(
-    payload: bytes = b"", version: str = "AC1009", codepage: str = "ANSI_1252"
+    payload: bytes = b"",
+    version: str = "AC1009",
+    codepage: str = "ANSI_1252",
+    leading_comment: str = "",
 ) -> bytes:
     header = b"AutoCAD Binary DXF\r\n\x1a\x00"
     r12 = version <= "AC1009"
@@ -250,8 +253,10 @@ def make_binary_dxf(
     def string_tag(code: int, value: str) -> bytes:
         return group_code(code) + value.encode("ascii") + b"\x00"
 
+    comment = string_tag(999, leading_comment) if leading_comment else b""
     return (
         header
+        + comment
         + string_tag(0, "SECTION")
         + string_tag(2, "HEADER")
         + string_tag(9, "$ACADVER")
@@ -266,6 +271,15 @@ def make_binary_dxf(
 def test_binary_tags_loader_valid_data():
     tags = list(binary_tags_loader(make_binary_dxf(b"\x00EOF\x00")))
     assert tags[0] == (0, "SECTION")
+    assert tags[-1] == (0, "EOF")
+
+
+def test_binary_tags_loader_accepts_leading_comment():
+    data = make_binary_dxf(
+        b"\x00\x00EOF\x00", version="AC1015", leading_comment="comment"
+    )
+    tags = list(binary_tags_loader(data))
+    assert tags[0] == (999, "comment")
     assert tags[-1] == (0, "EOF")
 
 
