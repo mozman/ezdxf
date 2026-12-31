@@ -48,6 +48,14 @@ def test_rejects_non_bytes_values_in_constructor():
         DXFBinaryTag(310, None)
 
 
+@pytest.mark.parametrize("code", [0, 5, 10, 999, 1001])
+def test_rejects_non_binary_group_codes(code):
+    with pytest.raises(ValueError):
+        DXFBinaryTag(code, b"\xff")
+    with pytest.raises(ValueError):
+        DXFBinaryTag.from_string(code, "FF")
+
+
 def test_dxftag_normalizes_binary_values():
     assert dxftag(310, "FEFE") == (310, b"\xfe\xfe")
     assert dxftag(310, b"\xff\xff") == (310, b"\xff\xff")
@@ -70,6 +78,16 @@ def test_from_string_rejects_non_hex_values():
         DXFBinaryTag.from_string(310, "FG")
     with pytest.raises(ValueError):
         DXFBinaryTag.from_string(310, b"\xff\xff")
+
+
+def test_from_string_rejects_non_string_values():
+    with pytest.raises(TypeError):
+        DXFBinaryTag.from_string(310, None)
+
+
+def test_from_string_rejects_non_binary_group_code():
+    with pytest.raises(ValueError):
+        DXFBinaryTag.from_string(10, "FF")
 
 
 def test_tuples_to_tags_normalizes_binary_values():

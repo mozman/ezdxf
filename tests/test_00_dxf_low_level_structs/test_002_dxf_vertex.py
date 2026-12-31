@@ -78,6 +78,17 @@ def test_accepts_generator_coordinates():
     assert v.value == (1.0, 2.0)
 
 
+@pytest.mark.parametrize("coords", ["12", b"12", bytearray(b"12"), memoryview(b"12")])
+def test_rejects_string_and_bytes_coordinates(coords):
+    with pytest.raises(TypeError):
+        DXFVertex(10, coords)
+
+
+def test_rejects_none_coordinates():
+    with pytest.raises(TypeError):
+        DXFVertex(10, None)
+
+
 def test_large_coordinate_dxfstr_round_trip():
     coords = (123456789012345.67, -987654321098765.4, 1.2345678901234567e15)
     v = DXFVertex(10, coords)

@@ -4,19 +4,24 @@
 Tags
 ----
 
-A list of :class:`~ezdxf.lldxf.types.DXFTag`, inherits from Python standard list.
-Unlike the statement in the DXF Reference "Do not write programs that rely on
-the order given here", tag order is sometimes essential and some group codes
-may appear multiples times in one entity. At the worst case
-(:class:`~ezdxf.entities.material.Material`: normal map shares group codes with
-diffuse map) using same group codes with different meanings.
+:class:`Tags` is a list of :class:`~ezdxf.lldxf.types.DXFTag` objects and
+inherits from the Python ``list`` class. Tag order is sometimes essential.
+Some group codes can appear multiple times in one entity. For example,
+:class:`~ezdxf.entities.material.Material` uses the same group codes for the
+normal map and the diffuse map with different meanings.
 
 """
 from __future__ import annotations
 from typing import Iterable, Iterator, Any, Optional
 
 from .const import DXFStructureError, DXFValueError, STRUCTURE_MARKER
-from .types import DXFTag, EMBEDDED_OBJ_MARKER, EMBEDDED_OBJ_STR, dxftag
+from .types import (
+    DXFTag,
+    EMBEDDED_OBJ_MARKER,
+    EMBEDDED_OBJ_STR,
+    dxftag,
+    tuples_to_tags,
+)
 from .tagger import internal_tag_compiler
 from . import types
 
@@ -36,7 +41,17 @@ class Tags(list):
 
     @classmethod
     def from_tuples(cls, tags: Iterable[tuple[int, Any]]) -> Tags:
-        return cls(DXFTag(code, value) for code, value in tags)
+        """Constructor from ``(code, value)`` tuples.
+
+        The constructor converts tuples with :func:`~ezdxf.lldxf.types.dxftag`
+        and keeps existing :class:`~ezdxf.lldxf.types.DXFTag` objects unchanged.
+
+        Args:
+            tags: iterable of ``(code, value)`` tuples or
+                :class:`~ezdxf.lldxf.types.DXFTag` objects
+
+        """
+        return cls(tuples_to_tags(tags))
 
     def __copy__(self) -> Tags:
         return self.__class__(tag.clone() for tag in self)
@@ -357,10 +372,10 @@ CLOSE_LIST = (1002, "}")
 def xdata_list(name: str, xdata_tags: Iterable) -> Tags:
     tags = Tags()
     if name:
-        tags.append((1000, name))
-    tags.append(OPEN_LIST)
-    tags.extend(xdata_tags)
-    tags.append(CLOSE_LIST)
+        tags.append(dxftag(1000, name))
+    tags.append(dxftag(*OPEN_LIST))
+    tags.extend(tuples_to_tags(xdata_tags))
+    tags.append(dxftag(*CLOSE_LIST))
     return tags
 
 

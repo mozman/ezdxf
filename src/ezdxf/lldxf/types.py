@@ -38,51 +38,55 @@ from .const import (
 )
 
 TAG_STRING_FORMAT = "%3d\n%s\n"
-POINT_CODES = {
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    110,
-    111,
-    112,
-    210,
-    211,
-    212,
-    213,
-    1010,
-    1011,
-    1012,
-    1013,
-}
+POINT_CODES = frozenset(
+    {
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        110,
+        111,
+        112,
+        210,
+        211,
+        212,
+        213,
+        1010,
+        1011,
+        1012,
+        1013,
+    }
+)
 
 MAX_GROUP_CODE = 1071
-GROUP_MARKERS = {
-    GENERAL_MARKER,
-    SUBCLASS_MARKER,
-    EMBEDDED_OBJ_MARKER,
-    APP_DATA_MARKER,
-    EXT_DATA_MARKER,
-}
-HANDLE_CODES = {5, 105}
-POINTER_CODES = set(chain(range(320, 370), range(390, 400), (480, 481, 1005)))
+GROUP_MARKERS = frozenset(
+    {
+        GENERAL_MARKER,
+        SUBCLASS_MARKER,
+        EMBEDDED_OBJ_MARKER,
+        APP_DATA_MARKER,
+        EXT_DATA_MARKER,
+    }
+)
+HANDLE_CODES = frozenset({5, 105})
+POINTER_CODES = frozenset(chain(range(320, 370), range(390, 400), (480, 481, 1005)))
 
 # pointer group codes 320-329 are not translated during INSERT and XREF operations
-TRANSLATABLE_POINTER_CODES = set(
+TRANSLATABLE_POINTER_CODES = frozenset(
     chain(range(330, 370), range(390, 400), (480, 481, 1005))
 )
-HEX_HANDLE_CODES = set(chain(HANDLE_CODES, POINTER_CODES))
-BINARY_DATA = {310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 1004}
+HEX_HANDLE_CODES = frozenset(chain(HANDLE_CODES, POINTER_CODES))
+BINARY_DATA = frozenset({310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 1004})
 EMBEDDED_OBJ_STR = "Embedded Object"
 
-BYTES = set(range(290, 300))  # bool
+BYTES = frozenset(range(290, 300))  # bool
 
-INT16 = set(
+INT16 = frozenset(
     chain(
         range(60, 80),
         range(170, 180),
@@ -93,7 +97,7 @@ INT16 = set(
     )
 )
 
-INT32 = set(
+INT32 = frozenset(
     chain(
         range(90, 100),
         range(420, 430),
@@ -103,9 +107,9 @@ INT32 = set(
     )
 )
 
-INT64 = set(range(160, 170))
+INT64 = frozenset(range(160, 170))
 
-DOUBLE = set(
+DOUBLE = frozenset(
     chain(
         range(10, 60),
         range(110, 150),
@@ -115,23 +119,25 @@ DOUBLE = set(
     )
 )
 
-VALID_XDATA_GROUP_CODES = {
-    1000,
-    1001,
-    1002,
-    1003,
-    1004,
-    1005,
-    1010,
-    1011,
-    1012,
-    1013,
-    1040,
-    1041,
-    1042,
-    1070,
-    1071,
-}
+VALID_XDATA_GROUP_CODES = frozenset(
+    {
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1010,
+        1011,
+        1012,
+        1013,
+        1040,
+        1041,
+        1042,
+        1070,
+        1071,
+    }
+)
 
 
 def _build_type_table(types):
@@ -146,6 +152,7 @@ def finite_float(s: Any) -> float:
     """Returns `s` as a finite ``float`` value.
 
     Raises:
+        TypeError: `s` cannot be converted to a float
         ValueError: `s` is not a finite number
     """
     try:
@@ -326,6 +333,7 @@ class DXFVertex(DXFTag):
         value: iterable of two or three finite coordinates
 
     Raises:
+        TypeError: `value` is not iterable or is a string or bytes-like value
         ValueError: `code` is not a point group code, `value` does not contain
             two or three coordinates, or a coordinate is not finite
     """
@@ -335,6 +343,8 @@ class DXFVertex(DXFTag):
     def __init__(self, code: int, value: Iterable[Any]):
         if code not in POINT_CODES:
             raise ValueError(f"Invalid point group code: {code!r}")
+        if isinstance(value, (str, bytes, bytearray, memoryview)):
+            raise TypeError("DXF vertex requires an iterable of coordinates")
         values = array("d", (finite_float(v) for v in value))
         if len(values) not in (2, 3):
             raise ValueError("DXF vertex requires two or three coordinates")
@@ -376,15 +386,19 @@ class DXFVertex(DXFTag):
         )
 
 
-def _binary_tag_from_value(code: int, value: Any) -> DXFBinaryTag:
+def _binary_bytes_from_value(value: Any) -> bytes:
     if isinstance(value, str):
-        return DXFBinaryTag.from_string(code, value)
+        return unhexlify(value)
     if isinstance(value, (bytes, bytearray, memoryview)):
-        return DXFBinaryTag(code, bytes(value))
+        return bytes(value)
     raise TypeError(
         "binary data requires bytes-like data or a hex string, "
         f"got {type(value).__name__}"
     )
+
+
+def _binary_tag_from_value(code: int, value: Any) -> DXFBinaryTag:
+    return DXFBinaryTag(code, _binary_bytes_from_value(value))
 
 
 class DXFBinaryTag(DXFTag):
@@ -396,11 +410,14 @@ class DXFBinaryTag(DXFTag):
 
     Raises:
         TypeError: `value` is not ``bytes``
+        ValueError: `code` is not a binary data group code
     """
 
     __slots__ = ()
 
     def __init__(self, code: int, value: bytes):
+        if code not in BINARY_DATA:
+            raise ValueError(f"Invalid binary data group code: {code!r}")
         if not isinstance(value, bytes):
             raise TypeError("DXFBinaryTag requires bytes data")
         super().__init__(code, value)
@@ -424,7 +441,9 @@ class DXFBinaryTag(DXFTag):
         """Returns a binary tag from a hexadecimal string or bytes value.
 
         Raises:
-            ValueError: `value` is not valid hexadecimal data
+            TypeError: `value` is not a string or bytes-like value
+            ValueError: `code` is not a binary data group code or `value` is not
+                valid hexadecimal data
         """
         return cls(code, unhexlify(value))
 
@@ -432,13 +451,14 @@ class DXFBinaryTag(DXFTag):
 def dxftag(code: int, value: Any) -> DXFTag:
     """Returns a DXF tag for `code` and `value`.
 
-    The factory validates the group code and converts the value to the tag type
-    for the group code:
+    The factory requires an int group code in the range 0 to ``MAX_GROUP_CODE``
+    and converts the value to the tag type for the group code:
 
     - Point group codes return :class:`DXFVertex` with finite coordinates.
     - Binary data group codes return :class:`DXFBinaryTag`. String values are
       decoded as hexadecimal data and bytes-like values are copied to ``bytes``.
-    - Other group codes return :class:`DXFTag` with a scalar value.
+    - Other group codes return :class:`DXFTag` with a scalar value. Scalar
+      ``None`` values are preserved.
 
     Args:
         code: group code as int
@@ -448,12 +468,16 @@ def dxftag(code: int, value: Any) -> DXFTag:
         :class:`DXFTag` or a subclass
 
     Raises:
-        TypeError: `code` is not an int or a binary value has an unsupported type
-        ValueError: a point coordinate or scalar value is invalid
+        TypeError: `code` is not an int or is a bool, or a binary value has an
+            unsupported type
+        ValueError: `code` is out of range or a point coordinate or scalar value
+            is invalid
 
     """
-    if not isinstance(code, int):
+    if not isinstance(code, int) or isinstance(code, bool):
         raise TypeError(f"group code requires int, got {type(code).__name__}")
+    if not 0 <= code <= MAX_GROUP_CODE:
+        raise ValueError(f"group code out of range: {code}")
     if code in BINARY_DATA:
         return _binary_tag_from_value(code, value)
     if code in POINT_CODES:
@@ -520,7 +544,8 @@ def cast_tag_value(code: int, value: Any) -> Any:
 
     Point group codes accept scalar coordinate values for component tags.
     Other point values, such as sequences or :class:`Vec3` objects, return a
-    finite :class:`Vec3`. ``None`` is returned unchanged.
+    finite :class:`Vec3`. Binary data group codes return ``bytes``. ``None`` is
+    returned unchanged.
 
     Use :func:`dxftag` to create point and binary data tags.
 
@@ -532,12 +557,15 @@ def cast_tag_value(code: int, value: Any) -> Any:
         Cast tag value
 
     Raises:
+        TypeError: a binary value has an unsupported type
         ValueError: the value is not finite or not a valid number
 
     (internal API)
     """
     if value is None:
         return None
+    if code in BINARY_DATA:
+        return _binary_bytes_from_value(value)
     if code in POINT_CODES and not isinstance(value, (int, float, str)):
         return _cast_point_value(value)
     return TYPE_TABLE.get(code, str)(value)
@@ -561,9 +589,13 @@ def strtag(tag: Union[DXFTag, tuple[int, Any]]) -> str:
 def get_xcode_for(code: int) -> int:
     """Returns the XDATA group code for the DXF group `code`.
 
+    Valid XDATA group codes are returned unchanged.
+
     Raises:
         ValueError: `code` is an INT64 group code without XDATA equivalent
     """
+    if code in VALID_XDATA_GROUP_CODES:
+        return code
     if code in HEX_HANDLE_CODES:
         return 1005
     if code in BINARY_DATA:
@@ -585,7 +617,8 @@ def cast_value(code: int, value: Any) -> Any:
     """Casts a DXF attribute value to the type for group `code`.
 
     ``None`` is returned unchanged. Point group codes return a finite
-    :class:`Vec3`. Other group codes use :func:`cast_tag_value`.
+    :class:`Vec3`. Binary data group codes return ``bytes``. Other group codes
+    use :func:`cast_tag_value`.
 
     Args:
         code: group code as int
@@ -595,6 +628,7 @@ def cast_value(code: int, value: Any) -> Any:
         Cast attribute value
 
     Raises:
+        TypeError: a binary value has an unsupported type
         ValueError: a point value is not finite or a scalar value is invalid
 
     (internal API)

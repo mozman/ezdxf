@@ -95,6 +95,11 @@ def test_xcode_for_32bit_integer_group_codes():
     assert dxftag(get_xcode_for(90), 32768) == (1071, 32768)
 
 
+@pytest.mark.parametrize("code", [1001, 1002, 1003, 1011, 1012, 1013, 1041, 1042])
+def test_xcode_for_preserves_existing_xdata_group_codes(code):
+    assert get_xcode_for(code) == code
+
+
 @pytest.mark.parametrize("code", [160, 161, 169])
 def test_xcode_for_rejects_int64_group_codes(code):
     with pytest.raises(ValueError):
@@ -117,6 +122,17 @@ def test_finite_float_accepts_finite_values():
     assert finite_float(2) == 2.0
 
 
+@pytest.mark.parametrize("value", [None, object()])
+def test_finite_float_rejects_non_convertible_values(value):
+    with pytest.raises(TypeError):
+        finite_float(value)
+
+
+def test_finite_float_rejects_non_numeric_strings():
+    with pytest.raises(ValueError):
+        finite_float("invalid")
+
+
 def test_cast_tag_value_supports_scalar_point_sequence_and_none():
     assert cast_tag_value(40, "1.5") == 1.5
     assert cast_tag_value(10, "2.5") == 2.5
@@ -127,12 +143,35 @@ def test_cast_tag_value_supports_scalar_point_sequence_and_none():
         cast_tag_value(40, 10**400)
 
 
+def test_cast_helpers_normalize_binary_values():
+    assert cast_tag_value(310, "FEFE") == b"\xfe\xfe"
+    assert cast_tag_value(310, b"\xff") == b"\xff"
+    assert cast_tag_value(310, bytearray(b"\x01")) == b"\x01"
+    assert cast_tag_value(310, memoryview(b"\x02")) == b"\x02"
+    assert cast_value(310, "FEFE") == b"\xfe\xfe"
+    assert cast_value(310, b"\xff") == b"\xff"
+    with pytest.raises(TypeError):
+        cast_tag_value(310, 12)
+    with pytest.raises(TypeError):
+        cast_value(310, 12)
+
+
 def test_cast_value_supports_point_none_and_scalar_values():
     assert cast_value(10, None) is None
     assert cast_value(10, (1, 2, 3)) == Vec3(1, 2, 3)
     assert cast_value(40, "1.5") == 1.5
     with pytest.raises(ValueError):
         cast_value(10, (0.0, float("nan"), 0.0))
+
+
+def test_dxftag_validates_group_code_type_and_range():
+    assert dxftag(0, None) == (0, None)
+    with pytest.raises(TypeError):
+        dxftag(True, "SECTION")
+    with pytest.raises(ValueError):
+        dxftag(-1, "invalid")
+    with pytest.raises(ValueError):
+        dxftag(types.MAX_GROUP_CODE + 1, "invalid")
 
 
 def test_is_valid_handle():

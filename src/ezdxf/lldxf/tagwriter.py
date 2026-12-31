@@ -6,8 +6,20 @@ from typing_extensions import override
 import abc
 import json
 
-from .types import TAG_STRING_FORMAT, cast_tag_value, DXFVertex, DXFBinaryTag
-from .types import BYTES, INT16, INT32, INT64, DOUBLE, BINARY_DATA
+from .types import (
+    TAG_STRING_FORMAT,
+    cast_tag_value,
+    dxftag,
+    DXFVertex,
+    DXFBinaryTag,
+    BYTES,
+    INT16,
+    INT32,
+    INT64,
+    DOUBLE,
+    BINARY_DATA,
+    POINT_CODES,
+)
 from .tags import DXFTag, Tags
 from .const import LATEST_DXF_VERSION
 from ezdxf.tools import take2, crypt
@@ -231,7 +243,11 @@ class TagCollector(AbstractTagWriter):
             self.tags.append(tag)
 
     def write_tag2(self, code: int, value: Any) -> None:
-        self.tags.append(DXFTag(code, cast_tag_value(int(code), value)))
+        code = int(code)
+        if code in POINT_CODES and isinstance(value, (int, float, str)):
+            self.tags.append(DXFTag(code, cast_tag_value(code, value)))
+        else:
+            self.tags.append(dxftag(code, value))
 
     def write_str(self, s: str) -> None:
         self.write_tags(Tags.from_text(s))
