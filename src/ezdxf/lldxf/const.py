@@ -192,12 +192,15 @@ TABLE_NAMES_ACAD_ORDER = [
 
 DEFAULT_TEXT_STYLE = "Standard"
 DEFAULT_TEXT_FONT = "txt"
-APP_DATA_MARKER = 102
-SUBCLASS_MARKER = 100
-XDATA_MARKER = 1001
-COMMENT_MARKER = 999
-STRUCTURE_MARKER = 0
+GENERAL_MARKER = 0
+STRUCTURE_MARKER = GENERAL_MARKER
 HEADER_VAR_MARKER = 9
+SUBCLASS_MARKER = 100
+EMBEDDED_OBJ_MARKER = 101
+APP_DATA_MARKER = 102
+COMMENT_MARKER = 999
+XDATA_MARKER = 1001
+EXT_DATA_MARKER = XDATA_MARKER
 ACAD_REACTORS = "{ACAD_REACTORS"
 ACAD_XDICTIONARY = "{ACAD_XDICTIONARY"
 XDICT_HANDLE_CODE = 360
@@ -472,7 +475,7 @@ class BoundaryPathState:
     outermost: bool = False
 
     @staticmethod
-    def from_flags(flag: int) -> "BoundaryPathState":
+    def from_flags(flag: int) -> BoundaryPathState:
         return BoundaryPathState(
             external=bool(flag & BOUNDARY_PATH_EXTERNAL),
             derived=bool(flag & BOUNDARY_PATH_DERIVED),

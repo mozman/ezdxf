@@ -55,6 +55,10 @@ class TestRenderTag:
         assert render_tag(tag, 1) == "<bin>"
         assert render_tag(tag, 2) == "FEFE"
 
+    def test_render_binary_data_type_from_raw_bytes(self):
+        tag = dxftag(310, b"\xfe\xfe")
+        assert render_tag(tag, 2) == "FEFE"
+
     def test_raise_index_error_for_invalid_column_index(self):
         tag = dxftag(1, "text")
         pytest.raises(IndexError, render_tag, tag, 3)

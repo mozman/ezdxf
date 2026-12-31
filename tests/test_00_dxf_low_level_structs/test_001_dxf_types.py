@@ -2,7 +2,20 @@
 # License: MIT License
 import pytest
 
-from ezdxf.lldxf.types import DXFTag, get_xcode_for, is_valid_handle
+from ezdxf.lldxf import const
+from ezdxf.lldxf import types
+from ezdxf.lldxf.types import (
+    DXFTag,
+    cast_tag_value,
+    cast_value,
+    dxftag,
+    finite_float,
+    get_xcode_for,
+    is_app_data_marker,
+    is_valid_handle,
+    uniform_appid,
+)
+from ezdxf.math import Vec3
 
 
 def test_init():
@@ -67,15 +80,111 @@ def test_xcode_for():
     assert get_xcode_for(40) == 1040
     assert get_xcode_for(5) == 1005
     assert get_xcode_for(344) == 1005
+    assert get_xcode_for(10) == 1010
+    assert get_xcode_for(1010) == 1010
+    assert get_xcode_for(310) == 1004
+    assert get_xcode_for(1004) == 1004
+
+
+def test_xcode_for_32bit_integer_group_codes():
+    assert get_xcode_for(90) == 1071
+    assert get_xcode_for(420) == 1071
+    assert get_xcode_for(1070) == 1070
+    assert get_xcode_for(1071) == 1071
+    assert dxftag(1070, 32767) == (1070, 32767)
+    assert dxftag(get_xcode_for(90), 32768) == (1071, 32768)
+
+
+@pytest.mark.parametrize("code", [160, 161, 169])
+def test_xcode_for_rejects_int64_group_codes(code):
+    with pytest.raises(ValueError):
+        get_xcode_for(code)
+
+
+def test_finite_float_rejects_overflow():
+    with pytest.raises(ValueError):
+        finite_float(10**400)
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_finite_float_rejects_non_finite_values(value):
+    with pytest.raises(ValueError):
+        finite_float(value)
+
+
+def test_finite_float_accepts_finite_values():
+    assert finite_float("1.5") == 1.5
+    assert finite_float(2) == 2.0
+
+
+def test_cast_tag_value_supports_scalar_point_sequence_and_none():
+    assert cast_tag_value(40, "1.5") == 1.5
+    assert cast_tag_value(10, "2.5") == 2.5
+    assert cast_tag_value(10, Vec3(1, 2, 3)) == Vec3(1, 2, 3)
+    assert cast_tag_value(10, (1, 2, 3)) == Vec3(1, 2, 3)
+    assert cast_tag_value(40, None) is None
+    with pytest.raises(ValueError):
+        cast_tag_value(40, 10**400)
+
+
+def test_cast_value_supports_point_none_and_scalar_values():
+    assert cast_value(10, None) is None
+    assert cast_value(10, (1, 2, 3)) == Vec3(1, 2, 3)
+    assert cast_value(40, "1.5") == 1.5
+    with pytest.raises(ValueError):
+        cast_value(10, (0.0, float("nan"), 0.0))
 
 
 def test_is_valid_handle():
     assert (
         is_valid_handle("0") is True
-    ), "0 is a valid handle, but not allowed aa key in the entity database"
+    ), "0 is a valid handle, but not allowed as key in the entity database"
     assert is_valid_handle("ABBA") is True
     assert is_valid_handle("FEFE") is True
+    assert is_valid_handle("abcdef") is True
     assert is_valid_handle(None) is False, "None is not a valid handle"
+    assert is_valid_handle("") is False
     assert is_valid_handle("X") is False, "Not a valid hex value"
     assert is_valid_handle(1) is False, "Integer is not a valid handle"
     assert is_valid_handle(1.0) is False, "Float is not a valid handle"
+
+
+@pytest.mark.parametrize(
+    "handle",
+    [" 1", "1 ", "+1", "-1", "1_0", "0x10", "\u0661", "\u00b2"],
+)
+def test_is_valid_handle_rejects_legacy_integer_syntax(handle):
+    assert is_valid_handle(handle) is False
+
+
+def test_uniform_appid_normalizes_opening_brace():
+    assert uniform_appid("APP") == "{APP"
+    assert uniform_appid("{APP") == "{APP"
+
+
+@pytest.mark.parametrize("appid", ["", "{", "{APP}", "APP}"])
+def test_uniform_appid_rejects_invalid_appid(appid):
+    with pytest.raises(ValueError):
+        uniform_appid(appid)
+
+
+@pytest.mark.parametrize("appid", [None, 1])
+def test_uniform_appid_requires_string(appid):
+    with pytest.raises(TypeError):
+        uniform_appid(appid)
+
+
+def test_is_app_data_marker_requires_string_value():
+    assert is_app_data_marker(DXFTag(102, "{APP")) is True
+    assert is_app_data_marker(DXFTag(102, 1)) is False
+    assert is_app_data_marker(DXFTag(102, None)) is False
+
+
+def test_marker_constants_are_shared_with_const_module():
+    assert types.GENERAL_MARKER == const.GENERAL_MARKER
+    assert types.SUBCLASS_MARKER == const.SUBCLASS_MARKER
+    assert types.EMBEDDED_OBJ_MARKER == const.EMBEDDED_OBJ_MARKER
+    assert types.APP_DATA_MARKER == const.APP_DATA_MARKER
+    assert types.XDATA_MARKER == const.XDATA_MARKER
+    assert types.EXT_DATA_MARKER == const.EXT_DATA_MARKER
+    assert types.XDATA_MARKER == types.EXT_DATA_MARKER

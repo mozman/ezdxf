@@ -193,6 +193,17 @@ def test_missing_block_geometry_name():
     assert dim.get_geometry_block() is None
 
 
+def test_dimarcsym_override_uses_32bit_xdata_group_code():
+    doc = ezdxf.new("R2000")
+    dimline = doc.modelspace().add_linear_dim(base=(0, 3), p1=(0, 0), p2=(10, 0))
+    dimline.update({"dimarcsym": 2})
+    dimline.commit()
+    data = dimline.dimension.get_xdata_list("ACAD", "DSTYLE")
+    assert (1070, 90) in data
+    assert (1071, 2) in data
+    assert dimline.get_dstyle_dict()["dimarcsym"] == 2
+
+
 def test_zero_dimrnd_disables_increment_rounding():
     assert format_text(13.2, dimrnd=0.0, dimzin=8) == "13.2"
     assert format_text(-13.2, dimrnd=0.0) == "-13.20"

@@ -9,7 +9,14 @@ from ezdxf.lldxf.tagger import (
     tag_compiler,
     DXFStructureError,
 )
-from ezdxf.lldxf.types import strtag, DXFTag, DXFVertex
+from ezdxf.lldxf.types import (
+    DXFBinaryTag,
+    DXFTag,
+    DXFVertex,
+    dxftag,
+    strtag,
+    tuples_to_tags,
+)
 from ezdxf.math import Vec3
 
 
@@ -30,6 +37,63 @@ def test_strtag2_vector():
     assert " 10\n1.0\n 20\n2.0\n 30\n3.0\n" == DXFVertex(10, Vec3((1, 2, 3))).dxfstr()
     assert " 10\n1.0\n 20\n2.0\n 30\n0.0\n" == DXFVertex(10, Vec3(1, 2)).dxfstr()
     assert " 10\n1.0\n 20\n2.0\n 30\n0.0\n" == DXFVertex(10, Vec3((1, 2))).dxfstr()
+
+
+def test_strtag_tag():
+    assert "  1\n1\n" == strtag(DXFTag(1, 1))
+    assert "  0\nSECTION\n" == strtag(DXFTag(0, "SECTION"))
+
+
+def test_strtag_vertex():
+    assert " 10\n1.0\n 20\n2.0\n 30\n3.0\n" == strtag(DXFVertex(10, (1, 2, 3)))
+    assert "1011\n1.0\n1021\n2.0\n" == strtag(DXFVertex(1011, (1, 2)))
+
+
+def test_strtag_binary_tag():
+    assert "310\nFFFF\n" == strtag(DXFBinaryTag(310, b"\xff\xff"))
+    assert "310\nFEFE\n" == strtag(dxftag(310, "FEFE"))
+
+
+def test_strtag_large_vertex_round_trip():
+    coordinates = (123456789012345.67, -987654321098765.4, 1.2345678901234567e15)
+    vertex = DXFVertex(10, coordinates)
+    text = strtag(vertex)
+    assert text == vertex.dxfstr()
+    tags = list(internal_tag_compiler(text))
+    assert len(tags) == 1
+    assert tags[0] == vertex
+    assert tags[0].value == coordinates
+
+
+def test_dxftag_rejects_non_integer_group_code():
+    with pytest.raises(TypeError):
+        dxftag("310", "FF")
+
+
+@pytest.mark.parametrize(
+    "tag_def",
+    [
+        (40, "1.5"),
+        (10, (1, 2, 3)),
+        (1000, 123),
+        (310, "FEFE"),
+        (310, b"\xff\xff"),
+    ],
+)
+def test_tuples_to_tags_matches_dxftag(tag_def):
+    code, value = tag_def
+    assert list(tuples_to_tags([tag_def])) == [dxftag(code, value)]
+
+
+def test_tuples_to_tags_preserves_existing_tags():
+    vertex = DXFVertex(10, (1, 2))
+    binary = DXFBinaryTag(310, b"\xff")
+    tag = DXFTag(70, 1)
+    result = list(tuples_to_tags([vertex, binary, tag, (40, "2.5")]))
+    assert result[0] is vertex
+    assert result[1] is binary
+    assert result[2] is tag
+    assert result[3] == (40, 2.5)
 
 
 def test_int_not_skip_comments():

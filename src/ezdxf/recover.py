@@ -167,7 +167,7 @@ class Recover:
         self.tag_loader = loader or bytes_loader
 
         # The main goal of all efforts, a Drawing compatible dict of sections:
-        self.section_dict: "SectionDict" = dict()
+        self.section_dict: SectionDict = dict()
 
         # Store error messages from low level processes
         self.errors: list[tuple[int, str]] = []
@@ -328,7 +328,7 @@ class Recover:
             sections.append(orphans)
             orphans = []
 
-        section_dict: "SectionDict" = dict()
+        section_dict: SectionDict = dict()
         for section in sections:
             code, name = section[1]
             if code == 2:
@@ -526,6 +526,7 @@ def safe_tag_loader(
     tags = repair.tag_reorder_layer(tags)
     tags = repair.filter_invalid_point_codes(tags)  # type: ignore
     tags = repair.filter_invalid_handles(tags)
+    tags = repair.normalize_legacy_handles(tags)
     tags = _join_mtext_chunks(tags)
     return byte_tag_compiler(tags, encoding, messages=messages, errors=errors)
 

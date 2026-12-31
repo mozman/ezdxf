@@ -2,6 +2,7 @@
 # License: MIT License
 import pytest
 from io import BytesIO
+from ezdxf import recover
 from ezdxf.recover import (
     bytes_loader,
     detect_encoding,
@@ -11,7 +12,8 @@ from ezdxf.recover import (
     _search_float,
     byte_tag_compiler,
 )
-from ezdxf.lldxf import const
+from ezdxf.lldxf import const, repair
+from ezdxf.lldxf.types import DXFTag, is_valid_handle
 from ezdxf.audit import AuditError
 
 HEADER = """  0
@@ -229,6 +231,73 @@ test
 def test_out_of_sync_tags():
     result = list(synced_bytes_loader(BytesIO(OUT_OF_SYNC_TAGS.encode())))
     assert len(result) == 10
+
+
+def _legacy_handle_dxf() -> bytes:
+    handles = [" 1", "+2", "-3", "1_0", "0x20", "4 "]
+    lines = [
+        "0",
+        "SECTION",
+        "2",
+        "HEADER",
+        "9",
+        "$ACADVER",
+        "1",
+        "AC1009",
+        "9",
+        "$HANDSEED",
+        "5",
+        "FF",
+        "0",
+        "ENDSEC",
+        "0",
+        "SECTION",
+        "2",
+        "ENTITIES",
+    ]
+    for index, handle in enumerate(handles):
+        x = float(index)
+        lines.extend(
+            [
+                "0",
+                "LINE",
+                "5",
+                handle,
+                "8",
+                "0",
+                "10",
+                str(x),
+                "20",
+                "0",
+                "30",
+                "0",
+                "11",
+                str(x + 1.0),
+                "21",
+                "0",
+                "31",
+                "0",
+            ]
+        )
+    lines.extend(["0", "ENDSEC", "0", "EOF"])
+    return "\n".join(lines).encode("ascii")
+
+
+def test_recover_normalizes_legacy_handle_junk():
+    doc, auditor = recover.read(BytesIO(_legacy_handle_dxf()))
+    entities = list(doc.modelspace())
+    assert len(entities) == 6
+    handles = [entity.dxf.handle for entity in entities]
+    assert all(is_valid_handle(handle) for handle in handles)
+    assert {"1", "2", "10", "20", "4"} <= set(handles)
+    assert auditor.has_errors is False
+
+
+def test_filter_invalid_handles_stays_lenient():
+    tags = [DXFTag(0, "LINE"), DXFTag(5, "-1")]
+    assert list(repair.filter_invalid_handles(tags)) == tags
+    normalized = list(repair.normalize_legacy_handles(tags))
+    assert normalized == [DXFTag(0, "LINE")]
 
 
 class TestDetectDXFVersion:

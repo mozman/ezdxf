@@ -178,6 +178,25 @@ def filter_invalid_xdata_group_codes(
     return (tag for tag in tags if tag.code in VALID_XDATA_GROUP_CODES)
 
 
+def _normalize_legacy_handle(value: Any) -> Any:
+    """Returns a strict ASCII hex handle for legacy input or ``None``."""
+    try:
+        number = int(value, 16)
+    except (TypeError, ValueError):
+        return None
+    if number <= 0:
+        return None
+    if isinstance(value, bytes):
+        if all(byte in b"0123456789abcdefABCDEF" for byte in value):
+            return value
+        return f"{number:X}".encode("ascii")
+    if isinstance(value, str):
+        if value and all(char in "0123456789abcdefABCDEF" for char in value):
+            return value
+        return f"{number:X}"
+    return None
+
+
 def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
     line = -1
     handle_code = 5
@@ -199,6 +218,37 @@ def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
                     f'DXF entity "{_s(structure_tag)}" near line {line}'
                 )
                 continue
+        yield tag
+
+
+def normalize_legacy_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
+    """Normalize legacy handle syntax for the recover tag stream."""
+    line = -1
+    handle_code = 5
+    structure_tag = ""
+    for tag in tags:
+        line += 2
+        if tag.code == 0:
+            structure_tag = tag.value
+            if _s(tag.value) == "DIMSTYLE":
+                handle_code = 105
+            else:
+                handle_code = 5
+        elif tag.code == handle_code:
+            normalized = _normalize_legacy_handle(tag.value)
+            if normalized is None:
+                logger.warning(
+                    f'skipped invalid handle "{_s(tag.value)}" in '
+                    f'DXF entity "{_s(structure_tag)}" near line {line}'
+                )
+                continue
+            if normalized != tag.value:
+                logger.warning(
+                    f'normalized legacy handle "{_s(tag.value)}" to '
+                    f'"{_s(normalized)}" in DXF entity '
+                    f'"{_s(structure_tag)}" near line {line}'
+                )
+                tag = DXFTag(handle_code, normalized)
         yield tag
 
 
