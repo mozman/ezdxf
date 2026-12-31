@@ -30,15 +30,15 @@ Required DXF version     R2004 / AC1018
 
     .. attribute:: dxf.defpoint2
 
-        start point of first extension line in :ref:`OCS`
+        start point of first extension line in :ref:`WCS`
 
     .. attribute:: dxf.defpoint3
 
-        start point of second extension line in :ref:`OCS`
+        start point of second extension line in :ref:`WCS`
 
     .. attribute:: dxf.defpoint4
 
-        center point of arc in :ref:`OCS`
+        center point of arc in :ref:`WCS`
 
     .. attribute:: dxf.start_angle
 
