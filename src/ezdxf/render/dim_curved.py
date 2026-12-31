@@ -87,7 +87,11 @@ def format_angular_text(
             return f"{sign}{d:.0f}°{m:.0f}'{seconds}\""
         d, m, _ = decdeg2dms(value)
         if dimdec > 0:
+            if d == 0.0 and m == 0.0:
+                sign = ""
             return f"{sign}{d:.0f}°{m:.0f}'"
+        if d == 0.0:
+            sign = ""
         return f"{sign}{d:.0f}°"
 
     # angular_unit:
