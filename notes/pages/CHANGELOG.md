@@ -16,6 +16,7 @@
 		- The `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
 	- CHANGE: `UCS.copy()` preserves transformations applied by `UCS.transform()`
 	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
+	- CHANGE: malformed ProE files must be loaded using the `ezdxf.recover` module
 	- REMOVE: The following modules are being removed from the library; they are not used by the library or have no connection to DXF. If you still need them, you can restore them from the Git history:
 		- `ezdxf.math.clustering`
 		- `ezdxf.math.cspline`
