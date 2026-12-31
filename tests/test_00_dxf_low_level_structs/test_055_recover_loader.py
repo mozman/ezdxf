@@ -233,12 +233,17 @@ def test_out_of_sync_tags():
     assert len(result) == 10
 
 
-def _legacy_handle_dxf(handseed: str = "FF", handles=None) -> bytes:
+def _legacy_handle_dxf(
+    handseed: str = "FF",
+    handles=None,
+    section_tag: str = "SECTION",
+    endsection_tag: str = "ENDSEC",
+) -> bytes:
     if handles is None:
         handles = [" 1", "+2", "-3", "1_0", "0x20", "4 "]
     lines = [
         "0",
-        "SECTION",
+        section_tag,
         "2",
         "HEADER",
         "9",
@@ -250,9 +255,9 @@ def _legacy_handle_dxf(handseed: str = "FF", handles=None) -> bytes:
         "5",
         handseed,
         "0",
-        "ENDSEC",
+        endsection_tag,
         "0",
-        "SECTION",
+        section_tag,
         "2",
         "ENTITIES",
     ]
@@ -280,7 +285,7 @@ def _legacy_handle_dxf(handseed: str = "FF", handles=None) -> bytes:
                 "0",
             ]
         )
-    lines.extend(["0", "ENDSEC", "0", "EOF"])
+    lines.extend(["0", endsection_tag, "0", "EOF"])
     return "\n".join(lines).encode("ascii")
 
 
@@ -301,6 +306,26 @@ def test_recover_keeps_header_handseed_value(handseed):
     entities = list(doc.modelspace())
     assert len(entities) == 2
     assert [entity.dxf.handle for entity in entities] == ["A1", "A2"]
+    assert auditor.has_errors is False
+
+
+@pytest.mark.parametrize(
+    "section_tag, endsection_tag",
+    [(" section", " endsec"), ("SECTION ", "ENDSEC "), ("section", "endsec")],
+)
+def test_recover_accepts_padded_case_variant_structure_tags(
+    section_tag, endsection_tag
+):
+    data = _legacy_handle_dxf(
+        handseed="0",
+        handles=[" B1", "+A2"],
+        section_tag=section_tag,
+        endsection_tag=endsection_tag,
+    )
+    doc, auditor = recover.read(BytesIO(data))
+    entities = list(doc.modelspace())
+    assert len(entities) == 2
+    assert [entity.dxf.handle for entity in entities] == ["B1", "A2"]
     assert auditor.has_errors is False
 
 

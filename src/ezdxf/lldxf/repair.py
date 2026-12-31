@@ -178,6 +178,11 @@ def filter_invalid_xdata_group_codes(
     return (tag for tag in tags if tag.code in VALID_XDATA_GROUP_CODES)
 
 
+def _structure_name(tag: DXFTag) -> str:
+    """Returns the normalized structure name of `tag`."""
+    return _s(tag.value).strip().upper()
+
+
 def _normalize_legacy_handle(value: Any) -> Any:
     """Returns a strict ASCII hex handle for legacy input or ``None``."""
     try:
@@ -207,7 +212,7 @@ def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
         line += 2
         if tag.code == 0:
             structure_tag = tag.value
-            name = _s(tag.value)
+            name = _structure_name(tag)
             expect_section_name = name == "SECTION"
             if name in ("ENDSEC", "EOF"):
                 in_header = False
@@ -218,7 +223,7 @@ def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
         elif expect_section_name:
             expect_section_name = False
             if tag.code == 2:
-                in_header = _s(tag.value).strip().upper() == "HEADER"
+                in_header = _structure_name(tag) == "HEADER"
         elif tag.code == handle_code and not in_header:
             try:
                 int(tag.value, 16)
@@ -242,7 +247,7 @@ def normalize_legacy_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
         line += 2
         if tag.code == 0:
             structure_tag = tag.value
-            name = _s(tag.value)
+            name = _structure_name(tag)
             expect_section_name = name == "SECTION"
             if name in ("ENDSEC", "EOF"):
                 in_header = False
@@ -253,7 +258,7 @@ def normalize_legacy_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
         elif expect_section_name:
             expect_section_name = False
             if tag.code == 2:
-                in_header = _s(tag.value).strip().upper() == "HEADER"
+                in_header = _structure_name(tag) == "HEADER"
         elif tag.code == handle_code and not in_header:
             normalized = _normalize_legacy_handle(tag.value)
             if normalized is None:
