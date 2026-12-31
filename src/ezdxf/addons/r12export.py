@@ -163,7 +163,7 @@ def lwpolyline_to_polyline(lwpolyline: LWPolyline) -> Polyline:
 
 def mesh_to_polyface_mesh(mesh: Mesh) -> Polyface:
     builder = MeshBuilder.from_mesh(mesh)
-    return builder.render_polyface(
+    polyface = builder.render_polyface(
         VirtualLayout(),
         dxfattribs={
             "layer": mesh.dxf.layer,
@@ -171,6 +171,8 @@ def mesh_to_polyface_mesh(mesh: Mesh) -> Polyface:
             "color": mesh.dxf.color,
         },
     )
+    polyface.new_seqend()
+    return polyface
 
 
 def export_lwpolyline(exporter: R12Exporter, entity: DXFEntity):
