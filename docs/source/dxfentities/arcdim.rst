@@ -55,3 +55,5 @@ Required DXF version     R2004 / AC1018
     .. attribute:: dimtype
 
         Returns always ``8``.
+
+    .. automethod:: get_measurement
