@@ -659,11 +659,7 @@ class Vec3:
         b = Vec3(base)
         t = Vec3(target)
         orthogonal = self.cross(b)
-        if (
-            orthogonal._x == 0.0
-            and orthogonal._y == 0.0
-            and orthogonal._z == 0.0
-        ):
+        if orthogonal._x == 0.0 and orthogonal._y == 0.0 and orthogonal._z == 0.0:
             raise ZeroDivisionError("float division")
         y_axis = orthogonal.normalize()
         x_axis = orthogonal.cross(self).normalize()

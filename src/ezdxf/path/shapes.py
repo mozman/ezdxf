@@ -468,9 +468,7 @@ def helix(
     if remainder > 1e-6:
         b = param_b(remainder * math.pi / partial_segments)
         z = Vec3(0, 0, path.end.z)
-        for v1, v2, v3 in bezier_ctrl_points(
-            b, math.tau * remainder, partial_segments
-        ):
+        for v1, v2, v3 in bezier_ctrl_points(b, math.tau * remainder, partial_segments):
             path.curve4_to(z + v3, z + v1, z + v2)
 
     return path
