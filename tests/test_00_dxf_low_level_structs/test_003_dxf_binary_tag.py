@@ -90,6 +90,11 @@ def test_from_string_rejects_non_binary_group_code():
         DXFBinaryTag.from_string(10, "FF")
 
 
+def test_from_string_validates_group_code_before_hex_data():
+    with pytest.raises(ValueError, match="group code"):
+        DXFBinaryTag.from_string(10, "FG")
+
+
 def test_tuples_to_tags_normalizes_binary_values():
     tags = list(
         tuples_to_tags(

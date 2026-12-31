@@ -1,4 +1,4 @@
-# Copyright (c) 2011-2022, Manfred Moitzi
+# Copyright (c) 2011-2026, Manfred Moitzi
 # License: MIT License
 """
 Tags
@@ -40,7 +40,7 @@ class Tags(list):
         return cls(internal_tag_compiler(text))
 
     @classmethod
-    def from_tuples(cls, tags: Iterable[tuple[int, Any]]) -> Tags:
+    def from_tuples(cls, tags: Iterable[tuple[int, Any] | DXFTag]) -> Tags:
         """Constructor from ``(code, value)`` tuples.
 
         The constructor converts tuples with :func:`~ezdxf.lldxf.types.dxftag`

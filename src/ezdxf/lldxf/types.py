@@ -17,7 +17,6 @@ from this module.
 
 from __future__ import annotations
 from typing import (
-    Union,
     Iterable,
     Sequence,
     Any,
@@ -437,7 +436,7 @@ class DXFBinaryTag(DXFTag):
         return TAG_STRING_FORMAT % (self.code, self.tostring())
 
     @classmethod
-    def from_string(cls, code: int, value: Union[str, bytes]) -> DXFBinaryTag:
+    def from_string(cls, code: int, value: str | bytes) -> DXFBinaryTag:
         """Returns a binary tag from a hexadecimal string or bytes value.
 
         Raises:
@@ -445,6 +444,8 @@ class DXFBinaryTag(DXFTag):
             ValueError: `code` is not a binary data group code or `value` is not
                 valid hexadecimal data
         """
+        if code not in BINARY_DATA:
+            raise ValueError(f"Invalid binary data group code: {code!r}")
         return cls(code, unhexlify(value))
 
 
@@ -486,7 +487,7 @@ def dxftag(code: int, value: Any) -> DXFTag:
 
 
 def tuples_to_tags(
-    iterable: Iterable[Union[tuple[int, Any], DXFTag]],
+    iterable: Iterable[tuple[int, Any] | DXFTag],
 ) -> Iterable[DXFTag]:
     """Yields DXF tags from an iterable of ``(code, value)`` tuples.
 
@@ -575,7 +576,7 @@ def tag_type(code: int) -> Any:
     return TYPE_TABLE.get(code, str)
 
 
-def strtag(tag: Union[DXFTag, tuple[int, Any]]) -> str:
+def strtag(tag: DXFTag | tuple[int, Any]) -> str:
     """Returns the DXF string for `tag`.
 
     :class:`DXFTag` objects and subclasses encode themselves. Plain
