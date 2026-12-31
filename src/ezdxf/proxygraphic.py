@@ -643,6 +643,7 @@ class ProxyGraphic:
         attribs["flags"] = const.POLYLINE_3D_POLYMESH
         polymesh = cast("Polymesh", self._factory("POLYLINE", dxfattribs=attribs))
         polymesh.append_vertices(vertices)
+        polymesh.new_seqend()
         return polymesh
 
     def shell(self, data: bytes):
@@ -689,6 +690,7 @@ class ProxyGraphic:
                     assert isinstance(face_colors, list)
                     _apply_face_colors(polyface, face_colors)
         polyface.optimize()
+        polyface.new_seqend()
         return polyface
 
     def text(self, data: bytes):
