@@ -1,7 +1,7 @@
 #  Copyright (c) 2023, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
-from typing import Iterator, Iterable
+from typing import Iterator, Iterable, Sequence
 import string
 
 from .deps import Vec2, NULLVEC2
@@ -113,7 +113,7 @@ class Interpreter:
 
     def cmd_ip(self, args: list[bytes]):
         """Set input points p1 and p2 absolute."""
-        if len(args) == 0:
+        if is_empty(args):
             self.plotter.reset_scaling()
             return
 
@@ -125,7 +125,7 @@ class Interpreter:
 
     def cmd_ir(self, args: list[bytes]):
         """Set input points p1 and p2 in percentage of page size."""
-        if len(args) == 0:
+        if is_empty(args):
             self.plotter.reset_scaling()
             return
 
@@ -146,8 +146,9 @@ class Interpreter:
             self.add_error("invalid arguments for IP command")
 
     def cmd_sc(self, args: list[bytes]):
-        if len(args) == 0:
-            self.plotter.reset_scaling()
+        if is_empty(args):
+            # turns the user scaling off, but keeps the scaling points p1 and p2
+            self.plotter.set_point_factor(NULLVEC2, 1.0, 1.0)
             return
         values = list(to_floats(args))
         if len(values) < 4:
@@ -403,6 +404,11 @@ class Interpreter:
     def cmd_ep(self, _) -> None:
         """Plot edged polygon."""
         self.plotter.edge_polygon()
+
+
+def is_empty(args: Sequence[bytes]) -> bool:
+    """Returns ``True`` for commands without parameters: "SC;" has the args (b"",)"""
+    return len(args) == 0 or (len(args) == 1 and not args[0].strip())
 
 
 def to_floats(args: Iterable[bytes]) -> Iterator[float]:

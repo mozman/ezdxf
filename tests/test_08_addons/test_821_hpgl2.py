@@ -233,6 +233,39 @@ class TestRenderEngine:
         assert line[0].isclose(points[36])
         assert line[1].isclose((1000, 2500))
 
+    @pytest.mark.parametrize("cmd", [b"SC;", b"SC", b"SC ;", b"IP;", b"IR;"])
+    def test_command_without_parameters_resets_user_scaling(self, cmd: bytes):
+        ip = plot(b"IP1000,2000,2000,3000;SC0,100,0,100;" + cmd + b"PU10,20;PD30,40;")
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((10, 20))
+        assert points[1].isclose((30, 40))
+        assert ip.errors == []
+
+    @pytest.mark.parametrize("cmd", [b"SC,,,;", b"IP,,,;", b"IR,,,;"])
+    def test_invalid_parameters_do_not_reset_user_scaling(self, cmd: bytes):
+        ip = plot(b"IP1000,2000,2000,3000;SC0,100,0,100;" + cmd + b"PU0,0;PD100,100;")
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((1000, 2000))
+        assert points[1].isclose((2000, 3000))
+        assert len(ip.errors) == 1
+
+    def test_reset_user_scaling_keeps_the_scaling_points(self):
+        ip = plot(b"IP1000,2000,2000,3000;SC;SC0,100,0,100;PU0,0;PD100,100;")
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((1000, 2000))
+        assert points[1].isclose((2000, 3000))
+        assert ip.errors == []
+
+    @pytest.mark.parametrize("cmd", [b"IP;", b"IR;"])
+    def test_reset_scaling_points(self, cmd: bytes):
+        ip = plot(
+            b"PS2000,1000;IP100,100,200,200;" + cmd + b"SC0,100,0,100;PU0,0;PD100,100;"
+        )
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((0, 0))
+        assert points[1].isclose((2000, 1000))
+        assert ip.errors == []
+
     def test_polyline_encoded(self):
         ip = plot(b"PE7=U^xGIh;")
         command = get_result(ip.plotter)[0]
