@@ -194,9 +194,9 @@ The DXF tag format stores each group code and value on separate lines:
 
 The `compact` format is a list of ``[group-code, value]`` pairs. Each pair is
 one DXF tag. The group code is an integer in the range 0 to 1071. Values are
-strings or finite numbers. Point group codes can also store a list of two or
-three finite numbers. The tag loader splits these point lists into component
-tags.
+strings or finite numbers. Integer group codes require JSON integers. Point
+group codes can also store a list of two or three finite numbers. The tag
+loader splits these point lists into component tags.
 
 .. code-block:: text
 

@@ -93,8 +93,15 @@ The tag loaders read untrusted DXF data and yield low-level
 :class:`~ezdxf.lldxf.types.DXFTag` objects. They do not combine point components
 into :class:`~ezdxf.lldxf.types.DXFVertex` objects.
 Use :func:`tag_compiler` to convert low-level tag values into typed DXF tags and
-to combine point components. The loaders reject invalid group codes with a
-``DXFStructureError``.
+to combine point components. The loaders reject invalid group codes and
+malformed data with a ``DXFStructureError``. The ASCII and binary loaders stop
+at the EOF tag and ignore trailing data after EOF. The JSON loader requires
+JSON integers for numeric values of integer group codes.
+
+:func:`tag_compiler` is strict and raises ``DXFStructureError`` for invalid
+values. The recovery compiler ``ezdxf.recover.byte_tag_compiler()`` repairs
+invalid values and records messages. The two compilers are independent and use
+different error policies.
 
 .. autofunction:: ascii_tags_loader
 

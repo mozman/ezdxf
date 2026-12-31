@@ -764,7 +764,8 @@ def byte_tag_compiler(
         errors: decoding error handler
 
             - ``"surrogateescape"`` preserves possible binary data (default)
-            - ``"ignore"`` replaces invalid data with U+FFFD
+            - ``"ignore"`` drops invalid data
+            - ``"replace"`` replaces invalid data with U+FFFD
             - ``"strict"`` raises an :class:`UnicodeDecodeError`
 
     Raises:

@@ -120,11 +120,19 @@ def test_json_tag_loader_rejects_invalid_group_codes(code):
         [40, float("nan")],
         [40, float("inf")],
         [310, b"FF"],
+        [70, 1.5],
+        [70, 1.0],
+        [70, -2.5],
     ],
 )
 def test_json_tag_loader_rejects_invalid_values(entry):
     with pytest.raises(DXFStructureError):
         list(json_tag_loader([entry]))
+
+
+def test_json_tag_loader_accepts_integer_for_integer_group_code():
+    tags = list(json_tag_loader([[70, 1], [70, "2"]]))
+    assert tags == [(70, 1), (70, "2")]
 
 
 @pytest.mark.parametrize(

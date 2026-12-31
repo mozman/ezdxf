@@ -2,8 +2,9 @@
 # License: MIT License
 import pytest
 import struct
-from io import StringIO
+from io import BytesIO, StringIO
 
+from ezdxf.recover import byte_tag_compiler, bytes_loader
 from ezdxf.lldxf.tagger import (
     internal_tag_compiler,
     ascii_tags_loader,
@@ -226,7 +227,20 @@ def test_ascii_tags_loader_rejects_invalid_group_codes(code):
         list(ascii_tags_loader(StringIO(f"{code}\nVALUE\n")))
 
 
-def make_binary_dxf(payload: bytes = b"", version: str = "AC1009") -> bytes:
+@pytest.mark.parametrize("text", ["10\n1\n20\n2\n30\n", "0\n"])
+def test_ascii_tags_loader_rejects_dangling_group_code(text):
+    with pytest.raises(DXFStructureError):
+        list(ascii_tags_loader(StringIO(text)))
+
+
+def test_ascii_tags_loader_accepts_empty_value_line():
+    tags = list(ascii_tags_loader(StringIO("0\n\n")))
+    assert tags == [DXFTag(0, "")]
+
+
+def make_binary_dxf(
+    payload: bytes = b"", version: str = "AC1009", codepage: str = "ANSI_1252"
+) -> bytes:
     header = b"AutoCAD Binary DXF\r\n\x1a\x00"
     r12 = version <= "AC1009"
 
@@ -243,7 +257,7 @@ def make_binary_dxf(payload: bytes = b"", version: str = "AC1009") -> bytes:
         + string_tag(9, "$ACADVER")
         + string_tag(1, version)
         + string_tag(9, "$DWGCODEPAGE")
-        + string_tag(3, "ANSI_1252")
+        + string_tag(3, codepage)
         + string_tag(0, "ENDSEC")
         + payload
     )
@@ -253,6 +267,47 @@ def test_binary_tags_loader_valid_data():
     tags = list(binary_tags_loader(make_binary_dxf(b"\x00EOF\x00")))
     assert tags[0] == (0, "SECTION")
     assert tags[-1] == (0, "EOF")
+
+
+def test_binary_tags_loader_ignores_data_after_eof():
+    payload = b"\x00EOF\x00\x00SECTION\x00\xff"
+    tags = list(binary_tags_loader(make_binary_dxf(payload)))
+    assert tags[-1] == (0, "EOF")
+    assert [tag for tag in tags if tag.code == 0] == [
+        (0, "SECTION"),
+        (0, "ENDSEC"),
+        (0, "EOF"),
+    ]
+
+
+def test_binary_tags_loader_accepts_non_ansi_codepage():
+    payload = b"\x01\xd6\xd0\xce\xc4\x00"  # GBK encoded "中文"
+    data = make_binary_dxf(payload, version="AC1009", codepage="936")
+    tags = list(binary_tags_loader(data))
+    assert tags[-1] == (1, "中文")
+
+
+def test_binary_tags_loader_ignores_header_markers_in_string_values():
+    header = b"AutoCAD Binary DXF\r\n\x1a\x00"
+
+    def string_tag(code: int, value: bytes) -> bytes:
+        return bytes([code]) + value + b"\x00"
+
+    data = (
+        header
+        + string_tag(0, b"SECTION")
+        + string_tag(2, b"HEADER")
+        + string_tag(1, b"text $ACADVER AC9999 $DWGCODEPAGE 936")
+        + string_tag(9, b"$ACADVER")
+        + string_tag(1, b"AC1009")
+        + string_tag(9, b"$DWGCODEPAGE")
+        + string_tag(3, b"ANSI_1252")
+        + string_tag(0, b"ENDSEC")
+        + string_tag(0, b"EOF")
+    )
+    tags = list(binary_tags_loader(data))
+    assert tags[-1] == (0, "EOF")
+    assert (1, "text $ACADVER AC9999 $DWGCODEPAGE 936") in tags
 
 
 @pytest.mark.parametrize(
@@ -312,6 +367,49 @@ def test_ext_coord_error_tag():
 def test_ext_tag_compiler_rejects_non_finite_floats(value):
     with pytest.raises(DXFStructureError):
         list(external_tag_compiler(f"50\n{value}\n"))
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        DXFTag(70, float("inf")),
+        DXFTag(70, float("-inf")),
+        DXFTag(70, float("nan")),
+        DXFTag(50, float("inf")),
+    ],
+)
+def test_tag_compiler_rejects_non_finite_direct_scalars(tag):
+    with pytest.raises(DXFStructureError):
+        list(tag_compiler(iter([tag])))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "10\n1\n20\n2\n30\n3\n0\nDUMMY\n",
+        "10\n1\n20\n2\n11\n3\n21\n4\n",
+        "10\n1\n20\n2\n",
+        "310\nFEFE\n",
+    ],
+)
+def test_tag_compiler_and_byte_tag_compiler_parity(text):
+    strict_tags = list(external_tag_compiler(text))
+    recover_tags = list(byte_tag_compiler(bytes_loader(BytesIO(text.encode("ascii")))))
+    assert strict_tags == recover_tags
+
+
+def test_tag_compiler_and_byte_tag_compiler_error_policies():
+    text = "71\n1.5\n"
+    with pytest.raises(DXFStructureError):
+        list(external_tag_compiler(text))
+    messages = []
+    tags = list(
+        byte_tag_compiler(
+            bytes_loader(BytesIO(text.encode("ascii"))), messages=messages
+        )
+    )
+    assert tags == [(71, 1)]
+    assert len(messages) == 1
 
 
 @pytest.mark.parametrize("value", ["nan", "inf", "-inf"])
