@@ -206,6 +206,7 @@ class TestFormatAngularTextDMS:
             (89.99999, 6, "90°0'0.0\""),
             (-1.5, 3, "-1°30'0\""),
             (-0.1, 3, "-0°6'0\""),
+            (-0.00001, 3, "0°0'0\""),  # negative value rounds to zero
         ],
     )
     def test_dms_format(self, degrees, dimdec, expected):
