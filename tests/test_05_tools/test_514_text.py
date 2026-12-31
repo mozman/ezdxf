@@ -246,7 +246,10 @@ def test_plain_text_decodes_character_numbers():
     assert plain_text("%%000") == "%%000"
     assert plain_text("%%010") == "%%010"
     assert plain_text("%%127") == "%%127"
+    # C1 control characters: %%nnn is a Unicode code point, not a cp1252 code
+    assert plain_text("%%128") == "%%128"
     assert plain_text("%%150") == "%%150"
+    assert plain_text("%%159") == "%%159"
     assert plain_text("%%160") == "\xa0"  # no-break space
     assert plain_text("%%173") == "%%173"  # soft hyphen
     assert plain_text("%%255") == "ÿ"
