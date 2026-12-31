@@ -16,3 +16,7 @@
 - [[ezdxf.proxygraphic]] : `ProxyGraphic` rendering
 	- Add more tests for the current state of proxy graphic rendering. The binary format is undocumented, and commands such as `MESH`, `SHELL`, `XLINE`/`RAY`, `ELLIPTIC_ARC`, `CIRCLE_3P`, and `CIRCULAR_ARC_3P` have little or no direct test coverage.
 	- Add a snapshot regression test for the proxy graphics in the repository DXF files to detect unintended changes.
+- [[ezdxf.path.nesting]] revisit in v1.6.x series
+	- {{pr 1654}}
+	- `make_polygon_structure()` is slow for many paths. It compares each path with all other paths of the same nesting level. A HATCH with thousands of holes needs many seconds in the GeoJSON export.
+	- `HATCH` with thousend of holes are not the usual use case. Is such an optimization needed?
