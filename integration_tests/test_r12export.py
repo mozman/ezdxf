@@ -59,6 +59,22 @@ def test_export_lwpolyline_as_polyline():
     assert polyline.dxf.color == 144
 
 
+@pytest.mark.parametrize("width, expected", [(4, (4, 4)), (0, (1, 3))])
+def test_export_lwpolyline_segment_widths(width, expected):
+    doc = ezdxf.new("R2018")
+    lwpolyline = doc.modelspace().add_lwpolyline([(0, 0, 1, 3, 0.5), (10, 0)])
+    lwpolyline.dxf.const_width = width
+
+    doc_r12 = r12export.convert(doc)
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    vertex = polyline.vertices[0].dxf
+    assert vertex.bulge == 0.5
+    assert (
+        vertex.get("start_width", polyline.dxf.default_start_width),
+        vertex.get("end_width", polyline.dxf.default_end_width),
+    ) == expected
+
+
 def test_export_lwpolyline_preserves_elevation():
     doc = ezdxf.new("R2018")
     doc.modelspace().add_lwpolyline(

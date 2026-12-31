@@ -143,7 +143,9 @@ def lwpolyline_to_polyline(lwpolyline: LWPolyline) -> Polyline:
         }
     )
     polyline.new_seqend()
-    polyline.append_formatted_vertices(lwpolyline.get_points(), format="xyseb")
+    # VERTEX widths override the default widths of a POLYLINE.
+    fmt = "xyb" if lwpolyline.dxf.const_width else "xyseb"
+    polyline.append_formatted_vertices(lwpolyline.get_points(fmt), format=fmt)
     if lwpolyline.is_closed:
         polyline.close()
     if lwpolyline.dxf.flags & const.LWPOLYLINE_PLINEGEN:
