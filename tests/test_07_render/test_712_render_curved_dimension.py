@@ -6,7 +6,11 @@ import pytest
 import ezdxf
 from ezdxf.document import Drawing
 from ezdxf.math import Vec2, arc_angle_span_deg
-from ezdxf.render.dim_curved import detect_closer_defpoint, _CurvedDimensionLine
+from ezdxf.render.dim_curved import (
+    detect_closer_defpoint,
+    format_angular_text,
+    _CurvedDimensionLine,
+)
 
 
 @pytest.fixture(scope="module")
@@ -188,6 +192,41 @@ def test_fixed_length_extension_lines(doc: Drawing):
     for line in dim.dimension.get_geometry_block().query("LINE"):
         length = line.dxf.start.distance(line.dxf.end)
         assert length == pytest.approx(0.5 + 0.7)
+
+
+class TestFormatAngularTextDMS:
+    @pytest.mark.parametrize(
+        "degrees, dimdec, expected",
+        [
+            (30 + 35 / 60 + 25.15 / 3600, 7, "30°35'25.15\""),
+            (30 + 35 / 60 + 25.15 / 3600, 4, "30°35'25\""),
+            (30 + 35 / 60 + 25.15 / 3600, 2, "30°35'"),
+            (1 + 59 / 60 + 59.6 / 3600, 3, "2°0'0\""),
+            (1 + 30 / 60 + 59.99 / 3600, 3, "1°31'0\""),
+            (89.99999, 6, "90°0'0.0\""),
+            (-1.5, 3, "-1°30'0\""),
+            (-0.1, 3, "-0°6'0\""),
+            (-0.00001, 3, "0°0'0\""),  # negative value rounds to zero
+            (-0.00001, 2, "0°0'"),  # negative zero without seconds
+            (-0.00001, 0, "0°"),  # negative zero degrees only
+        ],
+    )
+    def test_dms_format(self, degrees, dimdec, expected):
+        # angle_units=1 is degrees/minutes/seconds, dimdec is DIMADEC
+        result = format_angular_text(math.radians(degrees), 1, None, dimdec, 0, ".")
+        assert result == expected
+
+    @pytest.mark.parametrize(
+        "seconds, dimzin, dimdsep, expected",
+        [
+            (25.10, 8, ".", "30°35'25.1\""),  # suppress trailing zeros
+            (25.15, 0, ",", "30°35'25,15\""),  # comma decimal separator
+        ],
+    )
+    def test_dms_format_options(self, seconds, dimzin, dimdsep, expected):
+        degrees = 30 + 35 / 60 + seconds / 3600
+        result = format_angular_text(math.radians(degrees), 1, None, 7, dimzin, dimdsep)
+        assert result == expected
 
 
 if __name__ == "__main__":
