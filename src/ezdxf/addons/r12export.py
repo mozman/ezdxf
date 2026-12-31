@@ -449,6 +449,17 @@ class SpecialStyleTable:
 EOF_STR = "0\nEOF\n"
 
 
+def is_invisible(entity: DXFEntity) -> bool:
+    """Returns ``True`` if the `invisible` flag of the entity is set. DXF R12 does not
+    support this flag.
+    """
+    if isinstance(entity, DXFTagStorage):
+        return bool(entity.graphic_properties().get("invisible", 0))
+    return bool(
+        entity.is_supported_dxf_attrib("invisible") and entity.dxf.get("invisible", 0)
+    )
+
+
 def detect_max_block_number(names: list[str]) -> int:
     max_number = 0
     for name in names:
@@ -661,6 +672,8 @@ class R12Exporter:
             self._paperspace = paperspace
         try:
             for entity in space:
+                if is_invisible(entity):
+                    continue
                 if entity.MIN_DXF_VERSION_FOR_EXPORT > const.DXF12 or isinstance(
                     entity, DXFTagStorage
                 ):

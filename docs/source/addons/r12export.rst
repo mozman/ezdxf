@@ -62,6 +62,8 @@ Limitations
   layout only and skips additional paperspace layouts.
 - ACAD_TABLE entities without pre-rendered block content are not exported.
 - The add-on does not export XDATA in tables.
+- DXF R12 does not support the :attr:`~ezdxf.entities.DXFGraphic.dxf.invisible` attribute.
+  The add-on does not export invisible entities.
 
 ODA File Converter
 ------------------

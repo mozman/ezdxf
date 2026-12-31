@@ -251,6 +251,38 @@ def test_export_virtual_entities():
     assert len(doc_r12.modelspace()) == 5
 
 
+def test_invisible_entities_are_not_exported():
+    # DXF R12 does not support the invisible flag
+    doc = ezdxf.new()
+    blk = doc.blocks.new("STATES")
+    doc.modelspace().add_blockref("STATES", (0, 0))
+    for layout in (doc.modelspace(), doc.paperspace(), blk):
+        for invisible in (0, 1):
+            attribs = {"invisible": invisible, "layer": f"INVISIBLE_{invisible}"}
+            layout.add_line((0, 0), (1, 0), dxfattribs=attribs)
+            layout.add_lwpolyline([(0, 0), (1, 0)], dxfattribs=attribs)
+            layout.add_mtext("TEXT", dxfattribs=attribs)
+
+    doc_r12 = r12export.convert(doc)
+    for layout in (
+        doc_r12.modelspace(),
+        doc_r12.paperspace(),
+        doc_r12.blocks.get("STATES"),
+    ):
+        types = [e.dxftype() for e in layout.query('*[layer=="INVISIBLE_0"]')]
+        assert types == ["LINE", "POLYLINE", "TEXT"]
+        assert len(layout.query('*[layer=="INVISIBLE_1"]')) == 0
+
+
+@pytest.mark.parametrize("invisible", [0, 1])
+def test_invisible_proxy_graphic_is_not_exported(invisible):
+    # stored as DXFTagStorage
+    entity = ents.DXFTagStorage.from_text(
+        f"0\nUNKNOWN\n5\nFF\n330\n0\n100\nAcDbEntity\n8\n0\n60\n{invisible}\n"
+    )
+    assert r12export.is_invisible(entity) is bool(invisible)
+
+
 def test_export_hatch_pattern_fill():
     doc = ezdxf.new()
     msp = doc.modelspace()
