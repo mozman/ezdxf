@@ -200,8 +200,9 @@ Interchange Format) escapes in all DXF versions. See
 
 The normal loading functions convert tag bytes to Python strings and keep
 CIF and MIF escapes as literal text. This behavior is a speed tradeoff. Only
-:func:`ezdxf.recover.read` and :func:`ezdxf.recover.readfile` decode CIF and
-MIF escapes automatically. Use :func:`ezdxf.decode_dxf_unicode` or
+:func:`ezdxf.recover.read`, :func:`ezdxf.recover.readfile` and
+:func:`ezdxf.recover.explore` decode CIF and MIF escapes automatically. Use
+:func:`ezdxf.decode_dxf_unicode` or
 :func:`ezdxf.lldxf.encoding.decode_mif_to_unicode` to decode string values
 manually.
 

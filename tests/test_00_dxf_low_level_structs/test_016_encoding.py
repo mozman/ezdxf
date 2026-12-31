@@ -43,6 +43,17 @@ def test_utf8_keeps_non_bmp_characters_unescaped():
     assert encode("A😀B", "utf8") == "A😀B".encode("utf8")
 
 
+@pytest.mark.parametrize("char", ["\ud7ff", "\ue000", "\U00010000", "\U0010ffff"])
+def test_unicode_boundary_round_trip(char):
+    data = encode(char, "ascii")
+    assert decode_dxf_unicode(data.decode("ascii")) == char
+
+
+@pytest.mark.parametrize("data", [b"\x80", b"\xff"])
+def test_surrogateescape_boundary_round_trip(data):
+    assert encode(data.decode("ascii", errors="surrogateescape"), "ascii") == data
+
+
 @pytest.mark.parametrize(
     "s, expected",
     [

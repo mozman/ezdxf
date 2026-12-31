@@ -160,6 +160,16 @@ class TestMIFEncoding:
     def test_invalid_mif_escapes_are_preserved(self, encoded):
         assert decode_mif_to_unicode(encoded) == encoded
 
+    @pytest.mark.parametrize(
+        "encoded, expected",
+        [
+            (r"\M+14142", r"\M+14142"),
+            (r"\M+14142\M+5D7DF", r"\M+14142走"),
+        ],
+    )
+    def test_multi_character_mif_tokens_are_preserved(self, encoded, expected):
+        assert decode_mif_to_unicode(encoded) == expected
+
     @pytest.mark.parametrize("func", [has_mif_encoding, decode_mif_to_unicode])
     def test_reject_non_string_input(self, func):
         with pytest.raises(TypeError):

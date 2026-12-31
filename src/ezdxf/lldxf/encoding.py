@@ -138,9 +138,12 @@ def _decode_cif_token(token: str) -> str:
 def _decode_mif_token(token: str) -> str:
     decoder = _MIF_DECODERS[token[3]]
     try:
-        return decoder(binascii.unhexlify(token[4:]))[0]
+        text, consumed = decoder(binascii.unhexlify(token[4:]))
     except UnicodeDecodeError:
         return token
+    if consumed != 2 or len(text) != 1:
+        return token
+    return text
 
 
 def _decode_cif_match(match: re.Match[str]) -> str:
@@ -248,4 +251,6 @@ def decode_dxf_escapes(s: str) -> str:
         TypeError: if `s` is not a string
     """
     _validate_string(s)
+    if "\\" not in s:
+        return s
     return DXF_ESCAPE_PATTERN.sub(_decode_escape_match, s)
