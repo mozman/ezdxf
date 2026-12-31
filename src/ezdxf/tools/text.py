@@ -279,6 +279,10 @@ def unified_alignment(entity: Union[Text, MText]) -> tuple[int, int]:
 def plain_text(text: str) -> str:
     """Returns the plain text for :class:`~ezdxf.entities.Text`,
     :class:`~ezdxf.entities.Attrib` and :class:`~ezdxf.entities.Attdef` content.
+
+    Decodes the special characters ``%%c`` (Ø), ``%%d`` (°), ``%%p`` (±) and ``%%%`` (%),
+    and decodes ``%%nnn`` to the character with the decimal code ``nnn``, up to 255.
+    Removes the formatting codes ``%%k``, ``%%o`` and ``%%u``.
     """
     # TEXT, ATTRIB and ATTDEF are short strings <= 255 in R12.
     # R2000 allows 2049 chars, but this limit is not often used in real world
@@ -295,17 +299,19 @@ def plain_text(text: str) -> str:
                     scanner.consume(3)  # %%?
                     result += letter
                     continue
-                if code in "kou":
+                if code in ("k", "o", "u"):
                     # formatting codes (%%k, %%o, %%u) will be ignored in
                     # TEXT, ATTRIB and ATTDEF:
                     scanner.consume(3)
                     continue
                 # %%nnn: nnn is the decimal value of the character
-                digits = scanner.peek(2) + scanner.peek(3) + scanner.peek(4)
+                index = scanner.index()
+                digits = scanner.substr2(index + 2, index + 5)
                 if len(digits) == 3 and digits.isascii() and digits.isdecimal():
                     letter = chr(int(digits))
-                    # isprintable() is False for the no-break space, but it is valid text
-                    if letter.isprintable() or letter == "\xa0":
+                    # isprintable() is False for the no-break space, but it is
+                    # valid text
+                    if letter <= "\xff" and (letter.isprintable() or letter == "\xa0"):
                         scanner.consume(5)
                         result += letter
                         continue

@@ -238,6 +238,7 @@ def test_plain_text_decodes_character_numbers():
     assert plain_text("%%032") == " "
     assert plain_text("%%1765") == "°5"  # only three digits
     # not a character number
+    assert plain_text("%%") == "%%"
     assert plain_text("%%17") == "%%17"
     assert plain_text("%%17x") == "%%17x"
     assert plain_text("%%١٧٦") == "%%١٧٦"  # only ASCII digits
@@ -248,6 +249,9 @@ def test_plain_text_decodes_character_numbers():
     assert plain_text("%%150") == "%%150"
     assert plain_text("%%160") == "\xa0"  # no-break space
     assert plain_text("%%173") == "%%173"  # soft hyphen
+    assert plain_text("%%255") == "ÿ"
+    assert plain_text("%%256") == "%%256"  # the largest code is 255
+    assert plain_text("%%999") == "%%999"
 
 
 def test_caret_decode():
