@@ -222,7 +222,33 @@ class BinaryTagWriter(AbstractTagWriter):
 
 
 class TagCollector(AbstractTagWriter):
-    """Collect DXF tags as DXFTag() entities for testing."""
+    """Collects exported DXF tags in memory for testing and inspection.
+
+    The collector implements the :class:`AbstractTagWriter` interface and
+    stores tags in the :attr:`tags` list instead of writing them to a stream.
+    Use it to test entity, table, section, and low level export code without
+    file I/O. The helper functions :func:`basic_tags_from_text` and
+    :meth:`dxftags` use this class.
+
+    The collector resolves :class:`DXFVertex` tags into separate component
+    tags. It converts raw ``(code, value)`` pairs with :func:`dxftag`, so
+    binary and point values become typed tags.
+
+    Args:
+        dxfversion: DXF version for export filtering and tag selection
+        write_handles: write DXF handle tags if ``True``
+        optional: force export of optional attributes even when they equal
+            the default value
+
+    Attributes:
+        tags: collected tags as list of :class:`DXFTag` objects
+        dxfversion: DXF version for export filtering and tag selection
+        write_handles: write DXF handle tags if ``True``
+        force_optional: force export of optional attributes even when they
+            equal the default value
+
+    (internal class)
+    """
 
     def __init__(
         self,
