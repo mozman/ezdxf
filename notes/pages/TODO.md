@@ -7,6 +7,12 @@
 	- It is not designed to create blindly executed Python code.
 - [[ezdxf.addons.drawing]] & [[ezdxf.fonts.ttfonts]]
 	- The `drawing` add-on  still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
-- `Arc.apply_construction_tool()`
+- [[ezdxf.entities.arc]] : `Arc.apply_construction_tool()`
 	- Rethink the coordinate system contract: keep the OCS plane and elevation, or treat the 2D construction tool as WCS xy-plane data. The current behavior keeps the OCS extrusion vector and elevation.
 	- Clarify the OCS coordinate system in the docstrings for `construction_tool()` and `apply_construction_tool()`.
+- [[ezdxf.entities.text]] : `Text.set_placement()` (follow-up to PR #1642)
+	- Decide if `set_placement()` discards or updates an existing `rotation` attribute when the alignment is FIT or ALIGNED. `Text.transform()` uses the `rotation` attribute if it exists and ignores the alignment points.
+	- Document the rotation priority rule in `set_placement()` when the current behavior is kept.
+- [[ezdxf.proxygraphic]] : `ProxyGraphic` rendering
+	- Add more tests for the current state of proxy graphic rendering. The binary format is undocumented, and commands such as `MESH`, `SHELL`, `XLINE`/`RAY`, `ELLIPTIC_ARC`, `CIRCLE_3P`, and `CIRCULAR_ARC_3P` have little or no direct test coverage.
+	- Add a snapshot regression test for the proxy graphics in the repository DXF files to detect unintended changes.

@@ -148,6 +148,10 @@
 		- {{pr 1601}}
 	- BUGFIX: Read custom config files as UTF-8
 		- {{pr 1624}}
+	- BUGFIX: Keep thickness and linetype generation of `LWPOLYLINE` in R12 export
+		- {{pr 1648}}
+	- BUGFIX: Return the arc length from `ArcDimension.get_measurement()`
+		- {{pr 1649}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
