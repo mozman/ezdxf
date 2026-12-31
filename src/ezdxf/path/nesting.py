@@ -90,6 +90,8 @@ Polygon: TypeAlias = list[Union[T, "Polygon"]]
 # a large exterior box absorb small candidate protrusions.
 _CONTAINMENT_REL_TOL = 1e-13
 _CONTAINMENT_ULP_FACTOR = 4.0
+# Nesting levels with more polygons use a spatial index.
+_MAX_LINEAR_SEARCH = 16
 
 
 class _Box(NamedTuple):
@@ -194,14 +196,6 @@ def _contains(exterior: _Box, candidate: _Box) -> bool:
     )
 
 
-def _separate(exterior: _Box, candidates: list[_Box]) -> tuple[list[_Box], list[_Box]]:
-    holes: list[_Box] = []
-    outside: list[_Box] = []
-    for candidate in candidates:
-        (holes if _contains(exterior, candidate) else outside).append(candidate)
-    return holes, outside
-
-
 def _sort_key(box: _Box) -> tuple[float, float]:
     # Break area ties only for zero-area boxes so that a containing box is
     # always processed before its contents. Positive-area equal-area boxes
@@ -213,21 +207,112 @@ def _sort_key(box: _Box) -> tuple[float, float]:
     return box.area, 0.0
 
 
+class _Node:
+    """A polygon and the holes which are directly inside of its exterior path."""
+
+    __slots__ = ("box", "polygon", "holes")
+
+    def __init__(self, box: _Box, polygon: list[Any]) -> None:
+        self.box = box
+        self.polygon = polygon
+        self.holes: _Level | None = None
+
+
+class _Level:
+    """Polygons of the same nesting level, in insertion order.
+
+    A small level is a plain list. A larger level also stores its polygons in
+    hash grids to avoid the comparison of all box pairs. The cell size of a grid
+    is a power of two and is not smaller than the box size, therefore a box
+    covers at most two cells per axis. Each combination of cell sizes has its
+    own grid.
+    """
+
+    __slots__ = ("polygons", "nodes", "grids", "min_exp")
+
+    def __init__(self, polygons: list[Any], min_exp: int) -> None:
+        self.polygons = polygons
+        self.nodes: list[_Node] = []
+        self.grids: dict[tuple[int, int], dict[tuple[int, int], list[int]]] = {}
+        self.min_exp = min_exp
+
+    def add(self, box: _Box) -> None:
+        polygon: list[Any] = [box.path]
+        self.polygons.append(polygon)
+        self.nodes.append(_Node(box, polygon))
+        count = len(self.nodes)
+        if count == _MAX_LINEAR_SEARCH + 1:
+            for index in range(count):
+                self._add_to_grid(index)
+        elif count > _MAX_LINEAR_SEARCH:
+            self._add_to_grid(count - 1)
+
+    def _add_to_grid(self, index: int) -> None:
+        box = self.nodes[index].box
+        exp_x, first_x, last_x = _cell_range(box.min_x, box.max_x, self.min_exp)
+        exp_y, first_y, last_y = _cell_range(box.min_y, box.max_y, self.min_exp)
+        grid = self.grids.setdefault((exp_x, exp_y), {})
+        for x in range(first_x, last_x + 1):
+            for y in range(first_y, last_y + 1):
+                grid.setdefault((x, y), []).append(index)
+
+    def find(self, candidate: _Box) -> _Node | None:
+        """Return the first polygon which contains the `candidate`."""
+        nodes = self.nodes
+        if not self.grids:
+            for node in nodes:
+                if _contains(node.box, candidate):
+                    return node
+            return None
+
+        first = len(nodes)
+        for (exp_x, exp_y), grid in self.grids.items():
+            # All boxes which contain the candidate also cover the cell of its
+            # lower left corner.
+            cell = (_cell(candidate.min_x, exp_x), _cell(candidate.min_y, exp_y))
+            for index in grid.get(cell, ()):
+                if index >= first:
+                    break
+                if _contains(nodes[index].box, candidate):
+                    first = index
+                    break
+        return nodes[first] if first < len(nodes) else None
+
+
+def _cell(value: float, exp: int) -> int:
+    return math.floor(math.ldexp(value, -exp))
+
+
+def _cell_range(start: float, end: float, min_exp: int) -> tuple[int, int, int]:
+    # Expand the range by twice the containment tolerance, because the tolerance
+    # also depends on the unknown candidate.
+    margin = 2.0 * _axis_tolerance(start, end, start, end)
+    start -= margin
+    end += margin
+    exp = max(math.frexp(end - start)[1], min_exp)
+    return exp, _cell(start, exp), _cell(end, exp)
+
+
 def _build_polygon_structure(boxes: list[_Box]) -> list[Polygon]:
     result: list[Polygon] = []
-    stack: list[tuple[list[_Box], list[Any]]] = [(boxes, result)]
-    while stack:
-        remaining, target = stack[-1]
-        if not remaining:
-            stack.pop()
-            continue
-        exterior = remaining.pop()
-        holes, outside = _separate(exterior, remaining)
-        stack[-1] = (outside, target)
-        polygon: list[Any] = [exterior.path]
-        target.append(polygon)
-        if holes:
-            stack.append((holes, polygon))
+    if not boxes:
+        return result
+    # Limit the smallest cell size to the coordinate resolution. This also keeps
+    # the cell indices finite.
+    magnitude = max(max(map(abs, box[1:5])) for box in boxes)
+    min_exp = math.frexp(magnitude)[1] - 52
+    root = _Level(result, min_exp)
+    # The boxes are sorted by area in ascending order. A containing box is
+    # always processed before its contents.
+    for box in reversed(boxes):
+        level = root
+        node = level.find(box)
+        while node is not None:
+            if node.holes is None:
+                node.holes = _Level(node.polygon, min_exp)
+            level = node.holes
+            node = level.find(box)
+        level.add(box)
     return result
 
 

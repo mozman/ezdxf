@@ -4,6 +4,7 @@
 from __future__ import annotations
 from collections.abc import Sequence
 import math
+import random
 import sys
 from types import SimpleNamespace
 
@@ -426,6 +427,70 @@ def test_custom_sequence_path_is_not_a_container():
     assert nesting.winding_deconstruction([[path]]) == ([path], [])
     assert nesting.group_paths([path]) == [[path]]
     assert nesting.make_polygon_structure([path]) == [[path]]
+
+
+class BoxPath:
+    def __init__(self, x: float, y: float, width: float, height: float):
+        self._bbox = BoundingBox2d([(x, y), (x + width, y + height)])
+
+    def bbox(self):
+        return self._bbox
+
+
+def pairwise_polygon_structure(paths):
+    """Reference implementation, compares all box pairs."""
+
+    def build(remaining):
+        result = []
+        while remaining:
+            exterior = remaining.pop()
+            holes = [b for b in remaining if nesting._contains(exterior, b)]
+            remaining = [b for b in remaining if not nesting._contains(exterior, b)]
+            result.append([exterior.path] + build(holes))
+        return result
+
+    return build(sorted(map(nesting._make_box, paths), key=nesting._sort_key))
+
+
+@pytest.mark.parametrize("offset", [0.0, -1e6])
+@pytest.mark.parametrize("max_size", [0, 3, 40])
+def test_many_paths_have_the_same_structure_as_pairwise_search(max_size, offset):
+    # Includes nested, overlapping, touching, identical and zero-area boxes.
+    rng = random.Random(max_size)
+    paths = [
+        BoxPath(
+            offset + rng.randrange(40),
+            offset + rng.randrange(40),
+            rng.randint(0, max_size),
+            rng.randint(0, max_size),
+        )
+        for _ in range(300)
+    ]
+    assert nesting.make_polygon_structure(paths) == pairwise_polygon_structure(paths)
+
+
+def test_containment_tolerance_applies_to_many_paths():
+    # The holes protrude from the exterior paths, but only within the tolerance.
+    exteriors = [BoxPath(i * 4, 0, 2, 2) for i in range(40)]
+    holes = [BoxPath(i * 4 - 1e-16 * (i == 0), -1e-16, 1, 1) for i in range(40)]
+    polygons = nesting.make_polygon_structure(exteriors + holes)
+    assert polygons == [[e, [h]] for e, h in zip(exteriors[::-1], holes[::-1])]
+
+
+def test_separated_paths_are_not_compared_pairwise(monkeypatch):
+    calls = 0
+    contains = nesting._contains
+
+    def count_calls(exterior, candidate):
+        nonlocal calls
+        calls += 1
+        return contains(exterior, candidate)
+
+    monkeypatch.setattr(nesting, "_contains", count_calls)
+    count = 1000
+    paths = [BoxPath(i % 40 * 2, i // 40 * 2, 1, 1) for i in range(count)]
+    assert len(nesting.make_polygon_structure(paths)) == count
+    assert calls < 20 * count  # all pairs: 499500
 
 
 if __name__ == "__main__":
