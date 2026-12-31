@@ -1,5 +1,16 @@
-# Copyright (c) 2016-2022, Manfred Moitzi
+# Copyright (c) 2016-2026, Manfred Moitzi
 # License: MIT License
+"""Repair helpers for loading damaged DXF tag streams.
+
+This module supports :mod:`ezdxf.recover` and is internal API. It intentionally
+accepts malformed legacy DXF data and repairs or removes invalid tags. These
+helpers are not validators for the normal loading path.
+
+Old DXF files from self-written exporters can contain invalid handles, point
+coordinates, XDATA group codes, and entity structures. Keep the repair helpers
+permissive so that :mod:`ezdxf.recover` can salvage these files. Do not replace
+the legacy filters with strict validation intended for normal DXF loading.
+"""
 from __future__ import annotations
 from typing import (
     Iterable,
@@ -119,6 +130,12 @@ def filter_invalid_point_codes(tagger: Iterable[DXFTag]) -> Iterable[DXFTag]:
 
 
 def fix_coordinate_order(tags: Tags, codes: Sequence[int] = (10, 11)):
+    """Reorders coordinate tags of legacy DXF entities.
+
+    This helper repairs coordinate order in old DXF tag streams and is used by
+    :func:`tag_reorder_layer`. It does not validate missing coordinates.
+    """
+
     def extend_codes():
         for code in codes:
             yield code  # x tag
@@ -175,6 +192,11 @@ COORDINATE_FIXING_TOOLBOX = {
 def filter_invalid_xdata_group_codes(
     tags: Iterable[DXFTag],
 ) -> Iterator[DXFTag]:
+    """Yields tags with supported XDATA group codes.
+
+    Removes unsupported XDATA group codes from untrusted input for the recover
+    path or for export filtering.
+    """
     return (tag for tag in tags if tag.code in VALID_XDATA_GROUP_CODES)
 
 
@@ -184,7 +206,10 @@ def _structure_name(tag: DXFTag) -> str:
 
 
 def _normalize_legacy_handle(value: Any) -> Any:
-    """Returns a strict ASCII hex handle for legacy input or ``None``."""
+    """Returns a strict ASCII hex handle for legacy input or ``None``.
+
+    Returns ``None`` for unparseable values and non-positive handle values.
+    """
     try:
         number = int(value, 16)
     except (TypeError, ValueError):
@@ -203,6 +228,13 @@ def _normalize_legacy_handle(value: Any) -> Any:
 
 
 def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
+    """Removes handle tags that cannot be parsed as hexadecimal values.
+
+    This filter is intentionally lenient and is used only by
+    :func:`ezdxf.recover.safe_tag_loader`. It accepts legacy handle syntax such
+    as ``" 1"``, ``"+1"``, ``"1_0"``, and ``"0x20"``. It skips the HEADER
+    section because the ``$HANDSEED`` header variable also uses group code 5.
+    """
     line = -1
     handle_code = 5
     structure_tag = ""
@@ -237,7 +269,13 @@ def filter_invalid_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
 
 
 def normalize_legacy_handles(tags: Iterable[DXFTag]) -> Iterator[DXFTag]:
-    """Normalize legacy handle syntax for the recover tag stream."""
+    """Normalizes legacy handle syntax in the recover tag stream.
+
+    Rewrites values such as ``" 1"`` and ``"0x20"`` to strict ASCII
+    hexadecimal handles and removes unparseable or non-positive handles. This
+    helper is used only by :func:`ezdxf.recover.safe_tag_loader` and skips the
+    HEADER section to preserve the ``$HANDSEED`` value.
+    """
     line = -1
     handle_code = 5
     structure_tag = ""

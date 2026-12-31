@@ -1,5 +1,18 @@
 #  Copyright (c) 2020-2026, Manfred Moitzi
 #  License: MIT License
+"""Recover and repair damaged DXF files.
+
+This module loads DXF files from untrusted sources and repairs common damage.
+The normal loading path in :mod:`ezdxf` expects valid DXF files from trusted
+CAD applications. Use :func:`ezdxf.recover.readfile` or
+:func:`ezdxf.recover.read` for damaged files.
+
+The recovery pipeline is intentionally permissive. It uses helper filters from
+:mod:`ezdxf.lldxf.repair` to accept legacy DXF syntax from old or self-written
+exporters. The pipeline normalizes or removes invalid tags and reports all
+fixes in an :class:`ezdxf.audit.Auditor` object. Do not replace these recovery
+filters with strict validation intended for normal DXF loading.
+"""
 from __future__ import annotations
 
 import string
@@ -157,7 +170,13 @@ def _load_and_audit_document(recover_tool) -> tuple[Drawing, Auditor]:
 
 # noinspection PyMethodMayBeStatic
 class Recover:
-    """Loose coupled recovering tools."""
+    """Collects and repairs the DXF section structure of damaged files.
+
+    The recover pipeline loads raw tags, rebuilds missing or misplaced DXF
+    sections, repairs table and entity structures, and records all changes as
+    audit messages. This class is internal API for :func:`read` and
+    :func:`readfile`.
+    """
 
     def __init__(self, loader: Optional[Callable] = None):
         # different tag loading strategies can be used:
@@ -522,7 +541,8 @@ def safe_tag_loader(
     tags, detector_stream = itertools.tee(loader(stream), 2)
     encoding = detect_encoding(detector_stream)
 
-    # Apply repair filter:
+    # Apply intentionally permissive repair filters for legacy DXF files.
+    # See ezdxf.lldxf.repair for the recovery contract.
     tags = repair.tag_reorder_layer(tags)
     tags = repair.filter_invalid_point_codes(tags)  # type: ignore
     tags = repair.filter_invalid_handles(tags)
