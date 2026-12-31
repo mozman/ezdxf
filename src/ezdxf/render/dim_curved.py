@@ -68,7 +68,7 @@ def format_angular_text(
         )
 
     def dms_format(_value: float) -> str:
-        if dimrnd is not None:
+        if dimrnd:
             _value = xround(_value, dimrnd)
         sign = "-" if _value < 0.0 else ""
         value = abs(_value)

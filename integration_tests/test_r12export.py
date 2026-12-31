@@ -9,7 +9,7 @@ from pathlib import Path
 
 import ezdxf
 from ezdxf.addons import r12export
-from ezdxf import entities as ents
+from ezdxf import const, entities as ents
 from ezdxf.render import forms
 from ezdxf.tools.text import MTextEditor
 from ezdxf.math import Vec2
@@ -66,6 +66,33 @@ def test_export_lwpolyline_preserves_elevation():
     doc_r12 = r12export.convert(doc)
     polyline: ents.Polyline = doc_r12.modelspace()[0]
     assert list(polyline.points_in_wcs()) == [(0, 0, 12.5), (5, 0, 12.5), (5, 5, 12.5)]
+
+
+@pytest.mark.parametrize("thickness", [3.0, -3.0])
+def test_export_lwpolyline_preserves_thickness(thickness):
+    doc = ezdxf.new("R2018")
+    doc.modelspace().add_lwpolyline(
+        [(0, 0), (5, 0), (5, 5)], dxfattribs={"thickness": thickness}
+    )
+
+    doc_r12 = r12export.convert(doc)
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    assert polyline.dxf.thickness == thickness
+
+
+@pytest.mark.parametrize("close", [True, False])
+def test_export_lwpolyline_preserves_linetype_generation(close):
+    doc = ezdxf.new("R2018")
+    lwpolyline = doc.modelspace().add_lwpolyline(
+        [(0, 0), (5, 0), (5, 5)],
+        dxfattribs={"flags": const.LWPOLYLINE_PLINEGEN},
+    )
+    lwpolyline.closed = close
+
+    doc_r12 = r12export.convert(doc)
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    assert polyline.get_flag_state(polyline.GENERATE_LINETYPE_PATTERN) is True
+    assert polyline.is_closed is close
 
 
 def test_export_mesh_as_polyface_mesh():

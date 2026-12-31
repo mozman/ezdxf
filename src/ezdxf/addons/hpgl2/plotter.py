@@ -206,7 +206,7 @@ class Plotter:
                 for a in arc_angles(0, 360.0, chord_angle)
             ]
             # draw circle in absolute page coordinates:
-            self.backend.draw_polyline(self.properties, vertices)
+            self.backend.draw_polyline(self.properties, self.page.page_points(vertices))
 
     def plot_abs_arc(self, center: Vec2, sweep_angle: float, chord_angle: float):
         start_point = self.user_location
@@ -222,7 +222,8 @@ class Plotter:
                 center + Vec2.from_deg_angle(a, radius)
                 for a in arc_angles(start_angle, sweep_angle, chord_angle)
             ]
-            self.backend.draw_polyline(self.properties, vertices)
+            # draw arc in absolute page coordinates:
+            self.backend.draw_polyline(self.properties, self.page.page_points(vertices))
 
     def plot_rel_arc(self, center_rel: Vec2, sweep_angle: float, chord_angle: float):
         self.plot_abs_arc(center_rel + self.user_location, sweep_angle, chord_angle)
