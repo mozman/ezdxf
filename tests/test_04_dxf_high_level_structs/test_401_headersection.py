@@ -188,6 +188,15 @@ def test_remove_custom_property(header_custom):
     assert 1 == len(header_custom.custom_vars)
 
 
+def test_remove_all_consecutive_custom_properties(header_custom):
+    header_custom.custom_vars.append("Dup", "v1")
+    header_custom.custom_vars.append("Dup", "v2")
+    header_custom.custom_vars.append("Dup", "v3")
+    header_custom.custom_vars.remove("Dup", all=True)
+    assert not header_custom.custom_vars.has_tag("Dup")
+    assert len(header_custom.custom_vars) == 2
+
+
 def test_remove_not_existing_property(header_custom):
     with pytest.raises(ValueError):
         header_custom.custom_vars.remove("Does not Exist")
