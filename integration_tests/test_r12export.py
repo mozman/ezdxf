@@ -251,7 +251,8 @@ def test_export_virtual_entities():
     assert len(doc_r12.modelspace()) == 5
 
 
-def test_invisible_entities_are_not_exported():
+@pytest.mark.parametrize("skip_invisible", [False, True])
+def test_skip_invisible_entities(skip_invisible):
     # DXF R12 does not support the invisible flag
     doc = ezdxf.new()
     blk = doc.blocks.new("STATES")
@@ -263,19 +264,31 @@ def test_invisible_entities_are_not_exported():
             layout.add_lwpolyline([(0, 0), (1, 0)], dxfattribs=attribs)
             layout.add_mtext("TEXT", dxfattribs=attribs)
 
-    doc_r12 = r12export.convert(doc)
+    doc_r12 = r12export.convert(doc, skip_invisible=skip_invisible)
     for layout in (
         doc_r12.modelspace(),
         doc_r12.paperspace(),
         doc_r12.blocks.get("STATES"),
     ):
-        types = [e.dxftype() for e in layout.query('*[layer=="INVISIBLE_0"]')]
-        assert types == ["LINE", "POLYLINE", "TEXT"]
-        assert len(layout.query('*[layer=="INVISIBLE_1"]')) == 0
+        assert len(layout.query('*[layer=="INVISIBLE_0"]')) == 3
+        count = 0 if skip_invisible else 3
+        assert len(layout.query('*[layer=="INVISIBLE_1"]')) == count
+
+
+def test_skip_invisible_entities_is_off_by_default(tmp_path):
+    doc = ezdxf.new()
+    doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"invisible": 1})
+    assert len(r12export.convert(doc).modelspace()) == 1
+
+    filepath = tmp_path / "r12.dxf"
+    r12export.saveas(doc, filepath)
+    assert len(ezdxf.readfile(filepath).modelspace()) == 1
+    r12export.saveas(doc, filepath, skip_invisible=True)
+    assert len(ezdxf.readfile(filepath).modelspace()) == 0
 
 
 @pytest.mark.parametrize("invisible", [0, 1])
-def test_invisible_proxy_graphic_is_not_exported(invisible):
+def test_is_invisible_supports_tag_storage(invisible):
     # stored as DXFTagStorage
     entity = ents.DXFTagStorage.from_text(
         f"0\nUNKNOWN\n5\nFF\n330\n0\n100\nAcDbEntity\n8\n0\n60\n{invisible}\n"
