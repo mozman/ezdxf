@@ -1155,7 +1155,7 @@ class RadialDimensionLarge(Dimension):
         dxf = self.dxf
         super().transform(m)
         # todo: are these WCS points?
-        for vertex_name in ("chord_point", "override_center", "Jog_point"):
+        for vertex_name in ("chord_point", "override_center", "jog_point"):
             transform_if_exist(vertex_name, m.transform)
 
         return self
