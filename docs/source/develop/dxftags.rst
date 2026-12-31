@@ -83,3 +83,23 @@ Marker Constants
 Marker group codes are defined in ``ezdxf.lldxf.const`` and re-exported from
 ``ezdxf.lldxf.types``. ``XDATA_MARKER`` and ``EXT_DATA_MARKER`` are aliases for
 group code 1001.
+
+DXF Tag Loaders
+===============
+
+.. module:: ezdxf.lldxf.tagger
+
+The tag loaders read untrusted DXF data and yield low-level
+:class:`~ezdxf.lldxf.types.DXFTag` objects. They do not combine point components
+into :class:`~ezdxf.lldxf.types.DXFVertex` objects.
+Use :func:`tag_compiler` to convert low-level tag values into typed DXF tags and
+to combine point components. The loaders reject invalid group codes with a
+``DXFStructureError``.
+
+.. autofunction:: ascii_tags_loader
+
+.. autofunction:: binary_tags_loader
+
+.. autofunction:: json_tag_loader
+
+.. autofunction:: tag_compiler

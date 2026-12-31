@@ -152,10 +152,10 @@ Example of the ezdxf marker string: ``0.16.4b1 @ 2021-06-12T07:35:34.898808+00:0
     .. automethod:: discard
 
 
-Export/Load JSON Encoded Tags
------------------------------
+Export and Load JSON Encoded Tags
+---------------------------------
 
-Tag format of DXF documents:
+The DXF tag format stores each group code and value on separate lines:
 
 .. code-block:: text
 
@@ -192,9 +192,11 @@ Tag format of DXF documents:
     0
     EOF
 
-The `compact` format is a list of ``[group-code, value]`` pairs where each pair is 
-a DXF tag. The group-code has to be an integer and the value has to be a string, 
-integer, float or list of floats for vertices. 
+The `compact` format is a list of ``[group-code, value]`` pairs. Each pair is
+one DXF tag. The group code is an integer in the range 0 to 1071. Values are
+strings or finite numbers. Point group codes can also store a list of two or
+three finite numbers. The tag loader splits these point lists into component
+tags.
 
 .. code-block:: text
 
@@ -217,9 +219,10 @@ integer, float or list of floats for vertices.
     ]
 
 
-The `verbose` format (`compact` is ``False``) is a list of ``[group-code, value]`` 
-pairs where each pair is a 1:1 representation of a DXF tag. The group-code has to be an 
-integer and the value has to be a string. 
+The `verbose` format (`compact` is ``False``) is a list of ``[group-code, value]``
+pairs. Each pair is a one-to-one representation of a DXF tag. The group code is
+an integer and the value is a string. Both formats reject invalid tag entries,
+group codes and value types with a ``DXFStructureError``.
 
 .. code-block:: text
 

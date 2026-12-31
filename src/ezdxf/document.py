@@ -1447,13 +1447,13 @@ def custom_export(doc: Drawing, tagwriter: AbstractTagWriter):
 def export_json_tags(doc: Drawing, compact=True) -> str:
     """Export a DXF document as JSON formatted tags.
 
-    The `compact` format is a list of ``[group-code, value]`` pairs where each pair is
-    a DXF tag. The group-code has to be an integer and the value has to be a string,
-    integer, float or list of floats for vertices.
+    The `compact` format is a list of ``[group-code, value]`` pairs. Each pair is
+    one DXF tag. The group code is an integer. Values are strings or numbers.
+    Point values are lists of two or three numbers.
 
-    The `verbose` format (`compact` is ``False``) is a list of ``[group-code, value]``
-    pairs where each pair is a 1:1 representation of a DXF tag. The group-code has to be
-    an integer and the value has to be a string.
+    The `verbose` format (`compact` is ``False``) is a list of
+    ``[group-code, value]`` pairs. Each pair is a one-to-one representation of a
+    DXF tag. The group code is an integer and the value is a string.
 
     """
     stream = io.StringIO()
@@ -1463,13 +1463,18 @@ def export_json_tags(doc: Drawing, compact=True) -> str:
 
 
 def load_json_tags(data: Sequence[Any]) -> Drawing:
-    """Load DXF document from JSON formatted tags.
+    """Load a DXF document from JSON formatted tags.
 
-    The expected JSON format is a list of [group-code, value] pairs where each pair is
-    a DXF tag. The `compact` and the `verbose` format is supported.
+    The expected JSON format is a sequence of ``[group-code, value]`` pairs.
+    Each pair is one DXF tag. The function supports the `compact` and `verbose`
+    formats of :func:`export_json_tags`.
 
     Args:
-        data: JSON data structure as a sequence of [group-code, value] pairs
+        data: JSON data structure as a sequence of ``[group-code, value]`` pairs
+
+    Raises:
+        DXFStructureError: invalid tag entry, group code, value type, or point
+            coordinate list
 
     """
     from ezdxf.lldxf.tagger import json_tag_loader

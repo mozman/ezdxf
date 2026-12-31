@@ -2,6 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 from typing import Iterable, TextIO, Iterator, Any, Optional, Sequence
+import math
 import struct
 from .types import (
     DXFTag,
@@ -15,6 +16,7 @@ from .types import (
     POINT_CODES,
     TYPE_TABLE,
     BINARY_DATA,
+    MAX_GROUP_CODE,
     is_point_code,
 )
 from .const import DXFStructureError
@@ -22,12 +24,14 @@ from ezdxf.tools.codepage import toencoding
 
 
 def internal_tag_compiler(s: str) -> Iterable[DXFTag]:
-    """Yields DXFTag() from trusted (internal) source - relies on
-    well-formed and error free DXF format. Does not skip comment
-    tags (group code == 999).
+    """Yields DXF tags from a trusted DXF string.
+
+    The compiler is the fast path for well-formed DXF data from internal
+    sources. It does not validate group codes and does not skip comment tags
+    (group code 999).
 
     Args:
-        s: DXF unicode string, lines separated by universal line endings '\n'
+        s: DXF text with lines separated by ``"\\n"``
 
     """
     assert isinstance(s, str)
@@ -86,20 +90,21 @@ def internal_tag_compiler(s: str) -> Iterable[DXFTag]:
 
 
 def ascii_tags_loader(stream: TextIO, skip_comments: bool = True) -> Iterator[DXFTag]:
-    """Yields :class:``DXFTag`` objects from a text `stream` (untrusted
-    external source) and does not optimize coordinates. Comment tags (group
-    code == 999) will be skipped if argument `skip_comments` is `True`.
-    ``DXFTag.code`` is always an ``int`` and ``DXFTag.value`` is always an
-    unicode string without a trailing '\n'.
-    Works with file system streams and :class:`StringIO` streams, only required
-    feature is the :meth:`readline` method.
+    """Yields :class:`~ezdxf.lldxf.types.DXFTag` objects from a text `stream`.
+
+    The text stream is an untrusted external source. The loader does not
+    optimize point coordinates. It skips comment tags (group code 999) if
+    `skip_comments` is ``True``. `DXFTag.code` is an ``int`` in the range 0 to
+    ``MAX_GROUP_CODE``. `DXFTag.value` is a Unicode string without line
+    endings. The loader supports file system streams and :class:`StringIO`
+    streams. It requires only the :meth:`readline` method.
 
     Args:
         stream: text stream
-        skip_comments: skip comment tags (group code == 999) if `True`
+        skip_comments: skip comment tags (group code 999) if ``True``
 
     Raises:
-        DXFStructureError: Found invalid group code.
+        DXFStructureError: invalid or out-of-range group code
 
     """
     line: int = 1
@@ -115,13 +120,21 @@ def ascii_tags_loader(stream: TextIO, skip_comments: bool = True) -> Iterator[DX
             try:
                 group_code = int(code)
             except ValueError:
-                raise DXFStructureError(f'Invalid group code "{code}" at line {line}.')
+                raise DXFStructureError(
+                    f'Invalid group code "{code.rstrip(chr(13) + chr(10))}" '
+                    f"at line {line}."
+                )
+            if "_" in code or not 0 <= group_code <= MAX_GROUP_CODE:
+                raise DXFStructureError(
+                    f'Invalid group code "{code.rstrip(chr(13) + chr(10))}" '
+                    f"at line {line}."
+                )
         else:
             return
 
         value: str = readline()
         if value:  # empty string indicates EOF
-            value = value.rstrip("\n")
+            value = value.rstrip("\r\n")
             if group_code == 0 and value == "EOF":
                 eof = True  # yield EOF tag but ignore any data beyond EOF
             if group_code != 999 or yield_comments:
@@ -134,58 +147,84 @@ def ascii_tags_loader(stream: TextIO, skip_comments: bool = True) -> Iterator[DX
 def binary_tags_loader(
     data: bytes, errors: str = "surrogateescape"
 ) -> Iterator[DXFTag]:
-    """Yields :class:`DXFTag` or :class:`DXFBinaryTag` objects from binary DXF
-    `data` (untrusted external source) and does not optimize coordinates.
-    ``DXFTag.code`` is always an ``int`` and ``DXFTag.value`` is either an
-    unicode string,``float``, ``int`` or ``bytes`` for binary chunks.
+    """Yields :class:`~ezdxf.lldxf.types.DXFTag` or
+    :class:`~ezdxf.lldxf.types.DXFBinaryTag` objects from binary DXF `data`.
+
+    The binary data is an untrusted external source. The loader does not
+    optimize point coordinates. It rejects non-finite floating point values.
+    `DXFTag.code` is an ``int`` in the range 0 to ``MAX_GROUP_CODE``.
+    `DXFTag.value` is a Unicode string, ``float``, ``int`` or ``bytes`` for
+    binary chunks.
 
     Args:
         data: binary DXF data
-        errors: specify decoding error handler
+        errors: decoding error handler for string values
 
-            - "surrogateescape" to preserve possible binary data (default)
-            - "ignore" to use the replacement char U+FFFD: "\ufffd"
-            - "strict" to raise an :class:`UnicodeDecodeError`
+            - ``"surrogateescape"`` preserves possible binary data (default)
+            - ``"ignore"`` replaces invalid data with U+FFFD
+            - ``"strict"`` raises an :class:`UnicodeDecodeError`
 
     Raises:
-        DXFStructureError: Not a binary DXF file
-        DXFVersionError: Unsupported DXF version
-        UnicodeDecodeError: if `errors` is "strict" and a decoding error occurs
+        DXFStructureError: not a binary DXF data structure, invalid group code,
+            truncated data, missing string terminator, invalid DXF version, or
+            non-finite floating point value
+        UnicodeDecodeError: if `errors` is ``"strict"`` and a decoding error occurs
 
     """
     if data[:22] != b"AutoCAD Binary DXF\r\n\x1a\x00":
         raise DXFStructureError("Not a binary DXF data structure.")
 
-    def scan_params():
+    data_length = len(data)
+    search_end = min(data_length, 1024)
+
+    def find_string_start(marker: bytes, offset: int) -> Optional[int]:
+        try:
+            # Limit search to first 1024 bytes - an arbitrary number.
+            start = data.index(marker, 22, search_end) + offset
+        except ValueError:
+            return None  # HEADER variable not present
+        if start >= data_length:
+            raise DXFStructureError("Truncated string in binary DXF data.")
+        if data[start] != 65:  # not 'A' = 2-byte group code
+            start += 1
+            if start >= data_length:
+                raise DXFStructureError("Truncated string in binary DXF data.")
+        return start
+
+    def scan_params() -> tuple[str, str]:
         dxfversion = "AC1009"
         encoding = "cp1252"
-        try:
-            # Limit search to first 1024 bytes - an arbitrary number
-            # start index for 1-byte group code
-            start = data.index(b"$ACADVER", 22, 1024) + 10
-        except ValueError:
-            pass  # HEADER var $ACADVER not present
-        else:
-            if data[start] != 65:  # not 'A' = 2-byte group code
-                start += 1
-            dxfversion = data[start : start + 6].decode()
+
+        version_start = find_string_start(b"$ACADVER", 10)
+        if version_start is not None:
+            try:
+                dxfversion = data[version_start : version_start + 6].decode("ascii")
+            except UnicodeDecodeError:
+                raise DXFStructureError("Invalid DXF version in binary DXF data.")
+            if (
+                len(dxfversion) != 6
+                or not dxfversion.startswith("AC")
+                or not dxfversion[2:].isdigit()
+            ):
+                raise DXFStructureError(
+                    f'Invalid DXF version "{dxfversion}" in binary DXF data.'
+                )
 
         if dxfversion >= "AC1021":
             encoding = "utf8"
         else:
-            try:
-                # Limit search to first 1024 bytes - an arbitrary number
-                # start index for 1-byte group code
-                start = data.index(b"$DWGCODEPAGE", 22, 1024) + 14
-            except ValueError:
-                pass  # HEADER var $DWGCODEPAGE not present
-            else:  # name schema is 'ANSI_xxxx'
-                if data[start] != 65:  # not 'A' = 2-byte group code
-                    start += 1
-                end = start + 5
-                while data[end] != 0:
-                    end += 1
-                codepage = data[start:end].decode()
+            codepage_start = find_string_start(b"$DWGCODEPAGE", 14)
+            if codepage_start is not None:
+                try:
+                    end = data.index(b"\x00", codepage_start)
+                except ValueError:
+                    raise DXFStructureError(
+                        "Missing string terminator in binary DXF data."
+                    )
+                try:
+                    codepage = data[codepage_start:end].decode("ascii")
+                except UnicodeDecodeError:
+                    raise DXFStructureError("Invalid code page in binary DXF data.")
                 encoding = toencoding(codepage)
 
         return encoding, dxfversion
@@ -193,80 +232,104 @@ def binary_tags_loader(
     encoding, dxfversion = scan_params()
     r12 = dxfversion <= "AC1009"
     index: int = 22
-    data_length: int = len(data)
     unpack = struct.unpack_from
     value: Any
 
     while index < data_length:
         # decode next group code
-        code = data[index]
         if r12:
+            code = data[index]
             if code == 255:  # extended data
+                if index + 3 > data_length:
+                    raise DXFStructureError("Truncated group code in binary DXF data.")
                 code = (data[index + 2] << 8) | data[index + 1]
                 index += 3
             else:
                 index += 1
         else:  # 2-byte group code
-            code = (data[index + 1] << 8) | code
+            if index + 2 > data_length:
+                raise DXFStructureError("Truncated group code in binary DXF data.")
+            code = (data[index + 1] << 8) | data[index]
             index += 2
+        if not 0 <= code <= MAX_GROUP_CODE:
+            raise DXFStructureError(f"Invalid group code {code} in binary DXF data.")
 
         # decode next value
         if code in BINARY_DATA:
+            if index >= data_length:
+                raise DXFStructureError(
+                    "Truncated binary chunk length in binary DXF data."
+                )
             length = data[index]
             index += 1
-            value = data[index : index + length]
-            index += length
+            end_index = index + length
+            if end_index > data_length:
+                raise DXFStructureError("Truncated binary chunk in binary DXF data.")
+            value = data[index:end_index]
+            index = end_index
             yield DXFBinaryTag(code, value)
-        else:
-            if code in INT16:
-                value = unpack("<h", data, offset=index)[0]
-                index += 2
-            elif code in DOUBLE:
-                value = unpack("<d", data, offset=index)[0]
-                index += 8
-            elif code in INT32:
-                value = unpack("<i", data, offset=index)[0]
-                index += 4
-            elif code in INT64:
-                value = unpack("<q", data, offset=index)[0]
-                index += 8
-            elif code in BYTES:
-                value = data[index]
-                index += 1
-            else:  # zero terminated string
-                start_index = index
+            continue
+
+        if code in INT16:
+            if index + 2 > data_length:
+                raise DXFStructureError("Truncated tag value in binary DXF data.")
+            value = unpack("<h", data, offset=index)[0]
+            index += 2
+        elif code in DOUBLE:
+            if index + 8 > data_length:
+                raise DXFStructureError("Truncated tag value in binary DXF data.")
+            value = unpack("<d", data, offset=index)[0]
+            index += 8
+            if not math.isfinite(value):
+                raise DXFStructureError(
+                    "Non-finite floating point value in binary DXF data."
+                )
+        elif code in INT32:
+            if index + 4 > data_length:
+                raise DXFStructureError("Truncated tag value in binary DXF data.")
+            value = unpack("<i", data, offset=index)[0]
+            index += 4
+        elif code in INT64:
+            if index + 8 > data_length:
+                raise DXFStructureError("Truncated tag value in binary DXF data.")
+            value = unpack("<q", data, offset=index)[0]
+            index += 8
+        elif code in BYTES:
+            if index >= data_length:
+                raise DXFStructureError("Truncated tag value in binary DXF data.")
+            value = data[index]
+            index += 1
+        else:  # zero terminated string
+            start_index = index
+            try:
                 end_index = data.index(b"\x00", start_index)
-                s = data[start_index:end_index]
-                index = end_index + 1
-                value = s.decode(encoding, errors=errors)
-            yield DXFTag(code, value)
-
-
-# invalid point codes if not part of a point started with 1010, 1011, 1012, 1013
-INVALID_POINT_CODES = {1020, 1021, 1022, 1023, 1030, 1031, 1032, 1033}
+            except ValueError:
+                raise DXFStructureError("Missing string terminator in binary DXF data.")
+            value = data[start_index:end_index].decode(encoding, errors=errors)
+            index = end_index + 1
+        yield DXFTag(code, value)
 
 
 def tag_compiler(tags: Iterator[DXFTag]) -> Iterator[DXFTag]:
-    """Compiles DXF tag values imported by ascii_tags_loader() into Python
-    types.
+    """Compiles low-level DXF tags into typed tags.
 
-    Raises DXFStructureError() for invalid float values and invalid coordinate
-    values.
+    The function converts tag values created by :func:`ascii_tags_loader`,
+    :func:`json_tag_loader` or :func:`binary_tags_loader` into Python types.
+    It combines point component tags in x, y[, z] order into
+    :class:`~ezdxf.lldxf.types.DXFVertex` objects.
 
-    Expects DXF coordinates written in x, y[, z] order, this is not required by
-    the DXF standard, but nearly all CAD applications write DXF coordinates that
-    (sane) way, there are older CAD applications (namely an older QCAD version)
-    that write LINE coordinates in x1, x2, y1, y2 order, which does not work
-    with tag_compiler(). For this cases use tag_reorder_layer() from the repair
-    module to reorder the LINE coordinates::
+    The function expects coordinates in x, y[, z] order. The DXF standard does
+    not require this order. Older CAD applications can write LINE coordinates
+    in x1, x2, y1, y2 order. Use
+    :func:`ezdxf.lldxf.repair.tag_reorder_layer` for these files::
 
         tag_compiler(tag_reorder_layer(ascii_tags_loader(stream)))
 
     Args:
-        tags: DXF tag generator e.g. ascii_tags_loader()
+        tags: iterable of low-level DXF tags
 
     Raises:
-        DXFStructureError: Found invalid DXF tag or unexpected coordinate order.
+        DXFStructureError: invalid tag, missing coordinate, or invalid point order
 
     """
 
@@ -277,111 +340,155 @@ def tag_compiler(tags: Iterator[DXFTag]) -> Iterator[DXFTag]:
 
     undo_tag: Optional[DXFTag] = None
     line: int = 0
-    point: tuple[float, ...]
+    point: tuple[Any, ...]
     # Silencing mypy by "type: ignore", because this is a work horse function
     # and should not be slowed down by isinstance(...) checks or unnecessary
     # cast() calls
     while True:
-        try:
-            if undo_tag is not None:
-                x = undo_tag
-                undo_tag = None
-            else:
+        if undo_tag is not None:
+            x = undo_tag
+            undo_tag = None
+        else:
+            try:
                 x = next(tags)
-                line += 2
-            code: int = x.code
-            if code in POINT_CODES:
-                # y-axis is mandatory
+            except StopIteration:
+                return
+            line += 2
+        code: int = x.code
+        if code in POINT_CODES:
+            try:
                 y = next(tags)
+            except StopIteration:
                 line += 2
-                if y.code != code + 10:  # like 20 for base x-code 10
-                    raise DXFStructureError(
-                        f"Missing required y coordinate near line: {line}."
-                    )
-                # z-axis just for 3d points
+                raise DXFStructureError(
+                    f"Missing required y coordinate near line: {line}."
+                )
+            line += 2
+            if y.code != code + 10:  # like 20 for base x-code 10
+                raise DXFStructureError(
+                    f"Missing required y coordinate near line: {line}."
+                )
+            try:
                 z = next(tags)
-                line += 2
+            except StopIteration:
+                point = (x.value, y.value)
                 try:
-                    # z-axis like (30, 0.0) for base x-code 10
-                    if z.code == code + 20:
-                        point = (
-                            x.value,
-                            y.value,
-                            z.value,
-                        )
-                    else:
-                        point = (x.value, y.value)
-                        undo_tag = z
                     yield DXFVertex(code, point)
-                except ValueError:
+                except (TypeError, ValueError):
                     raise DXFStructureError(
                         f"Invalid floating point values near line: {line}."
                     )
-            elif code in BINARY_DATA:
-                # Maybe pre compiled in low level tagger (binary DXF):
-                if isinstance(x, DXFBinaryTag):
-                    tag = x
+                return
+            line += 2
+            try:
+                # z-axis like (30, 0.0) for base x-code 10
+                if z.code == code + 20:
+                    point = (x.value, y.value, z.value)
                 else:
-                    try:
-                        tag = DXFBinaryTag.from_string(code, x.value)
-                    except ValueError:
-                        raise DXFStructureError(
-                            f"Invalid binary data near line: {line}."
-                        )
-                yield tag
-            else:  # Just a single tag
+                    point = (x.value, y.value)
+                    undo_tag = z
+                yield DXFVertex(code, point)
+            except (TypeError, ValueError):
+                raise DXFStructureError(
+                    f"Invalid floating point values near line: {line}."
+                )
+        elif code in BINARY_DATA:
+            # Maybe pre compiled in low level tagger (binary DXF):
+            if isinstance(x, DXFBinaryTag):
+                tag = x
+            else:
                 try:
-                    # Fast path!
-                    if code == 0:
-                        value = x.value.strip()
-                    else:
-                        value = x.value
-                    yield DXFTag(code, TYPE_TABLE.get(code, str)(value))
-                except ValueError:
-                    # ProE stores int values as floats :((
-                    if TYPE_TABLE.get(code, str) is int:
-                        try:
-                            yield DXFTag(code, int(float(x.value)))
-                        except ValueError:
-                            raise DXFStructureError(error_msg(x))
-                    else:
-                        raise DXFStructureError(error_msg(x))
-        except StopIteration:
-            return
+                    tag = DXFBinaryTag.from_string(code, x.value)
+                except (TypeError, ValueError):
+                    raise DXFStructureError(f"Invalid binary data near line: {line}.")
+            yield tag
+        else:  # Just a single tag
+            try:
+                # Fast path!
+                if code == 0:
+                    value = x.value.strip()
+                else:
+                    value = x.value
+                yield DXFTag(code, TYPE_TABLE.get(code, str)(value))
+            except (AttributeError, TypeError, ValueError):
+                raise DXFStructureError(error_msg(x))
+
+
+def _is_finite_number(value: Any) -> bool:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (OverflowError, ValueError):
+        return False
+
+
+def _is_json_scalar(value: Any) -> bool:
+    return isinstance(value, str) or _is_finite_number(value)
 
 
 def json_tag_loader(
     data: Sequence[Any], skip_comments: bool = True
 ) -> Iterator[DXFTag]:
-    """Yields :class:``DXFTag`` objects from a JSON data structure (untrusted
-    external source) and does not optimize coordinates. Comment tags (group
-    code == 999) will be skipped if argument `skip_comments` is `True`.
-    ``DXFTag.code`` is always an ``int`` and ``DXFTag.value`` is always an
-    unicode string without a trailing ``\n``.
+    """Yields :class:`~ezdxf.lldxf.types.DXFTag` objects from JSON tag `data`.
 
-    The expected JSON format is a list of [group-code, value] pairs where each pair is
-    a DXF tag. The `compact` and the `verbose` format is supported.
+    The JSON data is an untrusted external source. The loader expects a
+    sequence of ``[group-code, value]`` pairs. It supports the compact and
+    verbose JSON tag formats. In verbose format the values are strings. In
+    compact format numeric values are numbers, and point group codes with a
+    list of two or three coordinates are split into separate component tags.
+    The loader skips comment tags (group code 999) if `skip_comments` is
+    ``True``.
+
+    `DXFTag.code` is an ``int`` in the range 0 to ``MAX_GROUP_CODE``. Values
+    must be strings or finite numbers. Point group codes can also have a list
+    or tuple of two or three finite numeric coordinates.
 
     Args:
-        data: JSON data structure as a sequence of [group-code, value] pairs
-        skip_comments: skip comment tags (group code == 999) if `True`
+        data: JSON data structure as a sequence of ``[group-code, value]`` pairs
+        skip_comments: skip comment tags (group code 999) if ``True``
 
     Raises:
-        DXFStructureError: Found invalid group code or value type.
+        DXFStructureError: invalid tag entry, group code, value type, or point
+            coordinate list
 
     """
     yield_comments = not skip_comments
     _DXFTag = DXFTag
-    for tag_number, (code, value) in enumerate(data):
-        if not isinstance(code, int):
+    try:
+        entries = iter(data)
+    except TypeError:
+        raise DXFStructureError("JSON tag data must be a sequence of tag pairs.")
+    for tag_number, entry in enumerate(entries):
+        if not isinstance(entry, (list, tuple)) or len(entry) != 2:
+            raise DXFStructureError(
+                f"Invalid tag entry at tag number {tag_number}; "
+                "expected a [group-code, value] pair."
+            )
+        code, value = entry
+        if isinstance(code, bool) or not isinstance(code, int):
+            raise DXFStructureError(
+                f'Invalid group code "{code}" in tag number {tag_number}.'
+            )
+        if not 0 <= code <= MAX_GROUP_CODE:
             raise DXFStructureError(
                 f'Invalid group code "{code}" in tag number {tag_number}.'
             )
         if is_point_code(code) and isinstance(value, (list, tuple)):
-            # yield coordinates as single tags
+            if len(value) not in (2, 3):
+                raise DXFStructureError(
+                    f"Point tag at tag number {tag_number} requires "
+                    "two or three coordinates."
+                )
             for index, coordinate in enumerate(value):
+                if not _is_finite_number(coordinate):
+                    raise DXFStructureError(
+                        f"Invalid point coordinate at tag number {tag_number}."
+                    )
                 yield _DXFTag(code + index * 10, coordinate)
             continue
+        if not _is_json_scalar(value):
+            raise DXFStructureError(f"Invalid tag value at tag number {tag_number}.")
         if code != 999 or yield_comments:
             yield _DXFTag(code, value)
         if code == 0 and value == "EOF":
