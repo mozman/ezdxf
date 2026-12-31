@@ -235,14 +235,19 @@ def test_plain_text_decodes_character_numbers():
     assert plain_text("%%1770.5") == "±0.5"
     assert plain_text("%%21650") == "Ø50"
     assert plain_text("%%065%%066") == "AB"
+    assert plain_text("%%032") == " "
+    assert plain_text("%%1765") == "°5"  # only three digits
     # not a character number
     assert plain_text("%%17") == "%%17"
     assert plain_text("%%17x") == "%%17x"
+    assert plain_text("%%١٧٦") == "%%١٧٦"  # only ASCII digits
     # control characters
+    assert plain_text("%%000") == "%%000"
     assert plain_text("%%010") == "%%010"
     assert plain_text("%%127") == "%%127"
     assert plain_text("%%150") == "%%150"
     assert plain_text("%%160") == "\xa0"  # no-break space
+    assert plain_text("%%173") == "%%173"  # soft hyphen
 
 
 def test_caret_decode():

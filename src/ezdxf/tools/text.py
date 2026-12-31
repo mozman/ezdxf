@@ -301,9 +301,10 @@ def plain_text(text: str) -> str:
                     scanner.consume(3)
                     continue
                 # %%nnn: nnn is the decimal value of the character
-                number = code + scanner.peek(3) + scanner.peek(4)
-                if len(number) == 3 and number.isdecimal():
-                    letter = chr(int(number))
+                digits = scanner.peek(2) + scanner.peek(3) + scanner.peek(4)
+                if len(digits) == 3 and digits.isascii() and digits.isdecimal():
+                    letter = chr(int(digits))
+                    # isprintable() is False for the no-break space, but it is valid text
                     if letter.isprintable() or letter == "\xa0":
                         scanner.consume(5)
                         result += letter
