@@ -1,5 +1,14 @@
 # Copyright (c) 2016-2023, Manfred Moitzi
 # License: MIT License
+r"""
+DXF Text Encoding
+=================
+
+Low level helpers to encode and decode DXF text values.
+
+The DXF Unicode escape formats CIF (``\U+XXXX``) and MIF (``\M+nXXXX``) are
+documented in ``docs/source/dxfinternals/fileencoding.rst``.
+"""
 import re
 import codecs
 import binascii

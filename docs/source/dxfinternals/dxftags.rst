@@ -204,8 +204,9 @@ String values containing Unicode characters are represented with control
 character sequences ``\U+nnnn``.
 (e.g. ``r'TEST\U+7F3A\U+4E4F\U+89E3\U+91CA\U+6B63THIS\U+56FE'``)
 
-To support the DXF unicode encoding ezdxf registers an encoding codec
-`dxf_backslash_replace`, defined in :func:`ezdxf.lldxf.encoding`.
+To support the DXF unicode encoding ezdxf registers the encoding codec
+``dxf_backslash_replace`` from :mod:`ezdxf.lldxf.encoding`. See
+:ref:`Unicode Escape Formats` for CIF/MIF syntax and surrogate pairs.
 
 String values can be stored with these dxf group codes:
 

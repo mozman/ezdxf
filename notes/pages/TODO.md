@@ -16,6 +16,10 @@
 - [[ezdxf.proxygraphic]] : `ProxyGraphic` rendering
 	- Add more tests for the current state of proxy graphic rendering. The binary format is undocumented, and commands such as `MESH`, `SHELL`, `XLINE`/`RAY`, `ELLIPTIC_ARC`, `CIRCLE_3P`, and `CIRCULAR_ARC_3P` have little or no direct test coverage.
 	- Add a snapshot regression test for the proxy graphics in the repository DXF files to detect unintended changes.
+- [[ezdxf.lldxf.encoding]] normal loading of CIF/MIF escapes (revisit later)
+	- `ezdxf.readfile()` and `ezdxf.read()` keep the fast loading path and do not decode `\U+XXXX` (CIF) or `\M+nXXXX` (MIF) escapes. Only `ezdxf.recover` decodes them for now.
+	- AutoCAD can write or read CIF escapes in DXF R2007+ files too, so normal loading returns those escapes as literal text.
+	- Revisit whether normal loading should decode CIF/MIF. If enabled, decode in a common stage, skip code 0 structure tags, and join MTEXT group 3/1 chunks before decoding. See `docs/source/dxfinternals/fileencoding.rst`.
 - [[ezdxf.path.nesting]] revisit in v1.6.x series
 	- {{pr 1654}}
 	- `make_polygon_structure()` is slow for many paths. It compares each path with all other paths of the same nesting level. A HATCH with thousands of holes needs many seconds in the GeoJSON export.
