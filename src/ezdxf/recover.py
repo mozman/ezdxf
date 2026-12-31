@@ -34,12 +34,7 @@ import logging
 
 from ezdxf.lldxf import const
 from ezdxf.lldxf import repair
-from ezdxf.lldxf.encoding import (
-    has_dxf_unicode,
-    decode_dxf_unicode,
-    has_mif_encoding,
-    decode_mif_to_unicode,
-)
+from ezdxf.lldxf.encoding import decode_dxf_escapes
 from ezdxf.lldxf.types import (
     DXFTag,
     DXFVertex,
@@ -891,12 +886,9 @@ def byte_tag_compiler(
 
                     # exclude structure tags (code == 0):
                     if code:
-                        # Convert DXF-Unicode notation "\U+xxxx" to unicode
-                        if has_dxf_unicode(str_):
-                            str_ = decode_dxf_unicode(str_)
-                        # Convert MIF notation "\M+cxxxx" to unicode
-                        if has_mif_encoding(str_):
-                            str_ = decode_mif_to_unicode(str_)
+                        # Decode CIF and MIF escapes in one pass so decoded
+                        # text is not scanned again for escape sequences.
+                        str_ = decode_dxf_escapes(str_)
                     yield DXFTag(code, str_)
                 else:
                     try:

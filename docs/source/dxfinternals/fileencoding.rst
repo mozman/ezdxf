@@ -79,8 +79,15 @@ Index Code page Name                Language
 ===== ========= =================== ===================
 
 An undecodable MIF escape is preserved as literal text. MIF decoding depends
-on the available code pages. AutoCAD decodes CIF escapes before MTEXT
+on the available code pages. A malformed CIF or MIF token also remains
+unchanged as literal text. A decoder combines only adjacent high and low
+surrogate escapes into one non-BMP character and keeps lone surrogate escapes
+unchanged as literal text. AutoCAD decodes CIF escapes before MTEXT
 formatting codes.
+
+The regular loading functions :func:`ezdxf.readfile` and :func:`ezdxf.read`
+keep CIF and MIF escapes as literal text. Only :mod:`ezdxf.recover` decodes
+both escape formats automatically.
 
 MTEXT splits long text into 250-character chunks. A writer must not split an
 escape between chunks.

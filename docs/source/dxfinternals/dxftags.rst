@@ -193,20 +193,29 @@ meaning is defined by the application.
 String value encoding
 ---------------------
 
-String values stored in a DXF file is plain ASCII or UTF-8, AutoCAD also
-supports CIF (Common Interchange Format) and MIF (Maker Interchange Format)
-encoding. The UTF-8 format is only supported in DXF R2007 and later.
+DXF stores string values as plain ASCII or UTF-8. DXF R2007 and later uses
+UTF-8. AutoCAD also supports CIF (Common Interchange Format) and MIF (Maker
+Interchange Format) escapes in all DXF versions. See
+:ref:`Unicode Escape Formats` for the escape formats.
 
-Ezdxf on import converts all strings into Python unicode strings without
-encoding or decoding CIF/MIF.
+The normal loading functions convert tag bytes to Python strings and keep
+CIF and MIF escapes as literal text. This behavior is a speed tradeoff. Only
+:func:`ezdxf.recover.read` and :func:`ezdxf.recover.readfile` decode CIF and
+MIF escapes automatically. Use :func:`ezdxf.decode_dxf_unicode` or
+:func:`ezdxf.lldxf.encoding.decode_mif_to_unicode` to decode string values
+manually.
 
-String values containing Unicode characters are represented with control
-character sequences ``\U+nnnn``.
-(e.g. ``r'TEST\U+7F3A\U+4E4F\U+89E3\U+91CA\U+6B63THIS\U+56FE'``)
+String values containing Unicode characters use CIF control character
+sequences ``\U+nnnn``, for example
+``r'TEST\U+7F3A\U+4E4F\U+89E3\U+91CA\U+6B63THIS\U+56FE'``. Non-BMP
+characters use a surrogate pair of CIF escapes, for example
+``\U+D83D\U+DE00`` for U+1F600. Lone surrogate escapes and malformed
+tokens remain unchanged as literal text.
 
-To support the DXF unicode encoding ezdxf registers the encoding codec
-``dxf_backslash_replace`` from :mod:`ezdxf.lldxf.encoding`. See
-:ref:`Unicode Escape Formats` for CIF/MIF syntax and surrogate pairs.
+To support DXF Unicode output, ezdxf registers the ``dxfreplace`` error
+handler from :mod:`ezdxf.lldxf.encoding` when the module is imported.
+Unencodable characters become CIF escapes. Surrogates in the range U+DC80
+to U+DCFF become raw bytes for surrogateescape data.
 
 String values can be stored with these dxf group codes:
 

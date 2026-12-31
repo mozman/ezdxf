@@ -5,7 +5,11 @@ import pytest
 from io import BytesIO, StringIO
 import ezdxf
 from ezdxf import recover
-from ezdxf.lldxf.encoding import decode_mif_to_unicode, has_mif_encoding
+from ezdxf.lldxf.encoding import (
+    decode_dxf_escapes,
+    decode_mif_to_unicode,
+    has_mif_encoding,
+)
 
 
 class TestUnicodeEncoding:
@@ -52,6 +56,41 @@ class TestUnicodeEncoding:
         )
         assert result == "abcΛ0Α1Γ2Ε3Ρxyz"
 
+    @pytest.mark.parametrize(
+        "encoded, expected",
+        [
+            (r"\U+D83D\U+DE00", "😀"),
+            (r"\U+d83d\U+de00", "😀"),
+            (r"a\U+D83D\U+DE00b", "a😀b"),
+        ],
+    )
+    def test_decode_surrogate_pairs(self, encoded, expected):
+        assert ezdxf.decode_dxf_unicode(encoded) == expected
+
+    @pytest.mark.parametrize(
+        "encoded",
+        [
+            r"\U+D800",
+            r"\U+DC00",
+            r"\U+D83D",
+            r"\U+DE00",
+            r"\U+D83Dx\U+DE00",
+            r"\U+ZZZZ",
+            r"\U+123",
+        ],
+    )
+    def test_lone_surrogates_and_malformed_escapes_are_preserved(self, encoded):
+        assert ezdxf.decode_dxf_unicode(encoded) == encoded
+
+    def test_decode_high_surrogate_followed_by_valid_pair(self):
+        result = ezdxf.decode_dxf_unicode(r"\U+D83D\U+D83D\U+DE00")
+        assert result == r"\U+D83D😀"
+
+    @pytest.mark.parametrize("func", [ezdxf.has_dxf_unicode, ezdxf.decode_dxf_unicode])
+    def test_reject_non_string_input(self, func):
+        with pytest.raises(TypeError):
+            func(b"\\U+039B")
+
 
 class TestMIFEncoding:
     def test_has_mif_encoding(self):
@@ -92,6 +131,44 @@ class TestMIFEncoding:
     def test_invalid_johab_mif_encoding_is_preserved(self, encoded):
         assert decode_mif_to_unicode(encoded) == encoded
 
+    @pytest.mark.parametrize(
+        "encoded, expected",
+        [
+            (r"\M+182A0", "あ"),
+            (r"\M+2A4A4", "中"),
+            (r"\M+3B0A1", "가"),
+            (r"\M+48861", "가"),
+            (r"\M+5D6D0", "中"),
+        ],
+    )
+    def test_decode_all_mif_code_pages(self, encoded, expected):
+        assert decode_mif_to_unicode(encoded) == expected
+
+    @pytest.mark.parametrize(
+        "encoded",
+        [
+            r"\M+18120",
+            r"\M+28120",
+            r"\M+38120",
+            r"\M+48120",
+            r"\M+58120",
+            r"\M+68120",
+            r"\M+5D7D",
+            r"\M+5ZZZZ",
+        ],
+    )
+    def test_invalid_mif_escapes_are_preserved(self, encoded):
+        assert decode_mif_to_unicode(encoded) == encoded
+
+    @pytest.mark.parametrize("func", [has_mif_encoding, decode_mif_to_unicode])
+    def test_reject_non_string_input(self, func):
+        with pytest.raises(TypeError):
+            func(b"\\M+5D7DF")
+
+    def test_decode_dxf_escapes_does_not_rescan_decoded_text(self):
+        assert decode_dxf_escapes(r"\U+005CM+5D7DF") == r"\M+5D7DF"
+        assert decode_dxf_escapes(r"\U+0041\M+5D7DF") == "A走"
+
     def test_recover_johab_mif_text(self):
         doc = ezdxf.new("R2000")
         doc.modelspace().add_text(r"Plan: \M+48861 / \M+5D7DF")
@@ -102,6 +179,17 @@ class TestMIFEncoding:
 
         assert not auditor.errors
         assert recovered.modelspace().query("TEXT").first.dxf.text == "Plan: 가 / 走"
+
+    def test_recover_does_not_decode_synthesized_mif_escape(self):
+        doc = ezdxf.new("R2000")
+        doc.modelspace().add_text(r"\U+005CM+5D7DF")
+        stream = StringIO()
+        doc.write(stream)
+
+        recovered, auditor = recover.read(BytesIO(stream.getvalue().encode("cp1252")))
+
+        assert not auditor.errors
+        assert recovered.modelspace().query("TEXT").first.dxf.text == r"\M+5D7DF"
 
     def test_decode_empty_string(self):
         assert decode_mif_to_unicode("") == ""

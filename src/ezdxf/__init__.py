@@ -67,16 +67,11 @@ from ezdxf.lldxf.const import (
 
 # name space imports - do not remove
 
-import codecs
 from ezdxf.lldxf.encoding import (
     dxf_backslash_replace,
     has_dxf_unicode,
     decode_dxf_unicode,
 )
-
-
-# setup DXF unicode encoder -> '\U+nnnn'
-codecs.register_error("dxfreplace", dxf_backslash_replace)
 
 EZDXF_TEST_FILES = options.test_files
 YES_NO = {True: "yes", False: "no"}

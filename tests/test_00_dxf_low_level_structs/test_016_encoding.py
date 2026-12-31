@@ -1,16 +1,12 @@
 # Copyright (C) 2016-2020, Manfred Moitzi
 # License: MIT License
 import pytest
-import codecs
 from ezdxf.lldxf.encoding import (
     decode_dxf_unicode,
     dxf_backslash_replace,
     encode,
 )
 from pathlib import Path
-
-# setup DXF unicode encoder -> '\U+nnnn'
-codecs.register_error("dxfreplace", dxf_backslash_replace)
 
 
 def test_ascii_encoding():
@@ -34,6 +30,43 @@ def test_latin1_chars_missing_in_the_code_page(encoding):
     data = encode("m²", encoding)
     assert data == b"m\\U+00b2"
     assert decode_dxf_unicode(data.decode(encoding)) == "m²"
+
+
+@pytest.mark.parametrize("encoding", ["ascii", "cp1252"])
+def test_non_bmp_round_trip(encoding):
+    data = encode("A😀B", encoding)
+    assert data == b"A\\U+d83d\\U+de00B"
+    assert decode_dxf_unicode(data.decode(encoding)) == "A😀B"
+
+
+def test_utf8_keeps_non_bmp_characters_unescaped():
+    assert encode("A😀B", "utf8") == "A😀B".encode("utf8")
+
+
+@pytest.mark.parametrize(
+    "s, expected",
+    [
+        ("\udcb7é", b"\xb7\\U+00e9"),
+        ("é\udcb7", b"\\U+00e9\xb7"),
+        (
+            "\udcb7é中文\udcff",
+            b"\xb7\\U+00e9\\U+4e2d\\U+6587\xff",
+        ),
+    ],
+)
+def test_mixed_surrogateescape_and_non_ascii_spans(s, expected):
+    assert encode(s, "ascii") == expected
+
+
+@pytest.mark.parametrize("func", [encode, decode_dxf_unicode])
+def test_reject_non_string_input(func):
+    with pytest.raises(TypeError):
+        func(b"abc")
+
+
+def test_error_handler_rejects_unknown_error():
+    with pytest.raises(TypeError):
+        dxf_backslash_replace(ValueError())
 
 
 @pytest.mark.parametrize("n", [0, 1, 2])
