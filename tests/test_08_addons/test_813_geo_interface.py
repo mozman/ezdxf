@@ -111,6 +111,18 @@ def test_polygon_mapping_vertex_count_error(points):
         geo.polygon_mapping(Vec3.list(points), [])
 
 
+def test_polygon_mapping_does_not_mutate_input_points():
+    # Clockwise exterior and counter-clockwise hole: both rings have to be
+    # reversed and closed by polygon_mapping().
+    exterior = Vec3.list([(0, 0), (0, 10), (10, 10), (10, 0)])
+    hole = Vec3.list([(2, 2), (4, 2), (4, 4), (2, 4)])
+    exterior_copy = list(exterior)
+    hole_copy = list(hole)
+    geo.polygon_mapping(exterior, [hole])
+    assert exterior == exterior_copy
+    assert hole == hole_copy
+
+
 def test_map_dxf_point():
     point = factory.new("POINT", dxfattribs={"location": (0, 0)})
     assert geo.mapping(point) == {"type": "Point", "coordinates": (0, 0)}
