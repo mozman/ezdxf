@@ -392,6 +392,26 @@ def test_mtext(msp, basic):
     assert result[0][0] == "filled_polygon"
 
 
+@pytest.mark.parametrize(
+    "dxfattribs",
+    [{}, {"width": 0}, {"width": -1}],
+    ids=["default", "width 0", "width -1"],
+)
+def test_mtext_without_a_width_is_not_wrapped(msp, ctx, dxfattribs):
+    def size(text, **dxfattribs):
+        from ezdxf.addons.drawing import recorder
+
+        mtext = msp.add_mtext(text, dxfattribs={"style": "DEJAVU", **dxfattribs})
+        backend = recorder.Recorder()
+        Frontend(ctx, backend).draw_entity(mtext, ctx.resolve_all(mtext))
+        return backend.player().bbox().size
+
+    word = size("WORD")
+    line = size("WORD WORD WORD", **dxfattribs)
+    assert line.x > word.x * 3
+    assert line.y == pytest.approx(word.y)
+
+
 @pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1)])
 def test_mtext_rotation_and_text_direction_are_equivalent(msp, ctx, extrusion):
     def bbox():

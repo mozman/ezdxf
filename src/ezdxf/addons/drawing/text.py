@@ -179,8 +179,9 @@ def _get_text_width(text: AnyText) -> Optional[float]:
     if isinstance(text, Text):  # Attrib and AttDef are sub-classes of Text
         return None
     elif isinstance(text, MText):
-        width = text.dxf.width
-        return None if width == 0.0 else width
+        # MTEXT with a width of 0 or less is not wrapped
+        width = text.dxf.get("width", 0.0)
+        return width if width > 0.0 else None
     else:
         raise TypeError(type(text))
 
