@@ -184,7 +184,7 @@ class Transform(AcisEntity):
 
     def write_common(self, exporter: DataExporter) -> None:
         def write_double(value: float):
-            data.append(f"{value:g}")
+            data.append(const.format_double(value))
 
         data: list[str] = []
         for row in self.matrix.rows():
