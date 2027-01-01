@@ -3,6 +3,7 @@
 from typing import Sequence, Iterable, List
 import os
 import json
+import random
 from pathlib import Path
 from functools import partial
 import pytest
@@ -33,6 +34,18 @@ def earcut_driver(
 
 py_earcut = partial(earcut_driver, func=_py_earcut)
 cy_earcut = partial(earcut_driver, func=_cy_earcut)
+
+
+class _Point:
+    __slots__ = ("x", "y")
+
+    def __init__(self, x, y):
+        self.x = x
+        self.y = y
+
+
+def _triangle_signature(triangles):
+    return [[(point.x, point.y) for point in triangle] for triangle in triangles]
 
 
 BASEDIR = os.path.dirname(__file__)
@@ -106,6 +119,18 @@ def test_mapbox_earcut(filename: Path, earcut):
         holes = data[1:]
         triangles = earcut(shape, holes)
         assert len(triangles) == EXPECTED[name], f"{name}.json failed"
+
+
+def test_stress_iterative_split_has_no_recursion_error():
+    rng = random.Random(1234)
+    exterior = [
+        _Point(rng.uniform(-10.0, 10.0), rng.uniform(-10.0, 10.0)) for _ in range(1000)
+    ]
+    triangles = _py_earcut(exterior, [])
+    assert len(triangles) > 0
+    if CYTHON != "CPython":
+        cy_triangles = _cy_earcut(exterior, [])
+        assert _triangle_signature(triangles) == _triangle_signature(cy_triangles)
 
 
 if __name__ == "__main__":
