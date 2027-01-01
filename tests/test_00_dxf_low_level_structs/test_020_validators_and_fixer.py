@@ -7,6 +7,7 @@ import math
 import pytest
 
 from ezdxf import DXFStructureError, DXFValueError
+from ezdxf.lldxf.const import LINEWEIGHT_DEFAULT
 from ezdxf.lldxf.types import DXFTag
 from ezdxf.lldxf.validator import (
     DXFInfo,
@@ -14,7 +15,9 @@ from ezdxf.lldxf.validator import (
     dwg_version,
     header_validator,
     is_adsk_special_layer,
+    is_binary_dxf_file,
     is_dwg_file,
+    is_dxf_file,
     is_in_integer_range,
     is_valid_aci_color,
     is_valid_block_name,
@@ -106,6 +109,13 @@ def test_lineweight_fixer():
     assert fix_lineweight(10) == 13, "invalid, fix as next valid lineweight"
 
 
+@pytest.mark.parametrize(
+    "value", [math.nan, math.inf, -math.inf, 10.5, "10", None, True]
+)
+def test_lineweight_fixer_handles_non_integer_values(value):
+    assert fix_lineweight(value) == LINEWEIGHT_DEFAULT
+
+
 def test_is_valid_aci_color():
     assert is_valid_aci_color(-1) is False
     assert is_valid_aci_color(0) is True
@@ -138,6 +148,9 @@ def test_is_in_float_range():
     assert validator(1) is True
     assert validator(9) is True
     assert validator(10) is True, "include end value"
+    assert validator("x") is False
+    assert validator(None) is False
+    assert validator(True) is False
 
 
 def test_fit_into_float_range():
@@ -244,6 +257,10 @@ def test_is_one_of():
     assert _validator(1) is True
     assert _validator(3) is True
     assert _validator(5) is True
+    assert _validator(True) is False
+    bool_validator = is_one_of({True, False})
+    assert bool_validator(True) is True
+    assert bool_validator(False) is True
 
 
 def test_is_greater_or_equal_zero():
@@ -489,6 +506,11 @@ def test_header_validator_rejects_trailing_variable_name():
         )
 
 
+def test_header_validator_rejects_consecutive_variable_names():
+    with pytest.raises(DXFStructureError):
+        list(header_validator([DXFTag(9, "$ACADVER"), DXFTag(9, "$INSBASE")]))
+
+
 def test_header_validator_rejects_incomplete_variable_name():
     with pytest.raises(DXFValueError):
         list(header_validator([DXFTag(9, "$"), DXFTag(1, "AC1009")]))
@@ -631,6 +653,12 @@ def test_dwg_version_missing_file(tmp_path):
     path = tmp_path / "missing.dwg"
     assert dwg_version(path) is None
     assert is_dwg_file(path) is False
+
+
+def test_dxf_file_probes_missing_file(tmp_path):
+    path = tmp_path / "missing.dxf"
+    assert is_dxf_file(path) is False
+    assert is_binary_dxf_file(path) is False
 
 
 def test_dwg_version_reads_file_header(tmp_path):

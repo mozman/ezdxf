@@ -33,6 +33,7 @@ from .const import (
     VALID_DXF_LINEWEIGHT_VALUES,
     VALID_DXF_LINEWEIGHTS,
     LINEWEIGHT_BYLAYER,
+    LINEWEIGHT_DEFAULT,
     TRANSPARENCY_BYBLOCK,
 )
 
@@ -223,7 +224,8 @@ def header_validator(tagger: Iterable[DXFTag]) -> Iterable[DXFTag]:
     """Check the tag structure of the content of the HEADER section.
 
     Do not include the ``(0, "SECTION")``, ``(2, "HEADER")`` and
-    ``(0, "ENDSEC")`` tags.
+    ``(0, "ENDSEC")`` tags. Each HEADER variable name must be followed by one
+    value tag.
 
     Args:
         tagger: iterable of low-level tags or compiled tags
@@ -235,10 +237,17 @@ def header_validator(tagger: Iterable[DXFTag]) -> Iterable[DXFTag]:
         DXFStructureError: for invalid group codes or a missing value
         DXFValueError: for an invalid HEADER variable name
     """
-    variable_name: Optional[str] = None
+    variable_name = ""
+    expecting_value = False
     for tag in tagger:
         code, value = tag
-        if variable_name is None:
+        if expecting_value:
+            if code == HEADER_VAR_MARKER:
+                raise DXFStructureError(
+                    f'Missing value for header variable "{variable_name}".'
+                )
+            expecting_value = False
+        else:
             if code != HEADER_VAR_MARKER:
                 raise DXFStructureError(
                     f"Invalid header variable tag ({code}, {value})."
@@ -253,10 +262,9 @@ def header_validator(tagger: Iterable[DXFTag]) -> Iterable[DXFTag]:
                     f'missing name after "$".'
                 )
             variable_name = value
-        else:
-            variable_name = None
+            expecting_value = True
         yield tag
-    if variable_name is not None:
+    if expecting_value:
         raise DXFStructureError(f'Missing value for header variable "{variable_name}".')
 
 
@@ -275,7 +283,9 @@ def entity_structure_validator(tags: list[DXFTag]) -> Iterable[DXFTag]:
       balanced in each APPID group.
     - Embedded objects can follow XDATA.
 
-    XRECORD entities are not checked.
+    Group code 102 tags in XRECORD entities are data, not AppData markers, so
+    the validator does not check them as AppData. The XDATA rules still apply
+    to XRECORD entities.
 
     Args:
         tags: list of :class:`DXFTag`
@@ -397,20 +407,35 @@ def entity_structure_validator(tags: list[DXFTag]) -> Iterable[DXFTag]:
 
 
 def is_dxf_file(filename: str) -> bool:
-    """Return ``True`` if `filename` is an ASCII DXF file."""
-    with io.open(filename, errors="ignore") as fp:
-        return is_dxf_stream(fp)
+    """Return ``True`` if `filename` is an ASCII DXF file.
+
+    Return ``False`` if the file cannot be opened.
+    """
+    try:
+        with io.open(filename, errors="ignore") as fp:
+            return is_dxf_stream(fp)
+    except OSError:
+        return False
 
 
 def is_binary_dxf_file(filename: str) -> bool:
-    """Return ``True`` if `filename` is a binary DXF file."""
-    with open(filename, "rb") as fp:
-        sentinel = fp.read(22)
+    """Return ``True`` if `filename` is a binary DXF file.
+
+    Return ``False`` if the file cannot be opened.
+    """
+    try:
+        with open(filename, "rb") as fp:
+            sentinel = fp.read(22)
+    except OSError:
+        return False
     return sentinel == b"AutoCAD Binary DXF\r\n\x1a\x00"
 
 
 def is_dwg_file(filename: str) -> bool:
-    """Return ``True`` if `filename` is a DWG file."""
+    """Return ``True`` if `filename` is a DWG file.
+
+    Return ``False`` if the file cannot be opened.
+    """
     return dwg_version(filename) is not None
 
 
@@ -474,8 +499,8 @@ def is_valid_table_name(name: str) -> bool:
     """Return ``True`` if `name` is a valid DXF symbol table name.
 
     The validator decodes CIF and MIF escapes before it checks the name. The
-    decoded name must not be empty, must not exceed 255 characters and must not
-    contain forbidden characters.
+    decoded name must contain 1 to 255 characters and must not contain
+    forbidden characters.
     """
     if not name:
         return False
@@ -542,7 +567,12 @@ def is_valid_lineweight(lineweight: int) -> bool:
 
 
 def fix_lineweight(lineweight: int) -> int:
-    """Clamp and round `lineweight` to the next valid DXF lineweight value."""
+    """Clamp and round `lineweight` to the next valid DXF lineweight value.
+
+    Return ``LINEWEIGHT_DEFAULT`` if `lineweight` is not an integer.
+    """
+    if not _is_int(lineweight):
+        return LINEWEIGHT_DEFAULT
     if lineweight in VALID_DXF_LINEWEIGHT_VALUES:
         return lineweight
     if lineweight < -3:
@@ -639,6 +669,8 @@ def fit_into_float_range(start: float, end: float):
 def is_in_float_range(start: float, end: float):
     """Return a validator for float values in the range `start` <= value <= `end`.
 
+    The validator returns ``False`` for non-numeric values and ``bool`` values.
+
     Raises:
         ValueError: if a bound is not finite or `start` is greater than `end`
     """
@@ -646,7 +678,12 @@ def is_in_float_range(start: float, end: float):
     isfinite = math.isfinite
 
     def _validator(value: float) -> bool:
-        return isfinite(value) and start <= value <= end
+        if isinstance(value, bool):
+            return False
+        try:
+            return isfinite(value) and start <= value <= end
+        except TypeError:
+            return False
 
     return _validator
 
@@ -715,9 +752,16 @@ def fix_integer_bool(v) -> int:
 
 
 def is_one_of(values: set):
-    """Return a validator that checks membership in `values`."""
+    """Return a validator that checks membership in `values`.
+
+    The validator rejects ``bool`` values if `values` contains no ``bool``
+    values.
+    """
+    accepts_bool = any(isinstance(value, bool) for value in values)
 
     def _validator(v) -> bool:
+        if isinstance(v, bool) and not accepts_bool:
+            return False
         return v in values
 
     return _validator
