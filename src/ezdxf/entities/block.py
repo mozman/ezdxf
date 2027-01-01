@@ -128,7 +128,9 @@ class Block(DXFEntity):
         processor.simple_dxfattribs_loader(dxf, merged_block_begin_group_codes)
         if processor.r12:
             if dxf.name is None:
-                dxf.name = ""
+                # Broken R12 files can contain unnamed BLOCK entities. Keep the
+                # empty name for recovery or discard in the BLOCKS section loader.
+                dxf.unprotected_set("name", "")
             name = dxf.name.lower()
             if name == MODEL_SPACE_R12_LOWER:
                 dxf.name = MODEL_SPACE_R2000

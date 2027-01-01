@@ -390,3 +390,47 @@ def test_embedded_object_follows_XDATA():
     tags = list(entity_structure_validator(compile(ENTITY_W_EMBEDDED_OBJECT)))
     assert len(tags) == 8
     assert tags[-1] == (1, "Text")
+
+
+def test_empty_tags():
+    assert list(entity_structure_validator([])) == []
+
+
+def test_unbalanced_xdata_list_crosses_appid():
+    with pytest.raises(DXFXDataError):
+        list(entity_structure_validator(compile(UNBALANCED_XDATA_LIST_CROSSES_APPID)))
+
+
+UNBALANCED_XDATA_LIST_CROSSES_APPID = """0
+LINE
+1001
+TEST1
+1002
+{
+1000
+STRING
+1001
+TEST2
+1002
+}
+"""
+
+
+def test_valid_xdata_with_multiple_appids():
+    tags = list(entity_structure_validator(compile(VALID_XDATA_WITH_MULTIPLE_APPIDS)))
+    assert tags[-1] == (1000, "STRING")
+
+
+VALID_XDATA_WITH_MULTIPLE_APPIDS = """0
+LINE
+1001
+TEST1
+1002
+{
+1002
+}
+1001
+TEST2
+1000
+STRING
+"""

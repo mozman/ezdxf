@@ -67,6 +67,7 @@ Internal Data Structures
     xdata
     appdata
     reactors
+    validator
 
 Documentation Guide
 -------------------

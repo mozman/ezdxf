@@ -49,7 +49,7 @@ def test_duplicate_polyline_entity(doc):
 
 def test_duplicate_insert_with_attribs_entity(doc):
     msp = doc.modelspace()
-    insert = msp.add_blockref(name="", insert=(3, 4))
+    insert = msp.add_blockref(name="TEST", insert=(3, 4))
     insert.add_attrib("TAG1", "content1", insert=(5, 6))
     insert.add_attrib("TAG2", "content2", insert=(6, 6))
     start_len = len(doc.entitydb)
