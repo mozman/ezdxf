@@ -593,6 +593,7 @@ class _Sanitizer:
     def execute(self, max_loops=100) -> None:
         self.restore_owner_handles_of_dictionary_entries()
         self.validate_known_dictionaries()
+        self.repair_plotstyle_dictionary()
         loops = 0
         self.removed_entity = True
         while self.removed_entity and loops < max_loops:
@@ -728,6 +729,7 @@ class _Sanitizer:
             converted = True
 
         normal = plotstyles["Normal"] if "Normal" in plotstyles else None
+        normal_repaired = False
         if (
             not isinstance(normal, DXFObject)
             or not normal.is_alive
@@ -742,12 +744,13 @@ class _Sanitizer:
                 message=f'Created missing "Normal" plot style in {str(plotstyles)}.',
             )
             normal = placeholder
+            normal_repaired = True
         assert isinstance(plotstyles, DictionaryWithDefault)
-        if converted and isinstance(normal, DXFObject):
+        assert isinstance(normal, DXFObject)
+        if converted or normal_repaired:
             plotstyles.set_default(normal)
 
     def create_required_structures(self):
-        self.repair_plotstyle_dictionary()
         self.objects.setup_object_management_tables(self.rootdict)
         doc = self.objects.doc
         # update ObjectCollections:
