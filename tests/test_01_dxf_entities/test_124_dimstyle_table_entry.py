@@ -334,3 +334,33 @@ def test_dimpost_and_dimapost_survive_round_trip(dxfversion):
     dimstyle2 = doc2.dimstyles.get("MyStyle")
     assert dimstyle2.dxf.dimpost == "<>'"
     assert dimstyle2.dxf.dimapost == '<>"'
+
+
+def test_save_document_with_removed_text_style_and_linetype():
+    doc = ezdxf.new("R2007", setup=("linetypes",))
+    doc.styles.new(TEXT_STYLE)
+    dimstyle = doc.dimstyles.add("MyStyle")
+    dimstyle.dxf.dimtxsty = TEXT_STYLE
+    dimstyle.dxf.dimltype = "DASHED"
+    doc.write(StringIO())  # set the resource handles
+
+    doc.styles.remove(TEXT_STYLE)
+    doc.linetypes.remove("DASHED")
+    stream = StringIO()
+    doc.write(stream)
+    assert dimstyle.dxf.hasattr("dimtxsty_handle") is False
+    assert dimstyle.dxf.hasattr("dimltype_handle") is False
+
+    stream.seek(0)
+    dimstyle2 = ezdxf.read(stream).dimstyles.get("MyStyle")
+    assert dimstyle2.dxf.hasattr("dimtxsty") is False
+    assert dimstyle2.dxf.hasattr("dimltype") is False
+
+
+def test_ignore_text_style_handle_of_other_entity():
+    # CadZinho writes the handle of a linetype as text style handle
+    doc = ezdxf.new("R2007")
+    dimstyle = doc.dimstyles.add("MyStyle")
+    dimstyle.dxf.dimtxsty_handle = doc.linetypes.get("Continuous").dxf.handle
+    dimstyle.post_load_hook(doc)
+    assert dimstyle.dxf.hasattr("dimtxsty") is False

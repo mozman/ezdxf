@@ -441,9 +441,10 @@ class DimStyle(DXFEntity):
 
         style_handle = self.dxf.get("dimtxsty_handle", None)
         if style_handle and style_handle != "0":
-            try:
-                self.dxf.dimtxsty = db[style_handle].dxf.name
-            except (KeyError, AttributeError):
+            style = db.get(style_handle)
+            if style is not None and style.dxftype() == "STYLE":
+                self.dxf.dimtxsty = style.dxf.name
+            else:
                 logger.info(f"Ignore undefined text style #{style_handle}.")
 
         for attrib_name in DIM_LINETYPE_ATTRIBS:
@@ -539,7 +540,11 @@ class DimStyle(DXFEntity):
     def set_handles(self):
         style = self.dxf.get(DIM_TEXT_STYLE_ATTR)
         if style:
-            self.dxf.dimtxsty_handle = self.doc.styles.get(style).dxf.handle
+            try:
+                self.dxf.dimtxsty_handle = self.doc.styles.get(style).dxf.handle
+            except const.DXFTableEntryError:
+                self.dxf.discard("dimtxsty_handle")
+                logger.warning(f'Ignore undefined text style "{style}" in {str(self)}.')
 
         for attr_name in DIM_ARROW_HEAD_ATTRIBS:
             block_name = self.dxf.get(attr_name)
@@ -550,8 +555,15 @@ class DimStyle(DXFEntity):
             get_linetype = self.doc.linetypes.get
             ltype_name = self.dxf.get(attr_name)
             if ltype_name:
-                handle = get_linetype(ltype_name).dxf.handle
-                self.dxf.set(attr_name + "_handle", handle)
+                try:
+                    handle = get_linetype(ltype_name).dxf.handle
+                except const.DXFTableEntryError:
+                    self.dxf.discard(attr_name + "_handle")
+                    logger.warning(
+                        f'Ignore undefined line type "{ltype_name}" in {str(self)}.'
+                    )
+                else:
+                    self.dxf.set(attr_name + "_handle", handle)
 
     def discard_handles(self):
         for attr in (
