@@ -100,6 +100,11 @@ def strip_tags(
 
 
 def safe_rename(source: Path, target: Path, backup=True, verbose=False) -> bool:
+    if target.suffix.lower() == ".bak":
+        # the backup file would be the target itself
+        print(f'CANCELED: cannot replace the backup file "{target.name}"')
+        return False
+
     backup_file = target.with_suffix(".bak")
     backup_file.unlink(missing_ok=True)
     _target = Path(target)
@@ -147,7 +152,7 @@ def strip(
         print(f'\nProcessing file: "{filename}"')
     source_file = Path(filename)
     if source_file.suffix.lower() != ".dxf":
-        print(f'CANCELED: "{filename}" is not a DXF file')
+        print(f'CANCELED: "{filename}" has no ".dxf" extension')
         return
     try:
         if not is_dxf_file(filename):
