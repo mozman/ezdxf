@@ -128,10 +128,12 @@ class ObjectsSection:
                 owner=rootdict.dxf.handle,
                 hard_owned=False,
             )
-            placeholder = self.add_placeholder(owner=plot_style_name_dict.dxf.handle)
-            plot_style_name_dict.set_default(placeholder)
-            plot_style_name_dict["Normal"] = placeholder
+            add_normal_plot_style(plot_style_name_dict)
+            plot_style_name_dict.set_default(plot_style_name_dict["Normal"])
             rootdict["ACAD_PLOTSTYLENAME"] = plot_style_name_dict
+
+        def add_normal_plot_style(plot_styles: Dictionary) -> None:
+            plot_styles["Normal"] = self.add_placeholder(owner=plot_styles.dxf.handle)
 
         def restore_table_handle(table_name: str, handle: str) -> None:
             # The original object table does not exist, but the handle is maybe
@@ -150,6 +152,9 @@ class ObjectsSection:
             # str: handle of not existing table object
             # None: no entry in the rootdict for "name"
             if isinstance(table, Dictionary):
+                # Layers require the plot style "Normal"
+                if name == "ACAD_PLOTSTYLENAME" and table.get("Normal") is None:
+                    add_normal_plot_style(table)
                 continue  # skip existing tables
 
             logger.info(f"creating {name} dictionary")
