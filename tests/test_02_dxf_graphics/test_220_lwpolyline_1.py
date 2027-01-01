@@ -132,6 +132,17 @@ def test_raises_dxf_structure_error_for_missing_AcDbPolyline_subclass():
         LWPolyline.from_text(LWPOLYLINE_ERR)
 
 
+def test_load_lwpolyline_without_AcDbEntity_subclass():
+    # Inkscape extension "OpenSCAD DXF Export"
+    pline = LWPolyline.from_text(
+        "0\nLWPOLYLINE\n100\nAcDbPolyline\n8\nLayer_1\n90\n2\n70\n1\n"
+        "10\n1.0\n20\n2.0\n30\n0.0\n10\n3.0\n20\n4.0\n30\n0.0\n"
+    )
+    assert pline.dxf.layer == "Layer_1"
+    assert pline.closed is True
+    assert list(pline.vertices()) == [(1, 2), (3, 4)]
+
+
 RESULT1 = """0
 LWPOLYLINE
 5

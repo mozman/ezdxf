@@ -121,6 +121,10 @@ class LWPolyline(DXFGraphic):
         dxf = super().load_dxf_attribs(processor)
         if processor:
             tags = processor.subclass_by_index(2)
+            if tags is None:
+                # The subclass AcDbEntity is missing in files from the Inkscape
+                # extension "OpenSCAD DXF Export":
+                tags = processor.find_subclass(acdb_lwpolyline.name)  # type: ignore
             if tags:
                 tags = self.load_vertices(tags)
                 processor.fast_load_dxfattribs(
