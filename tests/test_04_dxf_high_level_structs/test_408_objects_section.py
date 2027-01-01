@@ -3,6 +3,7 @@
 import io
 
 import ezdxf
+from ezdxf.audit import AuditError
 from ezdxf.tools.test import load_entities
 from ezdxf.sections.objects import ObjectsSection
 from ezdxf.entities import Point
@@ -32,7 +33,52 @@ def test_load_document_with_empty_plot_style_dictionary():
     assert normal.dxftype() == "ACDBPLACEHOLDER"
     assert normal.dxf.owner == plot_styles.dxf.handle
     assert loaded_doc.layers.get("0").dxf.plotstyle_handle == normal.dxf.handle
-    assert loaded_doc.audit().has_errors is False
+    auditor = loaded_doc.audit()
+    assert auditor.has_errors is False
+    assert any(
+        fix.code == AuditError.INVALID_PLOTSTYLE_DICTIONARY for fix in auditor.fixes
+    )
+    assert loaded_doc.plotstyles.dxftype() == "ACDBDICTIONARYWDFLT"
+    assert loaded_doc.plotstyles.dxf.owner == loaded_doc.rootdict.dxf.handle
+    assert loaded_doc.plotstyles.dxf.default == normal.dxf.handle
+    assert normal.dxf.owner == loaded_doc.plotstyles.dxf.handle
+
+
+def test_audit_repairs_plotstyle_dictionary_and_layer_handles():
+    doc = ezdxf.new("R2007")
+    rootdict = doc.rootdict
+    old = rootdict["ACAD_PLOTSTYLENAME"]
+    normal = old["Normal"]
+    rootdict.discard("ACAD_PLOTSTYLENAME")
+    doc.objects.delete_entity(old)
+
+    plain_dict = doc.objects.add_dictionary(owner=rootdict.dxf.handle, hard_owned=False)
+    rootdict["ACAD_PLOTSTYLENAME"] = plain_dict
+    normal.dxf.owner = plain_dict.dxf.handle
+    plain_dict["Normal"] = normal
+    for layer in doc.layers:
+        layer.dxf.plotstyle_handle = plain_dict.dxf.handle
+
+    auditor = doc.audit()
+    assert auditor.has_errors is False
+    assert any(
+        fix.code == AuditError.INVALID_PLOTSTYLE_DICTIONARY for fix in auditor.fixes
+    )
+    assert (
+        sum(fix.code == AuditError.INVALID_PLOTSTYLE_HANDLE for fix in auditor.fixes)
+        == 2
+    )
+    assert doc.plotstyles.dxftype() == "ACDBDICTIONARYWDFLT"
+    assert doc.plotstyles.dxf.owner == rootdict.dxf.handle
+    assert doc.plotstyles["Normal"] is normal
+    assert normal.dxf.owner == doc.plotstyles.dxf.handle
+    assert doc.plotstyles.dxf.default == normal.dxf.handle
+    for layer in doc.layers:
+        assert layer.dxf.plotstyle_handle == normal.dxf.handle
+
+    second_auditor = doc.audit()
+    assert len(second_auditor.errors) == 0
+    assert len(second_auditor.fixes) == 0
 
 
 class TestAuditObjectSection:
