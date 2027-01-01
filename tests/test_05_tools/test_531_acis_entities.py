@@ -402,6 +402,21 @@ class TestExportTransform:
             "1 0 0 0 1 0 0 0 1 0 0 0 1 no_rotate no_reflect no_shear ",
         )
 
+    def test_export_preserves_scale_factor(self, sat_exporter, sab_exporter):
+        # Convert millimeters to inches.
+        scale = 1.0 / 25.4
+        transform = entities.Transform()
+        transform.matrix = Matrix44.scale(scale)
+
+        sat_data = []
+        transform.export(sat.SatDataExporter(sat_exporter, sat_data))
+        sab_data = []
+        transform.export(sab.SabDataExporter(sab_exporter, sab_data))
+
+        # The scale factor follows the 12 matrix values in both formats.
+        assert float(sat_data[12]) == scale
+        assert float(sab_data[0].value.split()[12]) == scale
+
 
 if __name__ == "__main__":
     pytest.main([__file__])
