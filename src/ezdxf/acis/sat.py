@@ -384,7 +384,7 @@ class SatDataExporter(DataExporter):
             self.data.append(str(value))
 
     def write_double(self, value: float) -> None:
-        self.data.append(f"{value:g}")
+        self.data.append(const.format_double(value))
 
     def write_interval(self, value: float) -> None:
         if math.isinf(value):

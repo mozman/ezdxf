@@ -181,3 +181,10 @@ class Features:
     AT = 700
     NET_LAW = 700
     STRINGLESS_HISTORY = 700
+
+
+def format_double(value: float) -> str:
+    """Returns the shortest text that preserves the exact `value`. Integral values
+    have no decimal point, e.g. "1" instead of "1.0".
+    """
+    return repr(float(value)).removesuffix(".0")
