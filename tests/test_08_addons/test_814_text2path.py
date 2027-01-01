@@ -10,6 +10,7 @@ from ezdxf import path, bbox
 from ezdxf.entities import Text, Hatch
 from ezdxf.layouts import VirtualLayout
 from ezdxf.enums import TextEntityAlignment
+from ezdxf.math import Matrix44
 
 # always available in common test scenarios:
 DEFAULT = "LiberationSans-Regular.ttf"
@@ -374,6 +375,26 @@ class TestMakePathsFromEntity:
         shift = math.tan(math.radians(30)) * width
         assert slanted.extmin.isclose(upright.extmin)
         assert slanted.extmax.isclose(upright.extmax + (shift, 0))
+
+    def test_slant_runs_before_the_rotation(self):
+        text = make_text("HHH", (7, 7), TextEntityAlignment.TOP_CENTER)
+        upright = text2path.make_path_from_entity(text)
+        text.dxf.oblique = -30
+        text.dxf.rotation = 20
+        result = text2path.make_path_from_entity(text)
+
+        expected = upright.transform(
+            Matrix44.translate(-7, -6, 0)  # the baseline is the x-axis
+            @ Matrix44.shear_xy(angle_x=math.radians(-30))
+            @ Matrix44.translate(0, -1, 0)  # the alignment point is the origin
+            @ Matrix44.z_rotate(math.radians(20))
+            @ Matrix44.translate(7, 7, 0)
+        )
+        assert len(result) == len(expected)
+        assert all(
+            v.isclose(e)
+            for v, e in zip(result.control_vertices(), expected.control_vertices())
+        )
 
     def test_rotation_90(self, get_bbox):
         # Horizontal reference measurements:

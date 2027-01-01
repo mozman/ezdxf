@@ -55,6 +55,18 @@ def make_path_from_str(
     """
     if len(s) == 0:
         return Path()
+    p, matrix = _path_and_alignment(s, font, size, align, length)
+    if m is not None:
+        matrix *= m
+    return p.transform(matrix)
+
+
+def _path_and_alignment(
+    s: str, font: fonts.FontFace, size: float, align: TextEntityAlignment, length: float
+) -> tuple[Path, Matrix44]:
+    """Returns the path of the text and the transformation that aligns the path.
+    The baseline of the path is the x-axis.
+    """
     abstract_font = get_font(font)
     # scale font rendering units to drawing units:
     p = _str_to_path(s, abstract_font, size)
@@ -63,10 +75,7 @@ def make_path_from_str(
     # Text is rendered in drawing units,
     # therefore do alignment in drawing units:
     draw_units_fm = abstract_font.measurements.scale_from_baseline(size)
-    matrix = alignment_transformation(draw_units_fm, bbox, align, length)
-    if m is not None:
-        matrix *= m
-    return p.transform(matrix)
+    return p, alignment_transformation(draw_units_fm, bbox, align, length)
 
 
 def make_paths_from_str(
@@ -151,22 +160,21 @@ def basic_alignment_transformation(
         shift_x = -bbox.center.x
     else:
         raise ValueError(f"invalid halign argument: {halign}")
-    return Matrix44.translate(shift_x, _baseline_shift(fm, halign, valign), 0)
-
-
-def _baseline_shift(fm: fonts.FontMeasurements, halign: int, valign: int) -> float:
-    """Returns the y-coordinate of the baseline, the alignment point is the origin."""
-    if halign == 4:  # MIDDLE
-        return -fm.cap_height + fm.total_height / 2.0
+    cap_height = fm.cap_height
+    descender_height = fm.descender_height
     if valign == const.BASELINE:
-        return 0.0
-    if valign == const.TOP:
-        return -fm.cap_height
-    if valign == const.MIDDLE:
-        return -fm.cap_height / 2
-    if valign == const.BOTTOM:
-        return fm.descender_height
-    raise ValueError(f"invalid valign argument: {valign}")
+        shift_y = 0.0
+    elif valign == const.TOP:
+        shift_y = -cap_height
+    elif valign == const.MIDDLE:
+        shift_y = -cap_height / 2
+    elif valign == const.BOTTOM:
+        shift_y = descender_height
+    else:
+        raise ValueError(f"invalid valign argument: {valign}")
+    if halign == 4:  # MIDDLE
+        shift_y = -cap_height + fm.total_height / 2.0
+    return Matrix44.translate(shift_x, shift_y, 0)
 
 
 def make_hatches_from_str(
@@ -234,25 +242,21 @@ def make_path_from_entity(entity: AnyText) -> Path:
 
     check_entity_type(entity)
     text = entity.plain_text()
-    font_face = fonts.get_font_face(entity.font_name())
-    size = entity.dxf.height  # cap height in drawing units
-    align = entity.get_align_enum()
-    p = make_path_from_str(
+    if len(text) == 0:
+        return Path()
+    p, matrix = _path_and_alignment(
         text,
-        font_face,
-        size=size,
-        align=align,
+        fonts.get_font_face(entity.font_name()),
+        size=entity.dxf.height,  # cap height in drawing units
+        align=entity.get_align_enum(),
         length=entity.fit_length(),
     )
-    m = entity.wcs_transformation_matrix()
     if entity.dxf.oblique:
-        # The matrix slants the text at the alignment point, but CAD applications slant
-        # the text at the baseline.
-        fm = get_font(font_face).measurements.scale_from_baseline(size)
-        shift_y = _baseline_shift(fm, *MAP_TEXT_ENUM_TO_ALIGN_FLAGS[align])
-        shift_x = -shift_y * math.tan(math.radians(entity.dxf.oblique))
-        m = Matrix44.translate(shift_x, 0, 0) @ m
-    return p.transform(m)
+        # The WCS matrix slants the text at the alignment point, this moves the
+        # baseline. The offset cancels the movement of the baseline.
+        offset = -matrix.origin.y * math.tan(math.radians(entity.dxf.oblique))
+        matrix *= Matrix44.translate(offset, 0, 0)
+    return p.transform(matrix * entity.wcs_transformation_matrix())
 
 
 def make_paths_from_entity(entity: AnyText) -> list[Path]:
