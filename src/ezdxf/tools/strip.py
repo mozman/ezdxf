@@ -100,14 +100,12 @@ def strip_tags(
 
 
 def safe_rename(source: Path, target: Path, backup=True, verbose=False) -> bool:
-    backup_file = target.with_suffix(".bak")
-    backup_file.unlink(missing_ok=True)
-    _target = Path(target)
-    if _target.exists():
+    if backup and target.exists():
+        backup_file = target.with_suffix(".bak")
         if verbose:
-            print(f'renaming "{_target.name}" to "{backup_file.name}"')
+            print(f'renaming "{target.name}" to "{backup_file.name}"')
         try:
-            _target.rename(backup_file)
+            target.replace(backup_file)
         except IOError as e:
             print(f"IOError: {str(e)}")
             return False
@@ -115,15 +113,10 @@ def safe_rename(source: Path, target: Path, backup=True, verbose=False) -> bool:
     if verbose:
         print(f'renaming "{source.name}" to "{target.name}"')
     try:
-        source.rename(target)
+        source.replace(target)
     except IOError as e:
         print(f"IOError: {str(e)}")
         return False
-
-    if not backup:
-        if verbose:
-            print(f'deleting backup file "{backup_file.name}"')
-        backup_file.unlink(missing_ok=True)
     return True
 
 
@@ -156,6 +149,14 @@ def strip(
         print(f"IOError: {str(e)}")
         return
     source_file = Path(filename)
+    if backup:
+        backup_file = source_file.with_suffix(".bak")
+        if backup_file.exists() and backup_file.samefile(source_file):
+            print(
+                f'CANCELED: cannot create a backup of "{filename}", '
+                "the file is the backup file itself"
+            )
+            return
     tmp_file = source_file.with_suffix(".ezdxf.tmp")
     error = False
     tagwriter: TagWriter
