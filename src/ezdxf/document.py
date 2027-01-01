@@ -25,6 +25,7 @@ from itertools import chain
 
 import ezdxf
 from ezdxf.audit import Auditor
+from ezdxf.entities.dictionary import DictionaryWithDefault
 from ezdxf.entities.dxfgroups import GroupCollection
 from ezdxf.entities.material import MaterialCollection
 from ezdxf.entities.mleader import MLeaderStyleCollection
@@ -218,10 +219,19 @@ class Drawing:
     def _create_required_table_entries(self):
         self._create_required_vports()
         self._create_required_linetypes()
+        self._create_required_plotstyles()
         self._create_required_layers()
         self._create_required_styles()
         self._create_required_appids()
         self._create_required_dimstyles()
+
+    def _create_required_plotstyles(self):
+        plotstyles = self.plotstyles
+        if "Normal" not in plotstyles:
+            placeholder = self.objects.add_placeholder(owner=plotstyles.dxf.handle)
+            plotstyles["Normal"] = placeholder
+            if isinstance(plotstyles, DictionaryWithDefault):
+                plotstyles.set_default(placeholder)
 
     def _set_required_layer_attributes(self):
         for layer in self.layers:

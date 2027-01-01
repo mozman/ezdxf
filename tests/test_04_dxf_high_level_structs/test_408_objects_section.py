@@ -1,5 +1,7 @@
 # Copyright (c) 2011-2023, Manfred Moitzi
 # License: MIT License
+import io
+
 import ezdxf
 from ezdxf.tools.test import load_entities
 from ezdxf.sections.objects import ObjectsSection
@@ -13,6 +15,24 @@ def test_load_section():
     section = ObjectsSection(doc, ent)
     assert len(section) == 6
     assert section[0].dxftype() == "DICTIONARY"
+
+
+def test_load_document_with_empty_plot_style_dictionary():
+    doc = ezdxf.new("R2007")
+    plot_styles = doc.rootdict.add_new_dict("ACAD_PLOTSTYLENAME")
+    for layer in doc.layers:
+        layer.dxf.discard("plotstyle_handle")
+    stream = io.StringIO()
+    doc.write(stream)
+    stream.seek(0)
+
+    loaded_doc = ezdxf.read(stream)
+    assert loaded_doc.plotstyles.dxf.handle == plot_styles.dxf.handle
+    normal = loaded_doc.plotstyles["Normal"]
+    assert normal.dxftype() == "ACDBPLACEHOLDER"
+    assert normal.dxf.owner == plot_styles.dxf.handle
+    assert loaded_doc.layers.get("0").dxf.plotstyle_handle == normal.dxf.handle
+    assert loaded_doc.audit().has_errors is False
 
 
 class TestAuditObjectSection:
