@@ -350,13 +350,12 @@ class MTextPrimitive(ConvertedPrimitive):
 
         def get_content() -> list[str]:
             text = mtext.plain_text(split=False)
-            # text without a width is not wrapped
             return text_wrap(text, box_width or None, font.text_width)  # type: ignore
 
         def get_rect_width() -> float:
             if box_width:
                 return box_width
-            return max(font.text_width(line) for line in content)
+            return max((font.text_width(line) for line in content), default=0.0)
 
         def get_rect_height() -> float:
             line_height = font.measurements.total_height
@@ -418,7 +417,8 @@ class MTextPrimitive(ConvertedPrimitive):
         mtext: MText = cast("MText", self.entity)
         columns = mtext.columns
         if columns is None:
-            box_width = mtext.dxf.get("width", 0)
+            # MTEXT with a width of 0 or less is not wrapped
+            box_width = max(mtext.dxf.get("width", 0), 0)
             font = fonts.make_font(get_font_name(mtext), mtext.dxf.char_height, 1.0)
             content: list[str] = get_content()
             if len(content) == 0:
