@@ -125,7 +125,8 @@ def _get_rotation(text: AnyText) -> Matrix44:
             rotation = radians(text.dxf.rotation)
         return Matrix44.axis_rotate(text.dxf.extrusion, rotation)
     elif isinstance(text, MText):
-        return Matrix44.axis_rotate(Vec3(0, 0, 1), radians(text.get_rotation()))
+        # The attribute "rotation" is an OCS angle, the text direction is a WCS vector.
+        return Matrix44.z_rotate(text.get_text_direction().angle)
     else:
         raise TypeError(type(text))
 

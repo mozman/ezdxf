@@ -136,6 +136,14 @@ def test_restore_integrity_remove_invalid_handle():
     assert len(db) == 0
 
 
+@pytest.mark.parametrize("handle", [" 1", "1 ", "+1", "-1", "1_0", "0x10"])
+def test_rejects_legacy_integer_syntax_as_handle(handle):
+    db = EntityDB()
+    entity = DXFEntity.new(handle=handle)
+    with pytest.raises(ValueError):
+        db[handle] = entity
+
+
 def test_add_entity_multiple_times():
     db = EntityDB()
     e = DXFEntity()

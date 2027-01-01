@@ -74,6 +74,8 @@ class AuditError(IntEnum):
     INVALID_LINEWEIGHT = 205
     INVALID_MLINESTYLE_HANDLE = 206
     INVALID_DIMSTYLE = 207
+    INVALID_PLOTSTYLE_HANDLE = 208
+    INVALID_PLOTSTYLE_DICTIONARY = 209
 
     # DXF entity geometry or content errors:
     INVALID_EXTRUSION_VECTOR = 210
@@ -378,15 +380,15 @@ class Auditor:
                 data=linetype,
             )
 
-    def check_text_style(self, entity: DXFEntity) -> None:
+    def check_text_style(self, entity: DXFEntity, attrib: str = "style") -> None:
         """Check for usage of undefined text styles."""
         assert self.doc is entity.doc, "Entity from different DXF document."
-        if not entity.dxf.hasattr("style"):
+        if not entity.dxf.hasattr(attrib):
             return
-        style = entity.dxf.style
+        style = entity.dxf.get(attrib)
         if style not in self.doc.styles:
             # Defaults to 'Standard'
-            entity.dxf.discard("style")
+            entity.dxf.discard(attrib)
             self.fixed_error(
                 code=AuditError.UNDEFINED_TEXT_STYLE,
                 message=f'Removed undefined text style "{style}" from {str(entity)}.',

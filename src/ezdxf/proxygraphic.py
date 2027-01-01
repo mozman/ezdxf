@@ -29,6 +29,7 @@ from ezdxf.math import (
     OCS,
     UCS,
     X_AXIS,
+    best_fit_normal,
 )
 from ezdxf.entities import factory
 import logging
@@ -503,6 +504,11 @@ class ProxyGraphic:
 
     def _filled_polygon(self, vertices, attribs):
         hatch = cast("Hatch", self._factory("HATCH", dxfattribs=attribs))
+        if not is_2d_polyline(vertices):
+            # The vertices are WCS coordinates, but HATCH is an OCS entity.
+            extrusion = _get_extrusion(vertices)
+            hatch.dxf.extrusion = extrusion
+            vertices = list(OCS(extrusion).points_from_wcs(vertices))
         elevation = _get_elevation(vertices)
         hatch.paths.add_polyline_path(Vec2.generate(vertices), is_closed=True)
         if elevation:
@@ -637,6 +643,7 @@ class ProxyGraphic:
         attribs["flags"] = const.POLYLINE_3D_POLYMESH
         polymesh = cast("Polymesh", self._factory("POLYLINE", dxfattribs=attribs))
         polymesh.append_vertices(vertices)
+        polymesh.new_seqend()
         return polymesh
 
     def shell(self, data: bytes):
@@ -683,6 +690,7 @@ class ProxyGraphic:
                     assert isinstance(face_colors, list)
                     _apply_face_colors(polyface, face_colors)
         polyface.optimize()
+        polyface.new_seqend()
         return polyface
 
     def text(self, data: bytes):
@@ -693,9 +701,7 @@ class ProxyGraphic:
 
     def _text(self, data: bytes, unicode: bool = False):
         bs = ByteStream(data)
-        start_point = Vec3(bs.read_vertex())
-        normal = Vec3(bs.read_vertex())
-        text_direction = Vec3(bs.read_vertex())
+        location = _load_text_location(bs)
         height, width_factor, oblique_angle = bs.read_struct("<3d")
         text = ""
         if unicode:
@@ -711,21 +717,17 @@ class ProxyGraphic:
                     f"ProxyGraphic._text(unicode=False); encoding={self.encoding}; {str(e)}"
                 )
         attribs = self._build_dxf_attribs()
-        attribs["insert"] = start_point
+        attribs.update(location)
         attribs["text"] = text
         attribs["height"] = height
         attribs["width"] = width_factor
-        attribs["rotation"] = text_direction.angle_deg
         attribs["oblique"] = math.degrees(oblique_angle)
-        attribs["extrusion"] = normal
         return self._factory("TEXT", dxfattribs=attribs)
 
     def text2(self, data: bytes):
         encoding = self.encoding
         bs = ByteStream(data)
-        start_point = Vec3(bs.read_vertex())
-        normal = Vec3(bs.read_vertex())
-        text_direction = Vec3(bs.read_vertex())
+        location = _load_text_location(bs)
         text = ""
         try:
             text = bs.read_padded_string(encoding=encoding)
@@ -757,22 +759,18 @@ class ProxyGraphic:
             )
 
         attribs = self._build_dxf_attribs()
-        attribs["insert"] = start_point
+        attribs.update(location)
         attribs["text"] = text
         attribs["height"] = height
         attribs["width"] = width_factor
-        attribs["rotation"] = text_direction.angle_deg
         attribs["oblique"] = math.degrees(oblique_angle)
         attribs["style"] = self._get_style(font_filename, big_font_filename)
         attribs["text_generation_flag"] = 2 * is_backwards + 4 * is_upside_down
-        attribs["extrusion"] = normal
         return self._factory("TEXT", dxfattribs=attribs)
 
     def unicode_text2(self, data: bytes):
         bs = ByteStream(data)
-        start_point = Vec3(bs.read_vertex())
-        normal = Vec3(bs.read_vertex())
-        text_direction = Vec3(bs.read_vertex())
+        location = _load_text_location(bs)
         text = ""
         try:
             text = bs.read_padded_unicode_string()
@@ -806,15 +804,13 @@ class ProxyGraphic:
             logger.debug(f"ProxyGraphic.unicode_text2(); fonts; {str(e)}")
 
         attribs = self._build_dxf_attribs()
-        attribs["insert"] = start_point
+        attribs.update(location)
         attribs["text"] = text
         attribs["height"] = height
         attribs["width"] = width_factor
-        attribs["rotation"] = text_direction.angle_deg
         attribs["oblique"] = math.degrees(oblique_angle)
         attribs["style"] = self._get_style(font_filename, big_font_filename)
         attribs["text_generation_flag"] = 2 * is_backwards + 4 * is_upside_down
-        attribs["extrusion"] = normal
         return self._factory("TEXT", dxfattribs=attribs)
 
     def xline(self, data: bytes):
@@ -968,6 +964,34 @@ def _apply_face_colors(polyface: Polyface, colors: list[int]) -> None:
             index += 1
             if index >= color_count:
                 return
+
+
+def _load_text_location(bs: ByteStream) -> dict[str, Any]:
+    """Returns the DXF attributes for the location of a TEXT entity.
+
+    The start point and the text direction are WCS coordinates, but TEXT is an OCS
+    entity.
+    """
+    start_point = Vec3(bs.read_vertex())
+    normal = Vec3(bs.read_vertex())
+    text_direction = Vec3(bs.read_vertex())
+    if normal.is_null:
+        normal = Z_AXIS
+    ocs = OCS(normal)
+    return {
+        "insert": ocs.from_wcs(start_point),
+        "rotation": ocs.from_wcs(text_direction).angle_deg,
+        "extrusion": normal,
+    }
+
+
+def _get_extrusion(vertices: list[Vec3]) -> Vec3:
+    """Returns the normal vector of a polygon, the z-axis is never negative."""
+    try:
+        normal = best_fit_normal(vertices)
+    except (ValueError, ZeroDivisionError):  # the vertices do not define a plane
+        return Z_AXIS
+    return -normal if normal.z < 0 else normal
 
 
 def _get_elevation(vertices) -> float:

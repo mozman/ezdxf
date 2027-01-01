@@ -2,6 +2,7 @@
 # License: MIT License
 import pytest
 from io import BytesIO
+from ezdxf import recover
 from ezdxf.recover import (
     bytes_loader,
     detect_encoding,
@@ -11,7 +12,8 @@ from ezdxf.recover import (
     _search_float,
     byte_tag_compiler,
 )
-from ezdxf.lldxf import const
+from ezdxf.lldxf import const, repair
+from ezdxf.lldxf.types import DXFTag, is_valid_handle
 from ezdxf.audit import AuditError
 
 HEADER = """  0
@@ -185,6 +187,19 @@ def test_byte_tag_compiler_rejects_inf_and_nan_values(data):
         list(byte_tag_compiler(loader))
 
 
+def test_byte_tag_compiler_yields_final_2d_point_at_eof():
+    loader = bytes_loader(BytesIO(b"10\n1\n20\n2\n"))
+    tags = list(byte_tag_compiler(loader))
+    assert tags == [(10, (1.0, 2.0))]
+
+
+@pytest.mark.parametrize("data", [b"10\n1\n", b"0\nSECTION\n10\n1\n"])
+def test_byte_tag_compiler_rejects_missing_y_at_eof(data):
+    loader = bytes_loader(BytesIO(data))
+    with pytest.raises(const.DXFStructureError):
+        list(byte_tag_compiler(loader))
+
+
 NAN_VALUE_TAGS = b"""  10
  0
 20
@@ -229,6 +244,123 @@ test
 def test_out_of_sync_tags():
     result = list(synced_bytes_loader(BytesIO(OUT_OF_SYNC_TAGS.encode())))
     assert len(result) == 10
+
+
+def _legacy_handle_dxf(
+    handseed: str = "FF",
+    handles=None,
+    section_tag: str = "SECTION",
+    endsection_tag: str = "ENDSEC",
+) -> bytes:
+    if handles is None:
+        handles = [" 1", "+2", "-3", "1_0", "0x20", "4 "]
+    lines = [
+        "0",
+        section_tag,
+        "2",
+        "HEADER",
+        "9",
+        "$ACADVER",
+        "1",
+        "AC1009",
+        "9",
+        "$HANDSEED",
+        "5",
+        handseed,
+        "0",
+        endsection_tag,
+        "0",
+        section_tag,
+        "2",
+        "ENTITIES",
+    ]
+    for index, handle in enumerate(handles):
+        x = float(index)
+        lines.extend(
+            [
+                "0",
+                "LINE",
+                "5",
+                handle,
+                "8",
+                "0",
+                "10",
+                str(x),
+                "20",
+                "0",
+                "30",
+                "0",
+                "11",
+                str(x + 1.0),
+                "21",
+                "0",
+                "31",
+                "0",
+            ]
+        )
+    lines.extend(["0", endsection_tag, "0", "EOF"])
+    return "\n".join(lines).encode("ascii")
+
+
+def test_recover_normalizes_legacy_handle_junk():
+    doc, auditor = recover.read(BytesIO(_legacy_handle_dxf()))
+    entities = list(doc.modelspace())
+    assert len(entities) == 6
+    handles = [entity.dxf.handle for entity in entities]
+    assert all(is_valid_handle(handle) for handle in handles)
+    assert {"1", "2", "10", "20", "4"} <= set(handles)
+    assert auditor.has_errors is False
+
+
+@pytest.mark.parametrize("handseed", ["0", "-1", " 1", "0x10"])
+def test_recover_keeps_header_handseed_value(handseed):
+    data = _legacy_handle_dxf(handseed=handseed, handles=["A1", "A2"])
+    doc, auditor = recover.read(BytesIO(data))
+    entities = list(doc.modelspace())
+    assert len(entities) == 2
+    assert [entity.dxf.handle for entity in entities] == ["A1", "A2"]
+    assert auditor.has_errors is False
+
+
+@pytest.mark.parametrize(
+    "section_tag, endsection_tag",
+    [(" section", " endsec"), ("SECTION ", "ENDSEC "), ("section", "endsec")],
+)
+def test_recover_accepts_padded_case_variant_structure_tags(
+    section_tag, endsection_tag
+):
+    data = _legacy_handle_dxf(
+        handseed="0",
+        handles=[" B1", "+A2"],
+        section_tag=section_tag,
+        endsection_tag=endsection_tag,
+    )
+    doc, auditor = recover.read(BytesIO(data))
+    entities = list(doc.modelspace())
+    assert len(entities) == 2
+    assert [entity.dxf.handle for entity in entities] == ["B1", "A2"]
+    assert auditor.has_errors is False
+
+
+def test_handle_filters_skip_header_section():
+    tags = [
+        DXFTag(0, "SECTION"),
+        DXFTag(2, "HEADER"),
+        DXFTag(9, "$HANDSEED"),
+        DXFTag(5, "0"),
+        DXFTag(9, "$HANDSEED"),
+        DXFTag(5, "not-a-handle"),
+        DXFTag(0, "ENDSEC"),
+    ]
+    assert list(repair.filter_invalid_handles(tags)) == tags
+    assert list(repair.normalize_legacy_handles(tags)) == tags
+
+
+def test_filter_invalid_handles_stays_lenient():
+    tags = [DXFTag(0, "LINE"), DXFTag(5, "-1")]
+    assert list(repair.filter_invalid_handles(tags)) == tags
+    normalized = list(repair.normalize_legacy_handles(tags))
+    assert normalized == [DXFTag(0, "LINE")]
 
 
 class TestDetectDXFVersion:

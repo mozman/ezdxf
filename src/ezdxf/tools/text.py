@@ -279,6 +279,14 @@ def unified_alignment(entity: Union[Text, MText]) -> tuple[int, int]:
 def plain_text(text: str) -> str:
     """Returns the plain text for :class:`~ezdxf.entities.Text`,
     :class:`~ezdxf.entities.Attrib` and :class:`~ezdxf.entities.Attdef` content.
+
+    Decodes the special characters ``%%c`` (Ø), ``%%d`` (°), ``%%p`` (±) and
+    ``%%%`` (%). Decodes ``%%nnn`` as the character with the decimal code ``nnn``
+    in the range 32 to 255. Removes the formatting codes ``%%k``, ``%%o`` and
+    ``%%u``. An unknown code stays in the text unchanged.
+
+    The code ``nnn`` is a Unicode code point and does not depend on the code page of
+    the document. The codes 127 to 159 are control characters and stay unchanged.
     """
     # TEXT, ATTRIB and ATTDEF are short strings <= 255 in R12.
     # R2000 allows 2049 chars, but this limit is not often used in real world
@@ -295,11 +303,24 @@ def plain_text(text: str) -> str:
                     scanner.consume(3)  # %%?
                     result += letter
                     continue
-                if code in "kou":
+                if code in ("k", "o", "u"):
                     # formatting codes (%%k, %%o, %%u) will be ignored in
                     # TEXT, ATTRIB and ATTDEF:
                     scanner.consume(3)
                     continue
+                # %%nnn: nnn is the decimal value of the character
+                index = scanner.index()
+                digits = scanner.substr2(index + 2, index + 5)
+                if len(digits) == 3 and digits.isascii() and digits.isdecimal():
+                    value = int(digits)
+                    if 32 <= value <= 255:
+                        letter = chr(value)
+                        # isprintable() is False for the no-break space, but it is
+                        # valid text
+                        if letter.isprintable() or letter == "\xa0":
+                            scanner.consume(5)
+                            result += letter
+                            continue
         scanner.consume(1)
         # slightly faster then "".join(chars)
         result += char

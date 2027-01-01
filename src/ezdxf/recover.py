@@ -1,5 +1,18 @@
 #  Copyright (c) 2020-2026, Manfred Moitzi
 #  License: MIT License
+"""Recover and repair damaged DXF files.
+
+This module loads DXF files from untrusted sources and repairs common damage.
+The normal loading path in :mod:`ezdxf` expects valid DXF files from trusted
+CAD applications. Use :func:`ezdxf.recover.readfile` or
+:func:`ezdxf.recover.read` for damaged files.
+
+The recovery pipeline is intentionally permissive. It uses helper filters from
+:mod:`ezdxf.lldxf.repair` to accept legacy DXF syntax from old or self-written
+exporters. The pipeline normalizes or removes invalid tags and reports all
+fixes in an :class:`ezdxf.audit.Auditor` object. Do not replace these recovery
+filters with strict validation intended for normal DXF loading.
+"""
 from __future__ import annotations
 
 import string
@@ -21,12 +34,7 @@ import logging
 
 from ezdxf.lldxf import const
 from ezdxf.lldxf import repair
-from ezdxf.lldxf.encoding import (
-    has_dxf_unicode,
-    decode_dxf_unicode,
-    has_mif_encoding,
-    decode_mif_to_unicode,
-)
+from ezdxf.lldxf.encoding import decode_dxf_escapes
 from ezdxf.lldxf.types import (
     DXFTag,
     DXFVertex,
@@ -157,7 +165,13 @@ def _load_and_audit_document(recover_tool) -> tuple[Drawing, Auditor]:
 
 # noinspection PyMethodMayBeStatic
 class Recover:
-    """Loose coupled recovering tools."""
+    """Collects and repairs the DXF section structure of damaged files.
+
+    The recover pipeline loads raw tags, rebuilds missing or misplaced DXF
+    sections, repairs table and entity structures, and records all changes as
+    audit messages. This class is internal API for :func:`read` and
+    :func:`readfile`.
+    """
 
     def __init__(self, loader: Optional[Callable] = None):
         # different tag loading strategies can be used:
@@ -167,7 +181,7 @@ class Recover:
         self.tag_loader = loader or bytes_loader
 
         # The main goal of all efforts, a Drawing compatible dict of sections:
-        self.section_dict: "SectionDict" = dict()
+        self.section_dict: SectionDict = dict()
 
         # Store error messages from low level processes
         self.errors: list[tuple[int, str]] = []
@@ -328,7 +342,7 @@ class Recover:
             sections.append(orphans)
             orphans = []
 
-        section_dict: "SectionDict" = dict()
+        section_dict: SectionDict = dict()
         for section in sections:
             code, name = section[1]
             if code == 2:
@@ -499,12 +513,12 @@ def safe_tag_loader(
     messages: Optional[list] = None,
     errors: str = "surrogateescape",
 ) -> Iterator[DXFTag]:
-    """Yields :class:``DXFTag`` objects from a bytes `stream`
-    (untrusted external  source), skips all comment tags (group code == 999).
+    """Yields :class:`~ezdxf.lldxf.types.DXFTag` objects from a bytes `stream`.
 
-    - Fixes unordered and invalid vertex tags.
-    - Pass :func:`synced_bytes_loader` as argument `loader` to brute force
-      load invalid tag structure.
+    The stream is an untrusted external source. The loader skips comment tags
+    (group code 999). It fixes unordered and invalid vertex tags. Pass
+    :func:`synced_bytes_loader` as argument `loader` to load a damaged tag
+    structure.
 
     Args:
         stream: input data stream as bytes
@@ -522,10 +536,12 @@ def safe_tag_loader(
     tags, detector_stream = itertools.tee(loader(stream), 2)
     encoding = detect_encoding(detector_stream)
 
-    # Apply repair filter:
+    # Apply intentionally permissive repair filters for legacy DXF files.
+    # See ezdxf.lldxf.repair for the recovery contract.
     tags = repair.tag_reorder_layer(tags)
     tags = repair.filter_invalid_point_codes(tags)  # type: ignore
     tags = repair.filter_invalid_handles(tags)
+    tags = repair.normalize_legacy_handles(tags)
     tags = _join_mtext_chunks(tags)
     return byte_tag_compiler(tags, encoding, messages=messages, errors=errors)
 
@@ -597,15 +613,15 @@ def _search_float(s: Union[str, bytes]) -> float:
 
 @typing.no_type_check
 def bytes_loader(stream: BinaryIO) -> Iterator[DXFTag]:
-    """Yields :class:``DXFTag`` objects from a bytes `stream`
-    (untrusted external  source), skips all comment tags (group code == 999).
+    """Yields :class:`~ezdxf.lldxf.types.DXFTag` objects from a bytes `stream`.
 
-    ``DXFTag.code`` is always an ``int`` and ``DXFTag.value`` is always a
-    raw bytes value without line endings. Works with file system streams and
-    :class:`BytesIO` streams.
+    The stream is an untrusted external source. The loader skips comment tags
+    (group code 999). `DXFTag.code` is always an ``int`` and `DXFTag.value`
+    is a raw bytes value without line endings. The loader supports file system
+    streams and :class:`BytesIO` streams.
 
     Raises:
-        DXFStructureError: Found invalid group code.
+        DXFStructureError: invalid group code
 
     """
     eof = False
@@ -642,18 +658,17 @@ def bytes_loader(stream: BinaryIO) -> Iterator[DXFTag]:
 
 
 def synced_bytes_loader(stream: BinaryIO) -> Iterator[DXFTag]:
-    """Yields :class:``DXFTag`` objects from a bytes `stream`
-    (untrusted external source), skips all comment tags (group code == 999).
+    """Yields :class:`~ezdxf.lldxf.types.DXFTag` objects from a bytes `stream`.
 
-    ``DXFTag.code`` is always an ``int`` and ``DXFTag.value`` is always a
-    raw bytes value without line endings. Works with file system streams and
-    :class:`BytesIO` streams.
+    The stream is an untrusted external source. The loader skips comment tags
+    (group code 999). `DXFTag.code` is always an ``int`` and `DXFTag.value`
+    is a raw bytes value without line endings. The loader supports file system
+    streams and :class:`BytesIO` streams.
 
-    Does not raise DXFStructureError on invalid group codes, instead skips
-    lines until a valid group code or EOF is found.
-
-    This can remove invalid lines before group codes, but can not
-    detect invalid lines between group code and tag value.
+    The loader does not raise :class:`DXFStructureError` for invalid group
+    codes. It skips lines until it finds a valid group code or EOF. This can
+    remove invalid lines before group codes, but it cannot detect invalid
+    lines between a group code and a tag value.
 
     """
     code = 999
@@ -734,26 +749,28 @@ def byte_tag_compiler(
     messages: Optional[list] = None,
     errors: str = "surrogateescape",
 ) -> Iterator[DXFTag]:
-    """Compiles DXF tag values imported by bytes_loader() into Python types.
+    """Compiles DXF tag values from :func:`bytes_loader` into typed tags.
 
-    Raises DXFStructureError() for invalid float values and invalid coordinate
-    values.
-
-    Expects DXF coordinates written in x, y[, z] order, see function
-    :func:`safe_tag_loader` for usage with applied repair filters.
+    The function expects coordinates in x, y[, z] order. See
+    :func:`safe_tag_loader` for usage with applied repair filters. The
+    function attempts to recover invalid numeric values and records the fixes
+    in `messages`.
 
     Args:
-        tags: DXF tag generator, yielding tag values as bytes like bytes_loader()
+        tags: iterable of DXF tags with bytes values, for example from
+            :func:`bytes_loader`
         encoding: text encoding
         messages: list to store error messages
-        errors: specify decoding error handler
+        errors: decoding error handler
 
-            - "surrogateescape" to preserve possible binary data (default)
-            - "ignore" to use the replacement char U+FFFD "\ufffd" for invalid data
-            - "strict" to raise an :class:`UnicodeDecodeError` exception for invalid data
+            - ``"surrogateescape"`` preserves possible binary data (default)
+            - ``"ignore"`` drops invalid data
+            - ``"replace"`` replaces invalid data with U+FFFD
+            - ``"strict"`` raises an :class:`UnicodeDecodeError`
 
     Raises:
-        DXFStructureError: Found invalid DXF tag or unexpected coordinate order.
+        DXFStructureError: invalid DXF tag, missing coordinate, or unexpected
+            coordinate order
 
     """
 
@@ -784,116 +801,130 @@ def byte_tag_compiler(
     assert isinstance(encoding, str)
     assert isinstance(errors, str)
 
+    def compile_point(x_value, y_value, z_value=None):
+        try:
+            if z_value is None:
+                return (finite_float(x_value), finite_float(y_value))
+            return (
+                finite_float(x_value),
+                finite_float(y_value),
+                finite_float(z_value),
+            )
+        except ValueError:  # search for any float values
+            if z_value is None:
+                return (recover_float(x_value), recover_float(y_value))
+            return (
+                recover_float(x_value),
+                recover_float(y_value),
+                recover_float(z_value),
+            )
+
     if messages is None:
         messages = []
     tags = iter(tags)
     undo_tag = None
     line = 0
     while True:
-        try:
-            if undo_tag is not None:
-                x = undo_tag
-                undo_tag = None
-            else:
+        if undo_tag is not None:
+            x = undo_tag
+            undo_tag = None
+        else:
+            try:
                 x = next(tags)
-                line += 2
-            code = x.code
-            if code in POINT_CODES:
+            except StopIteration:
+                return
+            line += 2
+        code = x.code
+        if code in POINT_CODES:
+            try:
                 y = next(tags)  # y coordinate is mandatory
+            except StopIteration:
                 line += 2
-                # e.g. y-code for x-code=10 is 20
-                if y.code != code + 10:
-                    raise const.DXFStructureError(
-                        f"Missing required y-coordinate near line: {line}."
-                    )
-                # optional z coordinate
+                raise const.DXFStructureError(
+                    f"Missing required y-coordinate near line: {line}."
+                )
+            line += 2
+            # e.g. y-code for x-code=10 is 20
+            if y.code != code + 10:
+                raise const.DXFStructureError(
+                    f"Missing required y-coordinate near line: {line}."
+                )
+            # optional z coordinate
+            try:
                 z = next(tags)
-                line += 2
+            except StopIteration:
                 try:
-                    # is it a z-coordinate like (30, 0.0) for base x-code=10
-                    if z.code == code + 20:
-                        try:
-                            point = (
-                                finite_float(x.value),
-                                finite_float(y.value),
-                                finite_float(z.value),
-                            )
-                        except ValueError:  # search for any float values
-                            point = (
-                                recover_float(x.value),
-                                recover_float(y.value),
-                                recover_float(z.value),
-                            )
-                    else:
-                        try:
-                            point = (finite_float(x.value), finite_float(y.value))
-                        except ValueError:  # search for any float values
-                            point = (
-                                recover_float(x.value),
-                                recover_float(y.value),
-                            )
-                        undo_tag = z
+                    point = compile_point(x.value, y.value)
                 except ValueError:
                     raise const.DXFStructureError(
                         f"Invalid floating point values near line: {line}."
                     )
                 yield DXFVertex(code, point)
-            elif code in BINARY_DATA:
-                # maybe pre compiled in low level tagger (binary DXF)
-                if isinstance(x, DXFBinaryTag):
-                    tag = x
+                return
+            line += 2
+            try:
+                # is it a z-coordinate like (30, 0.0) for base x-code=10
+                if z.code == code + 20:
+                    point = compile_point(x.value, y.value, z.value)
                 else:
-                    try:
-                        tag = DXFBinaryTag.from_string(code, x.value)
-                    except ValueError:
-                        raise const.DXFStructureError(
-                            f"Invalid binary data near line: {line}."
+                    point = compile_point(x.value, y.value)
+                    undo_tag = z
+            except ValueError:
+                raise const.DXFStructureError(
+                    f"Invalid floating point values near line: {line}."
+                )
+            yield DXFVertex(code, point)
+        elif code in BINARY_DATA:
+            # maybe pre compiled in low level tagger (binary DXF)
+            if isinstance(x, DXFBinaryTag):
+                tag = x
+            else:
+                try:
+                    tag = DXFBinaryTag.from_string(code, x.value)
+                except (TypeError, ValueError):
+                    raise const.DXFStructureError(
+                        f"Invalid binary data near line: {line}."
+                    )
+            yield tag
+        else:  # just a single tag
+            type_ = TYPE_TABLE.get(code, str)
+            value: bytes = x.value
+            if type_ is str:
+                if code == 0:
+                    # remove white space from structure tags
+                    value = x.value.strip().upper()
+                try:  # 2 stages to document decoding errors
+                    str_ = value.decode(encoding, errors="strict")
+                except UnicodeDecodeError:
+                    str_ = value.decode(encoding, errors=errors)
+                    messages.append(
+                        (
+                            AuditError.DECODING_ERROR,
+                            f"Fixed unicode decoding error near line {line}",
                         )
-                yield tag
-            else:  # just a single tag
-                type_ = TYPE_TABLE.get(code, str)
-                value: bytes = x.value
-                if type_ is str:
-                    if code == 0:
-                        # remove white space from structure tags
-                        value = x.value.strip().upper()
-                    try:  # 2 stages to document decoding errors
-                        str_ = value.decode(encoding, errors="strict")
-                    except UnicodeDecodeError:
-                        str_ = value.decode(encoding, errors=errors)
-                        messages.append(
-                            (
-                                AuditError.DECODING_ERROR,
-                                f"Fixed unicode decoding error near line {line}",
-                            )
-                        )
+                    )
 
-                    # exclude structure tags (code == 0):
-                    if code:
-                        # Convert DXF-Unicode notation "\U+xxxx" to unicode
-                        if has_dxf_unicode(str_):
-                            str_ = decode_dxf_unicode(str_)
-                        # Convert MIF notation "\M+cxxxx" to unicode
-                        if has_mif_encoding(str_):
-                            str_ = decode_mif_to_unicode(str_)
-                    yield DXFTag(code, str_)
-                else:
-                    try:
-                        # fast path for int and float
-                        yield DXFTag(code, type_(value))
-                    except ValueError:
-                        # slow path - e.g. ProE stores int values as floats :((
-                        if type_ is int:
-                            try:
-                                yield DXFTag(code, recover_int(x.value))
-                            except ValueError:
-                                raise const.DXFStructureError(error_msg(x))
-                        elif type_ is finite_float:
-                            try:
-                                yield DXFTag(code, recover_float(x.value))
-                            except ValueError:
-                                raise const.DXFStructureError(error_msg(x))
-                        else:
+                # exclude structure tags (code == 0):
+                if code:
+                    # Decode CIF and MIF escapes in one pass so decoded
+                    # text is not scanned again for escape sequences.
+                    str_ = decode_dxf_escapes(str_)
+                yield DXFTag(code, str_)
+            else:
+                try:
+                    # fast path for int and float
+                    yield DXFTag(code, type_(value))
+                except ValueError:
+                    # slow path - e.g. ProE stores int values as floats :((
+                    if type_ is int:
+                        try:
+                            yield DXFTag(code, recover_int(x.value))
+                        except ValueError:
                             raise const.DXFStructureError(error_msg(x))
-        except StopIteration:
-            return
+                    elif type_ is finite_float:
+                        try:
+                            yield DXFTag(code, recover_float(x.value))
+                        except ValueError:
+                            raise const.DXFStructureError(error_msg(x))
+                    else:
+                        raise const.DXFStructureError(error_msg(x))

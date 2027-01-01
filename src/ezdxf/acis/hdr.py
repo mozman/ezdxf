@@ -51,7 +51,7 @@ class AcisHeader:
         return [
             f"{self.version} {self.n_records} {self.n_entities} {self.flags} ",
             self._header_str(),
-            f"{self.units_in_mm:g} 9.9999999999999995e-007 1e-010 ",
+            f"{const.format_double(self.units_in_mm)} 9.9999999999999995e-007 1e-010 ",
         ]
 
     def dumpb(self) -> bytes:

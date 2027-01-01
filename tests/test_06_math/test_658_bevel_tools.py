@@ -260,12 +260,111 @@ class TestPolygonalFillet:
         assert points == list(p.control_vertices())
 
     @pytest.mark.parametrize(
-        "count, expected", [(0, 3), (1, 3), (4, 3), (16, 4 + 2), (32, 8 + 2)]
+        "count, expected",
+        [(0, 3), (1, 3), (4, 3), (-1, 3), (16, 4 + 2), (32, 8 + 2)],
     )
     def test_for_required_segment_count(self, count, expected):
         p = polygonal_fillet(Vec3.list([(0, 0), (5, 0), (5, 5)]), 1, count)
         # min line segment count is 3
         assert len(p) == expected
+
+    @pytest.mark.parametrize("count", [math.inf, math.nan, 2.5, "32", None])
+    def test_rejects_invalid_count_type(self, count):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(TypeError):
+            polygonal_fillet(points, 1.0, count)
+
+    @pytest.mark.parametrize("count", [1_000_001, 10**9])
+    def test_rejects_too_large_count(self, count):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            polygonal_fillet(points, 1.0, count)
+
+
+class TestBevelValidation:
+    @pytest.mark.parametrize("func", [fillet, polygonal_fillet])
+    @pytest.mark.parametrize("radius", [0.0, -1.0, math.nan, math.inf, -math.inf])
+    def test_rejects_invalid_radius(self, func, radius):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            func(points, radius)
+
+    @pytest.mark.parametrize("func", [fillet, polygonal_fillet])
+    @pytest.mark.parametrize("radius", ["1", None])
+    def test_rejects_invalid_radius_type(self, func, radius):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(TypeError):
+            func(points, radius)
+
+    @pytest.mark.parametrize("length", [0.0, -1.0, math.nan, math.inf, -math.inf])
+    def test_chamfer_rejects_invalid_length(self, length):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            chamfer(points, length)
+
+    @pytest.mark.parametrize(
+        "a,b",
+        [
+            (0.0, 1.0),
+            (-1.0, 1.0),
+            (1.0, 0.0),
+            (1.0, -1.0),
+            (math.nan, 1.0),
+            (1.0, math.inf),
+            (1.0, -math.inf),
+        ],
+    )
+    def test_chamfer2_rejects_invalid_offsets(self, a, b):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            chamfer2(points, a, b)
+
+    @pytest.mark.parametrize("func", [fillet, polygonal_fillet, chamfer])
+    def test_rejects_non_finite_points(self, func):
+        points = [Vec3(0, 0), Vec3(math.nan, 0), Vec3(1, 1)]
+        with pytest.raises(ValueError):
+            func(points, 1.0)
+
+    @pytest.mark.parametrize("func", [fillet, polygonal_fillet, chamfer])
+    def test_rejects_coincident_consecutive_points(self, func):
+        points = Vec3.list([(0, 0), (0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            func(points, 1.0)
+
+    def test_chamfer2_rejects_coincident_consecutive_points(self):
+        points = Vec3.list([(0, 0), (0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            chamfer2(points, 1.0, 1.0)
+
+    @pytest.mark.parametrize("func", [fillet, polygonal_fillet, chamfer])
+    def test_rejects_invalid_point_type(self, func):
+        with pytest.raises(TypeError):
+            func(["invalid", "points", "here"], 1.0)
+
+    @pytest.mark.parametrize("func", [fillet, polygonal_fillet])
+    def test_rejects_radius_exceeding_adjacent_segments(self, func):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            func(points, 6.0)
+
+    def test_rejects_overlapping_fillets_on_one_segment(self):
+        points = Vec3.list([(0, 0), (10, 0), (10, 1), (0, 1)])
+        with pytest.raises(ValueError):
+            fillet(points, 0.6)
+        with pytest.raises(ValueError):
+            polygonal_fillet(points, 0.6)
+
+    def test_chamfer_rejects_length_exceeding_adjacent_segments(self):
+        points = Vec3.list([(0, 0), (10, 0), (10, 1), (0, 1)])
+        with pytest.raises(ValueError):
+            chamfer(points, 1.0)
+
+    def test_chamfer2_rejects_offset_exceeding_adjacent_segments(self):
+        points = Vec3.list([(0, 0), (5, 0), (5, 5)])
+        with pytest.raises(ValueError):
+            chamfer2(points, 6.0, 0.5)
+        with pytest.raises(ValueError):
+            chamfer2(points, 0.5, 6.0)
 
 
 if __name__ == "__main__":

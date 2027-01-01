@@ -3,9 +3,19 @@
 import pytest
 import math
 from ezdxf.layouts import VirtualLayout
-from ezdxf.math import Matrix44, OCS, Vec3, close_vectors
+from ezdxf.math import (
+    BSpline,
+    ConstructionEllipse,
+    Matrix44,
+    OCS,
+    Vec3,
+    Bezier3P,
+    Bezier4P,
+    close_vectors,
+)
 from ezdxf.path import (
     Path,
+    tools,
     bbox,
     precise_bbox,
     fit_paths_into_box,
@@ -270,6 +280,52 @@ class TestFitPathsIntoBoxUniformScaling:
         with pytest.raises(ValueError):
             fit_paths_into_box([spath], (0, 0, 0))
 
+    @pytest.mark.parametrize(
+        "size",
+        [
+            (math.nan, 1, 1),
+            (1, math.inf, 1),
+            (1, 1, -math.inf),
+            (1, -1, 1),
+        ],
+    )
+    def test_invalid_target_size_values(self, spath, size):
+        with pytest.raises(ValueError):
+            fit_paths_into_box([spath], size)
+
+    def test_rejects_invalid_target_size_type(self, spath):
+        with pytest.raises(TypeError):
+            fit_paths_into_box([spath], "invalid")  # type: ignore
+
+    def test_stretches_tiny_paths(self):
+        p = Path()
+        p.line_to((1e-7, 2e-7, 1e-7))
+        result = fit_paths_into_box([p], (2e-7, 4e-7, 2e-7))
+        box = bbox(result)
+        assert box.size.isclose((2e-7, 4e-7, 2e-7), rel_tol=1e-9, abs_tol=1e-18)
+
+    def test_keeps_tiny_target_dimensions(self, spath):
+        result = fit_paths_into_box([spath], (6, 1e-7, 6))
+        box = bbox(result)
+        assert box.size.isclose((5e-8, 1e-7, 1.5e-7), rel_tol=1e-9, abs_tol=1e-18)
+
+    @pytest.mark.parametrize(
+        "points,target",
+        [
+            (((10, 0, 0),), (0, 6, 6)),
+            (((0, 10, 0),), (6, 0, 6)),
+            (((0, 0, 10),), (6, 6, 0)),
+        ],
+    )
+    def test_degenerate_line_projection(self, points, target):
+        p = Path()
+        p.line_to(points[0])
+        result = fit_paths_into_box([p], target)
+        box = bbox(result)
+        assert box.size == (0, 0, 0)
+        assert result[0].has_curves is False
+        assert all(cmd.type == Command.LINE_TO for cmd in result[0])
+
 
 class TestFitPathsIntoBoxNonUniformScaling:
     @pytest.fixture
@@ -302,6 +358,13 @@ class TestFitPathsIntoBoxNonUniformScaling:
         result = fit_paths_into_box([spath], (0, 6, 6), uniform=False)
         box = bbox(result)
         assert box.size == (0, 6, 6), "x-axis should be ignored"
+
+    def test_scales_tiny_source_dimensions(self):
+        p = Path()
+        p.line_to((1e-7, 2e-7, 3e-7))
+        result = fit_paths_into_box([p], (2e-7, 4e-7, 6e-7), uniform=False)
+        box = bbox(result)
+        assert box.size.isclose((2e-7, 4e-7, 6e-7), rel_tol=1e-9, abs_tol=1e-18)
 
 
 class TestPathToBsplineAndVertices:
@@ -537,6 +600,31 @@ class TestToEntityConverter:
         assert outline.end == (9, 9)
         assert hole.end == (8, 3)
 
+    @pytest.mark.parametrize("converter", [to_hatches, to_mpolygons])
+    def test_polygon_converters_preserve_nested_islands(self, converter):
+        outer = from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)])
+        hole = from_vertices([(2, 2), (2, 8), (8, 8), (8, 2)])
+        island = from_vertices([(4, 4), (6, 4), (6, 6), (4, 6)])
+        polygons = list(converter([outer, hole, island]))
+
+        assert len(polygons) == 2
+        assert len(polygons[0].paths) == 2
+        assert len(polygons[1].paths) == 1
+
+    @pytest.mark.parametrize("converter", [to_hatches, to_mpolygons])
+    def test_polygon_converters_preserve_deep_nesting(self, converter):
+        outer = from_vertices([(0, 0), (10, 0), (10, 10), (0, 10)])
+        hole = from_vertices([(1, 1), (1, 9), (9, 9), (9, 1)])
+        island = from_vertices([(2, 2), (8, 2), (8, 8), (2, 8)])
+        sub_hole = from_vertices([(3, 3), (3, 7), (7, 7), (7, 3)])
+        inner_island = from_vertices([(4, 4), (6, 4), (6, 6), (4, 6)])
+        polygons = list(converter([outer, hole, island, sub_hole, inner_island]))
+
+        assert len(polygons) == 3
+        assert len(polygons[0].paths) == 2
+        assert len(polygons[1].paths) == 2
+        assert len(polygons[2].paths) == 1
+
     def test_to_splines_and_polylines(self, path):
         entities = list(to_splines_and_polylines([path]))
         assert len(entities) == 2
@@ -749,8 +837,8 @@ class TestAllLinesToCurveConverter:
     @pytest.mark.parametrize(
         "start,delta",
         [
-            (0, 1e-11),  # uses absolute tolerance of 1e-12 near zero!
-            (10, 1e-8),  # uses relative tolerance of 1e-9 away from zero!
+            (0, 1e-11),
+            (10, 1e-8),
         ],
     )
     def test_for_very_short_line_segments(self, start, delta):
@@ -764,8 +852,8 @@ class TestAllLinesToCurveConverter:
     @pytest.mark.parametrize(
         "start,delta",
         [
-            (0, 1e-12),  # uses absolute tolerance of 1e-12 near zero!
-            (10, 1e-9),  # uses relative tolerance of 1e-9 away from zero!
+            (0, 1e-12),
+            (10, 5e-13),
         ],
     )
     def test_which_length_is_too_short_to_create_a_curve(self, start, delta):
@@ -777,6 +865,22 @@ class TestAllLinesToCurveConverter:
             path[0].type == Command.LINE_TO
         ), "should not remove a single line segment representing a point"
         assert len(list(path.flattening(1))) == 2
+
+    @pytest.mark.parametrize(
+        "func,cmd_type",
+        [
+            (lines_to_curve3, Command.CURVE3_TO),
+            (lines_to_curve4, Command.CURVE4_TO),
+        ],
+    )
+    @pytest.mark.parametrize("origin", [1e9, -1e9])
+    def test_keeps_visible_lines_far_from_origin(self, func, cmd_type, origin):
+        path = Path((origin, 0, 0))
+        path.line_to((origin + 1, 0, 0))
+        path.line_to((origin + 2, 0, 0))
+        result = func(path)
+        assert len(result) == 2
+        assert all(cmd.type == cmd_type for cmd in result)
 
 
 class TestIsRectangular:
@@ -807,6 +911,84 @@ class TestIsRectangular:
         p = from_vertices(forms.rotate(forms.square(2), 30))
         assert is_rectangular(p, aligned=False) is True
 
+    def test_bowtie_is_not_a_rectangle(self):
+        p = from_vertices([(0, 0), (1, 0), (0, 1), (1, 1)])
+        assert is_rectangular(p) is False
+        assert is_rectangular(p, aligned=False) is False
+
+    def test_cubic_bezier_bowtie_is_not_a_rectangle(self):
+        p = Path((0, 0))
+        p.curve4_to((1, 1), (1, 0), (0, 1))
+        assert is_rectangular(p) is False
+        assert is_rectangular(p, aligned=False) is False
+
+    def test_curved_path_is_not_a_rectangle(self):
+        p = Path((0, 0))
+        p.line_to((1, 0))
+        p.line_to((1, 1))
+        p.curve4_to((0, 1), (0.5, 1.2), (0.5, 0.8))
+        assert is_rectangular(p, aligned=False) is False
+
+    def test_multi_path_is_not_a_rectangle(self):
+        p = from_vertices([(0, 0), (1, 0), (1, 1), (0, 1)])
+        p.move_to((5, 5))
+        p.line_to((6, 5))
+        assert is_rectangular(p) is False
+
+    def test_duplicate_corners_are_rejected(self):
+        p = Path((0, 0))
+        p.line_to((1, 0))
+        p.line_to((1, 0))
+        p.line_to((1, 1))
+        assert is_rectangular(p) is False
+
+    def test_aligned_rejects_skew_3d_rectangle(self):
+        p = from_vertices([(0, 0, 0), (2, 0, 0), (2, 1, 0.5), (0, 1, 0.5)])
+        assert is_rectangular(p, aligned=True) is False
+        assert is_rectangular(p, aligned=False) is True
+
+    def test_aligned_rejects_non_planar_quadrilateral(self):
+        p = from_vertices([(0, 0, 0), (2, 0, 0), (2, 1, 0), (0, 1, 1)])
+        assert is_rectangular(p, aligned=True) is False
+
+    @pytest.mark.parametrize("origin", [1e9, -1e9])
+    def test_far_origin_closed_rectangle(self, origin):
+        ulp = math.ulp(origin)
+        p = Path((origin, origin))
+        p.line_to((origin + 10, origin))
+        p.line_to((origin + 10, origin + 10))
+        p.line_to((origin, origin + 10))
+        p.line_to((origin + 2 * ulp, origin))
+        assert is_rectangular(p) is True
+
+    def test_far_origin_visible_closure_gap_is_not_a_rectangle(self):
+        origin = 1e9
+        p = Path((origin, origin))
+        p.line_to((origin + 10, origin))
+        p.line_to((origin + 10, origin + 10))
+        p.line_to((origin, origin + 10))
+        p.line_to((origin + 0.5, origin))
+        assert is_rectangular(p) is False
+
+    @pytest.mark.parametrize("origin", [1e6, 1e9, 1e10, 1e12])
+    @pytest.mark.parametrize("angle", [17.5, 61.2, 123.4, -31.7])
+    def test_rotated_far_origin_rectangle(self, origin, angle):
+        points = [
+            Vec3(point) + Vec3(origin, origin)
+            for point in forms.rotate(forms.square(10), angle)
+        ]
+        p = from_vertices(points)
+        assert is_rectangular(p, aligned=False) is True
+
+    def test_far_origin_bowtie_is_not_a_rectangle(self):
+        origin = 1e9
+        points = [
+            Vec3(point) + Vec3(origin, origin)
+            for point in forms.rotate([(0, 0), (10, 0), (0, 10), (10, 10)], 61.2)
+        ]
+        p = from_vertices(points)
+        assert is_rectangular(p, aligned=False) is False
+
 
 def test_polyline_with_bulge_value_greater_one():
     msp = VirtualLayout()
@@ -814,3 +996,332 @@ def test_polyline_with_bulge_value_greater_one():
     p = make_path(pline, segments=12)
 
     assert len(p) == 4
+
+
+def test_to_bsplines_and_vertices_processes_multi_path_lines_independently():
+    path = Path((0, 0))
+    path.line_to((1, 0))
+    path.move_to((5, 5))
+    path.line_to((6, 5))
+    result = list(to_bsplines_and_vertices(path))
+    assert result == [
+        [Vec3(0, 0), Vec3(1, 0)],
+        [Vec3(5, 5), Vec3(6, 5)],
+    ]
+
+
+def test_to_bsplines_and_vertices_processes_multi_path_curves_independently():
+    from ezdxf.math import BSpline
+
+    path = Path((0, 0))
+    path.curve4_to((2, 0), (0.5, 1), (1.5, 1))
+    path.move_to((2, 0))
+    path.curve4_to((4, 0), (2.5, -1), (3.5, -1))
+    result = list(to_bsplines_and_vertices(path))
+    assert len(result) == 2
+    assert all(isinstance(item, BSpline) for item in result)
+    assert result[0].control_points[0].isclose((0, 0))
+    assert result[0].control_points[-1].isclose((2, 0))
+    assert result[1].control_points[0].isclose((2, 0))
+    assert result[1].control_points[-1].isclose((4, 0))
+
+
+def test_add_bezier4p_uses_absolute_tolerance_far_from_origin():
+    origin = 1e9
+    curve = Bezier4P(
+        Vec3.list(
+            [
+                (origin, origin),
+                (origin + 0.05, origin + 0.1),
+                (origin + 0.5, origin + 0.1),
+                (origin + 0.6, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier4p(path, [curve])
+    assert len(path) == 1
+    assert path[0].type == Command.CURVE4_TO
+    assert path.end.isclose((origin + 0.6, origin), rel_tol=0.0, abs_tol=1e-6)
+
+
+def test_add_bezier4p_ignores_ulp_gap_far_from_origin():
+    origin = 1e9
+    delta = 2.0 * math.ulp(origin)
+    curve = Bezier4P(
+        Vec3.list(
+            [
+                (origin + delta, origin),
+                (origin + 1.0, origin + 1.0),
+                (origin + 2.0, origin + 1.0),
+                (origin + 3.0, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier4p(path, [curve])
+    assert len(path) == 1
+    assert path[0].type == Command.CURVE4_TO
+
+
+def test_add_bezier4p_keeps_visible_gap_far_from_origin():
+    origin = 1e9
+    curve = Bezier4P(
+        Vec3.list(
+            [
+                (origin + 0.05, origin),
+                (origin + 1.0, origin + 1.0),
+                (origin + 2.0, origin + 1.0),
+                (origin + 3.0, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier4p(path, [curve])
+    assert [cmd.type for cmd in path] == [Command.LINE_TO, Command.CURVE4_TO]
+    assert path[0].end == Vec3(origin + 0.05, origin)
+
+
+def test_add_bezier3p_ignores_ulp_gap_far_from_origin():
+    origin = 1e9
+    delta = 2.0 * math.ulp(origin)
+    curve = Bezier3P(
+        Vec3.list(
+            [
+                (origin + delta, origin),
+                (origin + 1.0, origin + 1.0),
+                (origin + 2.0, origin),
+            ]
+        )
+    )
+    path = Path((origin, origin))
+    tools.add_bezier3p(path, [curve])
+    assert len(path) == 1
+    assert path[0].type == Command.CURVE3_TO
+
+
+@pytest.mark.parametrize("origin", [1e9, -1e9])
+def test_add_2d_polyline_uses_absolute_tolerance_far_from_origin(origin):
+    path = Path()
+    points = [
+        (origin, origin, 0),
+        (origin + 10, origin, 0),
+        (origin + 10, origin + 10, 0),
+        (origin + 0.1, origin, 0),
+    ]
+    tools.add_2d_polyline(path, points, close=True, ocs=OCS(), elevation=0)
+    assert len(path) == 4
+    assert path.is_closed is True
+
+
+@pytest.mark.parametrize("origin", [0, 1e9])
+def test_add_2d_polyline_bulge_far_from_origin(origin):
+    path = Path()
+    points = [(origin, origin, 0.5), (origin + 0.1, origin, 0)]
+    tools.add_2d_polyline(path, points, close=False, ocs=OCS(), elevation=0)
+    assert len(path) == 2
+    assert all(cmd.type == Command.CURVE4_TO for cmd in path)
+    assert path.start == (origin, origin, 0)
+    assert path.end == Vec3(origin + 0.1, origin)
+
+
+def test_have_close_control_vertices_rejects_length_mismatch():
+    a = Path((0, 0))
+    a.line_to((1, 0))
+    b = Path((0, 0))
+    b.line_to((1, 0))
+    b.line_to((2, 0))
+    assert tools.have_close_control_vertices(a, b) is False
+    assert tools.have_close_control_vertices(b, a) is False
+
+
+def test_have_close_control_vertices_accepts_equal_paths():
+    a = from_vertices([(0, 0), (1, 0), (1, 1)])
+    b = from_vertices([(0, 0), (1, 0), (1, 1)])
+    assert tools.have_close_control_vertices(a, b) is True
+
+
+class TestCurveAdditionOrientation:
+    def test_make_path_from_circle_preserves_orientation(self):
+        msp = VirtualLayout()
+        circle = msp.add_circle((0, 0), 5)
+        path = make_path(circle)
+        assert path.has_clockwise_orientation() is False
+
+    def test_make_path_from_full_ellipse_preserves_orientation(self):
+        msp = VirtualLayout()
+        ellipse = msp.add_ellipse((0, 0), major_axis=(5, 0), ratio=0.5)
+        path = make_path(ellipse)
+        assert path.has_clockwise_orientation() is False
+
+    def test_add_far_origin_rotated_ellipse_preserves_orientation(self):
+        ellipse = ConstructionEllipse.from_arc(
+            center=(1e9, -1e9),
+            radius=123.45,
+            extrusion=(1, 1, 1),
+            start_angle=0,
+            end_angle=360,
+        )
+        path = Path()
+        tools.add_ellipse(path, ellipse)
+        assert path.has_clockwise_orientation() is False
+        assert path.start == ellipse.start_point
+
+    def test_add_closed_spline_preserves_orientation(self):
+        spline = BSpline.from_fit_points([(0, 0), (1, -1), (2, 0), (1, 1), (0, 0)])
+        path = Path()
+        tools.add_spline(path, spline)
+        assert path.is_closed is True
+        assert path.has_clockwise_orientation() is False
+
+
+class TestAddEllipseValidation:
+    @pytest.mark.parametrize("segments", [0, -1, 1_000_001])
+    def test_rejects_invalid_segments_on_tiny_span(self, segments):
+        ellipse = ConstructionEllipse(start_param=0, end_param=1e-10)
+        path = Path((5, 5, 0))
+        with pytest.raises(ValueError):
+            tools.add_ellipse(path, ellipse, segments=segments)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize("segments", [2.5, "1", None])
+    def test_rejects_invalid_segment_type(self, segments):
+        ellipse = ConstructionEllipse(start_param=0, end_param=1e-10)
+        path = Path((5, 5, 0))
+        with pytest.raises(TypeError):
+            tools.add_ellipse(path, ellipse, segments=segments)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    def test_keeps_path_unchanged_on_generator_error(self):
+        ellipse = ConstructionEllipse(start_param=0, end_param=math.pi)
+        ellipse.end_param = math.nan
+        path = Path((5, 5, 0))
+        with pytest.raises(ValueError):
+            tools.add_ellipse(path, ellipse)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+
+class TestAddSplineValidation:
+    @pytest.fixture
+    def fast_spline(self):
+        return BSpline.from_fit_points([(2, 0), (4, 1), (6, -1), (8, 0)])
+
+    @pytest.mark.parametrize("level", [0, -1, 1_000_001])
+    def test_rejects_invalid_level_on_fast_path(self, fast_spline, level):
+        assert fast_spline.degree == 3
+        assert fast_spline.is_rational is False
+        assert fast_spline.is_clamped is True
+        path = Path((5, 5, 0))
+        with pytest.raises(ValueError):
+            tools.add_spline(path, fast_spline, level=level)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize("level", [2.5, "4", None])
+    def test_rejects_invalid_level_type(self, fast_spline, level):
+        path = Path((5, 5, 0))
+        with pytest.raises(TypeError):
+            tools.add_spline(path, fast_spline, level=level)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    def test_rejects_invalid_level_on_approximation_path(self):
+        spline = BSpline([(0, 0), (1, 1), (2, 0)], order=3)
+        path = Path((5, 5, 0))
+        with pytest.raises(ValueError):
+            tools.add_spline(path, spline, level=0)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+
+class TestAdd2dPolylineValidation:
+    @pytest.mark.parametrize("segments", [0, -1, 1_000_001])
+    def test_rejects_invalid_segments(self, segments):
+        path = Path((5, 5, 0))
+        points = [(0, 0, 0), (1, 0, 0.5)]
+        with pytest.raises(ValueError):
+            tools.add_2d_polyline(path, points, False, OCS(), 0, segments)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize("segments", [1.5, "1", None])
+    def test_rejects_invalid_segment_type(self, segments):
+        path = Path((5, 5, 0))
+        points = [(0, 0, 0), (1, 0, 0.5)]
+        with pytest.raises(TypeError):
+            tools.add_2d_polyline(path, points, False, OCS(), 0, segments)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize(
+        "points,error",
+        [
+            ([(0, 0, 0), (1, 0)], ValueError),
+            ([(0, 0, 0), (math.nan, 0, 0)], ValueError),
+            ([(0, 0, 0), (0, math.inf, 0)], ValueError),
+            ([(0, 0, 0), (1, 0, math.nan)], ValueError),
+            ([(0, 0, 0), (1, 0, "x")], TypeError),
+            ([(0, 0, 0), "invalid"], ValueError),
+        ],
+    )
+    def test_rejects_invalid_points_without_mutation(self, points, error):
+        path = Path((5, 5, 0))
+        with pytest.raises(error):
+            tools.add_2d_polyline(path, points, False, OCS(), 0)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize("elevation", [math.nan, math.inf, -math.inf])
+    def test_rejects_invalid_elevation(self, elevation):
+        path = Path((5, 5, 0))
+        points = [(0, 0, 0), (1, 0, 0)]
+        with pytest.raises(ValueError):
+            tools.add_2d_polyline(path, points, False, OCS(), elevation)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize("elevation", ["0", None])
+    def test_rejects_invalid_elevation_type(self, elevation):
+        path = Path((5, 5, 0))
+        points = [(0, 0, 0), (1, 0, 0)]
+        with pytest.raises(TypeError):
+            tools.add_2d_polyline(path, points, False, OCS(), elevation)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    @pytest.mark.parametrize("ocs", [None, "invalid", object()])
+    def test_rejects_invalid_ocs(self, ocs):
+        path = Path((5, 5, 0))
+        points = [(0, 0, 0), (1, 0, 0)]
+        with pytest.raises(TypeError):
+            tools.add_2d_polyline(path, points, False, ocs, 0)
+        assert len(path) == 0
+        assert path.start == (5, 5, 0)
+
+    def test_rejects_non_empty_path_without_mutation(self):
+        path = Path((0, 0))
+        path.line_to((1, 0))
+        points = [(0, 0, 0), (2, 0, 0)]
+        with pytest.raises(ValueError):
+            tools.add_2d_polyline(path, points, False, OCS(), 0)
+        assert len(path) == 1
+        assert path.end == (1, 0)
+
+    @pytest.mark.parametrize("origin", [0, 1e9, -1e9])
+    def test_snaps_near_closed_endpoint(self, origin):
+        delta = 5e-13 if origin == 0 else 2.0 * math.ulp(origin)
+        path = Path()
+        points = [
+            (origin, origin, 0),
+            (origin + 10, origin, 0),
+            (origin + 10, origin + 10, 0),
+            (origin + delta, origin, 0),
+        ]
+        tools.add_2d_polyline(path, points, close=True, ocs=OCS(), elevation=0)
+        assert len(path) == 3
+        assert path.end == Vec3(origin, origin)
+        assert path.end == path.start
+        assert path.is_closed is True

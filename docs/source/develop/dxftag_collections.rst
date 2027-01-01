@@ -2,12 +2,17 @@
 
 .. class:: Tags
 
-    Subclass of ``list``.
+    :class:`Tags` is a subclass of ``list``. It stores
+    :class:`~ezdxf.lldxf.types.DXFTag` objects as a flat list. This is a low
+    level tag container for advanced usage.
 
-    Collection of :class:`~ezdxf.lldxf.types.DXFTag` as flat list. Low level tag container, only required for advanced
-    stuff.
+    The :meth:`from_text`, :meth:`from_tuples` and :func:`xdata_list`
+    constructors store real :class:`~ezdxf.lldxf.types.DXFTag` objects.
+    :meth:`from_tuples` uses the :func:`~ezdxf.lldxf.types.dxftag` factory.
 
     .. automethod:: from_text(text: str) -> Tags
+
+    .. automethod:: from_tuples(tags: Iterable[tuple[int, Any]]) -> Tags
 
     .. automethod:: dxftype
 
@@ -43,6 +48,8 @@
 
     .. automethod:: strip(tags: Tags, codes: Iterable[int]) -> Tags
 
+.. autofunction:: xdata_list(name: str, xdata_tags: Iterable) -> Tags
+
 .. autofunction:: group_tags(tags: Iterable[DXFTag], splitcode: int = 0) -> Iterable[Tags]
 
 
@@ -50,7 +57,8 @@
 
 .. class:: ExtendedTags(tags: Iterable[DXFTag]=None, legacy=False)
 
-    Represents the extended DXF tag structure introduced with DXF R13.
+    :class:`ExtendedTags` represents the extended DXF tag structure introduced
+    with DXF R13.
 
     Args:
         tags: iterable of :class:`~ezdxf.lldxf.types.DXFTag`
@@ -58,19 +66,19 @@
 
     .. attribute:: appdata
 
-        Application defined data as list of :class:`Tags`
+        Application defined data as a list of :class:`Tags`
 
     .. attribute:: subclasses
 
-        Subclasses as list of :class:`Tags`
+        Subclasses as a list of :class:`Tags`
 
     .. attribute:: xdata
 
-        XDATA as list of :class:`Tags`
+        XDATA as a list of :class:`Tags`
 
     .. attribute:: embedded_objects
 
-        embedded objects as list of :class:`Tags`
+        Embedded objects as a list of :class:`Tags`
 
     .. autoattribute:: noclass
 
@@ -114,14 +122,15 @@
 Packed DXF Tags
 ---------------
 
-Store DXF tags in compact data structures as ``list`` or :class:`array.array` to reduce memory usage.
+Packed tags store DXF tag values in compact data structures as ``list`` or
+:class:`array.array` objects to reduce memory usage.
 
 .. class:: TagList(data: Iterable = None)
 
-    Store data in a standard Python ``list``.
+    :class:`TagList` stores data in a standard Python ``list``.
 
     Args:
-        data: iterable of DXF tag values.
+        data: iterable of DXF tag values
 
     .. attribute:: values
 
@@ -135,11 +144,12 @@ Store DXF tags in compact data structures as ``list`` or :class:`array.array` to
 
 .. class:: TagArray(data: Iterable = None)
 
-    :class:`TagArray` is a subclass of :class:`TagList`, which store data in an :class:`array.array`.
-    Array type is defined by class variable ``DTYPE``.
+    :class:`TagArray` is a subclass of :class:`TagList` that stores data in an
+    :class:`array.array`. The array type is defined by the class variable
+    ``DTYPE``.
 
     Args:
-        data: iterable of DXF tag values.
+        data: iterable of DXF tag values
 
     .. attribute:: DTYPE
 
@@ -147,21 +157,22 @@ Store DXF tags in compact data structures as ``list`` or :class:`array.array` to
 
     .. attribute:: values
 
-        Data storage as :class:`array.array`
+        Data storage as :class:`array.array`.
 
     .. automethod:: set_values
 
 .. class:: VertexArray(data: Iterable = None)
 
-    Store vertices in an ``array.array('d')``.
-    Vertex size is defined by class variable :attr:`VERTEX_SIZE`.
+    :class:`VertexArray` stores vertices in an ``array.array('d')``. The
+    vertex size is defined by the class variable :attr:`VERTEX_SIZE`.
 
     Args:
-        data: iterable of vertex values as linear list e.g. :code:`[x1, y1, x2, y2, x3, y3, ...]`.
+        data: iterable of vertex values as a linear list, for example
+            ``[x1, y1, x2, y2, x3, y3, ...]``
 
     .. attribute:: VERTEX_SIZE
 
-        Size of vertex (2 or 3 axis).
+        Size of a vertex in axes (2 or 3).
 
     .. automethod:: __len__
 
@@ -190,4 +201,3 @@ Store DXF tags in compact data structures as ``list`` or :class:`array.array` to
     .. automethod:: from_tags(tags: Iterable[DXFTag], code: int = 10) -> VertexArray
 
     .. automethod:: export_dxf
-

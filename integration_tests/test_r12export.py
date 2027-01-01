@@ -4,12 +4,14 @@
 import pytest
 import math
 import logging
+import struct
 from io import StringIO
 from pathlib import Path
 
 import ezdxf
 from ezdxf.addons import r12export
-from ezdxf import entities as ents
+from ezdxf import const, entities as ents
+from ezdxf.proxygraphic import ProxyGraphicTypes
 from ezdxf.render import forms
 from ezdxf.tools.text import MTextEditor
 from ezdxf.math import Vec2
@@ -68,6 +70,33 @@ def test_export_lwpolyline_preserves_elevation():
     assert list(polyline.points_in_wcs()) == [(0, 0, 12.5), (5, 0, 12.5), (5, 5, 12.5)]
 
 
+@pytest.mark.parametrize("thickness", [3.0, -3.0])
+def test_export_lwpolyline_preserves_thickness(thickness):
+    doc = ezdxf.new("R2018")
+    doc.modelspace().add_lwpolyline(
+        [(0, 0), (5, 0), (5, 5)], dxfattribs={"thickness": thickness}
+    )
+
+    doc_r12 = r12export.convert(doc)
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    assert polyline.dxf.thickness == thickness
+
+
+@pytest.mark.parametrize("close", [True, False])
+def test_export_lwpolyline_preserves_linetype_generation(close):
+    doc = ezdxf.new("R2018")
+    lwpolyline = doc.modelspace().add_lwpolyline(
+        [(0, 0), (5, 0), (5, 5)],
+        dxfattribs={"flags": const.LWPOLYLINE_PLINEGEN},
+    )
+    lwpolyline.closed = close
+
+    doc_r12 = r12export.convert(doc)
+    polyline: ents.Polyline = doc_r12.modelspace()[0]
+    assert polyline.get_flag_state(polyline.GENERATE_LINETYPE_PATTERN) is True
+    assert polyline.is_closed is close
+
+
 def test_export_mesh_as_polyface_mesh():
     doc = ezdxf.new("R2018")
     msp = doc.modelspace()
@@ -80,6 +109,18 @@ def test_export_mesh_as_polyface_mesh():
     assert polyface.is_poly_face_mesh is True
     assert polyface.dxf.layer == "EZDXF"
     assert polyface.dxf.color == 144
+
+
+def test_export_mesh_followed_by_another_entity():
+    doc = ezdxf.new("R2018")
+    msp = doc.modelspace()
+    forms.cube().render_mesh(msp)
+    msp.add_line((0, 0), (1, 0))
+
+    # The POLYLINE entity requires a SEQEND entity, otherwise the LINE entity
+    # follows the VERTEX entities and the DXF file is invalid.
+    doc_r12 = r12export.convert(doc)
+    assert [e.dxftype() for e in doc_r12.modelspace()] == ["POLYLINE", "LINE"]
 
 
 def test_export_ellipse_as_3d_polyline():
@@ -143,6 +184,36 @@ def test_export_proxy_graphic():
 
     doc_r12 = r12export.convert(doc)
     assert len(doc_r12.modelspace()) == 9
+
+
+def proxy_graphic_mesh() -> bytes:
+    data = struct.pack("<2L", 2, 2)  # rows, columns
+    data += struct.pack("<12d", 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0)
+    data += struct.pack("<3L", 0, 0, 0)  # edge-, face- and vertex traits
+    return struct.pack("<2L", len(data) + 8, ProxyGraphicTypes.MESH) + data
+
+
+def proxy_graphic_shell() -> bytes:
+    data = struct.pack("<L", 3)  # vertex count
+    data += struct.pack("<9d", 0, 0, 0, 1, 0, 0, 0, 1, 0)
+    data += struct.pack("<L", 4)  # face entry count
+    data += struct.pack("<l3L", 3, 0, 1, 2)
+    data += struct.pack("<3L", 0, 0, 0)  # edge-, face- and vertex traits
+    return struct.pack("<2L", len(data) + 8, ProxyGraphicTypes.SHELL) + data
+
+
+@pytest.mark.parametrize("func", [proxy_graphic_mesh, proxy_graphic_shell])
+def test_export_proxy_graphic_meshes_followed_by_another_entity(func):
+    command = func()
+    doc = ezdxf.new("R2018")
+    msp = doc.modelspace()
+    proxy_entity = ents.ACADProxyEntity.new()
+    proxy_entity.proxy_graphic = struct.pack("<2L", len(command) + 8, 1) + command
+    msp.add_entity(proxy_entity)
+    msp.add_line((0, 0), (1, 0))
+
+    doc_r12 = r12export.convert(doc)
+    assert [e.dxftype() for e in doc_r12.modelspace()] == ["POLYLINE", "LINE"]
 
 
 def test_export_mtext():

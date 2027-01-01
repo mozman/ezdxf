@@ -110,7 +110,7 @@ class CustomVars:
 
         """
         found_tag = False
-        for item in self.properties:
+        for item in list(self.properties):
             if item[0] == tag:
                 self.properties.remove(item)
                 found_tag = True

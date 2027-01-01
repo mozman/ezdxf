@@ -378,9 +378,7 @@ def test_flattening_for_equal_start_and_end_points(impl):
 
 def test_flattening_does_not_treat_curved_cubic_as_collinear(impl):
     curve_cls, _, _, _, _, vec3_cls, _, _, _ = impl
-    curve = curve_cls(
-        vec3_cls.list([(0, 0, 0), (5, 1, 0), (7, -1, 0), (10, 0, 0)])
-    )
+    curve = curve_cls(vec3_cls.list([(0, 0, 0), (5, 1, 0), (7, -1, 0), (10, 0, 0)]))
     result = curve.flattening(0.1, segments=1)
     assert len(result) > 2
 
@@ -665,16 +663,12 @@ def test_from_circular_arc_normalizes_start_angle(impl):
         (360, 4),
     ],
 )
-def test_arc_segment_count_is_stable_for_quarter_multiples(
-    impl, span_angle, expected
-):
+def test_arc_segment_count_is_stable_for_quarter_multiples(impl, span_angle, expected):
     _, _, arc, _, _, _, _, _, _ = impl
     start_angles = [float(degrees) for degrees in range(0, 360, 7)]
     start_angles.extend([33.78945123872456, 253.2591157543169, 10000000000.0])
     for start_angle in start_angles:
-        curves = list(
-            arc(start_angle=start_angle, end_angle=start_angle + span_angle)
-        )
+        curves = list(arc(start_angle=start_angle, end_angle=start_angle + span_angle))
         assert len(curves) == expected
 
 

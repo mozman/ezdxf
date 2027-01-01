@@ -4,7 +4,8 @@
 import pytest
 from io import StringIO
 from copy import deepcopy
-from ezdxf.lldxf.tags import Tags, DXFTag
+from ezdxf.lldxf.tags import Tags, DXFTag, xdata_list
+from ezdxf.lldxf.types import DXFBinaryTag, DXFVertex
 from ezdxf.lldxf.tagwriter import TagWriter
 from ezdxf.lldxf.const import DXFValueError
 from ezdxf.lldxf import types
@@ -96,6 +97,43 @@ class TestTags:
 
     def test_from_text(self, tags):
         assert 8, len(tags)
+
+    def test_from_tuples_uses_tag_factory(self):
+        tags = Tags.from_tuples(
+            [
+                (10, (1, 2, 3)),
+                (310, "FEFE"),
+                (40, "1.5"),
+            ]
+        )
+        assert isinstance(tags[0], DXFVertex)
+        assert isinstance(tags[1], DXFBinaryTag)
+        assert tags == [
+            (10, (1.0, 2.0, 3.0)),
+            (310, b"\xfe\xfe"),
+            (40, 1.5),
+        ]
+
+    def test_xdata_list_contains_typed_tags(self):
+        tags = xdata_list(
+            "DATA",
+            [
+                (1010, (1, 2, 3)),
+                (1004, "FEFE"),
+                (1040, "1.5"),
+            ],
+        )
+        assert all(isinstance(tag, DXFTag) for tag in tags)
+        assert isinstance(tags[2], DXFVertex)
+        assert isinstance(tags[3], DXFBinaryTag)
+        assert tags == [
+            (1000, "DATA"),
+            (1002, "{"),
+            (1010, (1.0, 2.0, 3.0)),
+            (1004, b"\xfe\xfe"),
+            (1040, 1.5),
+            (1002, "}"),
+        ]
 
     def test_write(self, tags):
         stream = StringIO()

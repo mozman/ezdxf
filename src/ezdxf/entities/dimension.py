@@ -1065,6 +1065,12 @@ class ArcDimension(Dimension):
         )
         self.dxf.dimtype = dimtype  # restore original dimtype
 
+    def get_measurement(self) -> float:
+        """Returns the actual arc length in :ref:`WCS` units, no scaling applied."""
+        # The dimtype is not reliable: 5 (angular 3P) for DXF version <= R2013
+        radius = (Vec3(self.dxf.defpoint2) - Vec3(self.dxf.defpoint4)).magnitude
+        return radius * math.radians(measure_angle_between_three_points(self))
+
     def transform(self, m: Matrix44) -> Self:
         """Transform the ARC_DIMENSION entity by transformation matrix `m` inplace.
 
@@ -1149,7 +1155,7 @@ class RadialDimensionLarge(Dimension):
         dxf = self.dxf
         super().transform(m)
         # todo: are these WCS points?
-        for vertex_name in ("chord_point", "override_center", "Jog_point"):
+        for vertex_name in ("chord_point", "override_center", "jog_point"):
             transform_if_exist(vertex_name, m.transform)
 
         return self
@@ -1314,7 +1320,7 @@ def linear_measurement(
     return (t2 - t1).magnitude
 
 
-# TODO: add ARC_DIMENSION dimtype=8 support
+# ARC_DIMENSION overrides the get_measurement() method
 MEASUREMENT_TOOLS = {
     const.DIM_LINEAR: measure_linear_distance,
     const.DIM_ALIGNED: measure_aligned_distance,

@@ -5,6 +5,7 @@ import pytest
 import json
 import ezdxf
 from ezdxf.document import export_json_tags, load_json_tags
+from ezdxf.lldxf.const import DXFStructureError
 from ezdxf.lldxf.tagger import json_tag_loader
 
 
@@ -80,6 +81,81 @@ def test_load_dxf_document_from_compact_json_tags(doc):
     loaded_doc = load_json_tags(data)
 
     assert doc.dxfversion == loaded_doc.dxfversion
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "not a pair",
+        [1],
+        [1, 2, 3],
+        [],
+        None,
+        {"0": "EOF"},
+    ],
+)
+def test_json_tag_loader_rejects_malformed_entries(entry):
+    with pytest.raises(DXFStructureError):
+        list(json_tag_loader([entry]))
+
+
+def test_json_tag_loader_rejects_non_sequence_data():
+    with pytest.raises(DXFStructureError):
+        list(json_tag_loader(None))
+
+
+@pytest.mark.parametrize("code", [True, False, -1, 1072, "0", 1.0, None])
+def test_json_tag_loader_rejects_invalid_group_codes(code):
+    with pytest.raises(DXFStructureError):
+        list(json_tag_loader([[code, "VALUE"]]))
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        [0, None],
+        [0, {"value": "x"}],
+        [1, [1, 2]],
+        [40, True],
+        [40, float("nan")],
+        [40, float("inf")],
+        [310, b"FF"],
+        [70, 1.5],
+        [70, 1.0],
+        [70, -2.5],
+    ],
+)
+def test_json_tag_loader_rejects_invalid_values(entry):
+    with pytest.raises(DXFStructureError):
+        list(json_tag_loader([entry]))
+
+
+def test_json_tag_loader_accepts_integer_for_integer_group_code():
+    tags = list(json_tag_loader([[70, 1], [70, "2"]]))
+    assert tags == [(70, 1), (70, "2")]
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [],
+        [1],
+        [1, 2, 3, 4],
+        [1, "2"],
+        [1, None],
+        [1, True],
+        [1, float("nan")],
+        [1, float("inf")],
+    ],
+)
+def test_json_tag_loader_rejects_invalid_point_coordinates(value):
+    with pytest.raises(DXFStructureError):
+        list(json_tag_loader([[10, value]]))
+
+
+def test_json_tag_loader_accepts_two_coordinate_point():
+    tags = list(json_tag_loader([[11, [1, 2]]]))
+    assert tags == [(11, 1), (21, 2)]
 
 
 if __name__ == "__main__":

@@ -41,10 +41,9 @@ class TestProE:
     def filename(self):
         return PROE_FILE
 
-    def test_read_ProE_file(self, filename):
-        doc = ezdxf.readfile(filename)
-        assert doc.filename is not None
-        assert doc.dxfversion is not None
+    def test_read_ProE_file_rejects_float_as_int(self, filename):
+        with pytest.raises(ezdxf.DXFStructureError):
+            ezdxf.readfile(filename)
 
     def test_recover_ProE_file(self, filename):
         doc, auditor = recover.readfile(filename)

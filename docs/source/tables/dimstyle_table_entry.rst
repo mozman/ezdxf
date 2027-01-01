@@ -96,6 +96,10 @@ Factory function         :meth:`Drawing.dimstyles.new`
         if DIMRND is set to 0.25, all distances round to the nearest 0.25 unit.
         If you set DIMRND to 1.0, all distances round to the nearest integer.
 
+        When set to 0, dimension distances are displayed precisely according to the 
+        drawing's specified unit precision, without rounding off to any specific 
+        interval or increment.
+        
     .. attribute:: dxf.dimdle
 
         Dimension line extension beyond extension lines. (default=0)

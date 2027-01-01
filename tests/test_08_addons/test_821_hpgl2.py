@@ -192,6 +192,80 @@ class TestRenderEngine:
         assert points[18].isclose((200, 200))
         assert ip.plotter.user_location.isclose((300, 100))
 
+    def test_circle_applies_user_scaling(self):
+        # 1 user unit is 10 plotter units, the user origin is (1000, 2000)
+        ip = plot(b"IP1000,2000,2000,3000;SC0,100,0,100;PA50,50;CI20;")
+        points = get_result(ip.plotter)[0][1]
+        assert len(points) == 73
+        assert points[0].isclose((1700, 2500))
+        bbox = BoundingBox2d(points)
+        assert bbox.extmin.isclose((1300, 2300))
+        assert bbox.extmax.isclose((1700, 2700))
+        assert ip.plotter.user_location.isclose((50, 50))
+
+    def test_circle_becomes_ellipse_for_anisotropic_scaling(self):
+        ip = plot(b"IP0,0,2000,1000;SC0,100,0,100;PA50,50;CI20;")
+        bbox = BoundingBox2d(get_result(ip.plotter)[0][1])
+        assert bbox.size.isclose((800, 400))
+        assert bbox.center.isclose((1000, 500))
+
+    @pytest.mark.parametrize(
+        "arc",
+        [
+            b"AA50,50,180",
+            b"AR-20,0,180",
+            b"AT50,70,30,50",
+            b"RT-20,20,-40,0",
+        ],
+    )
+    def test_arc_applies_user_scaling(self, arc: bytes):
+        ip = plot(
+            b"IP1000,2000,2000,3000;SC0,100,0,100;PU70,50;PD;" + arc + b";PD0,50;"
+        )
+        results = get_result(ip.plotter)
+        points = results[0][1]
+        assert len(points) == 37
+        assert points[0].isclose((1700, 2500))
+        assert points[18].isclose((1500, 2700))
+        assert points[36].isclose((1300, 2500))
+        # the following line starts at the end point of the arc
+        line = results[1][1]
+        assert line[0].isclose(points[36])
+        assert line[1].isclose((1000, 2500))
+
+    @pytest.mark.parametrize("cmd", [b"SC;", b"SC", b"SC ;", b"IP;", b"IR;"])
+    def test_command_without_parameters_resets_user_scaling(self, cmd: bytes):
+        ip = plot(b"IP1000,2000,2000,3000;SC0,100,0,100;" + cmd + b"PU10,20;PD30,40;")
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((10, 20))
+        assert points[1].isclose((30, 40))
+        assert ip.errors == []
+
+    @pytest.mark.parametrize("cmd", [b"SC,,,;", b"IP,,,;", b"IR,,,;"])
+    def test_invalid_parameters_do_not_reset_user_scaling(self, cmd: bytes):
+        ip = plot(b"IP1000,2000,2000,3000;SC0,100,0,100;" + cmd + b"PU0,0;PD100,100;")
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((1000, 2000))
+        assert points[1].isclose((2000, 3000))
+        assert len(ip.errors) == 1
+
+    def test_reset_user_scaling_keeps_the_scaling_points(self):
+        ip = plot(b"IP1000,2000,2000,3000;SC;SC0,100,0,100;PU0,0;PD100,100;")
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((1000, 2000))
+        assert points[1].isclose((2000, 3000))
+        assert ip.errors == []
+
+    @pytest.mark.parametrize("cmd", [b"IP;", b"IR;"])
+    def test_reset_scaling_points(self, cmd: bytes):
+        ip = plot(
+            b"PS2000,1000;IP100,100,200,200;" + cmd + b"SC0,100,0,100;PU0,0;PD100,100;"
+        )
+        points = get_result(ip.plotter)[0][1]
+        assert points[0].isclose((0, 0))
+        assert points[1].isclose((2000, 1000))
+        assert ip.errors == []
+
     def test_polyline_encoded(self):
         ip = plot(b"PE7=U^xGIh;")
         command = get_result(ip.plotter)[0]

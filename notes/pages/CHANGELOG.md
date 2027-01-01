@@ -16,6 +16,7 @@
 		- The `drawing` add-on (`ezdxf.fonts.ttfonts`) still renders glyph paths per cell in logical order without intra-cell bidi reordering or Arabic shaping.
 	- CHANGE: `UCS.copy()` preserves transformations applied by `UCS.transform()`
 	- CHANGE: `RigidConnection.bbox()` now combines the bounding boxes of all visible children after placement. The inherited `Box.bbox()` used the position and dimensions of the group.
+	- CHANGE: malformed ProE files must be loaded using the `ezdxf.recover` module
 	- REMOVE: The following modules are being removed from the library; they are not used by the library or have no connection to DXF. If you still need them, you can restore them from the Git history:
 		- `ezdxf.math.clustering`
 		- `ezdxf.math.cspline`
@@ -148,6 +149,14 @@
 		- {{pr 1601}}
 	- BUGFIX: Read custom config files as UTF-8
 		- {{pr 1624}}
+	- BUGFIX: Keep thickness and linetype generation of `LWPOLYLINE` in R12 export
+		- {{pr 1648}}
+	- BUGFIX: Return the arc length from `ArcDimension.get_measurement()`
+		- {{pr 1649}}
+	- BUGFIX: Write the `SEQEND` of meshes in the R12 export
+		- {{pr 1653}}
+	- BUGFIX: Create missing `Normal` plot style entry if the `ACAD_PLOTSTYLENAME` dictionary exists without it
+		- {{commit 7359f0da0}}
 - ## Version 1.4.5 - 2026-10-16
   id:: 6a36280d-37b5-4664-897c-4755e53e79af
 	- NEW: added PyPI package deployment for Python 3.15 and removed PyPI package deployment for Python 3.10 (end of life)
