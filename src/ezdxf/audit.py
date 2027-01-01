@@ -378,15 +378,15 @@ class Auditor:
                 data=linetype,
             )
 
-    def check_text_style(self, entity: DXFEntity) -> None:
+    def check_text_style(self, entity: DXFEntity, attrib: str = "style") -> None:
         """Check for usage of undefined text styles."""
         assert self.doc is entity.doc, "Entity from different DXF document."
-        if not entity.dxf.hasattr("style"):
+        if not entity.dxf.hasattr(attrib):
             return
-        style = entity.dxf.style
+        style = entity.dxf.get(attrib)
         if style not in self.doc.styles:
             # Defaults to 'Standard'
-            entity.dxf.discard("style")
+            entity.dxf.discard(attrib)
             self.fixed_error(
                 code=AuditError.UNDEFINED_TEXT_STYLE,
                 message=f'Removed undefined text style "{style}" from {str(entity)}.',
