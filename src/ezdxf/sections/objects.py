@@ -593,6 +593,7 @@ class _Sanitizer:
 
     def execute(self, max_loops=100) -> None:
         self.restore_owner_handles_of_dictionary_entries()
+        self.restore_image_definitions()
         self.validate_known_dictionaries()
         loops = 0
         self.removed_entity = True
@@ -640,6 +641,30 @@ class _Sanitizer:
                     reclaim_entity()
             for key in purge:
                 dictionary.discard(key)
+
+    def restore_image_definitions(self) -> None:
+        # QCAD writes IMAGEDEF objects without owner handle and without the dictionary
+        # ACAD_IMAGE_DICT. An IMAGE entity gets lost if its IMAGEDEF is deleted.
+        entitydb = self.auditor.entitydb
+        image_defs = [
+            entity
+            for entity in self.objects
+            if entity.dxftype() == "IMAGEDEF"
+            and entitydb.get(entity.dxf.get("owner")) is None
+        ]
+        if not image_defs:
+            return
+        image_dict = self.rootdict.get_required_dict("ACAD_IMAGE_DICT")
+        for image_def in image_defs:
+            key = image_def.dxf.get("filename")
+            if not key or key in image_dict:
+                key = f"IMAGEDEF_{image_def.dxf.handle}"
+            image_dict[key] = image_def
+            image_def.dxf.owner = image_dict.dxf.handle
+            self.auditor.fixed_error(
+                AuditError.INVALID_OWNER_HANDLE,
+                f"Fixed invalid owner handle of {image_def}.",
+            )
 
     def remove_orphaned_dictionaries(self) -> None:
         def kill_dictionary():

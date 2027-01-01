@@ -1,8 +1,11 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
 # created 2019-02-15
+import io
+
 import pytest
 
+import ezdxf
 from ezdxf.entities.image import ImageDef
 from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 
@@ -83,3 +86,33 @@ def test_write_dxf():
     result = TagCollector.dxftags(entity)
     expected = basic_tags_from_text(IMAGEDEF)
     assert result == expected
+
+
+@pytest.mark.parametrize("owner", [None, "0", "FEFE"])
+def test_audit_restores_image_definitions_without_valid_owner(owner):
+    doc = ezdxf.new()
+    msp = doc.modelspace()
+    for name in ("a", "b"):  # both use the same image file
+        image_def = doc.add_image_def("test.png", (640, 480), name=name)
+        msp.add_image(image_def, insert=(0, 0), size_in_units=(6.4, 4.8))
+        if owner is None:
+            image_def.dxf.discard("owner")
+        else:
+            image_def.dxf.owner = owner
+    doc.objects.delete_entity(doc.rootdict["ACAD_IMAGE_DICT"])
+    doc.rootdict.discard("ACAD_IMAGE_DICT")
+
+    auditor = doc.audit()
+    assert len(auditor.fixes) == 2
+    image_dict = doc.rootdict["ACAD_IMAGE_DICT"]
+    assert len(image_dict) == 2
+    for image in msp:
+        assert image.image_def.is_alive is True
+        assert image.image_def.dxf.owner == image_dict.dxf.handle
+
+    stream = io.StringIO()
+    doc.write(stream)
+    stream.seek(0)
+    loaded_doc = ezdxf.read(stream)
+    assert len(loaded_doc.modelspace().query("IMAGE")) == 2
+    assert loaded_doc.audit().has_fixes is False
