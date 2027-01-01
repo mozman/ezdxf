@@ -334,7 +334,11 @@ def mtext_box_size(text: str, **dxfattribs) -> Vec3:
     return disassemble.make_primitive(mtext).bbox().size
 
 
-@pytest.mark.parametrize("dxfattribs", [{}, {"width": 0}, {"width": -1}])
+@pytest.mark.parametrize(
+    "dxfattribs",
+    [{}, {"width": 0}, {"width": -1}],
+    ids=["default", "width 0", "width -1"],
+)
 def test_mtext_without_a_width_is_not_wrapped(dxfattribs):
     word = mtext_box_size("WORD")
     line = mtext_box_size("WORD WORD WORD", **dxfattribs)
