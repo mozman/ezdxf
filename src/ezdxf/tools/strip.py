@@ -145,6 +145,10 @@ def strip(
 
     if verbose:
         print(f'\nProcessing file: "{filename}"')
+    source_file = Path(filename)
+    if source_file.suffix.lower() != ".dxf":
+        print(f'CANCELED: "{filename}" is not a DXF file')
+        return
     try:
         if not is_dxf_file(filename):
             print(
@@ -155,7 +159,6 @@ def strip(
     except IOError as e:
         print(f"IOError: {str(e)}")
         return
-    source_file = Path(filename)
     tmp_file = source_file.with_suffix(".ezdxf.tmp")
     error = False
     tagwriter: TagWriter
