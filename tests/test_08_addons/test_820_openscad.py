@@ -97,6 +97,40 @@ class TestScriptBuilder:
         assert script.get_string() == "mirror(v = [1, 0, 0])"
 
 
+@pytest.mark.parametrize(
+    "method, args, expected",
+    [
+        (
+            "add_translate",
+            [(2600123.456, 1200456.789, 0.1)],
+            "translate(v = [2600123.456, 1200456.789, 0.1])",
+        ),
+        ("add_rotate", [123.45678, 0, 0], "rotate(a = [123.45678, 0, 0])"),
+        (
+            "add_rotate_about_axis",
+            [123.45678, (1234.5678, 0, 1)],
+            "rotate(a = 123.45678, v = [1234.5678, 0, 1])",
+        ),
+        (
+            "add_scale",
+            [1.0000001, 1, 25.400001],
+            "scale(v = [1.0000001, 1, 25.400001])",
+        ),
+        ("add_resize", [1234.5678, 0, 0], "resize(newsize = [1234.5678, 0, 0])"),
+        ("add_mirror", [(3, 4, 0)], "mirror(v = [0.6000000000000001, 0.8, 0])"),
+        (
+            "add_polygon",
+            [[(2600123.456, 1200456.789)]],
+            "polygon(points = [\n  [2600123.456, 1200456.789],\n],\nconvexity = 10);",
+        ),
+    ],
+)
+def test_operations_keep_the_precision_of_floats(method, args, expected):
+    script = openscad.Script()
+    getattr(script, method)(*args)
+    assert script.get_string() == expected
+
+
 def test_str_polygon():
     s = openscad.str_polygon([(0, 0), (0, 0)])
     assert s == "polygon(points = [\n  [0, 0],\n  [0, 0],\n],\nconvexity = 10);"

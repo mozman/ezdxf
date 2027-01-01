@@ -100,6 +100,11 @@ def strip_tags(
 
 
 def safe_rename(source: Path, target: Path, backup=True, verbose=False) -> bool:
+    if target.suffix.lower() == ".bak":
+        # the backup file would be the target itself
+        print(f'CANCELED: cannot replace the backup file "{target.name}"')
+        return False
+
     backup_file = target.with_suffix(".bak")
     backup_file.unlink(missing_ok=True)
     _target = Path(target)
@@ -145,6 +150,10 @@ def strip(
 
     if verbose:
         print(f'\nProcessing file: "{filename}"')
+    source_file = Path(filename)
+    if source_file.suffix.lower() != ".dxf":
+        print(f'CANCELED: "{filename}" has no ".dxf" extension')
+        return
     try:
         if not is_dxf_file(filename):
             print(
@@ -155,7 +164,6 @@ def strip(
     except IOError as e:
         print(f"IOError: {str(e)}")
         return
-    source_file = Path(filename)
     tmp_file = source_file.with_suffix(".ezdxf.tmp")
     error = False
     tagwriter: TagWriter

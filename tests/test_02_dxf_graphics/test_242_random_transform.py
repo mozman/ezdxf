@@ -174,6 +174,7 @@ def test_random_arc_transformation(sx, sy, sz):
 )
 def test_random_ellipse_transformations(sx, sy, sz, start, end):
     vertex_count = 8
+    rng = random.Random(12345)
 
     def build(angle, dx, dy, dz, axis):
         ellipse = Ellipse.new(
@@ -199,11 +200,13 @@ def test_random_ellipse_transformations(sx, sy, sz, start, end):
             assert vtx.isclose(chk, abs_tol=1e-5) is True, config
 
     for _ in range(10):
-        angle = random.uniform(0, math.tau)
-        dx = random.uniform(-2, 2)
-        dy = random.uniform(-2, 2)
-        dz = random.uniform(-2, 2)
-        axis = Vec3.random()
+        angle = rng.uniform(0, math.tau)
+        dx = rng.uniform(-2, 2)
+        dy = rng.uniform(-2, 2)
+        dz = rng.uniform(-2, 2)
+        axis = Vec3(
+            rng.uniform(-1, 1), rng.uniform(-1, 1), rng.uniform(-1, 1)
+        ).normalize()
 
         config = (
             f"CONFIG sx={sx}, sy={sy}, sz={sz}; "

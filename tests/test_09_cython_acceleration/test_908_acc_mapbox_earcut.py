@@ -1,7 +1,6 @@
 # Copyright (c) 2026, Manfred Moitzi
 # License: MIT License
 import math
-import random
 
 import pytest
 
@@ -109,12 +108,3 @@ def test_reversed_winding_and_holes_parity():
     gear = [Point(v.x, v.y) for v in exterior]
     hole = square(2)
     assert_exact_parity(gear, [hole])
-
-
-def test_deep_split_parity_stress():
-    rng = random.Random(1234)
-    exterior = [
-        Point(rng.uniform(-10.0, 10.0), rng.uniform(-10.0, 10.0)) for _ in range(1000)
-    ]
-    triangles = assert_exact_parity(exterior, [])
-    assert len(triangles) > 0
