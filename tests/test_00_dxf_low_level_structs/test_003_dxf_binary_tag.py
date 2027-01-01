@@ -1,7 +1,9 @@
 # Copyright (c) 2018-2019 Manfred Moitzi
 # License: MIT License
 from binascii import unhexlify
-from ezdxf.lldxf.types import DXFBinaryTag
+import pytest
+
+from ezdxf.lldxf.types import DXFBinaryTag, dxftag, tuples_to_tags
 from ezdxf.lldxf.tags import binary_data_to_dxf_tags
 
 
@@ -35,6 +37,82 @@ def test_long_string():
     assert len(tag.value) == 127
     clone = tag.clone()
     assert tag.value == clone.value
+
+
+def test_rejects_non_bytes_values_in_constructor():
+    with pytest.raises(TypeError):
+        DXFBinaryTag(310, "FFFF")
+    with pytest.raises(TypeError):
+        DXFBinaryTag(310, bytearray(b"\xff\xff"))
+    with pytest.raises(TypeError):
+        DXFBinaryTag(310, None)
+
+
+@pytest.mark.parametrize("code", [0, 5, 10, 999, 1001])
+def test_rejects_non_binary_group_codes(code):
+    with pytest.raises(ValueError):
+        DXFBinaryTag(code, b"\xff")
+    with pytest.raises(ValueError):
+        DXFBinaryTag.from_string(code, "FF")
+
+
+def test_dxftag_normalizes_binary_values():
+    assert dxftag(310, "FEFE") == (310, b"\xfe\xfe")
+    assert dxftag(310, b"\xff\xff") == (310, b"\xff\xff")
+    tag = dxftag(310, bytearray(b"\xff\xff"))
+    assert isinstance(tag, DXFBinaryTag)
+    assert tag.value == b"\xff\xff"
+    assert type(tag.value) is bytes
+    tag = dxftag(310, memoryview(b"\xfe\xfe"))
+    assert tag.value == b"\xfe\xfe"
+    assert type(tag.value) is bytes
+
+
+def test_dxftag_rejects_unsupported_binary_value_type():
+    with pytest.raises(TypeError):
+        dxftag(310, 12)
+
+
+def test_from_string_rejects_non_hex_values():
+    with pytest.raises(ValueError):
+        DXFBinaryTag.from_string(310, "FG")
+    with pytest.raises(ValueError):
+        DXFBinaryTag.from_string(310, b"\xff\xff")
+
+
+def test_from_string_rejects_non_string_values():
+    with pytest.raises(TypeError):
+        DXFBinaryTag.from_string(310, None)
+
+
+def test_from_string_rejects_non_binary_group_code():
+    with pytest.raises(ValueError):
+        DXFBinaryTag.from_string(10, "FF")
+
+
+def test_from_string_validates_group_code_before_hex_data():
+    with pytest.raises(ValueError, match="group code"):
+        DXFBinaryTag.from_string(10, "FG")
+
+
+def test_tuples_to_tags_normalizes_binary_values():
+    tags = list(
+        tuples_to_tags(
+            [
+                (310, b"\xff\xff"),
+                (310, "FEFE"),
+                (310, bytearray(b"\x01")),
+                (310, memoryview(b"\x02")),
+            ]
+        )
+    )
+    assert all(isinstance(tag, DXFBinaryTag) for tag in tags)
+    assert tags == [
+        (310, b"\xff\xff"),
+        (310, b"\xfe\xfe"),
+        (310, b"\x01"),
+        (310, b"\x02"),
+    ]
 
 
 def test_hexstr_to_bytes():

@@ -70,6 +70,14 @@ def test_app_data_add_data():
     assert data[-1].value == "}"
 
 
+def test_app_data_add_rejects_invalid_appid():
+    appdata = AppData()
+    with pytest.raises(ValueError):
+        appdata.add("", [(1, "Text")])
+    with pytest.raises(ValueError):
+        appdata.add("APP}", [(1, "Text")])
+
+
 def test_app_data_delete(tags):
     appdata = AppData()
     appdata.set(tags.appdata[0])

@@ -229,6 +229,34 @@ def test_plain_text():
     assert plain_text("abc^@def") == "abc\0def"
 
 
+def test_plain_text_decodes_character_numbers():
+    # %%nnn: nnn is the decimal value of the character
+    assert plain_text("45%%176") == "45°"
+    assert plain_text("%%1770.5") == "±0.5"
+    assert plain_text("%%21650") == "Ø50"
+    assert plain_text("%%065%%066") == "AB"
+    assert plain_text("%%032") == " "
+    assert plain_text("%%1765") == "°5"  # only three digits
+    # not a character number
+    assert plain_text("%%") == "%%"
+    assert plain_text("%%17") == "%%17"
+    assert plain_text("%%17x") == "%%17x"
+    assert plain_text("%%١٧٦") == "%%١٧٦"  # only ASCII digits
+    # control characters
+    assert plain_text("%%000") == "%%000"
+    assert plain_text("%%010") == "%%010"
+    assert plain_text("%%127") == "%%127"
+    # C1 control characters: %%nnn is a Unicode code point, not a cp1252 code
+    assert plain_text("%%128") == "%%128"
+    assert plain_text("%%150") == "%%150"
+    assert plain_text("%%159") == "%%159"
+    assert plain_text("%%160") == "\xa0"  # no-break space
+    assert plain_text("%%173") == "%%173"  # soft hyphen
+    assert plain_text("%%255") == "ÿ"
+    assert plain_text("%%256") == "%%256"  # the largest code is 255
+    assert plain_text("%%999") == "%%999"
+
+
 def test_caret_decode():
     assert caret_decode("") == ""
     assert caret_decode("^") == "^"  # no match

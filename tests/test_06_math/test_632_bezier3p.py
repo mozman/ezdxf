@@ -316,8 +316,7 @@ def test_flattening_monotone_collinear_curves(bezier):
         assert result[-1] == curve.end_point
         chord = result[-1] - result[0]
         assert all(
-            chord.cross(point - result[0]).magnitude
-            <= 1e-12 * chord.magnitude_square
+            chord.cross(point - result[0]).magnitude <= 1e-12 * chord.magnitude_square
             for point in result
         )
         params = [(point - result[0]).dot(chord) for point in result]
@@ -326,9 +325,7 @@ def test_flattening_monotone_collinear_curves(bezier):
 
 def test_flattening_near_collinear_curve_respects_distance(bezier):
     curve_cls, _, vec3_cls, _ = bezier
-    curve = curve_cls(
-        vec3_cls.list([(0, 0, 0), (1e9, 1e-6, 0), (2e9, 0, 0)])
-    )
+    curve = curve_cls(vec3_cls.list([(0, 0, 0), (1e9, 1e-6, 0), (2e9, 0, 0)]))
     assert len(curve.flattening(1e-7, segments=1)) > 2
 
 

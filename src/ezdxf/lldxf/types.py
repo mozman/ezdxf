@@ -4,21 +4,21 @@
 DXF Types
 =========
 
-Required DXF tag interface:
+The DXF tag interface requires:
 
-    - property :attr:`code`: group code as int
-    - property :attr:`value`: tag value of unspecific type
-    - :meth:`dxfstr`: returns the DXF string
-    - :meth:`clone`: returns a deep copy of tag
+- property :attr:`code`: group code as int
+- property :attr:`value`: tag value with a type that depends on the group code
+- :meth:`dxfstr`: DXF string representation
+- :meth:`clone`: copy of the tag
 
+Marker group codes are defined in :mod:`ezdxf.lldxf.const` and re-exported
+from this module.
 """
 
 from __future__ import annotations
 from typing import (
-    Union,
     Iterable,
     Sequence,
-    Type,
     Any,
 )
 from array import array
@@ -27,60 +27,65 @@ from binascii import unhexlify, hexlify
 import reprlib
 import math
 from ezdxf.math import Vec3
-
-TAG_STRING_FORMAT = "%3d\n%s\n"
-POINT_CODES = {
-    10,
-    11,
-    12,
-    13,
-    14,
-    15,
-    16,
-    17,
-    18,
-    110,
-    111,
-    112,
-    210,
-    211,
-    212,
-    213,
-    1010,
-    1011,
-    1012,
-    1013,
-}
-
-MAX_GROUP_CODE = 1071
-GENERAL_MARKER = 0
-SUBCLASS_MARKER = 100
-XDATA_MARKER = 1001
-EMBEDDED_OBJ_MARKER = 101
-APP_DATA_MARKER = 102
-EXT_DATA_MARKER = 1001
-GROUP_MARKERS = {
+from .const import (
     GENERAL_MARKER,
     SUBCLASS_MARKER,
+    XDATA_MARKER,
     EMBEDDED_OBJ_MARKER,
     APP_DATA_MARKER,
     EXT_DATA_MARKER,
-}
-BINARY_FLAGS = {70, 90}
-HANDLE_CODES = {5, 105}
-POINTER_CODES = set(chain(range(320, 370), range(390, 400), (480, 481, 1005)))
+)
+
+TAG_STRING_FORMAT = "%3d\n%s\n"
+POINT_CODES = frozenset(
+    {
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        110,
+        111,
+        112,
+        210,
+        211,
+        212,
+        213,
+        1010,
+        1011,
+        1012,
+        1013,
+    }
+)
+
+MAX_GROUP_CODE = 1071
+GROUP_MARKERS = frozenset(
+    {
+        GENERAL_MARKER,
+        SUBCLASS_MARKER,
+        EMBEDDED_OBJ_MARKER,
+        APP_DATA_MARKER,
+        EXT_DATA_MARKER,
+    }
+)
+HANDLE_CODES = frozenset({5, 105})
+POINTER_CODES = frozenset(chain(range(320, 370), range(390, 400), (480, 481, 1005)))
 
 # pointer group codes 320-329 are not translated during INSERT and XREF operations
-TRANSLATABLE_POINTER_CODES = set(
+TRANSLATABLE_POINTER_CODES = frozenset(
     chain(range(330, 370), range(390, 400), (480, 481, 1005))
 )
-HEX_HANDLE_CODES = set(chain(HANDLE_CODES, POINTER_CODES))
-BINARY_DATA = {310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 1004}
+HEX_HANDLE_CODES = frozenset(chain(HANDLE_CODES, POINTER_CODES))
+BINARY_DATA = frozenset({310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 1004})
 EMBEDDED_OBJ_STR = "Embedded Object"
 
-BYTES = set(range(290, 300))  # bool
+BYTES = frozenset(range(290, 300))  # bool
 
-INT16 = set(
+INT16 = frozenset(
     chain(
         range(60, 80),
         range(170, 180),
@@ -91,7 +96,7 @@ INT16 = set(
     )
 )
 
-INT32 = set(
+INT32 = frozenset(
     chain(
         range(90, 100),
         range(420, 430),
@@ -101,9 +106,9 @@ INT32 = set(
     )
 )
 
-INT64 = set(range(160, 170))
+INT64 = frozenset(range(160, 170))
 
-DOUBLE = set(
+DOUBLE = frozenset(
     chain(
         range(10, 60),
         range(110, 150),
@@ -113,23 +118,25 @@ DOUBLE = set(
     )
 )
 
-VALID_XDATA_GROUP_CODES = {
-    1000,
-    1001,
-    1002,
-    1003,
-    1004,
-    1005,
-    1010,
-    1011,
-    1012,
-    1013,
-    1040,
-    1041,
-    1042,
-    1070,
-    1071,
-}
+VALID_XDATA_GROUP_CODES = frozenset(
+    {
+        1000,
+        1001,
+        1002,
+        1003,
+        1004,
+        1005,
+        1010,
+        1011,
+        1012,
+        1013,
+        1040,
+        1041,
+        1042,
+        1070,
+        1071,
+    }
+)
 
 
 def _build_type_table(types):
@@ -144,9 +151,13 @@ def finite_float(s: Any) -> float:
     """Returns `s` as a finite ``float`` value.
 
     Raises:
-        ValueError: not a float, inf or nan
+        TypeError: `s` cannot be converted to a float
+        ValueError: `s` is not a finite number
     """
-    v = float(s)
+    try:
+        v = float(s)
+    except OverflowError:
+        raise ValueError("not a finite number") from None
     if not math.isfinite(v):
         raise ValueError("not a finite number")
     return v
@@ -165,11 +176,11 @@ TYPE_TABLE = _build_type_table(
 
 
 class DXFTag:
-    """Immutable DXFTag class.
+    """Immutable DXF tag.
 
     Args:
         code: group code as int
-        value: tag value, type depends on group code
+        value: tag value with a type that depends on the group code
 
     """
 
@@ -181,11 +192,11 @@ class DXFTag:
         self._value = value
 
     def __str__(self) -> str:
-        """Returns content string ``'(code, value)'``."""
+        """Returns the content as ``'(code, value)'``."""
         return str((self._code, self.value))
 
     def __repr__(self) -> str:
-        """Returns representation string ``'DXFTag(code, value)'``."""
+        """Returns the representation as ``'DXFTag(code, value)'``."""
         return f"DXFTag{str(self)}"
 
     @property
@@ -197,34 +208,34 @@ class DXFTag:
         return self._value
 
     def __getitem__(self, index: int):
-        """Returns :attr:`code` for index 0 and :attr:`value` for index 1,
-        emulates a tuple.
+        """Returns :attr:`code` for index 0 and :attr:`value` for index 1.
+
+        This emulates a tuple.
         """
         return (self._code, self.value)[index]
 
     def __iter__(self):
-        """Returns (code, value) tuples."""
+        """Yields the group code and the tag value."""
         yield self._code
         yield self.value
 
     def __eq__(self, other) -> bool:
-        """``True`` if `other` and `self` has same content for :attr:`code`
-        and :attr:`value`.
-        """
+        """Returns ``True`` if `other` has the same group code and value."""
         return (self._code, self.value) == other
 
     def __hash__(self):
-        """Hash support, :class:`DXFTag` can be used in sets and as dict key."""
+        """Returns a hash from the group code and the tag value.
+
+        :class:`DXFTag` objects can be used in sets and as dict keys.
+        """
         return hash((self._code, self._value))
 
     def dxfstr(self) -> str:
-        """Returns the DXF string e.g. ``'  0\\nLINE\\n'``"""
+        """Returns the tag as DXF string, for example ``'  0\\nLINE\\n'``."""
         return TAG_STRING_FORMAT % (self.code, self._value)
 
-    def clone(self) -> "DXFTag":
-        """Returns a clone of itself, this method is necessary for the more
-        complex (and not immutable) DXF tag types.
-        """
+    def clone(self) -> DXFTag:
+        """Returns a copy of the tag."""
         return self  # immutable tags
 
 
@@ -233,14 +244,33 @@ NONE_TAG = DXFTag(0, 0)
 
 
 def uniform_appid(appid: str) -> str:
-    if appid[0] == "{":
-        return appid
-    else:
-        return "{" + appid
+    """Returns `appid` in the stored AppData key format ``"{APPID"``.
+
+    The closing ``"}"`` is stored in a separate tag.
+
+    Raises:
+        TypeError: `appid` is not a string
+        ValueError: `appid` is empty or contains ``"}"``
+    """
+    if not isinstance(appid, str):
+        raise TypeError("appid must be a string")
+    if not appid:
+        raise ValueError("appid must not be empty")
+    if "}" in appid:
+        raise ValueError('appid must not contain "}"')
+    name = appid[1:] if appid.startswith("{") else appid
+    if not name:
+        raise ValueError("appid must not be empty")
+    return "{" + name
 
 
 def is_app_data_marker(tag: DXFTag) -> bool:
-    return tag.code == APP_DATA_MARKER and tag.value.startswith("{")
+    """Returns ``True`` if `tag` is an AppData opening tag."""
+    return (
+        tag.code == APP_DATA_MARKER
+        and isinstance(tag.value, str)
+        and tag.value.startswith("{")
+    )
 
 
 def is_embedded_object_marker(tag: DXFTag) -> bool:
@@ -291,23 +321,33 @@ def is_translatable_pointer(tag: DXFTag) -> bool:
 
 
 class DXFVertex(DXFTag):
-    """Represents a 2D or 3D vertex, stores only the group code of the
-    x-component of the vertex, because the y-group-code is x-group-code + 10
-    and z-group-code id x-group-code+20, this is a rule that ALWAYS applies.
-    This tag is `immutable` by design, not by implementation.
+    """Represents a 2D or 3D vertex.
+
+    The tag stores only the group code of the x-axis component. The y-axis
+    group code is the x-axis group code plus 10 and the z-axis group code is
+    the x-axis group code plus 20.
 
     Args:
-        code: group code of x-component
-        value: sequence of x, y and optional z values
+        code: x-axis group code, must be a point group code
+        value: iterable of two or three finite coordinates
 
+    Raises:
+        TypeError: `value` is not iterable or is a string or bytes-like value
+        ValueError: `code` is not a point group code, `value` does not contain
+            two or three coordinates, or a coordinate is not finite
     """
 
     __slots__ = ()
 
     def __init__(self, code: int, value: Iterable[Any]):
-        super(DXFVertex, self).__init__(
-            code, array("d", (finite_float(v) for v in value))
-        )
+        if code not in POINT_CODES:
+            raise ValueError(f"Invalid point group code: {code!r}")
+        if isinstance(value, (str, bytes, bytearray, memoryview)):
+            raise TypeError("DXF vertex requires an iterable of coordinates")
+        values = array("d", (finite_float(v) for v in value))
+        if len(values) not in (2, 3):
+            raise ValueError("DXF vertex requires two or three coordinates")
+        super().__init__(code, values)
 
     def __str__(self) -> str:
         return str(self.value)
@@ -316,30 +356,70 @@ class DXFVertex(DXFTag):
         return f"DXFVertex({self.code}, {str(self)})"
 
     def __hash__(self):
-        x, y, *z = self._value
-        z = 0.0 if len(z) == 0 else z[0]
-        return hash((self.code, x, y, z))
+        return hash((self.code, self.value))
 
     @property
     def value(self) -> tuple[float, ...]:
         return tuple(self._value)
 
     def dxftags(self) -> Iterable[DXFTag]:
-        """Returns all vertex components as single :class:`DXFTag` objects."""
-        c = self.code
+        """Yields all vertex components as separate :class:`DXFTag` objects."""
+        code = self.code
         return (
-            DXFTag(code, value) for code, value in zip((c, c + 10, c + 20), self.value)
+            DXFTag(code + 10 * index, value) for index, value in enumerate(self._value)
         )
 
     def dxfstr(self) -> str:
         """Returns the DXF string for all vertex components."""
-        return "".join(tag.dxfstr() for tag in self.dxftags())
+        code = self.code
+        values = self._value
+        if len(values) == 3:
+            return (
+                TAG_STRING_FORMAT % (code, values[0])
+                + TAG_STRING_FORMAT % (code + 10, values[1])
+                + TAG_STRING_FORMAT % (code + 20, values[2])
+            )
+        return TAG_STRING_FORMAT % (code, values[0]) + TAG_STRING_FORMAT % (
+            code + 10,
+            values[1],
+        )
+
+
+def _binary_bytes_from_value(value: Any) -> bytes:
+    if isinstance(value, str):
+        return unhexlify(value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value)
+    raise TypeError(
+        "binary data requires bytes-like data or a hex string, "
+        f"got {type(value).__name__}"
+    )
+
+
+def _binary_tag_from_value(code: int, value: Any) -> DXFBinaryTag:
+    return DXFBinaryTag(code, _binary_bytes_from_value(value))
 
 
 class DXFBinaryTag(DXFTag):
-    """Immutable BinaryTags class - immutable by design, not by implementation."""
+    """Immutable tag for binary data.
+
+    Args:
+        code: binary data group code
+        value: binary data as ``bytes``
+
+    Raises:
+        TypeError: `value` is not ``bytes``
+        ValueError: `code` is not a binary data group code
+    """
 
     __slots__ = ()
+
+    def __init__(self, code: int, value: bytes):
+        if code not in BINARY_DATA:
+            raise ValueError(f"Invalid binary data group code: {code!r}")
+        if not isinstance(value, bytes):
+            raise TypeError("DXFBinaryTag requires bytes data")
+        super().__init__(code, value)
 
     def __str__(self) -> str:
         return f"({self.code}, {self.tostring()})"
@@ -348,59 +428,93 @@ class DXFBinaryTag(DXFTag):
         return f"DXFBinaryTag({self.code}, {reprlib.repr(self.tostring())})"
 
     def tostring(self) -> str:
-        """Returns binary value as single hex-string."""
-        assert isinstance(self.value, bytes)
+        """Returns the binary value as an uppercase hexadecimal string."""
         return hexlify(self.value).upper().decode()
 
     def dxfstr(self) -> str:
-        """Returns the DXF string for all vertex components."""
+        """Returns the DXF string for the binary tag."""
         return TAG_STRING_FORMAT % (self.code, self.tostring())
 
     @classmethod
-    def from_string(cls, code: int, value: Union[str, bytes]):
+    def from_string(cls, code: int, value: str | bytes) -> DXFBinaryTag:
+        """Returns a binary tag from a hexadecimal string or bytes value.
+
+        Raises:
+            TypeError: `value` is not a string or bytes-like value
+            ValueError: `code` is not a binary data group code or `value` is not
+                valid hexadecimal data
+        """
+        if code not in BINARY_DATA:
+            raise ValueError(f"Invalid binary data group code: {code!r}")
         return cls(code, unhexlify(value))
 
 
 def dxftag(code: int, value: Any) -> DXFTag:
-    """DXF tag factory function.
+    """Returns a DXF tag for `code` and `value`.
+
+    The factory requires an int group code in the range 0 to ``MAX_GROUP_CODE``
+    and converts the value to the tag type for the group code:
+
+    - Point group codes return :class:`DXFVertex` with finite coordinates.
+    - Binary data group codes return :class:`DXFBinaryTag`. String values are
+      decoded as hexadecimal data and bytes-like values are copied to ``bytes``.
+    - Other group codes return :class:`DXFTag` with a scalar value. Scalar
+      ``None`` values are preserved.
 
     Args:
-        code: group code
+        code: group code as int
         value: tag value
 
-    Returns: :class:`DXFTag` or inherited
+    Returns:
+        :class:`DXFTag` or a subclass
+
+    Raises:
+        TypeError: `code` is not an int or is a bool, or a binary value has an
+            unsupported type
+        ValueError: `code` is out of range or a point coordinate or scalar value
+            is invalid
 
     """
+    if not isinstance(code, int) or isinstance(code, bool):
+        raise TypeError(f"group code requires int, got {type(code).__name__}")
+    if not 0 <= code <= MAX_GROUP_CODE:
+        raise ValueError(f"group code out of range: {code}")
     if code in BINARY_DATA:
-        return DXFBinaryTag(code, value)
-    elif code in POINT_CODES:
+        return _binary_tag_from_value(code, value)
+    if code in POINT_CODES:
         return DXFVertex(code, value)
-    else:
-        return DXFTag(code, cast_tag_value(code, value))
+    return DXFTag(code, cast_tag_value(code, value))
 
 
-def tuples_to_tags(iterable: Iterable[tuple[int, Any]]) -> Iterable[DXFTag]:
-    """Returns an iterable if :class:`DXFTag` or inherited, accepts an
-    iterable of (code, value) tuples as input.
+def tuples_to_tags(
+    iterable: Iterable[tuple[int, Any] | DXFTag],
+) -> Iterable[DXFTag]:
+    """Yields DXF tags from an iterable of ``(code, value)`` tuples.
+
+    Existing :class:`DXFTag` objects are yielded unchanged. Tuple input uses
+    the same validation and value conversion as :func:`dxftag`.
+
+    Args:
+        iterable: iterable of ``(code, value)`` tuples or :class:`DXFTag` objects
+
     """
-    for code, value in iterable:
-        if code in POINT_CODES:
-            yield DXFVertex(code, value)
-        elif code in BINARY_DATA:
-            assert isinstance(value, (str, bytes))
-            yield DXFBinaryTag.from_string(code, value)
+    for item in iterable:
+        if isinstance(item, DXFTag):
+            yield item
         else:
-            yield DXFTag(code, value)
+            yield dxftag(*item)
 
 
-def is_valid_handle(handle) -> bool:
-    if isinstance(handle, str):
-        try:
-            int(handle, 16)
-            return True
-        except (ValueError, TypeError):
-            pass
-    return False
+_HEX_DIGITS = frozenset("0123456789ABCDEFabcdef")
+
+
+def is_valid_handle(handle: Any) -> bool:
+    """Returns ``True`` if `handle` is one or more ASCII hexadecimal digits."""
+    return (
+        isinstance(handle, str)
+        and bool(handle)
+        and all(char in _HEX_DIGITS for char in handle)
+    )
 
 
 def is_binary_data(code: int) -> bool:
@@ -419,7 +533,42 @@ def is_point_tag(tag: Sequence) -> bool:
     return tag[0] in POINT_CODES
 
 
+def _cast_point_value(value: Any) -> Vec3:
+    vec3 = Vec3(value)
+    if vec3.is_finite:
+        return vec3
+    raise ValueError("not a finite vector")
+
+
 def cast_tag_value(code: int, value: Any) -> Any:
+    """Casts the value of a scalar DXF tag to the type for group `code`.
+
+    Point group codes accept scalar coordinate values for component tags.
+    Other point values, such as sequences or :class:`Vec3` objects, return a
+    finite :class:`Vec3`. Binary data group codes return ``bytes``. ``None`` is
+    returned unchanged.
+
+    Use :func:`dxftag` to create point and binary data tags.
+
+    Args:
+        code: group code as int
+        value: tag value
+
+    Returns:
+        Cast tag value
+
+    Raises:
+        TypeError: a binary value has an unsupported type
+        ValueError: the value is not finite or not a valid number
+
+    (internal API)
+    """
+    if value is None:
+        return None
+    if code in BINARY_DATA:
+        return _binary_bytes_from_value(value)
+    if code in POINT_CODES and not isinstance(value, (int, float, str)):
+        return _cast_point_value(value)
     return TYPE_TABLE.get(code, str)(value)
 
 
@@ -427,33 +576,69 @@ def tag_type(code: int) -> Any:
     return TYPE_TABLE.get(code, str)
 
 
-def strtag(tag: Union[DXFTag, tuple[int, Any]]) -> str:
+def strtag(tag: DXFTag | tuple[int, Any]) -> str:
+    """Returns the DXF string for `tag`.
+
+    :class:`DXFTag` objects and subclasses encode themselves. Plain
+    ``(code, value)`` tuples use the generic scalar tag format.
+    """
+    if isinstance(tag, DXFTag):
+        return tag.dxfstr()
     return TAG_STRING_FORMAT % tuple(tag)
 
 
-def get_xcode_for(code) -> int:
+def get_xcode_for(code: int) -> int:
+    """Returns the XDATA group code for the DXF group `code`.
+
+    Valid XDATA group codes are returned unchanged.
+
+    Raises:
+        ValueError: `code` is an INT64 group code without XDATA equivalent
+    """
+    if code in VALID_XDATA_GROUP_CODES:
+        return code
     if code in HEX_HANDLE_CODES:
         return 1005
     if code in BINARY_DATA:
         return 1004
-    type_ = TYPE_TABLE.get(code, str)
-    if type_ is int:
+    if code in POINT_CODES:
+        return 1010
+    if code in INT64:
+        raise ValueError(f"group code {code} has no XDATA equivalent")
+    if code in INT32:
+        return 1071
+    if code in INT16 or code in BYTES:
         return 1070
-    if type_ is finite_float:
+    if code in DOUBLE:
         return 1040
     return 1000
 
 
-def cast_value(code: int, value):
-    if value is not None:
-        if code in POINT_CODES:
-            vec3 = Vec3(value)
-            if vec3.is_finite:
-                return vec3
-            raise ValueError("not a finite vector")
-        return TYPE_TABLE.get(code, str)(value)
-    else:
+def cast_value(code: int, value: Any) -> Any:
+    """Casts a DXF attribute value to the type for group `code`.
+
+    ``None`` is returned unchanged. Point group codes return a finite
+    :class:`Vec3`. Binary data group codes return ``bytes``. Other group codes
+    use :func:`cast_tag_value`.
+
+    Args:
+        code: group code as int
+        value: DXF attribute value
+
+    Returns:
+        Cast attribute value
+
+    Raises:
+        TypeError: a binary value has an unsupported type
+        ValueError: a point value is not finite or a scalar value is invalid
+
+    (internal API)
+    """
+    if value is None:
         return None
+    if code in POINT_CODES:
+        return _cast_point_value(value)
+    return cast_tag_value(code, value)
 
 
 TAG_TYPES = {
@@ -485,6 +670,8 @@ def render_tag(tag: DXFTag, col: int) -> Any:
     elif col == 1:
         return tag_type_str(code)
     elif col == 2:
+        if isinstance(tag, DXFBinaryTag):
+            return tag.tostring()
         return str(value)
     else:
         raise IndexError(col)

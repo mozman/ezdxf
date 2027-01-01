@@ -250,9 +250,7 @@ def test_spatial_angle_non_finite_values(vec3, value):
 
 
 def test_spatial_angle_precision(vec3):
-    assert math.isclose(
-        vec3(1, 0, 1e-9).spatial_angle, 1e-9, rel_tol=0, abs_tol=1e-15
-    )
+    assert math.isclose(vec3(1, 0, 1e-9).spatial_angle, 1e-9, rel_tol=0, abs_tol=1e-15)
     assert math.isclose(
         vec3(-1, 1e-9, 0).spatial_angle,
         math.pi - 1e-9,

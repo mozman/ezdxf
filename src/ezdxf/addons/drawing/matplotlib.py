@@ -35,6 +35,8 @@ logger = logging.getLogger("ezdxf")
 # https://matplotlib.org/api/_as_gen/matplotlib.lines.Line2D.html#matplotlib.lines.Line2D.set_linewidth
 # points unit (pt), 1pt = 1/72 inch, 1pt = 0.3527mm
 POINTS = 1.0 / 0.3527  # mm -> points
+# Configuration.min_lineweight is in 1/300 inch, 1/300 inch = 72/300 points.
+MIN_LINEWEIGHT_TO_POINTS = 72.0 / 300.0
 CURVE4x3 = (Path.CURVE4, Path.CURVE4, Path.CURVE4)
 SCATTER_POINT_SIZE = 0.1
 
@@ -77,6 +79,10 @@ class MatplotlibBackend(Backend):
             figure = self.ax.get_figure()
             if figure:
                 config = config.with_changes(min_lineweight=72.0 / figure.dpi)
+        else:
+            config = config.with_changes(
+                min_lineweight=config.min_lineweight * MIN_LINEWEIGHT_TO_POINTS
+            )
         super().configure(config)
         # LinePolicy.ACCURATE is handled by the frontend since v0.18.1
 
@@ -103,7 +109,7 @@ class MatplotlibBackend(Backend):
         """Set lineweight_scaling=0 to use a constant minimal lineweight."""
         assert self.config.min_lineweight is not None
         return max(
-            properties.lineweight * self.config.lineweight_scaling,
+            properties.lineweight * POINTS * self.config.lineweight_scaling,
             self.config.min_lineweight,
         )
 

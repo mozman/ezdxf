@@ -3,20 +3,32 @@
 DXF Unicode Decoder
 ===================
 
-The DXF format uses a special form of unicode encoding: "\\U+xxxx".
+DXF string values can contain two Unicode escape formats: CIF
+(``\U+XXXX``) and MIF (``\M+nXXXX``). See :ref:`Unicode Escape Formats`
+for the syntax of both formats.
 
-To avoid a speed penalty such encoded characters are not decoded
-automatically by the regular loading function:func:`ezdxf.readfile`,
-only the :mod:`~ezdxf.recover` module does the decoding
-automatically, because this loading mode is already slow.
+The regular loading functions :func:`ezdxf.readfile` and :func:`ezdxf.read`
+keep CIF and MIF escapes as literal text. This behavior avoids a decoding
+pass in the fast loading path. The :func:`ezdxf.recover.read`,
+:func:`ezdxf.recover.readfile` and :func:`ezdxf.recover.explore` functions
+decode both escape formats in a single pass. The
+:func:`~ezdxf.lldxf.encoding.decode_dxf_escapes` function decodes both escape
+formats in a single pass without scanning decoded text again.
 
-This kind of encoding is most likely used only in older DXF versions, because
-since DXF R2007 the whole DXF file is encoded in ``utf8`` and a special unicode
-encoding is not necessary.
-
-The :func:`ezdxf.has_dxf_unicode` and :func:`ezdxf.decode_dxf_unicode` are
-new support functions to decode unicode characters "\\U+xxxx" manually.
+The :func:`ezdxf.has_dxf_unicode` and :func:`ezdxf.decode_dxf_unicode`
+functions check and decode CIF escapes manually. CIF decoding combines
+adjacent high and low surrogate escapes into one non-BMP character. Lone
+surrogate escapes and malformed tokens remain unchanged as literal text.
+The :mod:`ezdxf.lldxf.encoding` module provides equivalent functions for MIF
+escapes: :func:`~ezdxf.lldxf.encoding.has_mif_encoding` and
+:func:`~ezdxf.lldxf.encoding.decode_mif_to_unicode`.
 
 .. autofunction:: ezdxf.has_dxf_unicode
 
 .. autofunction:: ezdxf.decode_dxf_unicode
+
+.. autofunction:: ezdxf.lldxf.encoding.has_mif_encoding
+
+.. autofunction:: ezdxf.lldxf.encoding.decode_mif_to_unicode
+
+.. autofunction:: ezdxf.lldxf.encoding.decode_dxf_escapes

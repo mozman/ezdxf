@@ -120,7 +120,7 @@ binary wheels:
 Full installation with all dependencies (matplotlib, PySide6) for using the 
 drawing add-on:
 
-    pip install ezdxf[draw]
+    pip install "ezdxf[draw]"
 
 For more information about the setup & dependencies visit the 
 [documentation](https://ezdxf.mozman.at/docs/setup.html).

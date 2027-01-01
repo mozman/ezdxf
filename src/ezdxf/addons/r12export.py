@@ -146,6 +146,10 @@ def lwpolyline_to_polyline(lwpolyline: LWPolyline) -> Polyline:
     polyline.append_formatted_vertices(lwpolyline.get_points(), format="xyseb")
     if lwpolyline.is_closed:
         polyline.close()
+    if lwpolyline.dxf.flags & const.LWPOLYLINE_PLINEGEN:
+        polyline.dxf.flags |= const.POLYLINE_GENERATE_LINETYPE_PATTERN
+    if lwpolyline.dxf.hasattr("thickness"):
+        polyline.dxf.thickness = lwpolyline.dxf.thickness
     if lwpolyline.dxf.hasattr("const_width"):
         width = lwpolyline.dxf.const_width
         polyline.dxf.default_start_width = width
@@ -159,7 +163,7 @@ def lwpolyline_to_polyline(lwpolyline: LWPolyline) -> Polyline:
 
 def mesh_to_polyface_mesh(mesh: Mesh) -> Polyface:
     builder = MeshBuilder.from_mesh(mesh)
-    return builder.render_polyface(
+    polyface = builder.render_polyface(
         VirtualLayout(),
         dxfattribs={
             "layer": mesh.dxf.layer,
@@ -167,6 +171,8 @@ def mesh_to_polyface_mesh(mesh: Mesh) -> Polyface:
             "color": mesh.dxf.color,
         },
     )
+    polyface.new_seqend()
+    return polyface
 
 
 def export_lwpolyline(exporter: R12Exporter, entity: DXFEntity):

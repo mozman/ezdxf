@@ -24,6 +24,14 @@ def test_load_dimension(dim):
     assert dim.dxf.unknown2 == 0.0
 
 
+def test_transform_moves_all_points(dim):
+    dim.translate(100, 200, 0)
+    assert dim.dxf.defpoint.isclose((146, 254))
+    assert dim.dxf.chord_point.isclose((146, 254))
+    assert dim.dxf.override_center.isclose((147, 253))
+    assert dim.dxf.jog_point.isclose((149, 252))
+
+
 def test_export_dimension(dim):
     tagwriter = TagCollector(dxfversion=DXF2010)
     dim.export_dxf(tagwriter)

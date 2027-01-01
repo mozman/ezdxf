@@ -8,7 +8,7 @@ from ezdxf.entities import DXFEntity, Insert, get_font_name
 
 from ezdxf.lldxf import const
 from ezdxf.enums import TextEntityAlignment
-from ezdxf.math import Vec3, UCS, Z_AXIS, X_AXIS, BoundingBox
+from ezdxf.math import Vec3, BoundingBox
 from ezdxf.path import Path, make_path, from_vertices, precise_bbox
 from ezdxf.render import MeshBuilder, MeshVertexMerger, TraceBuilder
 from ezdxf.protocols import SupportsVirtualEntities, virtual_entities
@@ -377,25 +377,6 @@ class MTextPrimitive(ConvertedPrimitive):
             line_count = len(content)
             return line_height * line_count + spacing * (line_count - 1)
 
-        def get_ucs() -> UCS:
-            """Create local coordinate system:
-            origin = insertion point
-            z-axis = extrusion vector
-            x-axis = text_direction or text rotation, text rotation requires
-                extrusion vector == (0, 0, 1) or treatment like an OCS?
-
-            """
-            origin = mtext.dxf.insert
-            z_axis = mtext.dxf.extrusion  # default is Z_AXIS
-            x_axis = X_AXIS
-            if mtext.dxf.hasattr("text_direction"):
-                x_axis = mtext.dxf.text_direction
-            elif mtext.dxf.hasattr("rotation"):
-                # TODO: what if extrusion vector is not (0, 0, 1)
-                x_axis = Vec3.from_deg_angle(mtext.dxf.rotation)
-                z_axis = Z_AXIS
-            return UCS(origin=origin, ux=x_axis, uz=z_axis)
-
         def get_shift_factors():
             halign, valign = unified_alignment(mtext)
             shift_x = 0
@@ -449,7 +430,7 @@ class MTextPrimitive(ConvertedPrimitive):
                 # empty path - does not render any vertices!
                 self._path = Path()
                 return
-        ucs = get_ucs()
+        ucs = mtext.ucs()
         corner_vertices = get_corner_vertices()
         self._path = from_vertices(
             ucs.points_to_wcs(corner_vertices),

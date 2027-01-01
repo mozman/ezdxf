@@ -9,6 +9,7 @@ from ezdxf.entities.dimension import Dimension, linear_measurement
 from ezdxf.lldxf.const import DXF12, DXF2000
 from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 from ezdxf.render.dim_base import format_text, DXFValueError, apply_dimpost
+from ezdxf.render.dim_curved import format_angular_text
 
 TEST_CLASS = Dimension
 TEST_TYPE = "DIMENSION"
@@ -190,6 +191,41 @@ def test_missing_block_geometry_name():
     doc = ezdxf.new()
     dim = Dimension.new(doc=doc)
     assert dim.get_geometry_block() is None
+
+
+def test_dimarcsym_override_uses_32bit_xdata_group_code():
+    doc = ezdxf.new("R2000")
+    dimline = doc.modelspace().add_linear_dim(base=(0, 3), p1=(0, 0), p2=(10, 0))
+    dimline.update({"dimarcsym": 2})
+    dimline.commit()
+    data = dimline.dimension.get_xdata_list("ACAD", "DSTYLE")
+    assert (1070, 90) in data
+    assert (1071, 2) in data
+    assert dimline.get_dstyle_dict()["dimarcsym"] == 2
+
+
+def test_zero_dimrnd_disables_increment_rounding():
+    assert format_text(13.2, dimrnd=0.0, dimzin=8) == "13.2"
+    assert format_text(-13.2, dimrnd=0.0) == "-13.20"
+
+
+def test_linear_dimension_with_zero_dimrnd():
+    doc = ezdxf.new()
+    doc.dimstyles.new(
+        "MM", dxfattribs={"dimrnd": 0.0, "dimdec": 2, "dimzin": 8, "dimdsep": 46}
+    )
+    dim = doc.modelspace().add_linear_dim((0, 3), (0, 0), (14.5, 0), dimstyle="MM")
+    dim.render()
+    block = dim.dimension.get_geometry_block()
+    assert block.query("MTEXT")[0].plain_text() == "14.5"
+
+
+def test_zero_dimrnd_preserves_minutes_and_seconds():
+    angle = math.radians(12.375)
+    options = dict(angle_units=1, dimdec=4, dimzin=0, dimdsep=".")
+    expected = format_angular_text(angle, dimrnd=None, **options)
+    assert expected == "12°22'30\""
+    assert format_angular_text(angle, dimrnd=0.0, **options) == expected
 
 
 def test_format_text():

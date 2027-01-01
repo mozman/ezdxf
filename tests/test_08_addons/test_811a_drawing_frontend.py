@@ -392,6 +392,26 @@ def test_mtext(msp, basic):
     assert result[0][0] == "filled_polygon"
 
 
+@pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1)])
+def test_mtext_rotation_and_text_direction_are_equivalent(msp, ctx, extrusion):
+    def bbox():
+        from ezdxf.addons.drawing import recorder
+
+        backend = recorder.Recorder()
+        Frontend(ctx, backend).draw_entity(mtext, ctx.resolve_all(mtext))
+        return backend.player().bbox()
+
+    mtext = msp.add_mtext(
+        "HHH",
+        dxfattribs={"style": "DEJAVU", "rotation": 30, "extrusion": extrusion},
+    )
+    expected = bbox()
+    mtext.convert_rotation_to_text_direction()
+    result = bbox()
+    assert result.extmin.isclose(expected.extmin)
+    assert result.extmax.isclose(expected.extmax)
+
+
 def test_hatch(msp, path_backend):
     hatch = msp.add_hatch()
     hatch.paths.add_polyline_path([(0, 0), (1, 0), (1, 1), (0, 1)])

@@ -33,6 +33,7 @@ from .factory import register_entity
 
 if TYPE_CHECKING:
     from ezdxf.entities import DXFNamespace, Viewport, XRecord
+    from ezdxf.entities.dictionary import Dictionary
     from ezdxf.lldxf.tagwriter import AbstractTagWriter
     from ezdxf.entitydb import EntityDB
     from ezdxf import xref
@@ -408,6 +409,10 @@ class Layer(DXFEntity):
 
     def audit(self, auditor: Auditor) -> None:
         super().audit(auditor)
+        self._audit_linetype(auditor)
+        self._audit_plotstyle_handle(auditor)
+
+    def _audit_linetype(self, auditor: Auditor) -> None:
         linetype = self.dxf.linetype
         if auditor.doc.linetypes.has_entry(linetype):
             return
@@ -418,6 +423,46 @@ class Layer(DXFEntity):
             dxf_entity=self,
             data=linetype,
         )
+
+    def _audit_plotstyle_handle(self, auditor: Auditor) -> None:
+        doc = auditor.doc
+        if doc.dxfversion < DXF2000:
+            return
+        plotstyles = doc.plotstyles
+        normal = plotstyles.get("Normal") if "Normal" in plotstyles else None
+        if (
+            not isinstance(normal, DXFEntity)
+            or not normal.is_alive
+            or normal.dxftype() != "ACDBPLACEHOLDER"
+        ):
+            return
+        handle = self.dxf.get("plotstyle_handle", None)
+        if self._is_valid_plotstyle_handle(handle, plotstyles, auditor):
+            return
+        self.dxf.plotstyle_handle = normal.dxf.handle
+        invalid_handle = handle if handle else "0"
+        auditor.fixed_error(
+            code=AuditError.INVALID_PLOTSTYLE_HANDLE,
+            message=f'Replaced invalid plot style handle "{invalid_handle}" in '
+            f'layer "{self.dxf.name}" by plot style "Normal".',
+            dxf_entity=self,
+            data=handle,
+        )
+
+    @staticmethod
+    def _is_valid_plotstyle_handle(
+        handle: Optional[str], plotstyles: Dictionary, auditor: Auditor
+    ) -> bool:
+        if not isinstance(handle, str) or handle in ("", "0"):
+            return False
+        target = auditor.entitydb.get(handle)
+        if (
+            target is None
+            or not target.is_alive
+            or target.dxftype() != "ACDBPLACEHOLDER"
+        ):
+            return False
+        return bool(plotstyles.find_key(target))
 
 
 @dataclass

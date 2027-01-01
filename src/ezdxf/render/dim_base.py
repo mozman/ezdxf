@@ -78,7 +78,7 @@ def format_text(
     dimzin: int = 0,
     dimdsep: str = ".",
 ) -> str:
-    if dimrnd is not None:
+    if dimrnd:
         value = xround(value, dimrnd)
 
     if dimdec is None:

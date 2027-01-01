@@ -3,6 +3,7 @@
 import pytest
 
 import ezdxf
+from ezdxf import recover
 import os
 
 FILE = os.path.join(ezdxf.EZDXF_TEST_FILES, "ProE_AC1018.dxf")
@@ -13,7 +14,9 @@ FILE = os.path.join(ezdxf.EZDXF_TEST_FILES, "ProE_AC1018.dxf")
     reason=f"Skip reading ProE AC1018: test file '{FILE}' not available.",
 )
 def test_open_proe_ac1018():
-    doc = ezdxf.readfile(FILE)
+    with pytest.raises(ezdxf.DXFStructureError):
+        ezdxf.readfile(FILE)
+    doc, _ = recover.readfile(FILE)
     modelspace = doc.modelspace()
 
     # are there entities in model space

@@ -1,10 +1,12 @@
-# Copyright (c) 2020-2023, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
+    Any,
     List,
     Iterable,
     Iterator,
+    Sequence,
     Union,
     Optional,
     Callable,
@@ -31,6 +33,8 @@ from ezdxf.math import (
     UVec,
     Matrix44,
 )
+from ezdxf.math.typesafe import as_float, as_tolerance
+from ezdxf.math.typesafe_vectors import as_non_null_vec3, as_vec3, as_vec3_list
 from ezdxf.lldxf import const
 from ezdxf.entities import (
     LWPolyline,
@@ -60,10 +64,19 @@ from ezdxf.entities import (
 )
 from ezdxf.entities.polygon import DXFPolygon
 from ezdxf.entities.polyline import DXFVertex
-from .path import Path
+from .path import (
+    Path,
+    MAX_DISTANCE,
+    MIN_SEGMENTS,
+    G1_TOL,
+    _points_coincident,
+    _validate_distance,
+    _validate_level,
+    _validate_segments,
+)
 from .commands import Command
 from . import tools
-from .nesting import group_paths
+from .nesting import make_polygon_structure
 
 __all__ = [
     "make_path",
@@ -83,37 +96,55 @@ __all__ = [
     "from_vertices",
 ]
 
-MAX_DISTANCE = 0.01
-MIN_SEGMENTS = 4
-G1_TOL = 1e-4
 TPolygon = TypeVar("TPolygon", Hatch, MPolygon)
 BoundaryFactory = Callable[[BoundaryPaths, Path, int], None]
 logger = logging.getLogger("ezdxf")
 
 
+def _get_validated_options(segments: int = 1, level: int = 4) -> tuple[int, int]:
+    segments = _validate_segments(segments)
+    level = _validate_level(level)
+    return segments, level
+
+
+def _validate_ocs(ocs: Optional[OCS]) -> Optional[OCS]:
+    if ocs is not None and not isinstance(ocs, OCS):
+        raise TypeError(f"ocs must be an OCS object, got {type(ocs).__name__}")
+    return ocs
+
+
 @singledispatch
 def make_path(entity, segments: int = 1, level: int = 4) -> Path:
-    """Factory function to create a single :class:`Path` object from a DXF
-    entity.
+    """Create a single :class:`Path` object from a DXF entity.
 
     Args:
         entity: DXF entity
-        segments: minimal count of cubic Bézier-curves for elliptical arcs
-        level: subdivide level for SPLINE approximation
+        segments: minimum count of cubic Bézier curves for elliptical arcs
+            and HATCH curves in the range [1, 1000000]
+        level: subdivision level for SPLINE approximation in the range
+            [1, 1000000]
+
+    Returns:
+        :class:`Path` object
 
     Raises:
-        TypeError: for unsupported DXF types
+        TypeError: if `entity` is an unsupported DXF type, or `segments` or
+            `level` is not an integer
+        ValueError: if `segments` or `level` is outside the range
+            [1, 1000000]
 
     """
     # Complete documentation is path.rst, because Sphinx auto-function
     # renders for each overloaded function a signature, which is ugly
     # and wrong signatures for multiple overloaded function
     # e.g. 3 equal signatures for type Solid.
+    _get_validated_options(segments, level)
     raise TypeError(f"unsupported DXF type: {entity.dxftype()}")
 
 
 @make_path.register(LWPolyline)
-def _from_lwpolyline(lwpolyline: LWPolyline, **kwargs) -> Path:
+def _from_lwpolyline(lwpolyline: LWPolyline, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     tools.add_2d_polyline(
         path,
@@ -121,13 +152,14 @@ def _from_lwpolyline(lwpolyline: LWPolyline, **kwargs) -> Path:
         close=lwpolyline.closed,
         ocs=lwpolyline.ocs(),
         elevation=lwpolyline.dxf.elevation,
-        segments=kwargs.get("segments", 1),
+        segments=segments,
     )
     return path
 
 
 @make_path.register(Polyline)
-def _from_polyline(polyline: Polyline, **kwargs) -> Path:
+def _from_polyline(polyline: Polyline, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     if polyline.is_polygon_mesh or polyline.is_poly_face_mesh:
         raise TypeError("Unsupported DXF type PolyMesh or PolyFaceMesh")
 
@@ -153,7 +185,7 @@ def _from_polyline(polyline: Polyline, **kwargs) -> Path:
         close=polyline.is_closed,
         ocs=ocs,
         elevation=elevation,
-        segments=kwargs.get("segments", 1),
+        segments=segments,
     )
     return path
 
@@ -173,31 +205,32 @@ def _get_curve_vertices(polyline: Polyline) -> list[DXFVertex]:
 
 @make_path.register(Helix)
 @make_path.register(Spline)
-def _from_spline(spline: Spline, **kwargs) -> Path:
-    level = kwargs.get("level", 4)
+def _from_spline(spline: Spline, segments: int = 1, level: int = 4) -> Path:
+    _, level = _get_validated_options(segments, level)
     path = Path()
     tools.add_spline(path, spline.construction_tool(), level=level, reset=True)
     return path
 
 
 @make_path.register(Ellipse)
-def _from_ellipse(ellipse: Ellipse, **kwargs) -> Path:
-    segments = kwargs.get("segments", 1)
+def _from_ellipse(ellipse: Ellipse, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     tools.add_ellipse(path, ellipse.construction_tool(), segments=segments, reset=True)
     return path
 
 
 @make_path.register(Line)
-def _from_line(line: Line, **kwargs) -> Path:
+def _from_line(line: Line, segments: int = 1, level: int = 4) -> Path:
+    _get_validated_options(segments, level)
     path = Path(line.dxf.start)
     path.line_to(line.dxf.end)
     return path
 
 
 @make_path.register(Arc)
-def _from_arc(arc: Arc, **kwargs) -> Path:
-    segments = kwargs.get("segments", 1)
+def _from_arc(arc: Arc, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     radius = abs(arc.dxf.radius)
     if radius > 1e-12:
@@ -213,8 +246,8 @@ def _from_arc(arc: Arc, **kwargs) -> Path:
 
 
 @make_path.register(Circle)
-def _from_circle(circle: Circle, **kwargs) -> Path:
-    segments = kwargs.get("segments", 1)
+def _from_circle(circle: Circle, segments: int = 1, level: int = 4) -> Path:
+    segments, _ = _get_validated_options(segments, level)
     path = Path()
     radius = abs(circle.dxf.radius)
     if radius > 1e-12:
@@ -230,13 +263,15 @@ def _from_circle(circle: Circle, **kwargs) -> Path:
 @make_path.register(Face3d)
 @make_path.register(Trace)
 @make_path.register(Solid)
-def _from_quadrilateral(solid: "Solid", **kwargs) -> Path:
+def _from_quadrilateral(solid: "Solid", segments: int = 1, level: int = 4) -> Path:
+    _get_validated_options(segments, level)
     vertices = solid.wcs_vertices()
     return from_vertices(vertices, close=True)
 
 
 @make_path.register(Viewport)
-def _from_viewport(vp: "Viewport", **kwargs) -> Path:
+def _from_viewport(vp: "Viewport", segments: int = 1, level: int = 4) -> Path:
+    segments, level = _get_validated_options(segments, level)
     if vp.has_extended_clipping_path:
         handle = vp.dxf.clipping_boundary_handle
         if handle != "0" and vp.doc:  # exist
@@ -245,28 +280,32 @@ def _from_viewport(vp: "Viewport", **kwargs) -> Path:
                 # Many DXF entities can define a clipping path:
                 clipping_entity = vp.doc.entitydb.get(handle)
                 if clipping_entity:  # exist
-                    return make_path(clipping_entity, **kwargs)
+                    return make_path(clipping_entity, segments=segments, level=level)
     # Return bounding box:
     return from_vertices(vp.clipping_rect_corners(), close=True)
 
 
 @make_path.register(Wipeout)
 @make_path.register(Image)
-def _from_image(image: "Image", **kwargs) -> Path:
+def _from_image(image: "Image", segments: int = 1, level: int = 4) -> Path:
+    _get_validated_options(segments, level)
     return from_vertices(image.boundary_path_wcs(), close=True)
 
 
 @make_path.register(MPolygon)
 @make_path.register(Hatch)
-def _from_hatch(hatch: Hatch, **kwargs) -> Path:
+def _from_hatch(hatch: Hatch, segments: int = 1, level: int = 4) -> Path:
+    segments, level = _get_validated_options(segments, level)
     ocs = hatch.ocs()
     elevation = hatch.dxf.elevation.z
     offset = NULLVEC
     if isinstance(hatch, MPolygon):
-        offset = hatch.dxf.get("offset_vector", NULLVEC)
+        offset = Vec3(hatch.dxf.get("offset_vector", NULLVEC))
     try:
         paths = [
-            from_hatch_boundary_path(boundary, ocs, elevation, offset=offset)
+            _from_hatch_boundary_path(
+                boundary, ocs, elevation, offset, segments=segments, level=level
+            )
             for boundary in hatch.paths
         ]
     except const.DXFStructureError:
@@ -278,13 +317,28 @@ def _from_hatch(hatch: Hatch, **kwargs) -> Path:
 
 
 def from_hatch(hatch: DXFPolygon, offset: Vec3 = NULLVEC) -> Iterator[Path]:
-    """Yield all HATCH/MPOLYGON boundary paths as separated :class:`Path` objects in WCS
-    coordinates.
+    """Yield all HATCH and MPOLYGON boundary paths as separate :class:`Path`
+    objects in WCS coordinates.
+
+    The `offset` vector is in OCS coordinates and applies to all paths.
+
+    Args:
+        hatch: HATCH or MPOLYGON entity
+        offset: offset vector in OCS coordinates
+
+    Yields:
+        boundary paths as :class:`Path` objects in WCS coordinates
+
+    Raises:
+        TypeError: if `offset` is not a point compatible object
+        ValueError: if `offset` has non-finite coordinates
+
     """
+    _offset = as_vec3(offset, "offset")
     ocs = hatch.ocs()
     elevation = hatch.dxf.elevation.z
     for boundary in hatch.paths:
-        p = from_hatch_boundary_path(boundary, ocs, elevation=elevation, offset=offset)
+        p = _from_hatch_boundary_path(boundary, ocs, elevation, _offset)
         if p.has_sub_paths:
             yield from p.sub_paths()
         else:
@@ -292,40 +346,59 @@ def from_hatch(hatch: DXFPolygon, offset: Vec3 = NULLVEC) -> Iterator[Path]:
 
 
 def from_hatch_ocs(hatch: DXFPolygon, offset: Vec3 = NULLVEC) -> Iterator[Path]:
-    """Yield all HATCH/MPOLYGON boundary paths as separated :class:`Path` objects in OCS
-    coordinates. Elevation and offset is applied to all vertices.
+    """Yield all HATCH and MPOLYGON boundary paths as separate :class:`Path`
+    objects in OCS coordinates.
+
+    The function applies elevation and the `offset` vector to all vertices. The
+    `offset` vector is in OCS coordinates and its z-axis value is ignored.
 
     .. versionadded:: 1.1
 
+    Args:
+        hatch: HATCH or MPOLYGON entity
+        offset: offset vector in OCS coordinates
+
+    Yields:
+        boundary paths as :class:`Path` objects in OCS coordinates
+
+    Raises:
+        TypeError: if `offset` is not a point compatible object
+        ValueError: if `offset` has non-finite coordinates
+
     """
+    _offset = as_vec3(offset, "offset")
     elevation = hatch.dxf.elevation.z
     for boundary in hatch.paths:
-        p = from_hatch_boundary_path(boundary, elevation=elevation, offset=offset)
+        p = _from_hatch_boundary_path(boundary, None, elevation, _offset)
         if p.has_sub_paths:
             yield from p.sub_paths()
         else:
             yield p
 
 
-def from_hatch_boundary_path(
+def _from_hatch_boundary_path(
     boundary: AbstractBoundaryPath,
-    ocs: Optional[OCS] = None,
-    elevation: float = 0,
-    offset: Vec3 = NULLVEC,  # ocs offset!
+    ocs: Optional[OCS],
+    elevation: float,
+    offset: Vec3,
+    segments: int = 1,
+    level: int = 4,
 ) -> Path:
-    """Returns a :class:`Path` object from a :class:`~ezdxf.entities.Hatch`
-    polyline- or edge path.
-    """
     if isinstance(boundary, EdgePath):
-        p = from_hatch_edge_path(boundary, ocs, elevation)
+        p = _from_hatch_edge_path(boundary, ocs, elevation, segments, level)
     elif isinstance(boundary, PolylinePath):
-        p = from_hatch_polyline_path(boundary, ocs, elevation)
+        p = _from_hatch_polyline_path(boundary, ocs, elevation, segments)
     else:
-        raise TypeError(type(boundary))
+        raise TypeError(
+            "boundary must be an EdgePath or PolylinePath object, "
+            f"got {type(boundary).__name__}"
+        )
 
-    if offset and ocs is not None:  # only for MPOLYGON
-        # assume offset is in OCS
-        offset = ocs.to_wcs(offset.replace(z=0))
+    if offset:
+        # The offset vector is in OCS coordinates and only has 2D meaning.
+        offset = offset.replace(z=0)
+        if ocs is not None:
+            offset = ocs.to_wcs(offset)
         p = p.transform(Matrix44.translate(offset.x, offset.y, offset.z))
 
     # attach path type information
@@ -333,12 +406,48 @@ def from_hatch_boundary_path(
     return p
 
 
-def from_hatch_polyline_path(
-    polyline: PolylinePath, ocs: Optional[OCS] = None, elevation: float = 0
+def from_hatch_boundary_path(
+    boundary: AbstractBoundaryPath,
+    ocs: Optional[OCS] = None,
+    elevation: float = 0,
+    offset: Vec3 = NULLVEC,
 ) -> Path:
-    """Returns a :class:`Path` object from a :class:`~ezdxf.entities.Hatch`
-    polyline path.
+    """Return a :class:`Path` object from a HATCH boundary path.
+
+    The function checks endpoint coincidence with a fixed absolute tolerance
+    plus an 8-ULP coordinate resolution floor. The tolerance is not a relative
+    tolerance. For edge paths, the edges must follow boundary order.
+
+    Args:
+        boundary: polyline- or edge boundary path of a HATCH entity
+        ocs: optional OCS transformation; the result uses WCS coordinates if
+            set, otherwise the result uses OCS coordinates
+        elevation: elevation in OCS coordinates
+        offset: 2D offset vector in OCS coordinates
+
+    Returns:
+        :class:`Path` object
+
+    Raises:
+        TypeError: if `boundary` is not a PolylinePath or EdgePath object,
+            `ocs` is not an OCS object, `elevation` is not a real number, or
+            `offset` is not a point compatible object
+        ValueError: if `elevation` is NaN or infinite, or `offset` has
+            non-finite coordinates
+
     """
+    _validate_ocs(ocs)
+    elevation = as_float(elevation, "elevation")
+    offset = as_vec3(offset, "offset")
+    return _from_hatch_boundary_path(boundary, ocs, elevation, offset)
+
+
+def _from_hatch_polyline_path(
+    polyline: PolylinePath,
+    ocs: Optional[OCS],
+    elevation: float,
+    segments: int = 1,
+) -> Path:
     path = Path()
     tools.add_2d_polyline(
         path,
@@ -346,8 +455,38 @@ def from_hatch_polyline_path(
         close=polyline.is_closed,
         ocs=ocs or OCS(),
         elevation=elevation,
+        segments=segments,
     )
     return path
+
+
+def from_hatch_polyline_path(
+    polyline: PolylinePath, ocs: Optional[OCS] = None, elevation: float = 0
+) -> Path:
+    """Return a :class:`Path` object from a HATCH polyline boundary path.
+
+    The function checks endpoint coincidence with a fixed absolute tolerance
+    plus an 8-ULP coordinate resolution floor. The tolerance is not a relative
+    tolerance.
+
+    Args:
+        polyline: polyline boundary path of a HATCH entity
+        ocs: optional OCS transformation; the result uses WCS coordinates if
+            set, otherwise the result uses OCS coordinates
+        elevation: elevation in OCS coordinates
+
+    Returns:
+        :class:`Path` object
+
+    Raises:
+        TypeError: if `ocs` is not an OCS object or `elevation` is not a real
+            number
+        ValueError: if `elevation` is NaN or infinite
+
+    """
+    _validate_ocs(ocs)
+    elevation = as_float(elevation, "elevation")
+    return _from_hatch_polyline_path(polyline, ocs, elevation)
 
 
 def from_hatch_edge_path(
@@ -355,11 +494,41 @@ def from_hatch_edge_path(
     ocs: Optional[OCS] = None,
     elevation: float = 0,
 ) -> Path:
-    """Returns a :class:`Path` object from a :class:`~ezdxf.entities.Hatch`
-    edge path.
+    """Return a :class:`Path` object from a HATCH edge boundary path.
+
+    The function checks endpoint coincidence and loop closure with a fixed
+    absolute tolerance plus an 8-ULP coordinate resolution floor. The tolerance
+    is not a relative tolerance. Arc and ellipse edges follow the stored ``ccw``
+    orientation flag. The edges must follow boundary order. Unordered edges can
+    produce bridging lines or self-crossing paths.
+
+    Args:
+        edges: edge boundary path of a HATCH entity
+        ocs: optional OCS transformation; the result uses WCS coordinates if
+            set, otherwise the result uses OCS coordinates
+        elevation: elevation in OCS coordinates
+
+    Returns:
+        :class:`Path` object
+
+    Raises:
+        TypeError: if `ocs` is not an OCS object, `elevation` is not a real
+            number, or an edge has an unsupported type
+        ValueError: if `elevation` is NaN or infinite
 
     """
+    _validate_ocs(ocs)
+    elevation = as_float(elevation, "elevation")
+    return _from_hatch_edge_path(edges, ocs, elevation)
 
+
+def _from_hatch_edge_path(
+    edges: EdgePath,
+    ocs: Optional[OCS],
+    elevation: float,
+    segments: int = 1,
+    level: int = 4,
+) -> Path:
     def line(edge: LineEdge):
         start = wcs(edge.start)
         end = wcs(edge.end)
@@ -369,10 +538,8 @@ def from_hatch_edge_path(
 
     def arc(edge: ArcEdge):
         x, y, *_ = edge.center
-        # from_arc() requires OCS data:
-        # Note: clockwise oriented arcs are converted to counter
-        # clockwise arcs at the loading stage!
-        # See: ezdxf.entities.boundary_paths.ArcEdge.load_tags()
+        # ConstructionEllipse uses counter-clockwise angles. The stored
+        # `ccw` flag preserves the logical edge orientation.
         ellipse = ConstructionEllipse.from_arc(
             center=(x, y, elevation),
             radius=edge.radius,
@@ -381,15 +548,16 @@ def from_hatch_edge_path(
             end_angle=edge.end_angle,
         )
         segment = Path()
-        tools.add_ellipse(segment, ellipse, reset=True)
+        tools.add_ellipse(segment, ellipse, segments=segments, reset=True)
+        if not edge.ccw:
+            segment = segment.reversed()
         return segment
 
     def ellipse(edge: EllipseEdge):
         ocs_ellipse = edge.construction_tool()
-        # ConstructionEllipse has WCS representation:
-        # Note: clockwise oriented ellipses are converted to counter
-        # clockwise ellipses at the loading stage!
-        # See: ezdxf.entities.boundary_paths.EllipseEdge.load_tags()
+        # ConstructionEllipse has WCS representation. ConstructionEllipse and
+        # the start- and end parameters use counter-clockwise orientation. The
+        # stored `ccw` flag preserves the logical edge orientation.
         ellipse = ConstructionEllipse(
             center=wcs(ocs_ellipse.center.replace(z=float(elevation))),
             major_axis=wcs_tangent(ocs_ellipse.major_axis),
@@ -399,7 +567,9 @@ def from_hatch_edge_path(
             end_param=ocs_ellipse.end_param,
         )
         segment = Path()
-        tools.add_ellipse(segment, ellipse, reset=True)
+        tools.add_ellipse(segment, ellipse, segments=segments, reset=True)
+        if not edge.ccw:
+            segment = segment.reversed()
         return segment
 
     def spline(edge: SplineEdge):
@@ -415,7 +585,7 @@ def from_hatch_edge_path(
         else:
             bspline = from_control_points(edge, control_points)
         segment = Path()
-        tools.add_spline(segment, bspline, reset=True)
+        tools.add_spline(segment, bspline, level=level, reset=True)
         return segment
 
     def from_fit_points(edge: SplineEdge, fit_points):
@@ -453,6 +623,18 @@ def from_hatch_edge_path(
     extrusion = ocs.uz if ocs else Z_AXIS
     path = Path()
     loop: Optional[Path] = None
+
+    def finish_loop(loop: Path) -> None:
+        if len(loop) and _points_coincident(loop.start, loop.end):
+            if loop.end != loop.start:
+                # snap the last endpoint to the exact start point
+                loop._vertices[-1] = loop.start
+        else:
+            loop.close()
+        path.extend_multi_path(loop)
+
+    # The edge order defines the boundary path; unordered edges produce
+    # bridging lines or self-crossing paths.
     for edge in edges:
         next_segment: Optional[Path] = None
         if isinstance(edge, LineEdge):
@@ -466,55 +648,80 @@ def from_hatch_edge_path(
         elif isinstance(edge, SplineEdge):
             next_segment = spline(edge)
         else:
-            raise TypeError(type(edge))
+            raise TypeError(f"unsupported edge type: {type(edge).__name__}")
 
         if next_segment is None:
             continue
 
+        if loop is not None and loop.is_closed:
+            finish_loop(loop)
+            loop = None
         if loop is None:
             loop = next_segment
             continue
 
-        if loop.end.isclose(next_segment.start):
+        if _points_coincident(loop.end, next_segment.start):
             # end of current loop connects to the start of the next segment
             loop.append_path(next_segment)
-        elif loop.end.isclose(next_segment.end):
+        elif _points_coincident(loop.end, next_segment.end):
             # end of current loop connects to the end of the next segment
             loop.append_path(next_segment.reversed())
-        elif loop.start.isclose(next_segment.end):
+        elif _points_coincident(loop.start, next_segment.end):
             # start of the current loop connects to the end of the next segment
             next_segment.append_path(loop)
             loop = next_segment
-        elif loop.start.isclose(next_segment.start):
+        elif _points_coincident(loop.start, next_segment.start):
             # start of the current loop connects to the start of the next segment
             loop = loop.reversed()
             loop.append_path(next_segment)
         else:  # gap between current loop and next segment
-            if loop.is_closed:  # start a new loop
-                path.extend_multi_path(loop)
-                loop = next_segment  # start a new loop
             # behavior changed in version v0.18 based on issue #706:
-            else:  # close the gap by a straight line and append the segment
-                loop.append_path(next_segment)
+            # close the gap by a straight line and append the segment
+            loop.append_path(next_segment)
 
     if loop is not None:
-        loop.close()
-        path.extend_multi_path(loop)
+        finish_loop(loop)
     return path  # multi path
 
 
 def from_vertices(vertices: Iterable[UVec], close=False) -> Path:
-    """Returns a :class:`Path` object from the given `vertices`."""
-    _vertices = Vec3.list(vertices)
+    """Return a :class:`Path` object from the given `vertices`.
+
+    The function validates all vertices before it creates the path. It removes
+    consecutive duplicate vertices and closes the path with a fixed absolute
+    tolerance plus an 8-ULP coordinate resolution floor. The tolerance is not a
+    relative tolerance.
+
+    Args:
+        vertices: iterable of points as :class:`Vec3` compatible objects, or a
+            2D NumPy array
+        close: close the path if ``True``
+
+    Returns:
+        :class:`Path` object
+
+    Raises:
+        TypeError: if a vertex is not a point compatible object, or a NumPy
+            array does not contain real numbers
+        ValueError: if a vertex has non-finite coordinates, or a NumPy array
+            has an invalid shape
+
+    """
+    _vertices = as_vec3_list(vertices, "vertices")
     if len(_vertices) < 2:
         return Path()
-    path = Path(start=_vertices[0])
+    unique_vertices = [_vertices[0]]
     for vertex in _vertices[1:]:
-        if not path.end.isclose(vertex):
-            path.line_to(vertex)
-    if close:
-        path.close()
-    return path
+        if not _points_coincident(unique_vertices[-1], vertex):
+            unique_vertices.append(vertex)
+    if close and len(unique_vertices) > 1:
+        if not _points_coincident(unique_vertices[0], unique_vertices[-1]):
+            unique_vertices.append(unique_vertices[0])
+        elif unique_vertices[-1] != unique_vertices[0]:
+            # snap the last endpoint to the exact start point
+            unique_vertices[-1] = unique_vertices[0]
+    commands = [Command.LINE_TO] * (len(unique_vertices) - 1)
+    return Path.from_vertices_and_commands(unique_vertices, commands)
 
 
 def to_lwpolylines(
@@ -527,29 +734,39 @@ def to_lwpolylines(
 ) -> Iterator[LWPolyline]:
     """Convert the given `paths` into :class:`~ezdxf.entities.LWPolyline`
     entities.
-    The `extrusion` vector is applied to all paths, all vertices are projected
-    onto the plane normal to this extrusion vector. The default extrusion vector
+
+    The function applies the `extrusion` vector to all paths and projects all
+    vertices onto the plane normal to this vector. The default extrusion vector
     is the WCS z-axis. The plane elevation is the distance from the WCS origin
     to the start point of the first path.
 
     Args:
         paths: iterable of :class:`Path` objects
-        distance:  maximum distance, see :meth:`Path.flattening`
+        distance: maximum distance, see :meth:`Path.flattening`
         segments: minimum segment count per Bézier curve
         extrusion: extrusion vector for all paths
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of :class:`~ezdxf.entities.LWPolyline` objects
+    Yields:
+        :class:`~ezdxf.entities.LWPolyline` objects
+
+    Raises:
+        TypeError: if `distance` is not a real number, `segments` is not an
+            integer, or `extrusion` is not a point compatible object
+        ValueError: if `distance` is not positive and finite, `segments` is
+            outside the range [1, 1000000], or `extrusion` has non-finite
+            coordinates or is a null vector
 
     """
+    distance = _validate_distance(distance)
+    segments = _validate_segments(segments)
+    extrusion = as_non_null_vec3(extrusion, "extrusion")
     if isinstance(paths, Path):
         paths = [paths]
     else:
         paths = list(paths)
     if len(paths) == 0:
         return
-    extrusion = Vec3(extrusion)
     reference_point = Vec3(paths[0].start)
     dxfattribs = dict(dxfattribs or {})
     if not Z_AXIS.isclose(extrusion):
@@ -583,29 +800,39 @@ def to_polylines2d(
 ) -> Iterator[Polyline]:
     """Convert the given `paths` into 2D :class:`~ezdxf.entities.Polyline`
     entities.
-    The `extrusion` vector is applied to all paths, all vertices are projected
-    onto the plane normal to this extrusion vector. The default extrusion vector
+
+    The function applies the `extrusion` vector to all paths and projects all
+    vertices onto the plane normal to this vector. The default extrusion vector
     is the WCS z-axis. The plane elevation is the distance from the WCS origin
     to the start point of the first path.
 
     Args:
         paths: iterable of :class:`Path` objects
-        distance:  maximum distance, see :meth:`Path.flattening`
+        distance: maximum distance, see :meth:`Path.flattening`
         segments: minimum segment count per Bézier curve
         extrusion: extrusion vector for all paths
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of 2D :class:`~ezdxf.entities.Polyline` objects
+    Yields:
+        2D :class:`~ezdxf.entities.Polyline` objects
+
+    Raises:
+        TypeError: if `distance` is not a real number, `segments` is not an
+            integer, or `extrusion` is not a point compatible object
+        ValueError: if `distance` is not positive and finite, `segments` is
+            outside the range [1, 1000000], or `extrusion` has non-finite
+            coordinates or is a null vector
 
     """
+    distance = _validate_distance(distance)
+    segments = _validate_segments(segments)
+    extrusion = as_non_null_vec3(extrusion, "extrusion")
     if isinstance(paths, Path):
         paths = [paths]
     else:
         paths = list(paths)
     if len(paths) == 0:
         return
-    extrusion = Vec3(extrusion)
     reference_point = Vec3(paths[0].start)
     dxfattribs = dict(dxfattribs or {})
     if not Z_AXIS.isclose(extrusion):
@@ -635,27 +862,41 @@ def to_hatches(
     dxfattribs=None,
 ) -> Iterator[Hatch]:
     """Convert the given `paths` into :class:`~ezdxf.entities.Hatch` entities.
-    Uses LWPOLYLINE paths for boundaries without curves and edge paths, build
-    of LINE and SPLINE edges, as boundary paths for boundaries including curves.
-    The `extrusion` vector is applied to all paths, all vertices are projected
-    onto the plane normal to this extrusion vector. The default extrusion vector
-    is the WCS z-axis. The plane elevation is the distance from the WCS origin
-    to the start point of the first path.
+
+    The function uses LWPOLYLINE paths for boundaries without curves. For
+    boundaries with curves, it builds edge paths from LINE and SPLINE edges if
+    `edge_path` is ``True``. The function applies the `extrusion` vector to all
+    paths and projects all vertices onto the plane normal to this vector. The
+    default extrusion vector is the WCS z-axis. The plane elevation is the
+    distance from the WCS origin to the start point of the first path.
 
     Args:
         paths: iterable of :class:`Path` objects
-        edge_path: ``True`` for edge paths build of LINE and SPLINE edges,
-            ``False`` for only LWPOLYLINE paths as boundary paths
-        distance:  maximum distance, see :meth:`Path.flattening`
-        segments: minimum segment count per Bézier curve to flatten LWPOLYLINE paths
-        g1_tol: tolerance for G1 continuity check to separate SPLINE edges
-        extrusion: extrusion vector to all paths
+        edge_path: ``True`` for edge paths built from LINE and SPLINE edges,
+            ``False`` for LWPOLYLINE boundary paths only
+        distance: maximum distance, see :meth:`Path.flattening`
+        segments: minimum segment count per Bézier curve to flatten LWPOLYLINE
+            paths
+        g1_tol: non-negative absolute tolerance for G1 continuity checks that
+            separate SPLINE edges
+        extrusion: extrusion vector for all paths
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of :class:`~ezdxf.entities.Hatch` objects
+    Yields:
+        :class:`~ezdxf.entities.Hatch` objects
+
+    Raises:
+        TypeError: if `distance`, `segments` or `g1_tol` has an invalid type,
+            or `extrusion` is not a point compatible object
+        ValueError: if `distance` is not positive and finite, `segments` is
+            outside the range [1, 1000000], `g1_tol` is negative or non-finite,
+            or `extrusion` has non-finite coordinates or is a null vector
 
     """
+    distance = _validate_distance(distance)
+    segments = _validate_segments(segments)
+    g1_tol = as_tolerance(g1_tol, "g1_tol")
+    extrusion = as_non_null_vec3(extrusion, "extrusion")
     boundary_factory: BoundaryFactory
     if edge_path:
         # noinspection PyTypeChecker
@@ -680,25 +921,35 @@ def to_mpolygons(
     dxfattribs=None,
 ) -> Iterator[MPolygon]:
     """Convert the given `paths` into :class:`~ezdxf.entities.MPolygon` entities.
-    In contrast to HATCH, MPOLYGON supports only polyline boundary paths.
-    All curves will be approximated.
 
-    The `extrusion` vector is applied to all paths, all vertices are projected
-    onto the plane normal to this extrusion vector. The default extrusion vector
-    is the WCS z-axis. The plane elevation is the distance from the WCS origin
-    to the start point of the first path.
+    In contrast to HATCH, MPOLYGON supports only polyline boundary paths. The
+    function approximates all curves. The function applies the `extrusion`
+    vector to all paths and projects all vertices onto the plane normal to this
+    vector. The default extrusion vector is the WCS z-axis. The plane elevation
+    is the distance from the WCS origin to the start point of the first path.
 
     Args:
         paths: iterable of :class:`Path` objects
-        distance:  maximum distance, see :meth:`Path.flattening`
-        segments: minimum segment count per Bézier curve to flatten LWPOLYLINE paths
-        extrusion: extrusion vector to all paths
+        distance: maximum distance, see :meth:`Path.flattening`
+        segments: minimum segment count per Bézier curve to flatten LWPOLYLINE
+            paths
+        extrusion: extrusion vector for all paths
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of :class:`~ezdxf.entities.MPolygon` objects
+    Yields:
+        :class:`~ezdxf.entities.MPolygon` objects
+
+    Raises:
+        TypeError: if `distance` is not a real number, `segments` is not an
+            integer, or `extrusion` is not a point compatible object
+        ValueError: if `distance` is not positive and finite, `segments` is
+            outside the range [1, 1000000], or `extrusion` has non-finite
+            coordinates or is a null vector
 
     """
+    distance = _validate_distance(distance)
+    segments = _validate_segments(segments)
+    extrusion = as_non_null_vec3(extrusion, "extrusion")
     # noinspection PyTypeChecker
     boundary_factory: BoundaryFactory = partial(
         build_poly_path, distance=distance, segments=segments
@@ -721,7 +972,7 @@ def build_edge_path(
 ):
     if path.has_curves:  # Edge path with LINE and SPLINE edges
         edge_path = boundaries.add_edge_path(flags)
-        for edge in to_bsplines_and_vertices(path, g1_tol=g1_tol):
+        for edge in _to_bsplines_and_vertices(path, g1_tol):
             if isinstance(edge, BSpline):
                 edge_path.add_spline(
                     control_points=edge.control_points,
@@ -757,7 +1008,7 @@ def _polygon_converter(
     cls: Type[TPolygon],
     paths: Iterable[Path],
     add_boundary: BoundaryFactory,
-    extrusion: UVec = Z_AXIS,
+    extrusion: Vec3 = Z_AXIS,
     dxfattribs=None,
 ) -> Iterator[TPolygon]:
     if isinstance(paths, Path):
@@ -767,7 +1018,6 @@ def _polygon_converter(
     if len(paths) == 0:
         return
 
-    extrusion = Vec3(extrusion)
     reference_point = paths[0].start
     _dxfattribs: dict = dict(dxfattribs or {})
     if not Z_AXIS.isclose(extrusion):
@@ -781,23 +1031,28 @@ def _polygon_converter(
     _dxfattribs.setdefault("pattern_name", "SOLID")
     _dxfattribs.setdefault("color", const.BYLAYER)
 
-    for group in group_paths(tools.single_paths(paths)):
-        if len(group) == 0:
-            continue
-        polygon = cls.new(dxfattribs=_dxfattribs)
-        boundaries = polygon.paths
+    def add_path_to_boundary(boundaries: BoundaryPaths, path: Path, flags: int) -> None:
         # The paths can be the source objects of the caller, do not modify them.
-        external = group[0]
-        if not external.is_closed:
-            external = external.clone()
-            external.close()
-        add_boundary(boundaries, external, 1)
-        for hole in group[1:]:
-            if not hole.is_closed:
-                hole = hole.clone()
-                hole.close()
-            add_boundary(boundaries, hole, 0)
-        yield polygon
+        if not path.is_closed:
+            path = path.clone()
+            path.close()
+        add_boundary(boundaries, path, flags)
+
+    def polygon_entities(polygon: Sequence[Any]) -> Iterator[TPolygon]:
+        if len(polygon) == 0:
+            return
+        entity = cls.new(dxfattribs=_dxfattribs)
+        boundaries = entity.paths
+        add_path_to_boundary(boundaries, polygon[0], 1)
+        for hole_polygon in polygon[1:]:
+            add_path_to_boundary(boundaries, hole_polygon[0], 0)
+        yield entity
+        for hole_polygon in polygon[1:]:
+            for nested_polygon in hole_polygon[1:]:
+                yield from polygon_entities(nested_polygon)
+
+    for polygon in make_polygon_structure(tools.single_paths(paths)):
+        yield from polygon_entities(polygon)
 
 
 def to_polylines3d(
@@ -812,14 +1067,22 @@ def to_polylines3d(
 
     Args:
         paths: iterable of :class:`Path` objects
-        distance:  maximum distance, see :meth:`Path.flattening`
+        distance: maximum distance, see :meth:`Path.flattening`
         segments: minimum segment count per Bézier curve
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of 3D :class:`~ezdxf.entities.Polyline` objects
+    Yields:
+        3D :class:`~ezdxf.entities.Polyline` objects
+
+    Raises:
+        TypeError: if `distance` is not a real number or `segments` is not an
+            integer
+        ValueError: if `distance` is not positive and finite, or `segments`
+            is outside the range [1, 1000000]
 
     """
+    distance = _validate_distance(distance)
+    segments = _validate_segments(segments)
     if isinstance(paths, Path):
         paths = [paths]
 
@@ -844,14 +1107,22 @@ def to_lines(
 
     Args:
         paths: iterable of :class:`Path` objects
-        distance:  maximum distance, see :meth:`Path.flattening`
+        distance: maximum distance, see :meth:`Path.flattening`
         segments: minimum segment count per Bézier curve
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of :class:`~ezdxf.entities.Line` objects
+    Yields:
+        :class:`~ezdxf.entities.Line` objects
+
+    Raises:
+        TypeError: if `distance` is not a real number or `segments` is not an
+            integer
+        ValueError: if `distance` is not positive and finite, or `segments`
+            is outside the range [1, 1000000]
 
     """
+    distance = _validate_distance(distance)
+    segments = _validate_segments(segments)
     if isinstance(paths, Path):
         paths = [paths]
     dxfattribs = dict(dxfattribs or {})
@@ -874,27 +1145,40 @@ PathParts: TypeAlias = Union[BSpline, List[Vec3]]
 
 
 def to_bsplines_and_vertices(path: Path, g1_tol: float = G1_TOL) -> Iterator[PathParts]:
-    """Convert a :class:`Path` object into multiple cubic B-splines and
-    polylines as lists of vertices. Breaks adjacent Bèzier without G1
-    continuity into separated B-splines.
+    """Convert a :class:`Path` object into cubic B-splines and polylines as
+    lists of vertices.
+
+    The function breaks adjacent Bézier curves without G1 continuity into
+    separate B-splines. It processes every sub-path independently.
 
     Args:
-        path: :class:`Path` objects
-        g1_tol: tolerance for G1 continuity check
+        path: :class:`Path` object
+        g1_tol: non-negative absolute tolerance for the G1 continuity check
 
-    Returns:
-        :class:`~ezdxf.math.BSpline` and lists of :class:`~ezdxf.math.Vec3`
+    Yields:
+        :class:`~ezdxf.math.BSpline` objects and lists of
+        :class:`~ezdxf.math.Vec3` vertices
+
+    Raises:
+        TypeError: if `g1_tol` is not a real number
+        ValueError: if `g1_tol` is NaN, infinite or negative, or a command is
+            invalid
 
     """
+    g1_tol = as_tolerance(g1_tol, "g1_tol")
+    yield from _to_bsplines_and_vertices(path, g1_tol)
+
+
+def _to_bsplines_and_vertices(path: Path, g1_tol: float) -> Iterator[PathParts]:
     from ezdxf.math import bezier_to_bspline
 
-    def to_vertices():
+    def to_vertices(polyline):
         points = [polyline[0][0]]
         for line in polyline:
             points.append(line[1])
         return points
 
-    def to_bspline():
+    def to_bspline(bezier):
         b1 = bezier[0]
         _g1_continuity_curves = [b1]
         for b2 in bezier[1:]:
@@ -908,10 +1192,11 @@ def to_bsplines_and_vertices(path: Path, g1_tol: float = G1_TOL) -> Iterator[Pat
         if _g1_continuity_curves:
             yield bezier_to_bspline(_g1_continuity_curves)
 
-    curves = []
-    for path in tools.single_paths([path]):
-        prev = path.start
-        for cmd in path:
+    for sub_path in tools.single_paths([path]):
+        bezier: list = []
+        polyline: list = []
+        prev = sub_path.start
+        for cmd in sub_path:
             if cmd.type == Command.CURVE3_TO:
                 curve = Bezier3P([prev, cmd.ctrl, cmd.end])  # type: ignore
             elif cmd.type == Command.CURVE4_TO:
@@ -919,28 +1204,23 @@ def to_bsplines_and_vertices(path: Path, g1_tol: float = G1_TOL) -> Iterator[Pat
             elif cmd.type == Command.LINE_TO:
                 curve = (prev, cmd.end)
             else:
-                raise ValueError
-            curves.append(curve)
+                raise ValueError(f"invalid command: {cmd.type}")
             prev = cmd.end
+            if isinstance(curve, tuple):
+                if bezier:
+                    yield from to_bspline(bezier)
+                    bezier.clear()
+                polyline.append(curve)
+            else:
+                if polyline:
+                    yield to_vertices(polyline)
+                    polyline.clear()
+                bezier.append(curve)
 
-    bezier: list = []
-    polyline: list = []
-    for curve in curves:
-        if isinstance(curve, tuple):
-            if bezier:
-                yield from to_bspline()
-                bezier.clear()
-            polyline.append(curve)
-        else:
-            if polyline:
-                yield to_vertices()
-                polyline.clear()
-            bezier.append(curve)
-
-    if bezier:
-        yield from to_bspline()
-    if polyline:
-        yield to_vertices()
+        if bezier:
+            yield from to_bspline(bezier)
+        if polyline:
+            yield to_vertices(polyline)
 
 
 def to_splines_and_polylines(
@@ -954,19 +1234,25 @@ def to_splines_and_polylines(
 
     Args:
         paths: iterable of :class:`Path` objects
-        g1_tol: tolerance for G1 continuity check
+        g1_tol: non-negative absolute tolerance for the G1 continuity check
         dxfattribs: additional DXF attribs
 
-    Returns:
-        iterable of :class:`~ezdxf.entities.Line` objects
+    Yields:
+        :class:`~ezdxf.entities.Spline` and 3D
+        :class:`~ezdxf.entities.Polyline` objects
+
+    Raises:
+        TypeError: if `g1_tol` is not a real number
+        ValueError: if `g1_tol` is NaN, infinite or negative
 
     """
+    g1_tol = as_tolerance(g1_tol, "g1_tol")
     if isinstance(paths, Path):
         paths = [paths]
     dxfattribs = dict(dxfattribs or {})
 
     for path in tools.single_paths(paths):
-        for data in to_bsplines_and_vertices(path, g1_tol):
+        for data in _to_bsplines_and_vertices(path, g1_tol):
             if isinstance(data, BSpline):
                 spline = Spline.new(dxfattribs=dxfattribs)
                 spline.apply_construction_tool(data)

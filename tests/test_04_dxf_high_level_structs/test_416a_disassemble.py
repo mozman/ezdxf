@@ -2,7 +2,7 @@
 #  License: MIT License
 
 import pytest
-from ezdxf.math import Vec3, BoundingBox
+from ezdxf.math import Vec3, BoundingBox, Matrix44
 from ezdxf import disassemble
 from ezdxf.entities import factory
 
@@ -309,6 +309,23 @@ def test_mtext_to_primitive():
     # exact bounding box size depends on available fonts
     assert 18 < box.size.x < 24  # txt.shx
     assert box.size.y > 2.5
+
+
+@pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1), (1, 2, 3)])
+def test_moving_mtext_with_rotation_keeps_the_orientation(extrusion):
+    mtext = factory.new(
+        "MTEXT",
+        dxfattribs={"insert": (1, 2, 3), "rotation": 30, "extrusion": extrusion},
+    )
+    mtext.text = "0123456789"
+    offset = Vec3(4, 5, 6)
+    expected = [v + offset for v in disassemble.make_primitive(mtext).vertices()]
+
+    # replaces the rotation by the text direction
+    mtext.transform(Matrix44.translate(*offset.xyz))
+    vertices = list(disassemble.make_primitive(mtext).vertices())
+    assert len(vertices) == 5
+    assert all(v.isclose(e) for v, e in zip(vertices, expected))
 
 
 def test_mtext_columns_to_primitive():

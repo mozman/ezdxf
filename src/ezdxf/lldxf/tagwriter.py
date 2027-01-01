@@ -6,8 +6,20 @@ from typing_extensions import override
 import abc
 import json
 
-from .types import TAG_STRING_FORMAT, cast_tag_value, DXFVertex, DXFBinaryTag
-from .types import BYTES, INT16, INT32, INT64, DOUBLE, BINARY_DATA
+from .types import (
+    TAG_STRING_FORMAT,
+    cast_tag_value,
+    dxftag,
+    DXFVertex,
+    DXFBinaryTag,
+    BYTES,
+    INT16,
+    INT32,
+    INT64,
+    DOUBLE,
+    BINARY_DATA,
+    POINT_CODES,
+)
 from .tags import DXFTag, Tags
 from .const import LATEST_DXF_VERSION
 from ezdxf.tools import take2, crypt
@@ -210,7 +222,33 @@ class BinaryTagWriter(AbstractTagWriter):
 
 
 class TagCollector(AbstractTagWriter):
-    """Collect DXF tags as DXFTag() entities for testing."""
+    """Collects exported DXF tags in memory for testing and inspection.
+
+    The collector implements the :class:`AbstractTagWriter` interface and
+    stores tags in the :attr:`tags` list instead of writing them to a stream.
+    Use it to test entity, table, section, and low level export code without
+    file I/O. The helper functions :func:`basic_tags_from_text` and
+    :meth:`dxftags` use this class.
+
+    The collector resolves :class:`DXFVertex` tags into separate component
+    tags. It converts raw ``(code, value)`` pairs with :func:`dxftag`, so
+    binary and point values become typed tags.
+
+    Args:
+        dxfversion: DXF version for export filtering and tag selection
+        write_handles: write DXF handle tags if ``True``
+        optional: force export of optional attributes even when they equal
+            the default value
+
+    Attributes:
+        tags: collected tags as list of :class:`DXFTag` objects
+        dxfversion: DXF version for export filtering and tag selection
+        write_handles: write DXF handle tags if ``True``
+        force_optional: force export of optional attributes even when they
+            equal the default value
+
+    (internal class)
+    """
 
     def __init__(
         self,
@@ -231,7 +269,11 @@ class TagCollector(AbstractTagWriter):
             self.tags.append(tag)
 
     def write_tag2(self, code: int, value: Any) -> None:
-        self.tags.append(DXFTag(code, cast_tag_value(int(code), value)))
+        code = int(code)
+        if code in POINT_CODES and isinstance(value, (int, float, str)):
+            self.tags.append(DXFTag(code, cast_tag_value(code, value)))
+        else:
+            self.tags.append(dxftag(code, value))
 
     def write_str(self, s: str) -> None:
         self.write_tags(Tags.from_text(s))

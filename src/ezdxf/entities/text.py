@@ -24,7 +24,7 @@ from ezdxf.enums import (
 from ezdxf.math import Vec3, UVec, Matrix44, NULLVEC, Z_AXIS
 from ezdxf.math.transformtools import OCSTransform
 from ezdxf.audit import Auditor
-from ezdxf.tools.text import plain_text
+from ezdxf.tools.text import plain_text, is_text_vertical_stacked
 
 from .dxfentity import base_class, SubclassProcessor
 from .dxfgfx import (
@@ -319,9 +319,9 @@ class Text(DXFGraphic):
         if not dxf.hasattr("align_point"):
             dxf.align_point = dxf.insert
         ocs = OCSTransform(self.dxf.extrusion, m)
+        old_rotation = self._get_rotation()
         dxf.insert = ocs.transform_vertex(dxf.insert)
         dxf.align_point = ocs.transform_vertex(dxf.align_point)
-        old_rotation = dxf.rotation
         new_rotation = ocs.transform_deg_angle(old_rotation)
         x_scale = ocs.transform_length(Vec3.from_deg_angle(old_rotation))
         y_scale = ocs.transform_length(Vec3.from_deg_angle(old_rotation + 90.0))
@@ -349,6 +349,24 @@ class Text(DXFGraphic):
         dxf.extrusion = ocs.new_extrusion
         self.post_transform(m)
         return self
+
+    def _get_rotation(self) -> float:
+        """Returns the text rotation in degrees. CAD applications store the
+        rotation of FIT and ALIGNED text, but :meth:`set_placement` does not
+        set it. The alignment points define the rotation in this case.
+        """
+        dxf = self.dxf
+        if (
+            not dxf.hasattr("rotation")
+            and self.get_align_enum()
+            in (TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED)
+            # the rotation of vertical stacked text is not the text direction
+            and not is_text_vertical_stacked(self)
+        ):
+            direction = dxf.align_point - dxf.insert
+            if not direction.is_null:
+                return direction.angle_deg
+        return dxf.rotation
 
     def translate(self, dx: float, dy: float, dz: float) -> Text:
         """Optimized TEXT/ATTRIB/ATTDEF translation about `dx` in x-axis, `dy`

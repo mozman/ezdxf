@@ -22,6 +22,7 @@ from .layer import acdb_symbol_table_record
 from .factory import register_entity
 
 if TYPE_CHECKING:
+    from ezdxf.audit import Auditor
     from ezdxf.document import Drawing
     from ezdxf.entities import DXFNamespace
     from ezdxf.lldxf.tagwriter import AbstractTagWriter
@@ -458,6 +459,11 @@ class DimStyle(DXFEntity):
         # Remove all handles, to be sure setting handles for resource names
         # at export.
         self.discard_handles()
+
+    def audit(self, auditor: Auditor) -> None:
+        """Validity check."""
+        super().audit(auditor)
+        auditor.check_text_style(self, "dimtxsty")
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:
         super().export_entity(tagwriter)

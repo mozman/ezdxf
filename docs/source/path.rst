@@ -85,12 +85,17 @@ subpackage :mod:`ezdxf.path`.
 Factory Functions
 -----------------
 
-Functions to create :class:`Path` objects from other objects.
+Functions to create :class:`Path` objects from other objects. Conversion
+checks such as duplicate removal, endpoint coincidence and path closure use
+a fixed absolute tolerance plus an 8-ULP coordinate resolution floor. These
+tolerances are not relative tolerances. The `distance` argument uses drawing
+units, and the `g1_tol` argument is an absolute tolerance. The `segments`
+argument defines a curve count.
 
-.. function:: make_path(entity: DXFEntity) -> Path
+.. function:: make_path(entity: DXFEntity, segments: int = 1, level: int = 4) -> Path
 
-    Factory function to create a single :class:`Path` object from a DXF
-    entity. Supported DXF types:
+    Create a single :class:`Path` object from a DXF entity. Supported DXF
+    types:
 
     - LINE
     - CIRCLE
@@ -105,15 +110,25 @@ Functions to create :class:`Path` objects from other objects.
     - HATCH as :term:`Multi-Path` object
 
     :param entity: DXF entity
-    :param segments: minimal count of cubic Bézier-curves for elliptical arcs
-        like CIRCLE, ARC, ELLIPSE, BULGE see :meth:`Path.add_ellipse`
-    :param level: subdivide level for SPLINE approximation,
-        see :meth:`Path.add_spline`
-
-    :raises TypeError: for unsupported DXF types
+    :param segments: minimum count of cubic Bézier curves for elliptical arcs
+        and HATCH curves in the range [1, 1000000]
+    :param level: subdivision level for SPLINE approximation in the range
+        [1, 1000000]
+    :raises TypeError: if `entity` is an unsupported DXF type, or `segments`
+        or `level` is not an integer
+    :raises ValueError: if `segments` or `level` is outside the range
+        [1, 1000000]
 
 
 .. autofunction:: from_hatch
+
+.. autofunction:: from_hatch_ocs
+
+.. autofunction:: from_hatch_boundary_path
+
+.. autofunction:: from_hatch_edge_path
+
+.. autofunction:: from_hatch_polyline_path
 
 .. autofunction:: from_vertices
 
@@ -187,6 +202,8 @@ Utility Functions
 
 .. autofunction:: have_close_control_vertices
 
+.. autofunction:: is_rectangular
+
 .. autofunction:: lines_to_curve3
 
 .. autofunction:: lines_to_curve4
@@ -203,8 +220,24 @@ Utility Functions
 
 .. autofunction:: triangulate
 
+Polygon Nesting
+---------------
+
+.. autofunction:: make_polygon_structure
+
+.. autofunction:: winding_deconstruction
+
+.. autofunction:: flatten_polygons
+
+.. autofunction:: group_paths
+
 Basic Shapes
 ------------
+
+Basic shape functions validate all scalar arguments before they create
+geometry. Non-finite values raise a :class:`ValueError`. Arguments with
+invalid types raise a :class:`TypeError`. The functions assume normal finite
+CAD coordinate ranges.
 
 .. autofunction:: elliptic_transformation
 
@@ -232,10 +265,13 @@ The Path Class
 .. class:: Path
 
     The :class:`Path` class assumes normal finite CAD coordinate ranges.
-    Closure checks use an absolute tolerance that does not scale with the
-    distance from the world origin. Self-concatenation of a path is not
-    supported. The :class:`~ezdxf.npshapes.NumpyPath2d` class uses relative
-    endpoint comparisons.
+    Closure checks use a fixed absolute tolerance plus an 8-ULP coordinate
+    resolution floor. This tolerance is not a relative tolerance.
+    Self-concatenation of a path is not supported. The
+    :class:`~ezdxf.npshapes.NumpyPath2d` class uses relative endpoint
+    comparisons. Path conversion functions use a fixed absolute tolerance plus
+    an 8-ULP coordinate resolution floor for duplicate removal, endpoint
+    coincidence and closure.
 
     .. autoproperty:: end
 

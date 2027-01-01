@@ -1,12 +1,14 @@
 # Copyright (c) 2020, Manfred Moitzi
 # License: MIT License
 
+import math
 import pytest
 
 import ezdxf
 from ezdxf.entities.dimension import ArcDimension
 from ezdxf.lldxf.const import DXF2013, DXF2010, DXF2018
 from ezdxf.lldxf.tagwriter import TagCollector
+from ezdxf.math import Matrix44
 
 ezdxf.options.preserve_proxy_graphics()
 
@@ -23,6 +25,20 @@ def test_load_arc_dimension(arcdim):
 
 def test_dimtype_is_8_for_R2018(arcdim):
     assert arcdim.dimtype == 8
+
+
+@pytest.mark.parametrize("dimtype", [32 + 5, 32 + 8])  # <= R2013, R2018+
+def test_measurement_is_the_arc_length(arcdim, dimtype):
+    arcdim.dxf.dimtype = dimtype
+    assert arcdim.get_measurement() == pytest.approx(arcdim.dxf.actual_measurement)
+
+
+def test_measurement_of_inverted_arc_dimension(arcdim):
+    expected = arcdim.get_measurement()
+    # rotation about the x-axis inverts the extrusion vector
+    arcdim.transform(Matrix44.x_rotate(math.pi))
+    assert arcdim.dxf.extrusion.isclose((0, 0, -1))
+    assert arcdim.get_measurement() == pytest.approx(expected)
 
 
 # fmt: off

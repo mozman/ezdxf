@@ -1,35 +1,24 @@
-# Copyright (c) 2020-2023, Manfred Moitzi
+# Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
-"""
-This module provides "nested Polygon" detection for multiple paths.
+"""Nested polygon detection for multiple paths.
 
 Terminology
 -----------
 
 exterior
-    creates a filled area, has counter-clockwise (ccw) winding
-    exterior := Path
-
+    A path that creates a filled area and has counter-clockwise (ccw) winding.
 hole
-    creates an unfilled area, has clockwise winding (cw),
-    hole := Polygon
-
+    A path that creates an unfilled area and has clockwise (cw) winding.
 polygon
-    list of nested paths:
-    polygon without a hole: [path]
-    polygon with 1 hole: [path, [path]]
-    polygon with 2 separated holes: [path, [path], [path]]
-    polygon with 2 nested holes: [path, [path, [path]]]
+    A nested list of paths:
+    - polygon without a hole: [path]
+    - polygon with one hole: [path, [path]]
+    - polygon with two separated holes: [path, [path], [path]]
+    - polygon with two nested holes: [path, [path, [path]]]
 
-    polygon := [exterior, *hole]
-
-The result is a list of polygons:
-
-1 polygon returns: [[ext-path]]
-2 separated polygons returns: [[ext-path], [ext-path, [hole-path]]]
-
-A hole is just another polygon, some render backends may require a distinct winding
-order for nested paths like: ccw-cw-ccw-cw...
+A polygon starts with the exterior path and continues with zero or more nested
+hole polygons. A hole is also a polygon. Some render backends require a
+distinct winding order for nested paths like ccw-cw-ccw-cw.
 
 [Exterior-ccw,
     [Hole-Exterior-cw,
@@ -40,40 +29,48 @@ order for nested paths like: ccw-cw-ccw-cw...
     [Hole-Exterior-cw],
 ]
 
-The implementation has to do some expensive tests, like check if a path is
-inside of another path or if paths do overlap. A goal is to reduce this costs
-by using proxy objects:
-
 Bounding Box Proxy
 ------------------
 
-This implementation uses the bounding box of the path as proxy object, this is very fast
-but not accurate, but can handle most of the real world scenarios, in the assumption
-that most HATCHES are created from non-overlapping boundary paths.
-Overlap detection and resolving is not possible.
+The module uses 2D bounding boxes as fast proxy objects for the paths. This
+method is fast but not exact. It handles most real-world cases where HATCH
+boundary paths do not overlap. Overlapping paths cannot be resolved.
 
-The input paths have to implement the SupportsBoundingBox protocol, which requires
-only a method bbox() that returns a BoundingBox2d instance for the path.
+The input paths must implement the SupportsBoundingBox protocol. The bbox()
+method must return an object with a has_data attribute and extmin and extmax
+extents. Empty bounding boxes are ignored.
+
+Containment Tolerance
+---------------------
+
+Bounding-box containment is approximate near boundaries. The containment test
+compares the bounding boxes on each axis. The tolerance is 1e-13 times the
+candidate span plus 4 ULPs of the largest coordinate of the compared axis. The
+relative term uses the candidate span, not the exterior span, so a large
+exterior box does not hide a small candidate protrusion. Touching or nearly
+touching boxes can be grouped because of this tolerance. The module assumes
+normal finite CAD coordinate ranges.
 
 Sort by Area
 ------------
 
-It is not possible for a path to contain another path with a larger area.
-
+A path cannot contain another path with a larger area. The module sorts the
+paths by their bounding box area. Zero-area boxes use their total bounding box
+span as a tie-breaker so that a containing box is processed before its
+contents. Positive-area boxes with equal area keep their stable input order.
 """
 from __future__ import annotations
+import math
 from typing import (
-    Tuple,
-    Optional,
-    List,
+    Any,
     Iterable,
-    Sequence,
     Iterator,
+    NamedTuple,
     TypeVar,
+    Union,
 )
 from typing_extensions import TypeAlias
-from collections import namedtuple
-from ezdxf.math import AbstractBoundingBox
+from ezdxf.math.typesafe import as_float
 from ezdxf.protocols import SupportsBoundingBox
 
 
@@ -87,99 +84,261 @@ __all__ = [
 
 T = TypeVar("T", bound=SupportsBoundingBox)
 
-Polygon: TypeAlias = Tuple[T, Optional[List["Polygon"]]]
-BoxStruct = namedtuple("BoxStruct", "bbox, path")
+Polygon: TypeAlias = list[Union[T, "Polygon"]]
+# Relative containment tolerance applied to the candidate span only, plus a
+# coordinate resolution floor of a few ULPs. Using the exterior span would let
+# a large exterior box absorb small candidate protrusions.
+_CONTAINMENT_REL_TOL = 1e-13
+_CONTAINMENT_ULP_FACTOR = 4.0
+
+
+class _Box(NamedTuple):
+    path: Any
+    min_x: float
+    min_y: float
+    max_x: float
+    max_y: float
+    area: float
+
+
+def _is_polygon_container(value: Any) -> bool:
+    # Path objects can implement the Sequence protocol. Only list and tuple
+    # values are polygon containers produced by this module.
+    return isinstance(value, (list, tuple))
+
+
+def _bbox_xy(value: Any, name: str) -> tuple[float, float]:
+    try:
+        x = value.x
+        y = value.y
+    except AttributeError:
+        raise TypeError(f"{name} must provide x and y coordinates") from None
+    return as_float(x, f"{name}.x"), as_float(y, f"{name}.y")
+
+
+def _make_box(path: T) -> _Box | None:
+    bbox_method = getattr(path, "bbox", None)
+    if not callable(bbox_method):
+        raise TypeError(
+            f"path object of type {type(path).__name__} must provide a callable "
+            "bbox() method"
+        )
+    bbox = bbox_method()
+    if bbox is None:
+        raise TypeError("bbox() must return a bounding box object, not None")
+    try:
+        has_data = bbox.has_data
+    except AttributeError:
+        raise TypeError(
+            "bbox() must return an object with has_data, extmin and extmax "
+            "attributes"
+        ) from None
+    if not has_data:
+        return None
+    try:
+        extmin = bbox.extmin
+        extmax = bbox.extmax
+    except AttributeError:
+        raise TypeError(
+            "bbox() must return an object with extmin and extmax attributes"
+        ) from None
+    min_x, min_y = _bbox_xy(extmin, "bbox.extmin")
+    max_x, max_y = _bbox_xy(extmax, "bbox.extmax")
+    if min_x > max_x or min_y > max_y:
+        raise ValueError("bbox extmin must not be greater than extmax")
+    span_x = max_x - min_x
+    span_y = max_y - min_y
+    if not math.isfinite(span_x) or not math.isfinite(span_y):
+        raise ValueError("bbox spans must be finite")
+    area = span_x * span_y
+    if not math.isfinite(area):
+        raise ValueError("bbox area must be finite")
+    if area == 0.0 and span_x > 0.0 and span_y > 0.0:
+        raise ValueError("bbox area must not underflow to zero")
+    return _Box(path, min_x, min_y, max_x, max_y, area)
+
+
+def _axis_tolerance(
+    exterior_min: float,
+    exterior_max: float,
+    candidate_min: float,
+    candidate_max: float,
+) -> float:
+    # The relative term uses the candidate span only. The exterior span would
+    # let a large exterior box absorb small candidate protrusions.
+    candidate_span = candidate_max - candidate_min
+    magnitude = max(
+        abs(exterior_min),
+        abs(exterior_max),
+        abs(candidate_min),
+        abs(candidate_max),
+    )
+    ulp_tolerance = _CONTAINMENT_ULP_FACTOR * math.ulp(magnitude)
+    return _CONTAINMENT_REL_TOL * candidate_span + ulp_tolerance
+
+
+def _contains(exterior: _Box, candidate: _Box) -> bool:
+    tol_x = _axis_tolerance(
+        exterior.min_x, exterior.max_x, candidate.min_x, candidate.max_x
+    )
+    tol_y = _axis_tolerance(
+        exterior.min_y, exterior.max_y, candidate.min_y, candidate.max_y
+    )
+    # Compare local extents to avoid rounding the center point at large
+    # coordinate offsets.
+    return (
+        candidate.min_x - exterior.min_x >= -tol_x
+        and exterior.max_x - candidate.max_x >= -tol_x
+        and candidate.min_y - exterior.min_y >= -tol_y
+        and exterior.max_y - candidate.max_y >= -tol_y
+    )
+
+
+def _separate(exterior: _Box, candidates: list[_Box]) -> tuple[list[_Box], list[_Box]]:
+    holes: list[_Box] = []
+    outside: list[_Box] = []
+    for candidate in candidates:
+        (holes if _contains(exterior, candidate) else outside).append(candidate)
+    return holes, outside
+
+
+def _sort_key(box: _Box) -> tuple[float, float]:
+    # Break area ties only for zero-area boxes so that a containing box is
+    # always processed before its contents. Positive-area equal-area boxes
+    # keep their stable input order, and stable sorting keeps the original
+    # order for identical boxes.
+    if box.area == 0.0:
+        total_span = (box.max_x - box.min_x) + (box.max_y - box.min_y)
+        return box.area, total_span
+    return box.area, 0.0
+
+
+def _build_polygon_structure(boxes: list[_Box]) -> list[Polygon]:
+    result: list[Polygon] = []
+    stack: list[tuple[list[_Box], list[Any]]] = [(boxes, result)]
+    while stack:
+        remaining, target = stack[-1]
+        if not remaining:
+            stack.pop()
+            continue
+        exterior = remaining.pop()
+        holes, outside = _separate(exterior, remaining)
+        stack[-1] = (outside, target)
+        polygon: list[Any] = [exterior.path]
+        target.append(polygon)
+        if holes:
+            stack.append((holes, polygon))
+    return result
 
 
 def make_polygon_structure(paths: Iterable[T]) -> list[Polygon]:
-    """Returns a recursive polygon structure from iterable `paths`, uses 2D
-    bounding boxes as fast detection objects.
+    """Return a nested polygon structure from the iterable `paths`.
+
+    The function uses 2D bounding boxes to detect containment. A candidate
+    path is inside an exterior path when the full candidate bounding box is
+    inside the exterior bounding box within the containment tolerance described
+    in the module documentation. Touching or nearly touching boxes can be
+    grouped by this tolerance. Empty bounding boxes are ignored. The function
+    assumes normal finite CAD coordinate ranges and does not resolve
+    overlapping paths.
+
+    Args:
+        paths: iterable of path objects that implement the
+            :class:`~ezdxf.protocols.SupportsBoundingBox` protocol
+
+    Returns:
+        list of nested polygons. Each polygon is a list that starts with the
+        exterior path and continues with nested hole polygons.
+
+    Raises:
+        TypeError: if a path does not provide a callable ``bbox()`` method,
+            or ``bbox()`` returns ``None`` or an invalid bounding box object
+        ValueError: if a bounding box has non-finite or inverted extents, or
+            if the extents cannot produce a finite bounding box area
 
     """
-
-    # Implements fast bounding box construction and fast inside check.
-    def area(item: BoxStruct) -> float:
-        size = item.bbox.size
-        return size.x * size.y
-
-    def separate(
-        exterior: AbstractBoundingBox, candidates: list[BoxStruct]
-    ) -> tuple[list[BoxStruct], list[BoxStruct]]:
-        holes: list[BoxStruct] = []
-        outside: list[BoxStruct] = []
-        for candidate in candidates:
-            # Fast inside check:
-            (holes if exterior.inside(candidate.bbox.center) else outside).append(
-                candidate
-            )
-        return holes, outside
-
-    def polygon_structure(outside: list[BoxStruct]) -> list[list]:
-        polygons = []
-        while outside:
-            exterior = outside.pop()  # path with the largest area
-            # Get holes inside of exterior and returns the remaining paths
-            # outside of exterior:
-            holes, outside = separate(exterior.bbox, outside)
-            if holes:
-                # build nested hole structure:
-                # the largest hole could contain the smaller holes,
-                # and so on ...
-                holes = polygon_structure(holes)  # type: ignore
-            polygons.append([exterior, *holes])
-        return polygons
-
-    def as_nested_paths(polygons) -> list:
-        return [
-            polygon.path if isinstance(polygon, BoxStruct) else as_nested_paths(polygon)
-            for polygon in polygons
-        ]
-
-    boxed_paths = []
+    boxed_paths: list[_Box] = []
     for path in paths:
-        bbox = path.bbox()
-        if bbox.has_data:
-            boxed_paths.append(BoxStruct(bbox, path))
-    boxed_paths.sort(key=area)
-    return as_nested_paths(polygon_structure(boxed_paths))
+        box = _make_box(path)
+        if box is not None:
+            boxed_paths.append(box)
+    boxed_paths.sort(key=_sort_key)
+    return _build_polygon_structure(boxed_paths)
 
 
 def winding_deconstruction(
     polygons: list[Polygon],
 ) -> tuple[list[T], list[T]]:
-    """Flatten the nested polygon structure in a tuple of two lists,
-    the first list contains the paths which should be counter-clockwise oriented
-    and the second list contains the paths which should be clockwise oriented.
+    """Flatten a nested polygon structure into counter-clockwise and
+    clockwise path lists.
 
-    The paths are not converted to this orientation.
+    The first list contains paths that must have counter-clockwise orientation
+    and the second list contains paths that must have clockwise orientation.
+    The function does not convert the orientation of the paths.
+
+    Args:
+        polygons: nested polygon structure
+
+    Returns:
+        tuple of two lists: counter-clockwise paths and clockwise paths
 
     """
-
-    def deconstruct(polygons_, level):
-        for polygon in polygons_:
-            if isinstance(polygon, Sequence):
-                deconstruct(polygon, level + 1)
-            else:
-                # level 0 is the list of polygons
-                # level 1 = ccw, 2 = cw, 3 = ccw, 4 = cw, ...
-                (ccw_paths if (level % 2) else cw_paths).append(polygon)
-
     cw_paths: list[T] = []
     ccw_paths: list[T] = []
-    deconstruct(polygons, 0)
+    stack: list[tuple[Iterator[Any], int]] = [(iter(polygons), 0)]
+    while stack:
+        iterator, level = stack[-1]
+        try:
+            item = next(iterator)
+        except StopIteration:
+            stack.pop()
+            continue
+        if _is_polygon_container(item):
+            stack.append((iter(item), level + 1))
+        else:
+            # level 0 is the list of polygons
+            # level 1 = ccw, 2 = cw, 3 = ccw, 4 = cw, ...
+            (ccw_paths if level % 2 else cw_paths).append(item)
     return ccw_paths, cw_paths
 
 
 def flatten_polygons(polygons: Polygon) -> Iterator[T]:
-    """Yield a flat representation of the given nested polygons."""
-    for polygon in polygons:
-        if isinstance(polygon, Sequence):
-            yield from flatten_polygons(polygon)  # type: ignore
+    """Yield all paths of a nested polygon structure in depth-first order.
+
+    Args:
+        polygons: nested polygon structure
+
+    Yields:
+        paths in depth-first order
+
+    """
+    stack: list[Iterator[Any]] = [iter(polygons)]
+    while stack:
+        try:
+            item = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
+        if _is_polygon_container(item):
+            stack.append(iter(item))
         else:
-            yield polygon  # type: ignore  # T
+            yield item
 
 
 def group_paths(paths: Iterable[T]) -> list[list[T]]:
-    """Group separated paths and their inner holes as flat lists."""
+    """Group separated paths and their holes into flat lists.
+
+    Args:
+        paths: iterable of path objects that implement the
+            :class:`~ezdxf.protocols.SupportsBoundingBox` protocol
+
+    Returns:
+        list of flat path lists
+
+    Raises:
+        TypeError: if a path provides an invalid bounding box object
+        ValueError: if a bounding box has invalid extents
+
+    """
     polygons = make_polygon_structure(paths)
     return [list(flatten_polygons(polygon)) for polygon in polygons]
