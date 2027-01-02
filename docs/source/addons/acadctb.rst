@@ -173,8 +173,8 @@ PlotStyle
 
     .. attribute:: lineweight
 
-        Overrides the entity lineWEIGHT, default value is :attr:`OBJECT_LINEWEIGHT`. This is an index into the
-        :attr:`UserStyles.lineweights` table. (int)
+        Overrides the entity lineweight, default value is :attr:`OBJECT_LINEWEIGHT`. The value ``0`` uses the
+        entity lineweight. A value of ``N`` selects entry ``N - 1`` of the lineweight table. (int)
 
     .. attribute:: end_style
 

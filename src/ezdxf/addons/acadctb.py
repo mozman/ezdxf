@@ -193,6 +193,27 @@ class PlotStyle:
             raise ValueError("Plot style is not attached to a plot style table.")
         return self.parent
 
+    @property
+    def lineweight(self) -> int:
+        """Raw lineweight index: ``0`` for entity lineweight, ``N`` for
+        table entry ``N - 1``.
+        """
+        return self._lineweight
+
+    @lineweight.setter
+    def lineweight(self, value: int) -> None:
+        value = int(value)
+        if self.parent is None:
+            if value < 0:
+                raise ValueError(f"lineweight index {value} out of range")
+        else:
+            max_index = len(self.parent.lineweights)
+            if not 0 <= value <= max_index:
+                raise ValueError(
+                    f"lineweight index {value} out of range 0..{max_index}"
+                )
+        self._lineweight = value
+
     def set_lineweight(self, lineweight: float) -> None:
         """Set the lineweight in millimeters. Pass ``0.0`` to use the entity lineweight.
 
@@ -207,9 +228,15 @@ class PlotStyle:
 
         Raises:
             ValueError: The style has no plot style table.
+            IndexError: The lineweight index is out of range.
 
         """
-        return self._require_parent().lineweights[self.lineweight]
+        table = self._require_parent()
+        if self.lineweight == OBJECT_LINEWEIGHT:
+            return 0.0
+        if 0 < self.lineweight <= len(table.lineweights):
+            return table.lineweights[self.lineweight - 1]
+        raise IndexError(f"lineweight index {self.lineweight} out of range")
 
     def has_object_color(self) -> bool:
         """``True`` if style has object color."""
@@ -310,20 +337,29 @@ class PlotStyleTable:
         self.lineweights = array("f", DEFAULT_LINE_WEIGHTS)
 
     def get_lineweight_index(self, lineweight: float) -> int:
-        """Get index of `lineweight` in the lineweight table or append
-        `lineweight` to lineweight table.
+        """Get the plot style lineweight index for `lineweight` or append
+        `lineweight` to the lineweight table.
+
+        The returned index is the raw value of :attr:`PlotStyle.lineweight`.
+        ``0`` means use the entity lineweight. A value of ``N`` selects table
+        entry ``N - 1``.
         """
+        if math.isclose(lineweight, 0.0, abs_tol=1e-6):
+            return OBJECT_LINEWEIGHT
         for index, value in enumerate(self.lineweights):
             if math.isclose(value, lineweight, abs_tol=1e-6):
-                return index
+                return index + 1
         self.lineweights.append(lineweight)
-        return len(self.lineweights) - 1
+        return len(self.lineweights)
 
     def set_table_lineweight(self, index: int, lineweight: float) -> int:
-        """Argument `index` is the lineweight table index, not the :ref:`ACI`.
+        """Set the lineweight in millimeters of the lineweight table entry `index`.
+
+        Argument `index` is the zero-based lineweight table index, not the
+        :ref:`ACI` and not :attr:`PlotStyle.lineweight`.
 
         Args:
-            index: lineweight table index = :attr:`PlotStyle.lineweight`
+            index: lineweight table index
             lineweight: in millimeters
 
         """
@@ -337,11 +373,14 @@ class PlotStyleTable:
     def get_table_lineweight(self, index: int) -> float:
         """Returns lineweight in millimeters of lineweight table entry `index`.
 
+        Argument `index` is the zero-based lineweight table index, not
+        :attr:`PlotStyle.lineweight`.
+
         Args:
-            index: lineweight table index = :attr:`PlotStyle.lineweight`
+            index: lineweight table index
 
         Returns:
-            lineweight in mm or ``0.0`` for use entity lineweight
+            lineweight in mm
 
         """
         return self.lineweights[index]

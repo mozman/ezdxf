@@ -43,6 +43,23 @@ class TestPlotStyle:
         assert style.join_style == 2
         assert style.fill_style == 3
 
+    def test_lineweight_index_validation(self):
+        styles = ColorDependentPlotStyles()
+        style = styles[1]
+        style.lineweight = 27
+        assert style.lineweight == 27
+        with pytest.raises(ValueError, match="out of range"):
+            style.lineweight = -1
+        with pytest.raises(ValueError, match="out of range"):
+            style.lineweight = 28
+
+    def test_lineweight_index_validation_without_table(self):
+        style = PlotStyle(0)
+        style.lineweight = 27
+        assert style.lineweight == 27
+        with pytest.raises(ValueError, match="out of range"):
+            style.lineweight = -1
+
     def test_get_lineweight_without_table(self):
         with pytest.raises(ValueError, match="plot style table"):
             PlotStyle(0).get_lineweight()
@@ -84,7 +101,8 @@ class TestPlotStyle:
         styles = ColorDependentPlotStyles()
         style = styles[5]
         style.set_lineweight(0.5)
-        assert style.lineweight == 13
+        assert style.lineweight == 14
+        assert math.isclose(style.get_lineweight(), 0.5, abs_tol=1e-6)
 
     def test_write(self):
         expected = (
@@ -147,19 +165,19 @@ class TestColorDependentPlotStyles:
         assert styles.get_lineweight(5) is None
 
     def test_get_lineweight_index(self, styles):
-        assert styles.get_lineweight_index(0.50) == 13
+        assert styles.get_lineweight_index(0.50) == 14
 
     def test_get_lineweight_index_of_inexact_float32_values(self, styles):
         count = len(styles.lineweights)
-        assert styles.get_lineweight_index(0.35) == 10
-        assert styles.get_lineweight_index(0.13) == 4
+        assert styles.get_lineweight_index(0.35) == 11
+        assert styles.get_lineweight_index(0.13) == 5
         assert len(styles.lineweights) == count
 
     def test_set_lineweight_does_not_extend_table(self, styles):
         count = len(styles.lineweights)
         for aci in range(1, 11):
             styles[aci].set_lineweight(0.35)
-        assert styles[1].lineweight == 10
+        assert styles[1].lineweight == 11
         assert len(styles.lineweights) == count
 
     def test_get_table_lineweight(self, styles):
@@ -263,7 +281,7 @@ class TestNamedPlotStyles:
         assert stb.get_lineweight("Normal") is None
 
     def test_get_lineweight_index(self, stb):
-        assert stb.get_lineweight_index(0.50) == 13
+        assert stb.get_lineweight_index(0.50) == 14
 
     def test_get_table_lineweight(self, stb):
         assert stb.get_table_lineweight(13) == 0.50
@@ -366,6 +384,19 @@ class TestCTBImport:
         assert style.fill_style == FILL_STYLE_OBJECT
 
 
+class TestBricsCADStyle35:
+    @pytest.fixture
+    def ctb(self):
+        path = os.path.join(os.path.dirname(__file__), "style35.ctb")
+        return load(path)
+
+    def test_lineweight_index_mapping(self, ctb):
+        style = ctb[1]
+        assert style.lineweight == 11
+        assert math.isclose(style.get_lineweight(), 0.35, abs_tol=1e-6)
+        assert math.isclose(ctb.get_lineweight(1), 0.35, abs_tol=1e-6)
+
+
 class TestCTBExport:
     def test_create_ctb(self, tmpdir):
         filename = str(tmpdir.join("new.ctb"))
@@ -427,7 +458,7 @@ class TestSTBImport:
 
     def test_get_lineweight(self, stb):
         assert stb.get_lineweight("Normal") is None
-        assert math.isclose(stb.get_lineweight("mozman"), 0.13, abs_tol=1e-6)
+        assert math.isclose(stb.get_lineweight("mozman"), 0.10, abs_tol=1e-6)
 
     def test_set_lineweight(self, stb):
         stb["mozman"].set_lineweight(0.35)
@@ -521,7 +552,7 @@ def test_saved_plot_style_round_trip(factory, extension, description, tmp_path):
     loaded = load(filename)
     assert loaded.description == description
     assert loaded[key].color == (12, 34, 56)
-    assert loaded.get_table_lineweight(loaded[key].lineweight) == pytest.approx(0.5)
+    assert loaded[key].get_lineweight() == pytest.approx(0.5)
 
 
 if __name__ == "__main__":
