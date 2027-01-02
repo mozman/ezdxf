@@ -53,11 +53,10 @@ class TableHead(DXFEntity):
 
     def export_dxf(self, tagwriter: AbstractTagWriter) -> None:
         handle = self.dxf.handle
-        assert (
-            handle is not None
-            and is_valid_handle(handle)
-            and not is_null_handle(handle)
-        ), "TABLE needs a handle, maybe loaded from DXF R12 without handle!"
+        if handle is None or is_null_handle(handle) or not is_valid_handle(handle):
+            raise const.DXFStructureError(
+                "TABLE needs a handle, maybe loaded from DXF R12 without handle!"
+            )
         tagwriter.write_tag2(const.STRUCTURE_MARKER, self.DXFTYPE)
         tagwriter.write_tag2(2, self.dxf.name)
         if tagwriter.dxfversion >= const.DXF2000:

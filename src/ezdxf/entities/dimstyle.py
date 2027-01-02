@@ -598,8 +598,8 @@ class DimStyle(DXFEntity):
 
     def get_arrow_block_name(self, name: str) -> str:
         assert self.doc is not None, "valid DXF document required"
-        handle = self.get_dxf_attrib(name, None)
-        if handle is None or is_null_handle(handle):
+        handle = self.get_dxf_attrib(name, const.NULL_HANDLE)
+        if is_null_handle(handle):
             # unset handle or handle '0' is default closed filled arrow
             return ARROWS.closed_filled
         else:

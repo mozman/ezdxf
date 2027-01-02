@@ -10,12 +10,13 @@ from ezdxf.entities import DXFEntity
 from ezdxf.entities.factory import ENTITY_CLASSES
 from ezdxf.entities.line import Line
 from ezdxf.entities.image import Image
-from ezdxf.entities.mleader import BlockData
+from ezdxf.entities.mleader import BlockData, MTextData
+from ezdxf.entities.table import TableHead
 from ezdxf.entitydb import EntityDB
 from ezdxf.lldxf.attributes import XType
 from ezdxf.lldxf.const import DXF12, DXFStructureError, NULL_HANDLE
 from ezdxf.lldxf.extendedtags import ExtendedTags
-from ezdxf.lldxf.tagwriter import TagCollector, TagWriter
+from ezdxf.lldxf.tagwriter import AbstractTagWriter, TagCollector, TagWriter
 from ezdxf.lldxf.types import HANDLE_CODES, POINTER_CODES, is_null_handle
 from ezdxf.xref import NO_BLOCK, _Registry, _Transfer
 
@@ -115,6 +116,53 @@ def test_unbound_entity_formal_export_rejects_null_handle():
     entity.export_dxf(TagWriter(StringIO(), dxfversion=DXF12, write_handles=False))
 
 
+class CustomHandleCollector(AbstractTagWriter):
+    allow_missing_handle = True
+
+    def __init__(self):
+        self.tags = []
+
+    def write_tag(self, tag):
+        self.tags.append(tuple(tag))
+
+    def write_tag2(self, code, value):
+        self.tags.append((code, value))
+
+    def write_str(self, s):
+        pass
+
+
+def test_export_missing_handle_policy_is_writer_capability():
+    entity = DXFEntity.new()
+    collector = CustomHandleCollector()
+    entity.export_dxf(collector)
+    assert (5, NULL_HANDLE) not in collector.tags
+    assert (330, NULL_HANDLE) in collector.tags
+
+
+def test_table_head_export_requires_valid_handle():
+    table_head = TableHead.new(dxfattribs={"name": "TEST"})
+    assert is_null_handle(table_head.dxf.handle)
+    with pytest.raises(DXFStructureError):
+        table_head.export_dxf(TagCollector())
+
+
+def test_loaded_null_handle_tag_is_treated_as_unassigned():
+    line = Line.from_text(
+        "0\nLINE\n5\n0\n8\n0\n10\n0\n20\n0\n30\n0\n11\n1\n21\n1\n31\n0\n"
+    )
+    assert is_null_handle(line.dxf.handle)
+    db = EntityDB()
+    db.add(line)
+    assert not is_null_handle(line.dxf.handle)
+    assert line.dxf.handle in db
+
+
+def test_mleader_custom_handle_fields_use_null_handle_default():
+    assert is_null_handle(MTextData().style_handle)
+    assert is_null_handle(BlockData().block_record_handle)
+
+
 def test_root_dict_without_owner_tag_is_repaired():
     doc = ezdxf.new("R2007")
     doc.rootdict.dxf.discard("owner")
@@ -171,12 +219,19 @@ def test_xref_map_existing_handle_handles_null_handle():
     transfer = _Transfer(registry, {NO_BLOCK: {}}, {}, {}, copy_errors=set())
 
     line = Line.new(handle="ABBA", dxfattribs={"start": (0, 0, 0), "end": (1, 0, 0)})
+    assert line.dxf.hasattr("material_handle") is False
+    clone = line.copy()
+    transfer.map_existing_handle(line, clone, "material_handle", optional=True)
+    assert clone.dxf.hasattr("material_handle") is False
+
     line.dxf.material_handle = NULL_HANDLE
     clone = line.copy()
     transfer.map_existing_handle(line, clone, "material_handle", optional=True)
     assert clone.dxf.hasattr("material_handle") is False
 
     image = Image.new(handle="ABBA")
+    assert image.dxf.hasattr("image_def_handle") is False
     clone = image.copy()
     transfer.map_existing_handle(image, clone, "image_def_handle", optional=False)
+    assert clone.dxf.hasattr("image_def_handle") is True
     assert is_null_handle(clone.dxf.image_def_handle)

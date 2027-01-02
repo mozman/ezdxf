@@ -333,7 +333,7 @@ class Table(Generic[T]):
         head.dxf.owner = const.NULL_HANDLE
         handle = head.dxf.handle
         entitydb = self.entitydb
-        if handle is None or is_null_handle(handle):
+        if is_null_handle(handle):
             # Entity database does not assign new handle:
             fix_head()
         else:

@@ -1038,6 +1038,7 @@ class _Registry:
             EntityError: cannot add graphic entity
 
         """
+        # Legacy boundary: tolerate None handles from old callers.
         if handle is None or is_null_handle(handle):
             return
         entity = self.source_doc.entitydb.get(handle)
@@ -1212,8 +1213,10 @@ class _Transfer:
         """
         handle = source.dxf.get(attrib_name, const.NULL_HANDLE)
         if not handle:
-            return  # handle does not exist in source entity
+            # Legacy boundary: treat a stored empty handle as missing.
+            return
         if is_null_handle(handle):
+            # An absent attribute and an explicit null pointer resolve to NULL_HANDLE.
             new_handle = const.NULL_HANDLE
         else:
             new_handle = self.get_handle(handle)

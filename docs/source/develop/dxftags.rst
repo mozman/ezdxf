@@ -34,6 +34,22 @@ the null handle ``"0"``. Unsupported binary value types raise a ``TypeError``.
 The low-level ``is_null_handle()`` helper (internal API) checks for the null
 handle ``"0"``. It returns ``False`` for ``None``.
 
+Handle and Pointer Attribute Defaults
+-------------------------------------
+
+DXF has no ``None`` tag value. Handle and pointer attributes use the null
+handle ``"0"`` as the unset value. Custom entity classes must define handle and
+pointer ``DXFAttr`` fields with ``default=NULL_HANDLE`` from
+``ezdxf.lldxf.const``. Internal code uses ``is_null_handle()`` for null checks,
+and that helper returns ``False`` for ``None``.
+
+.. code-block:: python
+
+    from ezdxf.lldxf.attributes import DXFAttr
+    from ezdxf.lldxf.const import NULL_HANDLE
+
+    owner = DXFAttr(330, default=NULL_HANDLE)
+
 :func:`get_xcode_for` maps a DXF group code to an XDATA group code. It returns
 valid XDATA group codes unchanged. It raises a ``ValueError`` for INT64 group
 codes without an XDATA equivalent.

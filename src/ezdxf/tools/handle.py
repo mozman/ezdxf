@@ -37,6 +37,7 @@ class UnderlayKeyGenerator(HandleGenerator):
 
 
 def safe_handle(handle: Optional[str], doc: Optional["Drawing"] = None) -> str:
+    # Legacy boundary: tolerate None handles from old callers.
     if handle is None or is_null_handle(handle):
         return NULL_HANDLE
     assert isinstance(handle, str), "invalid type"

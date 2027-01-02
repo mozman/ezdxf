@@ -668,10 +668,9 @@ class DXFEntity:
 
     def _export_handle(self, tagwriter: AbstractTagWriter, code: int) -> None:
         handle = self.dxf.handle
+        # Legacy boundary: treat a stored None handle as unassigned.
         if handle is None or is_null_handle(handle):
-            from ezdxf.lldxf.tagwriter import TagCollector
-
-            if isinstance(tagwriter, TagCollector):
+            if tagwriter.allow_missing_handle:
                 return
             raise const.DXFStructureError(
                 f"Can not export {self.DXFTYPE} entity without a valid handle."

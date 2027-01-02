@@ -46,6 +46,8 @@ class AbstractTagWriter(abc.ABC):
     # Force writing optional values if equal to default value when True.
     # True is only used for testing scenarios!
     force_optional = False
+    # In-memory collectors can export entities without a valid handle tag.
+    allow_missing_handle = False
 
     # Start of low level interface:
     @abc.abstractmethod
@@ -249,6 +251,8 @@ class TagCollector(AbstractTagWriter):
 
     (internal class)
     """
+
+    allow_missing_handle = True
 
     def __init__(
         self,
