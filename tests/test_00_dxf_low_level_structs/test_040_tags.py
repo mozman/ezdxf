@@ -297,6 +297,11 @@ class TestTags:
         assert 5 == len(result)
         assert isinstance(result, Tags)
 
+    def test_strip_tags_accepts_one_shot_iterator(self):
+        tags = Tags.from_tuples([(1, "a"), (2, "b"), (3, "c")])
+        result = Tags.strip(tags, iter((1, 2, 3)))
+        assert result == []
+
     def test_dxftype(self, tags):
         assert tags.dxftype() == "SECTION"
 

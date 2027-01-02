@@ -286,7 +286,8 @@ class Tags(list):
             codes: iterable of group codes as int
 
         """
-        return cls((tag for tag in tags if tag.code not in frozenset(codes)))
+        excluded_codes = frozenset(codes)
+        return cls((tag for tag in tags if tag.code not in excluded_codes))
 
     def get_soft_pointers(self) -> Tags:
         """Returns all soft-pointer tags.
