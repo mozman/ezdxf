@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2025 Manfred Moitzi
+# Copyright (c) 2019-2027 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
@@ -29,7 +29,8 @@ from ezdxf.lldxf.const import (
     DXFValueError,
     DXFStructureError,
 )
-from ezdxf.lldxf.packedtags import VertexArray, Tags
+from ezdxf.lldxf.packedtags import VertexArray
+from ezdxf.lldxf.tags import Tags
 from ezdxf.math import (
     Vec3,
     UVec,

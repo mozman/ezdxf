@@ -30,6 +30,14 @@ def test_slicing_ascending_order(check_list):
     assert list(i.slicing(-70, -30, -7)) == check_list[-70:-30:-7]
 
 
+class IndexOnly:
+    def __init__(self, value: int):
+        self.value = value
+
+    def __index__(self):
+        return self.value
+
+
 def test_errors():
     i = Index(100)
     with pytest.raises(ValueError):
@@ -40,6 +48,15 @@ def test_errors():
 
     with pytest.raises(IndexError):
         list(i.index(-101, error=IndexError))
+
+
+def test_rejects_non_integer_indices():
+    i = Index(5)
+    assert i.index(IndexOnly(2)) == 2
+    with pytest.raises(TypeError):
+        i.index(1.5)
+    with pytest.raises(TypeError):
+        i.index("1")
 
 
 def test_slicing_descending_order(check_list):

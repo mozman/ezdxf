@@ -204,8 +204,10 @@ def test_geodata_set_mesh_data(geodata):
     # vertex structure
     source_vertices = [(1, 1), (2, 2), (3, 3)]
     target_vertices = [(4, 4), (5, 5), (6, 6)]
-    geodata.source_vertices.set(source_vertices)
-    geodata.target_vertices.set(target_vertices)
+    geodata.source_vertices.clear()
+    geodata.source_vertices.extend(source_vertices)
+    geodata.target_vertices.clear()
+    geodata.target_vertices.extend(target_vertices)
     # faces is a standard python list
     geodata.faces.append([0, 1, 2])
     assert len(geodata.source_vertices) == 3

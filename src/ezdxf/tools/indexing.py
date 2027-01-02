@@ -1,7 +1,7 @@
-# created: 23.04.2018
-# Copyright (c) 2018 Manfred Moitzi
+# Copyright (c) 2018-2027 Manfred Moitzi
 # License: MIT License
 
+from operator import index as to_index
 from typing import Iterable
 
 
@@ -10,13 +10,14 @@ class Index:
         try:
             self.length = len(item)
         except TypeError:
-            self.length = int(item)
+            self.length = to_index(item)
 
     def index(self, item: int, error=None) -> int:
-        if item < 0:
-            result = self.length + int(item)
+        value = to_index(item)
+        if value < 0:
+            result = self.length + value
         else:
-            result = int(item)
+            result = value
         if error and not (0 <= result < self.length):
             raise error("index out of range")
         return result

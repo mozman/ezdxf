@@ -1,4 +1,4 @@
-# Copyright (c) 2019-2024 Manfred Moitzi
+# Copyright (c) 2019-2027 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from typing import (
@@ -207,7 +207,7 @@ class Mesh(DXFGraphic):
 
     def __init__(self):
         super().__init__()
-        self._vertices = VertexArray()  # vertices stored as array.array('d')
+        self._vertices = VertexArray()  # packed vertex data
         self._faces = FaceList()  # face lists data
         self._edges = EdgeArray()  # edge indices stored as array.array('L')
         self._creases = array.array("f")  # creases stored as array.array('f')

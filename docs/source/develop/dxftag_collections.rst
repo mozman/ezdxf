@@ -128,15 +128,15 @@
 Packed DXF Tags
 ---------------
 
-Packed tags store DXF tag values in compact data structures as ``list`` or
-:class:`array.array` objects to reduce memory usage.
+Packed tags store DXF tag values in compact data structures to reduce memory
+usage.
 
-.. class:: TagList(data: Iterable = None)
+.. class:: TagList(data: Iterable | None = None)
 
-    :class:`TagList` stores data in a standard Python ``list``.
+    :class:`TagList` stores data in a Python ``list``.
 
     Args:
-        data: iterable of DXF tag values
+        data: iterable of DXF tag values, or ``None`` for an empty list
 
     .. attribute:: values
 
@@ -144,41 +144,46 @@ Packed tags store DXF tag values in compact data structures as ``list`` or
 
     .. automethod:: clone() -> TagList
 
-    .. automethod:: from_tags(tags: Tags, code: int) -> TagList
+.. class:: TagArray(data: Iterable | None = None)
 
-    .. automethod:: clear
-
-.. class:: TagArray(data: Iterable = None)
-
-    :class:`TagArray` is a subclass of :class:`TagList` that stores data in an
-    :class:`array.array`. The array type is defined by the class variable
-    ``DTYPE``.
+    :class:`TagArray` is a subclass of :class:`TagList`. It stores data in an
+    :class:`array.array`. The class variable ``DTYPE`` defines the array type.
 
     Args:
-        data: iterable of DXF tag values
+        data: iterable of DXF tag values, or ``None`` for an empty array
 
     .. attribute:: DTYPE
 
-        :class:`array.array` type as string
+        :class:`array.array` type as string.
 
     .. attribute:: values
 
         Data storage as :class:`array.array`.
 
-    .. automethod:: set_values
+.. class:: VertexArray(data: Iterable[Sequence[float]] | None = None)
 
-.. class:: VertexArray(data: Iterable = None)
-
-    :class:`VertexArray` stores vertices in an ``array.array('d')``. The
-    vertex size is defined by the class variable :attr:`VERTEX_SIZE`.
+    :class:`VertexArray` stores vertices in a 2D ``numpy.ndarray`` with shape
+    ``(n, VERTEX_SIZE)``. The class variable :attr:`VERTEX_SIZE` defines the
+    count of columns. Coordinates must be finite. Indexing and iteration return
+    tuples and do not expose the internal storage.
 
     Args:
-        data: iterable of vertex values as a linear list, for example
-            ``[x1, y1, x2, y2, x3, y3, ...]``
+        data: iterable of vertex rows with exactly :attr:`VERTEX_SIZE`
+            components, or ``None`` for an empty array
+
+    Raises:
+        ValueError: a vertex row has an invalid shape, or a coordinate is not
+            finite
 
     .. attribute:: VERTEX_SIZE
 
-        Size of a vertex in axes (2 or 3).
+        Count of vertex components. :meth:`transform` and :meth:`export_dxf`
+        support 2 and 3 components.
+
+    .. attribute:: values
+
+        Vertex storage as writable C-contiguous ``numpy.ndarray`` of
+        ``numpy.float64`` with shape ``(n, VERTEX_SIZE)``.
 
     .. automethod:: __len__
 
@@ -190,20 +195,14 @@ Packed tags store DXF tag values in compact data structures as ``list`` or
 
     .. automethod:: __iter__
 
-    .. automethod:: __str__
-
     .. automethod:: insert
 
     .. automethod:: append
 
     .. automethod:: extend
 
-    .. automethod:: set
-
     .. automethod:: clear
 
-    .. automethod:: clone() -> VertexArray
-
-    .. automethod:: from_tags(tags: Iterable[DXFTag], code: int = 10) -> VertexArray
-
     .. automethod:: export_dxf
+
+    .. automethod:: transform
