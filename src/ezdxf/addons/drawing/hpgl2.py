@@ -330,14 +330,14 @@ class _RenderBackend(BackendInterface):
             return self._stroke_width_cache[width]
         except KeyError:
             pass
-            stroke_width = self.fixed_stroke_width
+        stroke_width = self.fixed_stroke_width
         policy = self.lineweight_policy
         if policy == LineweightPolicy.ABSOLUTE:
             if self.lineweight_scaling:
-                width = max(self.min_lineweight, width) * self.lineweight_scaling
+                lineweight = max(self.min_lineweight, width) * self.lineweight_scaling
             else:
-                width = self.min_lineweight
-            stroke_width = round(width, 2)  # in mm
+                lineweight = self.min_lineweight
+            stroke_width = round(lineweight, 2)  # in mm
         elif policy == LineweightPolicy.RELATIVE:
             stroke_width = round(
                 map_lineweight_to_stroke_width(
