@@ -1,7 +1,8 @@
-# Copyright (c) 2018-2019 Manfred Moitzi
+# Copyright (c) 2018-2027 Manfred Moitzi
 # License: MIT License
+import pytest
 
-from ezdxf.lldxf.tags import text_to_multi_tags, multi_tags_to_text
+from ezdxf.lldxf.tags import DXFTag, Tags, text_to_multi_tags, multi_tags_to_text
 
 TEST_TEXT = """Lorem ipsum dolor sit amet, consetetur sadipscing elitr, 
 sed diam nonumy eirmod tempor invidunt ut labore et dolore 
@@ -24,3 +25,20 @@ def test_text_to_multi_tags():
 
     text = multi_tags_to_text(tags)
     assert text == TEST_TEXT
+
+
+@pytest.mark.parametrize("size", [0, -1])
+def test_text_to_multi_tags_rejects_invalid_size(size):
+    with pytest.raises(ValueError):
+        text_to_multi_tags(TEST_TEXT, size=size)
+
+
+@pytest.mark.parametrize("size", [True, 1.5])
+def test_text_to_multi_tags_rejects_non_integer_size(size):
+    with pytest.raises(TypeError):
+        text_to_multi_tags(TEST_TEXT, size=size)
+
+
+def test_multi_tags_to_text_rejects_non_string_values():
+    with pytest.raises(TypeError):
+        multi_tags_to_text(Tags([DXFTag(303, "TEXT"), DXFTag(303, 42)]))

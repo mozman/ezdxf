@@ -1,42 +1,49 @@
-# Copyright (c) 2011-2026, Manfred Moitzi
+# Copyright (c) 2011-2027, Manfred Moitzi
 # License: MIT License
 """
 Tags
 ----
 
 :class:`Tags` is a list of :class:`~ezdxf.lldxf.types.DXFTag` objects and
-inherits from the Python ``list`` class. Tag order is sometimes essential.
-Some group codes can appear multiple times in one entity. For example,
+inherits from the Python ``list`` class. Tag order can be important. Some
+group codes can occur multiple times in one entity. For example,
 :class:`~ezdxf.entities.material.Material` uses the same group codes for the
 normal map and the diffuse map with different meanings.
 
 """
 from __future__ import annotations
-from typing import Iterable, Iterator, Any, Optional
+from typing import Callable, Iterable, Iterator, Any, Optional
 
 from .const import DXFStructureError, DXFValueError, STRUCTURE_MARKER
-from .types import (
-    DXFTag,
-    EMBEDDED_OBJ_MARKER,
-    EMBEDDED_OBJ_STR,
-    dxftag,
-    tuples_to_tags,
-)
+from .types import DXFTag, dxftag, tuples_to_tags
 from .tagger import internal_tag_compiler
 from . import types
 
-COMMENT_CODE = 999
+_MISSING = object()
+
+
+def _normalize_range(start: int, end: Optional[int], length: int) -> tuple[int, int]:
+    if isinstance(start, bool) or not isinstance(start, int):
+        raise TypeError("start must be an int")
+    if end is None:
+        end = length
+    elif isinstance(end, bool) or not isinstance(end, int):
+        raise TypeError("end must be an int or None")
+    if start < 0 or end < 0:
+        raise ValueError("start and end must not be negative")
+    return start, min(end, length)
 
 
 class Tags(list):
-    """Collection of :class:`~ezdxf.lldxf.types.DXFTag` as flat list.
-    Low level tag container, only required for advanced stuff.
+    """Collection of :class:`~ezdxf.lldxf.types.DXFTag` objects as a flat list.
+
+    Low-level tag container for advanced usage.
 
     """
 
     @classmethod
     def from_text(cls, text: str) -> Tags:
-        """Constructor from DXF string."""
+        """Returns a new :class:`Tags` object from DXF text."""
         return cls(internal_tag_compiler(text))
 
     @classmethod
@@ -59,19 +66,16 @@ class Tags(list):
     clone = __copy__
 
     def get_handle(self) -> str:
-        """Get DXF handle. Raises :class:`DXFValueError` if handle not exist.
-
-        Returns:
-            handle as plain hex string like ``'FF00'``
+        """Returns the DXF handle as a plain hex string, for example ``'FF00'``.
 
         Raises:
             DXFValueError: no handle found
 
         """
         try:
-            code, handle = self[1]  # fast path  for most common cases
+            code, handle = self[1]  # fast path for most common cases
         except IndexError:
-            raise DXFValueError("No handle found.")
+            raise DXFValueError("No handle found.") from None
 
         if code == 5 or code == 105:
             return handle
@@ -82,10 +86,10 @@ class Tags(list):
         raise DXFValueError("No handle found.")
 
     def replace_handle(self, new_handle: str) -> None:
-        """Replace existing handle.
+        """Replace the existing handle by `new_handle`.
 
         Args:
-            new_handle: new handle as plain hex string e.g. ``'FF00'``
+            new_handle: new handle as plain hex string, for example ``'FF00'``
 
         """
         for index, tag in enumerate(self):
@@ -94,12 +98,19 @@ class Tags(list):
                 return
 
     def dxftype(self) -> str:
-        """Returns DXF type of entity, e.g. ``'LINE'``."""
-        return self[0].value
+        """Returns the DXF type as string, for example ``'LINE'``.
+
+        Raises:
+            DXFStructureError: the tag list is empty
+
+        """
+        try:
+            return self[0].value
+        except IndexError:
+            raise DXFStructureError("tag list is empty") from None
 
     def has_tag(self, code: int) -> bool:
-        """Returns ``True`` if a :class:`~ezdxf.lldxf.types.DXFTag` with given
-        group `code` is present.
+        """Returns ``True`` if a tag with group `code` exists.
 
         Args:
             code: group code as int
@@ -107,64 +118,77 @@ class Tags(list):
         """
         return any(tag.code == code for tag in self)
 
-    def get_first_value(self, code: int, default: Any = DXFValueError) -> Any:
-        """Returns value of first :class:`~ezdxf.lldxf.types.DXFTag` with given
-        group code or default if `default` != :class:`DXFValueError`, else
-        raises :class:`DXFValueError`.
+    def get_first_value(self, code: int, default: Any = _MISSING) -> Any:
+        """Returns the value of the first tag with group `code`.
+
+        Returns `default` if no tag exists and `default` is given. Raises
+        :class:`DXFValueError` if no tag exists and `default` is not given.
 
         Args:
             code: group code as int
-            default: return value for default case or raises :class:`DXFValueError`
+            default: value returned if no tag exists
+
+        Raises:
+            DXFValueError: no tag with group `code` exists
 
         """
         for tag in self:
             if tag.code == code:
                 return tag.value
-        if default is DXFValueError:
+        if default is _MISSING:
             raise DXFValueError(code)
-        else:
-            return default
+        return default
 
-    def get_first_tag(self, code: int, default=DXFValueError) -> DXFTag:
-        """Returns first :class:`~ezdxf.lldxf.types.DXFTag` with given group
-        code or `default`, if `default` != :class:`DXFValueError`, else raises
-        :class:`DXFValueError`.
+    def get_first_tag(self, code: int, default: Any = _MISSING) -> Any:
+        """Returns the first tag with group `code`.
+
+        Returns `default` if no tag exists and `default` is given. Raises
+        :class:`DXFValueError` if no tag exists and `default` is not given.
 
         Args:
             code: group code as int
-            default: return value for default case or raises :class:`DXFValueError`
+            default: value returned if no tag exists
+
+        Raises:
+            DXFValueError: no tag with group `code` exists
 
         """
         for tag in self:
             if tag.code == code:
                 return tag
-        if default is DXFValueError:
+        if default is _MISSING:
             raise DXFValueError(code)
-        else:
-            return default
+        return default
+
+    def _select(self, predicate: Callable[[DXFTag], bool]) -> Tags:
+        return self.__class__(tag for tag in self if predicate(tag))
 
     def find_all(self, code: int) -> Tags:
-        """Returns a list of :class:`~ezdxf.lldxf.types.DXFTag` with given
-        group code.
+        """Returns all tags with group `code` as :class:`Tags`.
 
         Args:
             code: group code as int
 
         """
-        return self.__class__(tag for tag in self if tag.code == code)
+        return self._select(lambda tag: tag.code == code)
 
     def tag_index(self, code: int, start: int = 0, end: Optional[int] = None) -> int:
-        """Return index of first :class:`~ezdxf.lldxf.types.DXFTag` with given
-        group code.
+        """Returns the index of the first tag with group `code`.
+
+        The search range is from `start` to `end`. The `end` index is exclusive.
 
         Args:
             code: group code as int
             start: start index as int
-            end: end index as int, ``None`` for end index = ``len(self)``
+            end: end index as int, ``None`` for ``len(self)``
+
+        Raises:
+            DXFValueError: no tag with group `code` exists in the range
+            TypeError: `start` or `end` is not an int
+            ValueError: `start` or `end` is negative
 
         """
-        if end is None:
-            end = len(self)
+        start, end = _normalize_range(start, end, len(self))
         index = start
         while index < end:
             if self[index].code == code:
@@ -173,105 +197,89 @@ class Tags(list):
         raise DXFValueError(code)
 
     def update(self, tag: DXFTag) -> None:
-        """Update first existing tag with same group code as `tag`, raises
-        :class:`DXFValueError` if tag not exist.
+        """Replace the first tag with the same group code as `tag`.
+
+        Args:
+            tag: replacement tag
+
+        Raises:
+            DXFValueError: no tag with the group code of `tag` exists
 
         """
         index = self.tag_index(tag.code)
         self[index] = tag
 
-    def set_first(self, tag: DXFTag) -> None:
-        """Update first existing tag with group code ``tag.code`` or append tag."""
-        try:
-            self.update(tag)
-        except DXFValueError:
-            self.append(tag)
-
     def remove_tags(self, codes: Iterable[int]) -> None:
-        """Remove all tags inplace with group codes specified in `codes`.
+        """Remove all tags with group codes in `codes` in place.
 
         Args:
             codes: iterable of group codes as int
 
         """
-        self[:] = [tag for tag in self if tag.code not in set(codes)]
+        excluded_codes = frozenset(codes)
+        self[:] = [tag for tag in self if tag.code not in excluded_codes]
 
     def pop_tags(self, codes: Iterable[int]) -> Iterator[DXFTag]:
-        """Pop tags with group codes specified in `codes`.
+        """Remove all tags with group codes in `codes` and return an iterator.
+
+        The method removes the tags before it returns the iterator.
 
         Args:
-            codes: iterable of group codes
+            codes: iterable of group codes as int
+
+        Returns:
+            iterator of removed tags
 
         """
-        remaining = []
-        codes = set(codes)
+        excluded_codes = frozenset(codes)
+        popped: list[DXFTag] = []
+        remaining: list[DXFTag] = []
         for tag in self:
-            if tag.code in codes:
-                yield tag
+            if tag.code in excluded_codes:
+                popped.append(tag)
             else:
                 remaining.append(tag)
         self[:] = remaining
-
-    def remove_tags_except(self, codes: Iterable[int]) -> None:
-        """Remove all tags inplace except those with group codes specified in
-        `codes`.
-
-        Args:
-            codes: iterable of group codes
-
-        """
-        self[:] = [tag for tag in self if tag.code in set(codes)]
-
-    def filter(self, codes: Iterable[int]) -> Iterator[DXFTag]:
-        """Iterate and filter tags by group `codes`.
-
-        Args:
-            codes: group codes to filter
-
-        """
-        return (tag for tag in self if tag.code not in set(codes))
+        return iter(popped)
 
     def collect_consecutive_tags(
         self, codes: Iterable[int], start: int = 0, end: Optional[int] = None
     ) -> Tags:
-        """Collect all consecutive tags with group code in `codes`, `start` and
-        `end` delimits the search range. A tag code not in codes ends the
-        process.
+        """Collect consecutive tags with group codes in `codes`.
+
+        The collection starts at `start` and stops at the first tag with a code
+        that is not in `codes`, or at `end`.
 
         Args:
-            codes: iterable of group codes
+            codes: iterable of group codes as int
             start: start index as int
-            end: end index as int, ``None`` for end index = ``len(self)``
+            end: end index as int, ``None`` for ``len(self)``
 
         Returns:
             collected tags as :class:`Tags`
 
+        Raises:
+            TypeError: `start` or `end` is not an int
+            ValueError: `start` or `end` is negative
+
         """
-        codes = frozenset(codes)
-        index = int(start)
-        if end is None:
-            end = len(self)
+        wanted_codes = frozenset(codes)
+        start, end = _normalize_range(start, end, len(self))
         bag = self.__class__()
+        index = start
 
         while index < end:
             tag = self[index]
-            if tag.code in codes:
+            if tag.code in wanted_codes:
                 bag.append(tag)
                 index += 1
             else:
                 break
         return bag
 
-    def has_embedded_objects(self) -> bool:
-        for tag in self:
-            if tag.code == EMBEDDED_OBJ_MARKER and tag.value == EMBEDDED_OBJ_STR:
-                return True
-        return False
-
     @classmethod
     def strip(cls, tags: Tags, codes: Iterable[int]) -> Tags:
-        """Constructor from `tags`, strips all tags with group codes in `codes`
-        from tags.
+        """Returns a new :class:`Tags` object without tags in `codes`.
 
         Args:
             tags: iterable of :class:`~ezdxf.lldxf.types.DXFTag`
@@ -281,73 +289,93 @@ class Tags(list):
         return cls((tag for tag in tags if tag.code not in frozenset(codes)))
 
     def get_soft_pointers(self) -> Tags:
-        """Returns all soft-pointer handles in group code range 330-339."""
-        return Tags(tag for tag in self if types.is_soft_pointer(tag))
+        """Returns all soft-pointer tags.
+
+        Soft pointers use group codes 330 to 339 and 1005 for XDATA.
+        """
+        return self._select(types.is_soft_pointer)
 
     def get_hard_pointers(self) -> Tags:
-        """Returns all hard-pointer handles in group code range 340-349, 390-399 and
-        480-481. Hard pointers protect an object from being purged.
+        """Returns all hard-pointer tags.
+
+        Hard pointers use group codes 340 to 349, 390 to 399 and 480 to 481.
+        Hard pointers protect an object from being purged.
         """
-        return Tags(tag for tag in self if types.is_hard_pointer(tag))
+        return self._select(types.is_hard_pointer)
 
     def get_soft_owner_handles(self) -> Tags:
-        """Returns all soft-owner handles in group code range 350-359."""
-        return Tags(tag for tag in self if types.is_soft_owner(tag))
+        """Returns all soft-owner tags in group code range 350 to 359."""
+        return self._select(types.is_soft_owner)
 
     def get_hard_owner_handles(self) -> Tags:
-        """Returns all hard-owner handles in group code range 360-369."""
-        return Tags(tag for tag in self if types.is_hard_owner(tag))
+        """Returns all hard-owner tags in group code range 360 to 369."""
+        return self._select(types.is_hard_owner)
 
     def has_translatable_pointers(self) -> bool:
-        """Returns ``True`` if any pointer handle has to be translated during INSERT
-        and XREF operations.
-        """
+        """Returns ``True`` if the tag list contains a translatable pointer."""
         return any(types.is_translatable_pointer(tag) for tag in self)
 
     def get_translatable_pointers(self) -> Tags:
-        """Returns all pointer handles which should be translated during INSERT and XREF
-        operations.
+        """Returns all translatable pointer tags.
+
+        These pointers must be translated during INSERT and XREF operations.
         """
-        return Tags(tag for tag in self if types.is_translatable_pointer(tag))
-
-
-def text2tags(text: str) -> Tags:
-    return Tags.from_text(text)
+        return self._select(types.is_translatable_pointer)
 
 
 def group_tags(
     tags: Iterable[DXFTag], splitcode: int = STRUCTURE_MARKER
 ) -> Iterable[Tags]:
-    """Group of tags starts with a SplitTag and ends before the next SplitTag.
-    A SplitTag is a tag with code == splitcode, like (0, 'SECTION') for
-    splitcode == 0.
+    """Group tags by split tags.
+
+    A group starts with a tag with group code `splitcode` and ends before the
+    next split tag. Tags before the first split tag are ignored.
 
     Args:
-        tags: iterable of :class:`DXFTag`
-        splitcode: group code of split tag
+        tags: iterable of :class:`~ezdxf.lldxf.types.DXFTag`
+        splitcode: group code of the split tag
+
+    Yields:
+        groups of tags as :class:`Tags`
 
     """
-
-    # first do nothing, skip tags in front of the first split tag
-    def append(tag):
-        pass
-
-    group = None
+    current: Optional[Tags] = None
     for tag in tags:
         if tag.code == splitcode:
-            if group is not None:
-                yield group
-            group = Tags([tag])
-            append = group.append  # redefine append: add tags to this group
-        else:
-            append(tag)
-    if group is not None:
-        yield group
+            if current is not None:
+                yield current
+            current = Tags([tag])
+        elif current is not None:
+            current.append(tag)
+    if current is not None:
+        yield current
 
 
 def text_to_multi_tags(
     text: str, code: int = 303, size: int = 255, line_ending: str = "^J"
 ) -> Tags:
+    """Split text into tags with group `code` and maximum length `size`.
+
+    The function replaces line breaks by `line_ending`.
+
+    Args:
+        text: text to split
+        code: group code as int
+        size: maximum characters per tag, must be at least 1
+        line_ending: replacement string for line breaks
+
+    Returns:
+        text tags as :class:`Tags`
+
+    Raises:
+        TypeError: `size` is not an int
+        ValueError: `size` is less than 1
+
+    """
+    if isinstance(size, bool) or not isinstance(size, int):
+        raise TypeError("size must be an int")
+    if size < 1:
+        raise ValueError("size must be at least 1")
     text = "".join(text).replace("\n", line_ending)
 
     def chop():
@@ -362,106 +390,222 @@ def text_to_multi_tags(
 
 
 def multi_tags_to_text(tags: Tags, line_ending: str = "^J") -> str:
-    return "".join(tag.value for tag in tags).replace(line_ending, "\n")
+    """Join text tags into a single string.
+
+    The function replaces `line_ending` by line breaks.
+
+    Args:
+        tags: iterable of text tags
+        line_ending: string that represents line breaks
+
+    Returns:
+        joined text
+
+    Raises:
+        TypeError: a tag value is not a string
+
+    """
+    parts: list[str] = []
+    for tag in tags:
+        value = tag.value
+        if not isinstance(value, str):
+            raise TypeError(f"tag value must be a string, got {type(value).__name__}")
+        parts.append(value)
+    return "".join(parts).replace(line_ending, "\n")
 
 
-OPEN_LIST = (1002, "{")
-CLOSE_LIST = (1002, "}")
+_OPEN_LIST = (1002, "{")
+_CLOSE_LIST = (1002, "}")
 
 
-def xdata_list(name: str, xdata_tags: Iterable) -> Tags:
+def xdata_list(name: str, xdata_tags: Iterable[DXFTag | tuple[int, Any]]) -> Tags:
+    """Returns a new XDATA list with optional `name` and `xdata_tags`.
+
+    Args:
+        name: list name; the name tag is omitted if empty
+        xdata_tags: list content as :class:`~ezdxf.lldxf.types.DXFTag`
+            objects or ``(code, value)`` tuples
+
+    Returns:
+        XDATA list tags as :class:`Tags`
+
+    """
     tags = Tags()
     if name:
         tags.append(dxftag(1000, name))
-    tags.append(dxftag(*OPEN_LIST))
+    tags.append(dxftag(*_OPEN_LIST))
     tags.extend(tuples_to_tags(xdata_tags))
-    tags.append(dxftag(*CLOSE_LIST))
+    tags.append(dxftag(*_CLOSE_LIST))
     return tags
 
 
 def remove_named_list_from_xdata(name: str, tags: Tags) -> Tags:
+    """Remove the named list `name` from XDATA `tags` in place.
+
+    The function returns the mutated `tags` object.
+
+    Args:
+        name: list name
+        tags: XDATA tags
+
+    Returns:
+        the mutated `tags` object
+
+    Raises:
+        NotFoundException: list `name` does not exist
+        DXFStructureError: the list is not closed
+
+    """
     start, end = get_start_and_end_of_named_list_in_xdata(name, tags)
     del tags[start:end]
     return tags
 
 
 def get_named_list_from_xdata(name: str, tags: Tags) -> Tags:
+    """Returns the named list `name` from XDATA `tags` as new :class:`Tags`.
+
+    Args:
+        name: list name
+        tags: XDATA tags
+
+    Returns:
+        list tags including the name and list braces
+
+    Raises:
+        NotFoundException: list `name` does not exist
+        DXFStructureError: the list is not closed
+
+    """
     start, end = get_start_and_end_of_named_list_in_xdata(name, tags)
     return Tags(tags[start:end])
 
 
 class NotFoundException(Exception):
-    pass
+    """Raised if an XDATA list or tag group does not exist."""
 
 
 def get_start_and_end_of_named_list_in_xdata(name: str, tags: Tags) -> tuple[int, int]:
-    start = None
-    end = None
+    """Find the start and end index of the named XDATA list `name`.
+
+    The end index is exclusive.
+
+    Args:
+        name: list name
+        tags: XDATA tags
+
+    Returns:
+        tuple of start index and end index
+
+    Raises:
+        NotFoundException: list `name` does not exist
+        DXFStructureError: the list is not closed
+
+    """
+    start: Optional[int] = None
+    end: Optional[int] = None
     level = 0
     for index in range(len(tags)):
         tag = tags[index]
 
         if start is None and tag == (1000, name):
-            next_tag = tags[index + 1]
-            if next_tag == OPEN_LIST:
+            if index + 1 < len(tags) and tags[index + 1] == _OPEN_LIST:
                 start = index
                 continue
         if start is not None:
-            if tag == OPEN_LIST:
+            if tag == _OPEN_LIST:
                 level += 1
-            elif tag == CLOSE_LIST:
+            elif tag == _CLOSE_LIST:
                 level -= 1
             if level == 0:
                 end = index
                 break
 
     if start is None:
-        raise NotFoundException
+        raise NotFoundException(name) from None
     if end is None:
-        raise DXFStructureError('Invalid XDATA structure: missing  (1002, "}").')
+        raise DXFStructureError('Invalid XDATA structure: missing (1002, "}").')
     return start, end + 1
 
 
 def find_begin_and_end_of_encoded_xdata_tags(name: str, tags: Tags) -> tuple[int, int]:
-    """Find encoded XDATA tags, surrounded by group code 1000 tags
-    name_BEGIN and name_END (e.g. MTEXT column specification).
+    """Find the tag range of encoded XDATA between `name_BEGIN` and `name_END`.
+
+    Encoded XDATA is surrounded by group code 1000 tags ``name_BEGIN`` and
+    ``name_END``, for example the MTEXT column specification. The end index is
+    exclusive.
+
+    Args:
+        name: base name of the encoded tag group
+        tags: XDATA tags
+
+    Returns:
+        tuple of start index and end index
 
     Raises:
-        NotFoundError: tag group not found
-        DXFStructureError: missing begin- or end tag
+        NotFoundException: encoded tag group does not exist
+        DXFStructureError: a begin or end tag is missing, a begin tag is
+            duplicated, or an end tag occurs before the begin tag
 
     """
     begin_name = name + "_BEGIN"
     end_name = name + "_END"
-    start = None
-    end = None
+    start: Optional[int] = None
     for index, (code, value) in enumerate(tags):
-        if code == 1000:
-            if value == begin_name:
-                start = index
-            elif value == end_name:
-                end = index + 1
-                break
+        if code != 1000:
+            continue
+        if value == begin_name:
+            if start is not None:
+                raise DXFStructureError(
+                    f"Invalid XDATA structure: duplicate begin tag (1000, {begin_name})."
+                )
+            start = index
+        elif value == end_name:
+            if start is None:
+                raise DXFStructureError(
+                    f"Invalid XDATA structure: end tag (1000, {end_name}) "
+                    f"before begin tag (1000, {begin_name})."
+                )
+            return start, index + 1
     if start is None:
-        if end is not None:  # end tag without begin tag!
-            raise DXFStructureError(
-                f"Invalid XDATA structure: missing begin tag (1000, {begin_name})."
-            )
-        raise NotFoundException
-    if end is None:
-        raise DXFStructureError(
-            f"Invalid XDATA structure: missing end tag (1000, {end_name})."
-        )
-    return start, end
+        raise NotFoundException(name) from None
+    raise DXFStructureError(
+        f"Invalid XDATA structure: missing end tag (1000, {end_name})."
+    )
 
 
 def binary_data_to_dxf_tags(
-    data: bytes,
+    data: bytes | bytearray | memoryview,
     length_group_code: int = 160,
     value_group_code: int = 310,
-    value_size=127,
+    value_size: int = 127,
 ) -> Tags:
-    """Convert binary data to DXF tags."""
+    """Convert binary data to a length tag and data chunk tags.
+
+    Args:
+        data: binary data as bytes-like object
+        length_group_code: group code for the length tag
+        value_group_code: group code for the data chunk tags
+        value_size: maximum bytes per data tag, range 1 to 127
+
+    Returns:
+        tags as :class:`Tags`
+
+    Raises:
+        TypeError: `data` is not a bytes-like object or `value_size` is not
+            an int
+        ValueError: `value_size` is outside the range 1 to 127
+
+    """
+    if not isinstance(data, (bytes, bytearray, memoryview)):
+        raise TypeError(
+            f"binary data requires bytes-like data, got {type(data).__name__}"
+        )
+    if isinstance(value_size, bool) or not isinstance(value_size, int):
+        raise TypeError("value_size must be an int")
+    if not 1 <= value_size <= 127:
+        raise ValueError("value_size must be in range 1 to 127")
+    if not isinstance(data, bytes):
+        data = bytes(data)
     tags = Tags()
     length = len(data)
     tags.append(dxftag(length_group_code, length))

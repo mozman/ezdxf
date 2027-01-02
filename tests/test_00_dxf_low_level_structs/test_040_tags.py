@@ -1,13 +1,21 @@
-# Created: 10.03.2011
-# Copyright (c) 2011-2019, Manfred Moitzi
+# Copyright (c) 2011-2027, Manfred Moitzi
 # License: MIT License
 import pytest
 from io import StringIO
 from copy import deepcopy
-from ezdxf.lldxf.tags import Tags, DXFTag, xdata_list
+from ezdxf.lldxf.tags import (
+    Tags,
+    DXFTag,
+    xdata_list,
+    NotFoundException,
+    get_start_and_end_of_named_list_in_xdata,
+    get_named_list_from_xdata,
+    remove_named_list_from_xdata,
+    find_begin_and_end_of_encoded_xdata_tags,
+)
 from ezdxf.lldxf.types import DXFBinaryTag, DXFVertex
 from ezdxf.lldxf.tagwriter import TagWriter
-from ezdxf.lldxf.const import DXFValueError
+from ezdxf.lldxf.const import DXFStructureError, DXFValueError
 from ezdxf.lldxf import types
 
 TEST_TAGREADER = """  0
@@ -151,10 +159,6 @@ class TestTags:
         with pytest.raises(DXFValueError):
             tags.update(DXFTag(999, "DOESNOTEXIST"))
 
-    def test_set_first(self, tags):
-        tags.set_first(DXFTag(999, "NEWTAG"))
-        assert "NEWTAG" == tags[-1].value
-
     def test_find_first(self, tags):
         value = tags.get_first_value(9)
         assert "$ACADVER" == value
@@ -167,6 +171,18 @@ class TestTags:
         with pytest.raises(DXFValueError):
             tags.get_first_value(1234)
 
+    def test_find_first_default_exception_class(self, tags):
+        assert tags.get_first_value(1234, default=DXFValueError) is DXFValueError
+        assert tags.get_first_tag(1234, default=DXFValueError) is DXFValueError
+
+    def test_get_first_tag(self, tags):
+        tag = tags.get_first_tag(9)
+        assert tag == (9, "$ACADVER")
+
+    def test_get_first_tag_error(self, tags):
+        with pytest.raises(DXFValueError):
+            tags.get_first_tag(1234)
+
     def test_get_handle_5(self):
         tags = Tags.from_text(TESTHANDLE5)
         assert "F5" == tags.get_handle()
@@ -176,12 +192,29 @@ class TestTags:
         assert "F105" == tags.get_handle()
 
     def test_get_handle_create_new(self, tags):
-        with pytest.raises(DXFValueError):
+        with pytest.raises(DXFValueError) as exc_info:
             tags.get_handle()
+        assert exc_info.value.__cause__ is None
 
     def test_find_all(self):
         tags = Tags.from_text(TESTFINDALL)
         assert 3 == len(tags.find_all(0))
+
+    def test_find_all_preserves_subclass(self):
+        class CustomTags(Tags):
+            pass
+
+        tags = CustomTags.from_tuples([(0, "TEST"), (1, "VALUE")])
+        assert isinstance(tags.find_all(0), CustomTags)
+
+    def test_pointer_getters_preserve_subclass(self):
+        class CustomTags(Tags):
+            pass
+
+        tags = CustomTags.from_tuples([(330, "100"), (360, "200")])
+        assert isinstance(tags.get_soft_pointers(), CustomTags)
+        assert isinstance(tags.get_hard_owner_handles(), CustomTags)
+        assert isinstance(tags.get_translatable_pointers(), CustomTags)
 
     def test_tag_index(self):
         tags = Tags.from_text(TESTFINDALL)
@@ -189,6 +222,23 @@ class TestTags:
         assert 0 == index
         index = tags.tag_index(0, index + 1)
         assert 1 == index
+
+    def test_tag_index_clamps_end(self):
+        tags = Tags.from_text(TESTFINDALL)
+        assert tags.tag_index(0, end=len(tags) + 10) == 0
+        with pytest.raises(DXFValueError):
+            tags.tag_index(1, end=len(tags) + 10)
+
+    def test_tag_index_rejects_invalid_range(self):
+        tags = Tags.from_text(TESTFINDALL)
+        with pytest.raises(ValueError):
+            tags.tag_index(0, start=-1)
+        with pytest.raises(ValueError):
+            tags.tag_index(0, end=-1)
+        with pytest.raises(TypeError):
+            tags.tag_index(0, start=True)
+        with pytest.raises(TypeError):
+            tags.tag_index(0, end=1.5)
 
     def test_find_first_value_error(self):
         tags = Tags.from_text(TESTFINDALL)
@@ -236,11 +286,23 @@ class TestTags:
         tags.remove_tags(codes=(0,))
         assert 5 == len(tags)
 
+    def test_remove_tags_accepts_one_shot_iterator(self):
+        tags = Tags.from_tuples([(1, "a"), (2, "b"), (3, "c")])
+        tags.remove_tags(iter((1, 2, 3)))
+        assert tags == []
+
     def test_strip_tags(self, tags):
         tags.remove_tags(codes=(0,))
         result = Tags.strip(tags, codes=(0,))
         assert 5 == len(result)
         assert isinstance(result, Tags)
+
+    def test_dxftype(self, tags):
+        assert tags.dxftype() == "SECTION"
+
+    def test_dxftype_of_empty_tags_raises_structure_error(self):
+        with pytest.raises(DXFStructureError, match="empty"):
+            Tags().dxftype()
 
     def test_has_tag(self, tags):
         assert tags.has_tag(2)
@@ -269,6 +331,19 @@ class TestTags:
         assert len(tags) == 4
         assert tags[0] == (1, "name1")
         assert tags[-1] == (1, "name4")
+
+    def test_pop_tags_removes_before_iteration(self):
+        tags = Tags.from_tuples([(1, "name"), (40, 1), (40, 2)])
+        result = tags.pop_tags(codes=iter((40,)))
+        assert tags == [(1, "name")]
+        assert next(result) == (40, 1)
+        assert tags == [(1, "name")]
+
+    def test_pop_tags_partial_consumption_keeps_removal(self):
+        tags = Tags.from_tuples([(1, "a"), (40, 1), (40, 2), (1, "b")])
+        result = tags.pop_tags(codes=(40,))
+        assert next(result) == (40, 1)
+        assert tags == [(1, "a"), (1, "b")]
 
 
 class TestGetPointers:
@@ -449,3 +524,111 @@ class TestTagsCollect:
         tags = Tags()
         collected_tags = tags.collect_consecutive_tags([0, 1, 2, 3, 4])
         assert 0 == len(collected_tags)
+
+    def test_clamps_end_index(self, tags):
+        collected_tags = tags.collect_consecutive_tags([0, 1, 2], end=100)
+        assert len(collected_tags) == 3
+
+    def test_rejects_invalid_range(self, tags):
+        with pytest.raises(ValueError):
+            tags.collect_consecutive_tags([0], start=-1)
+        with pytest.raises(ValueError):
+            tags.collect_consecutive_tags([0], end=-1)
+        with pytest.raises(TypeError):
+            tags.collect_consecutive_tags([0], start=True)
+        with pytest.raises(TypeError):
+            tags.collect_consecutive_tags([0], end=1.5)
+
+
+class TestXDataHelpers:
+    def test_get_start_and_end_of_named_list(self):
+        tags = Tags.from_tuples(
+            [
+                (1000, "OTHER"),
+                (1000, "LIST"),
+                (1002, "{"),
+                (1000, "VALUE"),
+                (1002, "}"),
+                (1000, "TAIL"),
+            ]
+        )
+        assert get_start_and_end_of_named_list_in_xdata("LIST", tags) == (1, 5)
+
+    def test_trailing_name_tag_raises_not_found(self):
+        tags = Tags.from_tuples([(1000, "LIST")])
+        with pytest.raises(NotFoundException, match="LIST"):
+            get_start_and_end_of_named_list_in_xdata("LIST", tags)
+
+    def test_unclosed_named_list_raises_structure_error(self):
+        tags = Tags.from_tuples([(1000, "LIST"), (1002, "{"), (1000, "VALUE")])
+        with pytest.raises(DXFStructureError):
+            get_start_and_end_of_named_list_in_xdata("LIST", tags)
+
+    def test_get_named_list_returns_new_tags(self):
+        tags = Tags.from_tuples(
+            [(1000, "LIST"), (1002, "{"), (1000, "VALUE"), (1002, "}")]
+        )
+        result = get_named_list_from_xdata("LIST", tags)
+        assert isinstance(result, Tags)
+        assert result is not tags
+        assert result == tags
+
+    def test_remove_named_list_mutates_and_returns_same_tags(self):
+        tags = Tags.from_tuples(
+            [
+                (1001, "APPID"),
+                (1000, "LIST"),
+                (1002, "{"),
+                (1000, "VALUE"),
+                (1002, "}"),
+                (1000, "TAIL"),
+            ]
+        )
+        result = remove_named_list_from_xdata("LIST", tags)
+        assert result is tags
+        assert tags == [(1001, "APPID"), (1000, "TAIL")]
+
+
+class TestEncodedXDataTags:
+    def test_find_begin_and_end(self):
+        tags = Tags.from_tuples(
+            [
+                (1001, "APPID"),
+                (1000, "DATA_BEGIN"),
+                (1000, "VALUE"),
+                (1000, "DATA_END"),
+            ]
+        )
+        assert find_begin_and_end_of_encoded_xdata_tags("DATA", tags) == (1, 4)
+
+    def test_not_found_includes_name(self):
+        tags = Tags.from_tuples([(1001, "APPID")])
+        with pytest.raises(NotFoundException, match="DATA"):
+            find_begin_and_end_of_encoded_xdata_tags("DATA", tags)
+
+    def test_duplicate_begin_raises_structure_error(self):
+        tags = Tags.from_tuples(
+            [
+                (1000, "DATA_BEGIN"),
+                (1000, "DATA_BEGIN"),
+                (1000, "DATA_END"),
+            ]
+        )
+        with pytest.raises(DXFStructureError):
+            find_begin_and_end_of_encoded_xdata_tags("DATA", tags)
+
+    def test_end_before_begin_raises_structure_error(self):
+        tags = Tags.from_tuples(
+            [
+                (1000, "DATA_END"),
+                (1000, "DATA_BEGIN"),
+                (1000, "DATA_END"),
+            ]
+        )
+        with pytest.raises(DXFStructureError):
+            find_begin_and_end_of_encoded_xdata_tags("DATA", tags)
+
+    def test_missing_end_raises_structure_error(self):
+        tags = Tags.from_tuples([(1000, "DATA_BEGIN"), (1000, "VALUE")])
+        with pytest.raises(DXFStructureError):
+            find_begin_and_end_of_encoded_xdata_tags("DATA", tags)

@@ -1,4 +1,4 @@
-# Copyright (c) 2018-2019 Manfred Moitzi
+# Copyright (c) 2018-2027 Manfred Moitzi
 # License: MIT License
 from binascii import unhexlify
 import pytest
@@ -153,3 +153,27 @@ class TestBinaryDataToDXFTags:
         tags = binary_data_to_dxf_tags(data, value_size=10)
         content = b"".join(t.value for t in tags[1:])
         assert data == content
+
+    @pytest.mark.parametrize("value_size", [0, -1, 128])
+    def test_rejects_invalid_value_size(self, value_size):
+        with pytest.raises(ValueError):
+            binary_data_to_dxf_tags(b"0123456789", value_size=value_size)
+
+    @pytest.mark.parametrize("value_size", [True, 10.5])
+    def test_rejects_non_integer_value_size(self, value_size):
+        with pytest.raises(TypeError):
+            binary_data_to_dxf_tags(b"0123456789", value_size=value_size)
+
+    @pytest.mark.parametrize("data", ["0123456789", 123, None])
+    def test_rejects_non_bytes_data(self, data):
+        with pytest.raises(TypeError):
+            binary_data_to_dxf_tags(data)
+
+    @pytest.mark.parametrize(
+        "data", [bytearray(b"0123456789"), memoryview(b"0123456789")]
+    )
+    def test_accepts_bytes_like_data(self, data):
+        tags = binary_data_to_dxf_tags(data, value_size=4)
+        assert tags[0] == (160, 10)
+        assert b"".join(tag.value for tag in tags[1:]) == b"0123456789"
+        assert all(type(tag.value) is bytes for tag in tags[1:])

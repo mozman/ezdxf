@@ -2,35 +2,35 @@
 
 .. class:: Tags
 
-    :class:`Tags` is a subclass of ``list``. It stores
-    :class:`~ezdxf.lldxf.types.DXFTag` objects as a flat list. This is a low
-    level tag container for advanced usage.
+    :class:`Tags` is a list of :class:`~ezdxf.lldxf.types.DXFTag` objects for
+    low-level DXF handling. It inherits from the Python ``list`` class and
+    keeps the tag order.
 
-    The :meth:`from_text`, :meth:`from_tuples` and :func:`xdata_list`
-    constructors store real :class:`~ezdxf.lldxf.types.DXFTag` objects.
-    :meth:`from_tuples` uses the :func:`~ezdxf.lldxf.types.dxftag` factory.
+    :meth:`from_text`, :meth:`from_tuples` and :func:`xdata_list` create real
+    :class:`~ezdxf.lldxf.types.DXFTag` objects. :meth:`from_tuples` uses the
+    :func:`~ezdxf.lldxf.types.dxftag` factory.
+
+    Range methods treat the `end` index as exclusive. Methods with a `codes`
+    argument accept any iterable of group codes, including one-shot iterators.
+    :meth:`pop_tags` removes the matching tags before it returns the iterator.
 
     .. automethod:: from_text(text: str) -> Tags
 
     .. automethod:: from_tuples(tags: Iterable[tuple[int, Any]]) -> Tags
 
-    .. automethod:: dxftype
-
     .. automethod:: get_handle
 
     .. automethod:: replace_handle
 
+    .. automethod:: dxftype
+
     .. automethod:: has_tag
 
-    .. automethod:: has_embedded_objects
+    .. automethod:: get_first_tag
 
-    .. automethod:: get_first_tag(code: int, default=DXFValueError) -> DXFTag
+    .. automethod:: get_first_value
 
-    .. automethod:: get_first_value(code: int, default=DXFValueError) -> Any
-
-    .. automethod:: find_all(code: int) -> List[DXFTag]
-
-    .. automethod:: filter(codes: Iterable[int]) -> Iterable[DXFTag]
+    .. automethod:: find_all(code: int) -> Tags
 
     .. automethod:: collect_consecutive_tags(codes: Iterable[int], start: int = 0, end: int = None) -> Tags
 
@@ -38,19 +38,41 @@
 
     .. automethod:: update(tag: DXFTag)
 
-    .. automethod:: set_first(tag: DXFTag)
-
     .. automethod:: remove_tags
-
-    .. automethod:: remove_tags_except
 
     .. automethod:: pop_tags(codes: Iterable[int]) -> Iterable[DXFTag]
 
     .. automethod:: strip(tags: Tags, codes: Iterable[int]) -> Tags
 
-.. autofunction:: xdata_list(name: str, xdata_tags: Iterable) -> Tags
+    .. automethod:: get_soft_pointers
+
+    .. automethod:: get_hard_pointers
+
+    .. automethod:: get_soft_owner_handles
+
+    .. automethod:: get_hard_owner_handles
+
+    .. automethod:: has_translatable_pointers
+
+    .. automethod:: get_translatable_pointers
+
+.. autofunction:: xdata_list(name: str, xdata_tags: Iterable[DXFTag | tuple[int, Any]]) -> Tags
+
+.. autofunction:: remove_named_list_from_xdata(name: str, tags: Tags) -> Tags
+
+.. autofunction:: get_named_list_from_xdata(name: str, tags: Tags) -> Tags
+
+.. autofunction:: get_start_and_end_of_named_list_in_xdata(name: str, tags: Tags) -> tuple[int, int]
+
+.. autofunction:: find_begin_and_end_of_encoded_xdata_tags(name: str, tags: Tags) -> tuple[int, int]
 
 .. autofunction:: group_tags(tags: Iterable[DXFTag], splitcode: int = 0) -> Iterable[Tags]
+
+.. autofunction:: text_to_multi_tags(text: str, code: int = 303, size: int = 255, line_ending: str = "^J") -> Tags
+
+.. autofunction:: multi_tags_to_text(tags: Tags, line_ending: str = "^J") -> str
+
+.. autofunction:: binary_data_to_dxf_tags(data: bytes | bytearray | memoryview, length_group_code: int = 160, value_group_code: int = 310, value_size: int = 127) -> Tags
 
 
 .. module:: ezdxf.lldxf.extendedtags
