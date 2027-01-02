@@ -309,7 +309,10 @@ class DXFGraphic(DXFEntity):
             return OCS()
 
     def set_owner(self, owner: Optional[str], paperspace: int = 0) -> None:
-        """Set owner attribute and paperspace flag. (internal API)"""
+        """Set owner attribute and paperspace flag. ``None`` sets `NULL_HANDLE`.
+
+        (internal API)
+        """
         self.dxf.owner = const.NULL_HANDLE if owner is None else owner
         if paperspace:
             self.dxf.paperspace = paperspace

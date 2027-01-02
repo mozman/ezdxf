@@ -154,8 +154,10 @@ class DXFEntity:
         NEW and the LOAD process.
 
         Args:
-            handle: unique DXF entity handle or None
-            owner: owner handle if entity has an owner else None or '0'
+            handle: unique DXF entity handle, ``None`` is converted to
+                `NULL_HANDLE`
+            owner: owner handle if the entity has an owner else `NULL_HANDLE`,
+                ``None`` is converted to `NULL_HANDLE`
             dxfattribs: DXF attributes
             doc: DXF document
 

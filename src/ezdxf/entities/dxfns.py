@@ -118,8 +118,9 @@ class DXFNamespace:
 
         Args:
             entity: new associated entity
-            handle: new handle or None
-            owner:  new entity owner handle or None
+            handle: new handle, ``None`` leaves the stored handle unchanged
+            owner: new entity owner handle, ``None`` leaves the stored owner
+                unchanged
 
         """
         # bypass __setattr__()

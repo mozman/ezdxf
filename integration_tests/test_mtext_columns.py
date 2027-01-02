@@ -6,6 +6,7 @@ import pytest
 import ezdxf
 from ezdxf import recover
 from ezdxf.entities import MText
+from ezdxf.lldxf.types import is_null_handle
 
 DATA = Path(__file__).parent / "data"
 COLUMNS_R2007 = "mtext_columns_R2007.dxf"
@@ -54,7 +55,7 @@ def test_load_mtext_columns_from_dxf_r2007(r2007):
             assert column.is_alive is True
             assert column.has_columns is False, "should not have columns"
             assert column.dxf.handle in db, "should be stored in the entity database"
-            assert column.dxf.owner is None, "should not be stored in a layout"
+            assert is_null_handle(column.dxf.owner), "should not be stored in a layout"
 
 
 def test_load_mtext_columns_from_dxf_r2018(r2018):

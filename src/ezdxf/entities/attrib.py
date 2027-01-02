@@ -200,7 +200,7 @@ acdb_attdef_xrecord = DefSubclass(
 #   as a usual DXF entity with (0, 'MTEXT'), so processing can't be done here,
 #   because for ezdxf is this a separated Entity.
 #
-#   The attached MTEXT entity: owner is None and handle is None
+#   The attached MTEXT entity: owner is NULL_HANDLE and handle is NULL_HANDLE
 #   Linked as attribute `attached_mtext`.
 #   I don't have seen this combination of entities in real world examples and is
 #   ignored by ezdxf for now.

@@ -623,7 +623,7 @@ every hop:
 - ``annotation_scales.dxf.owner == context_manager.dxf.handle``
 - ``scale_context.dxf.owner == annotation_scales.dxf.handle``
 
-For both unbound virtual copies (``context_manager.dxf.handle is None``) and
+For both unbound virtual copies (``context_manager.dxf.handle == "0"``) and
 bound copies (``"244" != "286"``), the owner check stops at
 ``ACDB_ANNOTATIONSCALES`` and leaves the source entity's scale contexts
 intact. Because the reference is shared, subsequent updates to the source

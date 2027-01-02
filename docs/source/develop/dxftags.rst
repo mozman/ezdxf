@@ -27,8 +27,12 @@ conversion path and store real tag objects.
 
 The casting helpers :func:`cast_tag_value` and :func:`cast_value` convert
 scalar, point and binary values. Binary data group codes convert strings and
-bytes-like values to ``bytes``. Unsupported binary value types raise a
-``TypeError``.
+bytes-like values to ``bytes``. ``None`` values are rejected with a
+``TypeError`` that names the group code. Handle and pointer group codes accept
+the null handle ``"0"``. Unsupported binary value types raise a ``TypeError``.
+
+The low-level ``is_null_handle()`` helper (internal API) checks for the null
+handle ``"0"``. It returns ``False`` for ``None``.
 
 :func:`get_xcode_for` maps a DXF group code to an XDATA group code. It returns
 valid XDATA group codes unchanged. It raises a ``ValueError`` for INT64 group

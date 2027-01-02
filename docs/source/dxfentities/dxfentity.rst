@@ -27,15 +27,18 @@ Common base class for all DXF entities and objects.
             # delete attribute
             del entity.dxf.linetype
 
-
+        Assigning ``None`` to a DXF attribute raises a ``TypeError``. Delete the
+        attribute to reset it to its default value.
 
     .. attribute:: dxf.handle
 
         DXF `handle` is a unique identifier as plain hex string like ``F000``. (feature for experts)
+        The null handle is ``"0"``.
 
     .. attribute:: dxf.owner
 
         Handle to `owner` as plain hex string like ``F000``. (feature for experts)
+        The null handle is ``"0"``.
 
     .. attribute:: doc
 
