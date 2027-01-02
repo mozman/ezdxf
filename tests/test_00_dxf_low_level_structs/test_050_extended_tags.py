@@ -1,12 +1,12 @@
 # Created: 30.04.2011, 2018 rewritten for pytest
-# Copyright (C) 2011-2019, Manfred Moitzi
+# Copyright (C) 2011-2027, Manfred Moitzi
 # License: MIT License
 import pytest
 from io import StringIO
 
 from ezdxf.lldxf.tags import Tags, DXFTag
 from ezdxf.lldxf.extendedtags import ExtendedTags
-from ezdxf import DXFKeyError, DXFValueError
+from ezdxf.lldxf.const import DXFKeyError, DXFStructureError, DXFValueError
 from ezdxf.lldxf.tagwriter import TagWriter
 
 
@@ -16,7 +16,8 @@ def xtags1():
 
 
 def test_init_appdata(xtags1):
-    assert xtags1.get_app_data("{ACAD_XDICTIONARY") is not None
+    assert len(xtags1.appdata) == 1
+    assert xtags1.appdata[0][0] == (102, "{ACAD_XDICTIONARY")
 
 
 def test_init_with_tags():
@@ -27,70 +28,59 @@ def test_init_with_tags():
 
 
 def test_init_xdata(xtags1):
-    assert xtags1.get_xdata("RAK") is not None
+    assert len(xtags1.xdata) == 1
+    assert xtags1.xdata[0][0] == (1001, "RAK")
 
 
 def test_init_one_tag():
     xtags = ExtendedTags([DXFTag(0, "SECTION")])
-    assert xtags.noclass[0] == (0, "SECTION")
-
-
-def test_getitem(xtags1):
-    assert xtags1[0] == xtags1.noclass[0]
+    assert xtags.subclasses[0][0] == (0, "SECTION")
 
 
 def test_appdata_content_count(xtags1):
-    xdict = xtags1.get_app_data("{ACAD_XDICTIONARY")
+    xdict = xtags1.appdata[0]
     assert 3 == len(xdict)
 
 
 def test_appdata_content(xtags1):
-    xdict = xtags1.get_app_data("{ACAD_XDICTIONARY")
+    xdict = xtags1.appdata[0]
     assert xdict.get_first_value(360) == "63D5"
 
 
 def test_tags_skips_appdata_content(xtags1):
     with pytest.raises(DXFValueError):
-        xtags1.noclass.get_first_value(360)
+        xtags1.subclasses[0].get_first_value(360)
 
 
 def test_xdata_content_count(xtags1):
-    rak = xtags1.get_xdata("RAK")
+    rak = xtags1.xdata[0]
     assert 17 == len(rak)
 
 
 def test_tags_skips_xdata_content(xtags1):
     with pytest.raises(DXFValueError):
-        xtags1.noclass.get_first_value(1000)
-
-
-def test_copy(xtags1):
-    stream = StringIO()
-    tagwriter = TagWriter(stream)
-    tagwriter.write_tags(xtags1)
-    assert XTAGS1 == stream.getvalue()
-    stream.close()
+        xtags1.subclasses[0].get_first_value(1000)
 
 
 def test_getitem_layer(xtags1):
-    assert xtags1.noclass[0] == (0, "LAYER")
+    assert xtags1.subclasses[0][0] == (0, "LAYER")
 
 
-def test_getitem_xdict(xtags1):
-    assert xtags1.noclass[2] == (102, 0)
+def test_appdata_is_not_part_of_base_class(xtags1):
+    assert (102, 0) not in xtags1.subclasses[0]
+    assert len(xtags1.subclasses[0]) == 3
 
 
 def test_getitem_parent(xtags1):
-    assert xtags1.noclass[3] == (330, "18")
+    assert xtags1.subclasses[0][2] == (330, "18")
 
 
 def test_get_last_item(xtags1):
-    assert xtags1.noclass[-1] == (330, "18")
+    assert xtags1.subclasses[0][-1] == (330, "18")
 
 
 def test_tagscount(xtags1):
-    """apdata counts as one tag and xdata counts as one tag."""
-    assert 4 == len(xtags1.noclass)
+    assert 3 == len(xtags1.subclasses[0])
 
 
 def test_subclass_AcDbSymbolTableRecord(xtags1):
@@ -101,20 +91,6 @@ def test_subclass_AcDbSymbolTableRecord(xtags1):
 def test_subclass_AcDbLayerTableRecord(xtags1):
     subclass = xtags1.get_subclass("AcDbLayerTableRecord")
     assert 8 == len(subclass)
-
-
-def test_clone_is_equal(xtags1):
-    clone = xtags1.clone()
-    assert xtags1 is not clone
-    assert xtags1.appdata is not clone.appdata
-    assert xtags1.subclasses is not clone.subclasses
-    assert xtags1.xdata is not clone.xdata
-    assert list(xtags1) == list(clone)
-
-
-def test_replace_handle(xtags1):
-    xtags1.replace_handle("AA")
-    assert "AA" == xtags1.get_handle()
 
 
 XTAGS1 = """  0
@@ -189,47 +165,33 @@ def xtags2():
     return ExtendedTags.from_text(XTAGS2)
 
 
+def find_xdata(xtags: ExtendedTags, appid: str) -> Tags:
+    return next(xdata for xdata in xtags.xdata if xdata[0].value == appid)
+
+
 def test_xdata_count(xtags2):
     assert 3 == len(xtags2.xdata)
 
 
 def test_tags_count(xtags2):
     """3 xdata chunks and two 'normal' tag."""
-    assert 2 == len(xtags2.noclass)
+    assert 2 == len(xtags2.subclasses[0])
 
 
 def test_xdata3_tags(xtags2):
-    xdata = xtags2.get_xdata("XDATA3")
+    xdata = find_xdata(xtags2, "XDATA3")
     assert xdata[0] == (1001, "XDATA3")
     assert xdata[1] == (1000, "TEXT-XDATA3")
     assert xdata[2] == (1070, 2)
     assert xdata[3] == (1070, 3)
 
 
-def test_new_data(xtags2):
-    xtags2.new_xdata("NEWXDATA", [(1000, "TEXT")])
-    assert xtags2.has_xdata("NEWXDATA") is True
-
-    xdata = xtags2.get_xdata("NEWXDATA")
-    assert xdata[0] == (1001, "NEWXDATA")
-    assert xdata[1] == (1000, "TEXT")
-
-
-def test_set_new_data(xtags2):
-    xtags2.new_xdata("NEWXDATA", tags=[(1000, "Extended Data String")])
-    assert xtags2.has_xdata("NEWXDATA") is True
-
-    xdata = xtags2.get_xdata("NEWXDATA")
-    assert (1001, "NEWXDATA") == xdata[0]
-    assert (1000, "Extended Data String") == xdata[1]
-
-
 def test_append_xdata(xtags2):
-    xdata = xtags2.get_xdata("MOZMAN")
+    xdata = find_xdata(xtags2, "MOZMAN")
     assert 4 == len(xdata)
 
     xdata.append(DXFTag(1000, "Extended Data String"))
-    xdata = xtags2.get_xdata("MOZMAN")
+    xdata = find_xdata(xtags2, "MOZMAN")
     assert 5 == len(xdata)
 
     assert DXFTag(1000, "Extended Data String") == xdata[4]
@@ -299,6 +261,36 @@ def test_skip_empty_subclass(xtags3):
     assert (100, "AcDbText") == subclass2[0]
 
 
+def test_base_class_name_is_not_a_subclass(xtags3):
+    assert xtags3.has_subclass("TEXT") is False
+    with pytest.raises(DXFKeyError):
+        xtags3.get_subclass("TEXT")
+
+
+def test_has_subclass(xtags3):
+    assert xtags3.has_subclass("AcDbText") is True
+    assert xtags3.has_subclass("AcDbLine") is False
+
+
+def test_get_subclass_requires_subclass_marker(xtags3):
+    xtags3.subclasses[1][0] = DXFTag(101, "AcDbEntity")
+    assert xtags3.has_subclass("AcDbEntity") is False
+    with pytest.raises(DXFKeyError):
+        xtags3.get_subclass("AcDbEntity")
+
+
+@pytest.mark.parametrize("pos", [-1, -10])
+def test_get_subclass_rejects_negative_pos(xtags3, pos):
+    with pytest.raises(DXFValueError):
+        xtags3.get_subclass("AcDbText", pos=pos)
+
+
+@pytest.mark.parametrize("pos", [True, False, 1.0, "1", None])
+def test_get_subclass_rejects_non_int_pos(xtags3, pos):
+    with pytest.raises(TypeError):
+        xtags3.get_subclass("AcDbText", pos=pos)
+
+
 SPECIALCASE_TEXT = """  0
 TEXT
 5
@@ -331,117 +323,6 @@ AcDbText
 2
 """
 
-ACAD_REACTORS = "{ACAD_REACTORS"
-
-
-@pytest.fixture
-def xtags4():
-    return ExtendedTags.from_text(NO_REACTORS)
-
-
-def test_get_not_existing_reactor(xtags4):
-    with pytest.raises(DXFValueError):
-        xtags4.get_app_data(ACAD_REACTORS)
-
-
-def test_new_reactors(xtags4):
-    xtags4.new_app_data(ACAD_REACTORS)
-    assert (102, 0) == xtags4.noclass[-1]  # code = 102, value = index in appdata list
-
-
-def test_append_not_existing_reactors(xtags4):
-    xtags4.new_app_data(ACAD_REACTORS, [DXFTag(330, "DEAD")])
-    reactors = xtags4.get_app_data_content(ACAD_REACTORS)
-    assert 1 == len(reactors)
-    assert DXFTag(330, "DEAD") == reactors[0]
-
-
-def test_append_to_existing_reactors(xtags4):
-    xtags4.new_app_data(ACAD_REACTORS, [DXFTag(330, "DEAD")])
-    reactors = xtags4.get_app_data_content(ACAD_REACTORS)
-    reactors.append(DXFTag(330, "DEAD2"))
-    xtags4.set_app_data_content(ACAD_REACTORS, reactors)
-
-    reactors = xtags4.get_app_data_content(ACAD_REACTORS)
-    assert DXFTag(330, "DEAD") == reactors[0]
-    assert DXFTag(330, "DEAD2") == reactors[1]
-
-
-NO_REACTORS = """  0
-TEXT
-  5
-8C9
-330
-6D
-100
-AcDbEntity
-  8
-0
-100
-AcDbText
- 10
-4.30
- 20
-1.82
- 30
-0.0
- 40
-0.125
-  1
-Title:
- 41
-0.85
-  7
-ARIALNARROW
-"""
-
-
-def test_legacy_mode():
-    """Legacy mode does the same job as filter_subclass_markers()."""
-    tags = ExtendedTags.from_text(LEICA_DISTO_TAGS, legacy=True)
-    assert 9 == len(tags.noclass)
-    assert 1 == len(tags.subclasses)
-    assert tags.noclass[0] == (0, "LINE")
-    assert tags.noclass[1] == (8, "LEICA_DISTO_3D")
-    assert tags.noclass[-1] == (210, (0, 0, 1))
-
-
-LEICA_DISTO_TAGS = """0
-LINE
-100
-AcDbEntity
-8
-LEICA_DISTO_3D
-62
-256
-6
-ByLayer
-5
-75
-100
-AcDbLine
-10
-0.819021
-20
--0.633955
-30
--0.273577
-11
-0.753216
-21
--0.582009
-31
--0.276937
-39
-0
-210
-0
-220
-0
-230
-1
-"""
-
 
 def test_group_code_1000_outside_XDATA():
     tags = ExtendedTags(Tags.from_text(BLOCKBASEPOINTPARAMETER_CVIL_3D_2018))
@@ -458,7 +339,8 @@ def test_group_code_1000_outside_XDATA():
 
     stream = StringIO()
     tagwriter = TagWriter(stream)
-    tagwriter.write_tags(tags)
+    for subclass in tags.subclasses:
+        tagwriter.write_tags(subclass)
     lines = stream.getvalue()
     stream.close()
     assert len(lines.split("\n")) == len(
@@ -531,14 +413,11 @@ def test_xrecord_with_group_code_102():
     tags = ExtendedTags(Tags.from_text(XRECORD_WITH_GROUP_CODE_102))
     assert tags.dxftype() == "XRECORD"
     assert len(tags.appdata) == 1
-    assert tags.noclass[2] == (102, 0)  # 0 == index in appdata list
+    assert len(tags.subclasses[0]) == 3
     assert tags.appdata[0][0] == (102, "{ACAD_REACTORS")
 
     xrecord = tags.get_subclass("AcDbXrecord")
     assert xrecord[2] == (102, "ACAD_ROUNDTRIP_PRE2007_TABLESTYLE")
-    assert len(list(tags)) * 2 + 1 == len(
-        XRECORD_WITH_GROUP_CODE_102.split("\n")
-    )  # +1 == appending '\n'
 
 
 XRECORD_WITH_GROUP_CODE_102 = """0
@@ -672,3 +551,54 @@ Thumbnail_Data
 91
 0
 """
+
+
+def test_literal_group_code_102_tag_is_preserved():
+    tags = ExtendedTags([DXFTag(0, "LINE"), DXFTag(102, 0)])
+    assert tags.subclasses[0][1] == (102, 0)
+    assert tags.appdata == []
+
+
+def test_empty_extended_tags_have_consistent_representation():
+    for tags in (ExtendedTags(), ExtendedTags([]), ExtendedTags(Tags())):
+        assert len(tags.subclasses) == 1
+        assert len(tags.subclasses[0]) == 0
+        with pytest.raises(DXFStructureError):
+            tags.dxftype()
+        assert tags.entity_name() == "<?>"
+
+
+def test_malformed_base_class():
+    tags = ExtendedTags([DXFTag(1, "LINE")])
+    with pytest.raises(DXFStructureError):
+        tags.dxftype()
+    assert tags.entity_name() == "<?>"
+
+
+@pytest.mark.parametrize(
+    "tag",
+    [
+        DXFTag(100, ""),
+        DXFTag(100, 100),
+        DXFTag(1001, ""),
+        DXFTag(1001, 1001),
+        DXFTag(102, "{"),
+        DXFTag(102, "{APP}"),
+    ],
+)
+def test_invalid_structure_marker(tag):
+    with pytest.raises(DXFStructureError) as exc_info:
+        ExtendedTags([DXFTag(0, "LINE"), tag])
+    assert repr(tag) in str(exc_info.value)
+
+
+def test_nested_appdata_marker_raises():
+    tags = [
+        DXFTag(0, "LINE"),
+        DXFTag(102, "{OUTER"),
+        DXFTag(102, "{INNER"),
+        DXFTag(102, "}"),
+        DXFTag(102, "}"),
+    ]
+    with pytest.raises(DXFStructureError, match="Nested AppData marker"):
+        ExtendedTags(tags)

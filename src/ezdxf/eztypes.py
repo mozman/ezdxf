@@ -53,10 +53,10 @@ if TYPE_CHECKING:
     from ezdxf.layouts.blocklayout import BlockLayout
     from ezdxf.layouts.layout import Layout
     from ezdxf.lldxf.extendedtags import ExtendedTags
-    from ezdxf.lldxf.tags import Tags
+    from ezdxf.lldxf.tags import DXFTag, Tags
     from ezdxf.math import UVec
 
-    IterableTags: TypeAlias = Iterable[Tuple[int, Any]]
+    IterableTags: TypeAlias = Iterable[Tuple[int, Any] | DXFTag]
     SectionDict: TypeAlias = Dict[str, List[Union[Tags, ExtendedTags]]]
     KeyFunc: TypeAlias = Callable[[DXFEntity], Hashable]
     FaceType: TypeAlias = Sequence[UVec]

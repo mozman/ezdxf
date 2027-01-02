@@ -77,14 +77,18 @@
 
 .. module:: ezdxf.lldxf.extendedtags
 
-.. class:: ExtendedTags(tags: Iterable[DXFTag]=None, legacy=False)
+.. class:: ExtendedTags(tags: Iterable[DXFTag]=None)
 
-    :class:`ExtendedTags` represents the extended DXF tag structure introduced
-    with DXF R13.
+    :class:`ExtendedTags` stores the extended DXF tag structure of an entity.
+    The structure contains the base class and subclasses, AppData, XDATA and
+    embedded objects.
 
     Args:
         tags: iterable of :class:`~ezdxf.lldxf.types.DXFTag`
-        legacy: flag for DXF R12 tags
+
+    Raises:
+        DXFValueError: `tags` is a string
+        DXFStructureError: malformed structure markers or data
 
     .. attribute:: appdata
 
@@ -102,41 +106,15 @@
 
         Embedded objects as a list of :class:`Tags`
 
-    .. autoattribute:: noclass
-
     .. automethod:: get_handle
 
     .. automethod:: dxftype
 
-    .. automethod:: replace_handle
-
-    .. automethod:: legacy_repair
-
-    .. automethod:: clone() -> ExtendedTags
-
-    .. automethod:: flatten_subclasses
-
     .. automethod:: get_subclass(name: str, pos: int = 0) -> Tags
 
-    .. automethod:: has_xdata
+    .. automethod:: has_subclass(name: str) -> bool
 
-    .. automethod:: get_xdata(appid: str) -> Tags
-
-    .. automethod:: set_xdata
-
-    .. automethod:: new_xdata(appid: str, tags: 'IterableTags' = None) -> Tags
-
-    .. automethod:: has_app_data
-
-    .. automethod:: get_app_data(appid: str) -> Tags
-
-    .. automethod:: get_app_data_content(appid: str) -> Tags
-
-    .. automethod:: set_app_data_content
-
-    .. automethod:: new_app_data(appid: str, tags: 'IterableTags' = None, subclass_name: str = None) -> Tags
-
-    .. automethod:: from_text(text: str, legacy: bool = False) -> ExtendedTags
+    .. automethod:: from_text(text: str) -> ExtendedTags
 
 
 .. module:: ezdxf.lldxf.packedtags

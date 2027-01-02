@@ -159,11 +159,10 @@ class HeaderSection:
 
     @classmethod
     def load(cls, tags: Optional[Iterable[DXFTag]] = None) -> HeaderSection:
-        """Constructor to generate header variables loaded from DXF files
-        (untrusted environment).
+        """Create a header section from DXF tags.
 
         Args:
-            tags: DXF tags as Tags() or ExtendedTags()
+            tags: DXF tags as Tags()
 
         (internal API)
         """
@@ -182,12 +181,12 @@ class HeaderSection:
         return section
 
     def load_tags(self, tags: Iterable[DXFTag]) -> None:
-        """Constructor to generate header variables loaded from DXF files
-        (untrusted environment).
+        """Create a header section from DXF tags.
 
         Args:
-            tags: DXF tags as Tags() or ExtendedTags()
+            tags: DXF tags as Tags()
 
+        (internal API)
         """
         _tags = iter(tags) or iter(self.MIN_HEADER_TAGS)
         section_tag = next(_tags)

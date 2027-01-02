@@ -1,7 +1,7 @@
 # Copyright (c) 2018-2026, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
-from typing import Any, TextIO, TYPE_CHECKING, Union, Iterable, BinaryIO, Iterator
+from typing import Any, TextIO, TYPE_CHECKING, Iterable, BinaryIO, Iterator
 from typing_extensions import override
 import abc
 import json
@@ -26,7 +26,6 @@ from ezdxf.tools import take2, crypt
 import struct
 
 if TYPE_CHECKING:
-    from ezdxf.lldxf.extendedtags import ExtendedTags
     from ezdxf.entities import DXFEntity
 
 __all__ = [
@@ -62,7 +61,7 @@ class AbstractTagWriter(abc.ABC):
     # End of low level interface
 
     # Tag export based on low level tag export:
-    def write_tags(self, tags: Union[Tags, ExtendedTags]) -> None:
+    def write_tags(self, tags: Tags) -> None:
         for tag in tags:
             self.write_tag(tag)
 

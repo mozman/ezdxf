@@ -146,9 +146,27 @@ def test_two_embedded_objects(two_embedded_objects):
     assert emb_obj[1] == (2, "Text2")
 
 
-def test_iter_tags(two_embedded_objects):
-    tags = two_embedded_objects
-    flat_tags = list(tags)
-    assert len(flat_tags) == 6
-    assert flat_tags[0] == (0, "TEST")
-    assert flat_tags[-1] == (2, "Text2")
+def test_parse_embedded_object_before_xdata():
+    tags = ExtendedTags.from_text(
+        """0
+TEST
+5
+FFFF
+101
+Embedded Object
+1
+Text
+1001
+APPID
+1000
+DATA
+"""
+    )
+    assert tags.dxftype() == "TEST"
+    assert tags.embedded_objects is not None
+    assert len(tags.embedded_objects) == 1
+    assert tags.embedded_objects[0][0] == (101, "Embedded Object")
+    assert tags.embedded_objects[0][1] == (1, "Text")
+    assert len(tags.xdata) == 1
+    assert tags.xdata[0][0] == (1001, "APPID")
+    assert tags.xdata[0][1] == (1000, "DATA")

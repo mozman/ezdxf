@@ -482,12 +482,19 @@ class TestAnnotativeMText:
         contexts.append(foreign)
         add_scale_context("*A10").destroy()
         valid = add_scale_context("*A11")
-        original_tags = [list(context.xtags) for context in contexts]
+
+        def snapshot():
+            return [
+                [list(subclass) for subclass in context.xtags.subclasses]
+                for context in contexts
+            ]
+
+        original_tags = snapshot()
 
         annotative_mleader.set_mtext_content("@@@")
 
         assert annotative_mleader.get_mtext_content() == "@@@"
-        assert [list(context.xtags) for context in contexts] == original_tags
+        assert snapshot() == original_tags
         assert scales["*A1"] == "FFFF"
         tags = valid.xtags.get_subclass("AcDbAnnotScaleObjectContextData")
         assert tags.get_first_value(304) == "@@@"
