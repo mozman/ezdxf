@@ -160,7 +160,7 @@ class DXFNamespace:
 
         def entity() -> str:
             # DXFNamespace is maybe not assigned to the entity yet:
-            handle = self.get("handle")
+            handle = self.get("handle", const.NULL_HANDLE)
             _entity = self._entity
             if _entity:
                 return _entity.dxftype() + f"(#{handle})"
@@ -245,6 +245,7 @@ class DXFNamespace:
         """Set DXF attribute `key` to `value`.
 
         Raises:
+            TypeError: `value` is ``None``
             DXFAttributeError: attribute `key` is not supported
 
         """

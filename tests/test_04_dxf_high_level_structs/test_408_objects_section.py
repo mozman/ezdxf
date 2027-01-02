@@ -7,6 +7,7 @@ from ezdxf.audit import AuditError
 from ezdxf.tools.test import load_entities
 from ezdxf.sections.objects import ObjectsSection
 from ezdxf.entities import Point
+from ezdxf.lldxf.types import is_null_handle
 
 
 def test_load_section():
@@ -32,9 +33,11 @@ def test_load_document_with_empty_plot_style_dictionary():
     normal = loaded_doc.plotstyles["Normal"]
     assert normal.dxftype() == "ACDBPLACEHOLDER"
     assert normal.dxf.owner == plot_styles.dxf.handle
-    assert loaded_doc.layers.get("0").dxf.plotstyle_handle == normal.dxf.handle
+    layer_0 = loaded_doc.layers.get("0")
+    assert is_null_handle(layer_0.dxf.plotstyle_handle)
     auditor = loaded_doc.audit()
     assert auditor.has_errors is False
+    assert layer_0.dxf.plotstyle_handle == normal.dxf.handle
     assert any(
         fix.code == AuditError.INVALID_PLOTSTYLE_DICTIONARY for fix in auditor.fixes
     )

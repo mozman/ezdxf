@@ -5,6 +5,7 @@ import logging
 
 import ezdxf
 from ezdxf.lldxf.const import NULL_HANDLE
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities.image import ImageDef, Image
 
 logger = logging.getLogger("ezdxf")
@@ -110,7 +111,7 @@ def test_post_load_hook_creates_image_def_reactor(doc):
     handle = image.dxf.image_def_reactor_handle
     reactor = doc.entitydb[handle]
 
-    assert handle is not None, "must have an ImageDefReactor"
+    assert not is_null_handle(handle), "must have an ImageDefReactor"
     assert handle != old_reactor_handle, "must have a new ImageDefReactor"
     assert handle in image_def.reactors, "ImageDef must be linked to ImageDefReactor"
     assert (

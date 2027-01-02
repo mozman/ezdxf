@@ -283,7 +283,7 @@ class DXFGroup(DXFObject):
             self.clear()
 
         group_handle = self.dxf.handle
-        if is_null_handle(group_handle):
+        if not group_handle or is_null_handle(group_handle):
             return
         for entity in self._data:
             if entity.reactors is None or group_handle not in entity.reactors:

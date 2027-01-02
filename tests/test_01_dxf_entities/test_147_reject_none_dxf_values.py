@@ -6,7 +6,8 @@ import pytest
 from ezdxf.entities import MText, factory
 from ezdxf.entities.image import Image
 from ezdxf.entities.line import Line
-from ezdxf.lldxf.const import NULL_HANDLE
+from ezdxf.lldxf.const import DXFValueError, NULL_HANDLE
+from ezdxf.lldxf.extendedtags import ExtendedTags
 from ezdxf.lldxf.tagwriter import TagCollector
 from ezdxf.lldxf.types import is_null_handle
 
@@ -44,9 +45,12 @@ def test_optional_pointer_export_rules():
     collector = TagCollector(optional=False)
     line.export_dxf(collector)
     assert (347, NULL_HANDLE) not in collector.tags
+    collector = TagCollector(optional=True)
+    line.export_dxf(collector)
+    assert (347, NULL_HANDLE) in collector.tags
     line.dxf.discard("material_handle")
     assert is_null_handle(line.dxf.material_handle)
-    collector = TagCollector(optional=False)
+    collector = TagCollector(optional=True)
     line.export_dxf(collector)
     assert (347, NULL_HANDLE) not in collector.tags
 
@@ -55,6 +59,18 @@ def test_optional_pointer_export_rules():
     image.export_dxf(collector)
     assert (340, NULL_HANDLE) in collector.tags
     assert (360, NULL_HANDLE) in collector.tags
+
+
+def test_validation_error_message_uses_null_handle():
+    line = Line.load(
+        ExtendedTags.from_text(
+            "  0\nLINE\n  8\n0\n 10\n0\n 20\n0\n 30\n0\n" " 11\n1\n 21\n1\n 31\n0\n"
+        )
+    )
+    assert line.dxf.hasattr("handle") is False
+    assert is_null_handle(line.dxf.handle)
+    with pytest.raises(DXFValueError, match="#0"):
+        line.dxf.layer = "Invalid*"
 
 
 def test_unbound_entity_lifecycle_uses_null_handle():

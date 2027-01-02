@@ -1095,7 +1095,7 @@ class BlockData:
 
     def map_resources(self, mapping: xref.ResourceMapper) -> None:
         """Translate resources from self to the copied entity."""
-        assert not is_null_handle(self.block_record_handle)
+        assert self.block_record_handle and not is_null_handle(self.block_record_handle)
         self.block_record_handle = mapping.get_handle(self.block_record_handle)
 
     @property
@@ -1127,7 +1127,7 @@ class BlockData:
     def export_dxf(self, tagwriter: AbstractTagWriter) -> None:
         write_tag2 = tagwriter.write_tag2
         write_vertex = tagwriter.write_vertex
-        if is_null_handle(self.block_record_handle):
+        if not self.block_record_handle or is_null_handle(self.block_record_handle):
             # "0" is also not valid here, but DXF structure errors should be
             # detected before export.
             write_tag2(341, const.NULL_HANDLE)

@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 from ezdxf.lldxf.attributes import DXFAttr, DXFAttributes, DefSubclass
 from ezdxf.lldxf import const
-from ezdxf.lldxf.types import is_null_handle
+from ezdxf.lldxf.types import is_null_handle, is_valid_handle
 from .dxfentity import SubclassProcessor, DXFEntity
 from .factory import register_entity
 
@@ -52,14 +52,16 @@ class TableHead(DXFEntity):
         return dxf
 
     def export_dxf(self, tagwriter: AbstractTagWriter) -> None:
-        assert not is_null_handle(
-            self.dxf.handle
+        handle = self.dxf.handle
+        assert (
+            handle is not None
+            and is_valid_handle(handle)
+            and not is_null_handle(handle)
         ), "TABLE needs a handle, maybe loaded from DXF R12 without handle!"
         tagwriter.write_tag2(const.STRUCTURE_MARKER, self.DXFTYPE)
         tagwriter.write_tag2(2, self.dxf.name)
         if tagwriter.dxfversion >= const.DXF2000:
-            if not is_null_handle(self.dxf.handle):
-                tagwriter.write_tag2(5, self.dxf.handle)
+            tagwriter.write_tag2(5, handle)
             if self.has_extension_dict:
                 self.extension_dict.export_dxf(tagwriter)  # type: ignore
             tagwriter.write_tag2(const.OWNER_CODE, self.dxf.owner)

@@ -288,7 +288,7 @@ class AcadTable(DXFGraphic):
         """Support for "ReferencedBlocks" protocol."""
         if self.doc:
             block_record_handle = self.dxf.get("block_record_handle", const.NULL_HANDLE)
-            if not is_null_handle(block_record_handle):
+            if block_record_handle and not is_null_handle(block_record_handle):
                 return (block_record_handle,)
         return tuple()
 

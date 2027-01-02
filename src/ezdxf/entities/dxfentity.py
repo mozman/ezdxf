@@ -484,8 +484,9 @@ class DXFEntity:
            # same as
            entity.dxf.layer = "MyLayer"
 
-        Raises :class:`DXFAttributeError` if `key` is not an supported DXF
-        attribute.
+        Raises:
+            TypeError: `value` is ``None``
+            DXFAttributeError: `key` is not a supported DXF attribute
 
         """
         self.dxf.set(key, value)
@@ -665,16 +666,34 @@ class DXFEntity:
         # write xdata at the end of the entity
         self.export_xdata(tagwriter)
 
+    def _export_handle(self, tagwriter: AbstractTagWriter, code: int) -> None:
+        handle = self.dxf.handle
+        if handle is None or is_null_handle(handle):
+            from ezdxf.lldxf.tagwriter import TagCollector
+
+            if isinstance(tagwriter, TagCollector):
+                return
+            raise const.DXFStructureError(
+                f"Can not export {self.DXFTYPE} entity without a valid handle."
+            )
+        tagwriter.write_tag2(code, handle)
+
     def export_base_class(self, tagwriter: AbstractTagWriter) -> None:
-        """Export base class DXF attributes and structures. (internal API)"""
+        """Export base class DXF attributes and structures.
+
+        Raises:
+            DXFStructureError: exporting an entity without a valid handle to
+                a formal tag writer
+
+        (internal API)
+        """
         dxftype = self.DXFTYPE
         _handle_code = 105 if dxftype == "DIMSTYLE" else 5
         # 1. tag: (0, DXFTYPE)
         tagwriter.write_tag2(const.STRUCTURE_MARKER, dxftype)
 
         if tagwriter.dxfversion >= const.DXF2000:
-            if not is_null_handle(self.dxf.handle):
-                tagwriter.write_tag2(_handle_code, self.dxf.handle)
+            self._export_handle(tagwriter, _handle_code)
             if self.appdata:
                 self.appdata.export_dxf(tagwriter)
             if self.has_extension_dict:
@@ -685,8 +704,8 @@ class DXFEntity:
                 const.OWNER_CODE, self.dxf.get("owner", const.NULL_HANDLE)
             )
         else:  # DXF R12
-            if tagwriter.write_handles and not is_null_handle(self.dxf.handle):
-                tagwriter.write_tag2(_handle_code, self.dxf.handle)
+            if tagwriter.write_handles:
+                self._export_handle(tagwriter, _handle_code)
                 # do not write owner handle - not supported by DXF R12
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:

@@ -1210,10 +1210,13 @@ class _Transfer:
         """Map handle attribute if the original handle exist and the references entity
         was really copied.
         """
-        handle = source.dxf.get(attrib_name, "")
+        handle = source.dxf.get(attrib_name, const.NULL_HANDLE)
         if not handle:
             return  # handle does not exist in source entity
-        new_handle = self.get_handle(handle)
+        if is_null_handle(handle):
+            new_handle = const.NULL_HANDLE
+        else:
+            new_handle = self.get_handle(handle)
         if new_handle and not is_null_handle(new_handle):  # copied entity exist
             clone.dxf.set(attrib_name, new_handle)
         else:

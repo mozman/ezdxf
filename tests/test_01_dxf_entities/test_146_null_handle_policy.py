@@ -1,18 +1,23 @@
 # Copyright (c) 2026, Manfred Moitzi
 # License: MIT License
+from io import StringIO
+
+import pytest
 import ezdxf
 
 from ezdxf.audit import Auditor
 from ezdxf.entities import DXFEntity
 from ezdxf.entities.factory import ENTITY_CLASSES
 from ezdxf.entities.line import Line
+from ezdxf.entities.image import Image
+from ezdxf.entities.mleader import BlockData
 from ezdxf.entitydb import EntityDB
 from ezdxf.lldxf.attributes import XType
-from ezdxf.lldxf.const import NULL_HANDLE
+from ezdxf.lldxf.const import DXF12, DXFStructureError, NULL_HANDLE
 from ezdxf.lldxf.extendedtags import ExtendedTags
-from ezdxf.lldxf.tagwriter import TagCollector
+from ezdxf.lldxf.tagwriter import TagCollector, TagWriter
 from ezdxf.lldxf.types import HANDLE_CODES, POINTER_CODES, is_null_handle
-from ezdxf.xref import NO_BLOCK, _Registry
+from ezdxf.xref import NO_BLOCK, _Registry, _Transfer
 
 
 def test_handle_and_pointer_attributes_use_null_handle_default():
@@ -101,6 +106,56 @@ def test_unbound_entity_export_skips_null_handle_and_keeps_null_owner():
     assert (330, NULL_HANDLE) in collector.tags
 
 
+def test_unbound_entity_formal_export_rejects_null_handle():
+    entity = DXFEntity.new()
+    with pytest.raises(DXFStructureError):
+        entity.export_dxf(TagWriter(StringIO()))
+    with pytest.raises(DXFStructureError):
+        entity.export_dxf(TagWriter(StringIO(), dxfversion=DXF12))
+    entity.export_dxf(TagWriter(StringIO(), dxfversion=DXF12, write_handles=False))
+
+
+def test_root_dict_without_owner_tag_is_repaired():
+    doc = ezdxf.new("R2007")
+    doc.rootdict.dxf.discard("owner")
+    assert doc.rootdict.dxf.hasattr("owner") is False
+    auditor = Auditor(doc)
+    assert auditor.check_root_dict() is True
+    assert doc.rootdict.dxf.hasattr("owner") is True
+    assert is_null_handle(doc.rootdict.dxf.owner)
+    assert len(auditor.fixes) == 1
+
+
+def test_layer_set_required_attributes_preserves_explicit_null_pointers():
+    doc = ezdxf.new("R2007")
+    layer = doc.layers.add("TEST")
+    layer.dxf.material_handle = NULL_HANDLE
+    layer.dxf.plotstyle_handle = NULL_HANDLE
+    layer.set_required_attributes()
+    assert is_null_handle(layer.dxf.material_handle)
+    assert is_null_handle(layer.dxf.plotstyle_handle)
+
+
+def test_group_audit_skips_empty_handle():
+    doc = ezdxf.new("R2007")
+    group = doc.groups.new("TEST")
+    line = doc.modelspace().add_line((0, 0), (1, 0))
+    group.set_data([line])
+    group.dxf.handle = ""
+    auditor = Auditor(doc)
+    group.audit(auditor)
+    assert "" not in line.get_reactors()
+    assert len(auditor.fixes) == 0
+
+
+def test_block_data_export_handles_empty_block_record_handle():
+    block = BlockData()
+    block.block_record_handle = ""
+    collector = TagCollector()
+    block.export_dxf(collector)
+    assert (341, NULL_HANDLE) in collector.tags
+
+
 def test_xref_registry_add_handle_ignores_null_handle():
     sdoc = ezdxf.new()
     tdoc = ezdxf.new()
@@ -109,3 +164,19 @@ def test_xref_registry_add_handle_ignores_null_handle():
     registry.add_handle(None)
     assert registry.source_blocks[NO_BLOCK] == {}
     assert not registry.debug_messages
+
+
+def test_xref_map_existing_handle_handles_null_handle():
+    registry = _Registry(ezdxf.new(), ezdxf.new())
+    transfer = _Transfer(registry, {NO_BLOCK: {}}, {}, {}, copy_errors=set())
+
+    line = Line.new(handle="ABBA", dxfattribs={"start": (0, 0, 0), "end": (1, 0, 0)})
+    line.dxf.material_handle = NULL_HANDLE
+    clone = line.copy()
+    transfer.map_existing_handle(line, clone, "material_handle", optional=True)
+    assert clone.dxf.hasattr("material_handle") is False
+
+    image = Image.new(handle="ABBA")
+    clone = image.copy()
+    transfer.map_existing_handle(image, clone, "image_def_handle", optional=False)
+    assert is_null_handle(clone.dxf.image_def_handle)

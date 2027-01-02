@@ -528,7 +528,7 @@ def is_null_handle(handle: Any) -> bool:
 
     (internal API)
     """
-    return handle == NULL_HANDLE
+    return isinstance(handle, str) and handle == NULL_HANDLE
 
 
 def is_binary_data(code: int) -> bool:

@@ -430,7 +430,7 @@ class DimStyle(DXFEntity):
             block_record_handle = self.dxf.get(
                 attrib_name + "_handle", const.NULL_HANDLE
             )
-            if not is_null_handle(block_record_handle):
+            if block_record_handle and not is_null_handle(block_record_handle):
                 try:
                     name = db[block_record_handle].dxf.name
                 except KeyError:
@@ -444,7 +444,7 @@ class DimStyle(DXFEntity):
             self.dxf.set(attrib_name, name)
 
         style_handle = self.dxf.get("dimtxsty_handle", const.NULL_HANDLE)
-        if not is_null_handle(style_handle):
+        if style_handle and not is_null_handle(style_handle):
             try:
                 self.dxf.dimtxsty = db[style_handle].dxf.name
             except (KeyError, AttributeError):
@@ -452,7 +452,7 @@ class DimStyle(DXFEntity):
 
         for attrib_name in DIM_LINETYPE_ATTRIBS:
             lt_handle = self.dxf.get(attrib_name + "_handle", const.NULL_HANDLE)
-            if not is_null_handle(lt_handle):
+            if lt_handle and not is_null_handle(lt_handle):
                 try:
                     name = db[lt_handle].dxf.name
                 except (KeyError, AttributeError):

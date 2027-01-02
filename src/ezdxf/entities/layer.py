@@ -169,16 +169,14 @@ class Layer(DXFEntity):
 
     def set_required_attributes(self):
         assert self.doc is not None, "valid DXF document required"
-        material_handle = self.dxf.get("material_handle", const.NULL_HANDLE)
-        if is_null_handle(material_handle):
+        if not self.dxf.hasattr("material_handle"):
             global_ = self.doc.materials["Global"]
             if isinstance(global_, DXFEntity):
                 handle = global_.dxf.handle
             else:
                 handle = global_
             self.dxf.material_handle = handle
-        plotstyle_handle = self.dxf.get("plotstyle_handle", const.NULL_HANDLE)
-        if is_null_handle(plotstyle_handle):
+        if not self.dxf.hasattr("plotstyle_handle"):
             normal = self.doc.plotstyles["Normal"]
             if isinstance(normal, DXFEntity):
                 handle = normal.dxf.handle
