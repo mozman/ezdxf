@@ -24,7 +24,7 @@ authors = [
 ]
 
 readme = {file = "README.md", content-type = "text/markdown"}
-requires-python = ">= 3.10"
+requires-python = ">= 3.11"
 dependencies=[
     "pyparsing>=3.0.0",
     "typing_extensions>=4.6.0",
