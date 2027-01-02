@@ -194,6 +194,20 @@ def test_fixed_length_extension_lines(doc: Drawing):
         assert length == pytest.approx(0.5 + 0.7)
 
 
+def test_dms_text_of_whole_angle(doc: Drawing):
+    dim = doc.modelspace().add_angular_dim_cra(
+        center=(0, 0),
+        radius=5,
+        start_angle=20,
+        end_angle=30,  # the measured angle is 9.999999999999995°
+        distance=1,
+        override={"dimaunit": 1, "dimadec": 0},
+    )
+    dim.render()
+    mtext = dim.dimension.get_geometry_block().query("MTEXT").first
+    assert mtext.plain_text() == "10°"
+
+
 class TestFormatAngularTextDMS:
     @pytest.mark.parametrize(
         "degrees, dimdec, expected",
@@ -215,6 +229,25 @@ class TestFormatAngularTextDMS:
         # angle_units=1 is degrees/minutes/seconds, dimdec is DIMADEC
         result = format_angular_text(math.radians(degrees), 1, None, dimdec, 0, ".")
         assert result == expected
+
+    def test_whole_minutes_without_seconds(self):
+        for minutes in range(360 * 60):
+            d, m = divmod(minutes, 60)
+            angle = math.radians(minutes / 60)
+            assert format_angular_text(angle, 1, None, 2, 0, ".") == f"{d}°{m}'"
+            assert format_angular_text(angle, 1, None, 0, 0, ".") == f"{d}°"
+
+    @pytest.mark.parametrize(
+        "degrees, dimdec, expected",
+        [
+            (-1.5, 2, "-1°30'"),
+            (30.999, 0, "30°"),  # truncates, does not round up
+            (30 + 35.99 / 60, 2, "30°35'"),
+        ],
+    )
+    def test_dms_format_without_seconds(self, degrees, dimdec, expected):
+        angle = math.radians(degrees)
+        assert format_angular_text(angle, 1, None, dimdec, 0, ".") == expected
 
     @pytest.mark.parametrize(
         "seconds, dimzin, dimdsep, expected",
