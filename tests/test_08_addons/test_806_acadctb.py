@@ -43,6 +43,14 @@ class TestPlotStyle:
         assert style.join_style == 2
         assert style.fill_style == 3
 
+    def test_get_lineweight_without_table(self):
+        with pytest.raises(ValueError, match="plot style table"):
+            PlotStyle(0).get_lineweight()
+
+    def test_set_lineweight_without_table(self):
+        with pytest.raises(ValueError, match="plot style table"):
+            PlotStyle(0).set_lineweight(0.35)
+
     def test_get_set_color(self):
         style = PlotStyle(0)
         style.color = (123, 23, 77)
@@ -367,9 +375,8 @@ class TestCTBExport:
 
 
 class TestSTBImport:
-    @pytest.fixture(scope="class")
-    @classmethod
-    def stb(cls):
+    @pytest.fixture
+    def stb(self):
         path, name = os.path.split(__file__)
         stb_file = os.path.join(path, "stbtest.stb")
         return load(stb_file)
@@ -421,6 +428,10 @@ class TestSTBImport:
     def test_get_lineweight(self, stb):
         assert stb.get_lineweight("Normal") is None
         assert math.isclose(stb.get_lineweight("mozman"), 0.13, abs_tol=1e-6)
+
+    def test_set_lineweight(self, stb):
+        stb["mozman"].set_lineweight(0.35)
+        assert math.isclose(stb.get_lineweight("mozman"), 0.35, abs_tol=1e-6)
 
     def test_mozman(self, stb):
         """All attribs are user defined."""

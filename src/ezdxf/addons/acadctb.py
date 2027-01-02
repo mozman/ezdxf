@@ -188,19 +188,28 @@ class PlotStyle:
         self._color = OBJECT_COLOR
         self._mode_color = OBJECT_COLOR
 
+    def _require_parent(self) -> PlotStyleTable:
+        if self.parent is None:
+            raise ValueError("Plot style is not attached to a plot style table.")
+        return self.parent
+
     def set_lineweight(self, lineweight: float) -> None:
-        """Set `lineweight` in millimeters. Use ``0.0`` to set lineweight by
-        object.
+        """Set the lineweight in millimeters. Pass ``0.0`` to use the entity lineweight.
+
+        Raises:
+            ValueError: The style has no plot style table.
+
         """
-        assert self.parent is not None
-        self.lineweight = self.parent.get_lineweight_index(lineweight)
+        self.lineweight = self._require_parent().get_lineweight_index(lineweight)
 
     def get_lineweight(self) -> float:
-        """Returns the lineweight in millimeters or `0.0` for use entity
-        lineweight.
+        """Return the lineweight in millimeters or ``0.0`` for the entity lineweight.
+
+        Raises:
+            ValueError: The style has no plot style table.
+
         """
-        assert self.parent is not None
-        return self.parent.lineweights[self.lineweight]
+        return self._require_parent().lineweights[self.lineweight]
 
     def has_object_color(self) -> bool:
         """``True`` if style has object color."""
