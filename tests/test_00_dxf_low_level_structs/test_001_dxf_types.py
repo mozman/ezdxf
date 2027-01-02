@@ -10,6 +10,7 @@ from ezdxf.lldxf.types import (
     cast_value,
     dxftag,
     finite_float,
+    tuples_to_tags,
     get_xcode_for,
     is_app_data_marker,
     is_null_handle,
@@ -134,12 +135,13 @@ def test_finite_float_rejects_non_numeric_strings():
         finite_float("invalid")
 
 
-def test_cast_tag_value_supports_scalar_point_sequence_and_none():
+def test_cast_tag_value_supports_scalar_and_point_sequence():
     assert cast_tag_value(40, "1.5") == 1.5
     assert cast_tag_value(10, "2.5") == 2.5
     assert cast_tag_value(10, Vec3(1, 2, 3)) == Vec3(1, 2, 3)
     assert cast_tag_value(10, (1, 2, 3)) == Vec3(1, 2, 3)
-    assert cast_tag_value(40, None) is None
+    assert cast_tag_value(5, const.NULL_HANDLE) == const.NULL_HANDLE
+    assert cast_tag_value(330, const.NULL_HANDLE) == const.NULL_HANDLE
     with pytest.raises(ValueError):
         cast_tag_value(40, 10**400)
 
@@ -157,16 +159,35 @@ def test_cast_helpers_normalize_binary_values():
         cast_value(310, 12)
 
 
-def test_cast_value_supports_point_none_and_scalar_values():
-    assert cast_value(10, None) is None
+def test_cast_value_supports_point_and_scalar_values():
     assert cast_value(10, (1, 2, 3)) == Vec3(1, 2, 3)
     assert cast_value(40, "1.5") == 1.5
+    assert cast_value(5, const.NULL_HANDLE) == const.NULL_HANDLE
+    assert cast_value(330, const.NULL_HANDLE) == const.NULL_HANDLE
     with pytest.raises(ValueError):
         cast_value(10, (0.0, float("nan"), 0.0))
 
 
+@pytest.mark.parametrize(
+    "code", [1, 40, 70, 10, 110, 310, 5, 105, 330, 340, 360, 390, 1005]
+)
+def test_cast_functions_reject_none(code):
+    with pytest.raises(TypeError, match=f"group code {code}"):
+        cast_tag_value(code, None)
+    with pytest.raises(TypeError, match=f"group code {code}"):
+        cast_value(code, None)
+    with pytest.raises(TypeError, match=f"group code {code}"):
+        dxftag(code, None)
+
+
+def test_tuples_to_tags_rejects_none_values():
+    with pytest.raises(TypeError, match="group code 0"):
+        list(tuples_to_tags([(0, None)]))
+
+
 def test_dxftag_validates_group_code_type_and_range():
-    assert dxftag(0, None) == (0, None)
+    with pytest.raises(TypeError):
+        dxftag(0, None)
     with pytest.raises(TypeError):
         dxftag(True, "SECTION")
     with pytest.raises(ValueError):

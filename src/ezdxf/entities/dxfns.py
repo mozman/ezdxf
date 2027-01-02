@@ -152,6 +152,7 @@ class DXFNamespace:
         """Set DXF attribute `key` to `value`.
 
         Raises:
+            TypeError: `value` is ``None``
             DXFAttributeError: attribute `key` is not supported
 
         """
@@ -183,6 +184,8 @@ class DXFNamespace:
 
         attrib_def: Optional[DXFAttr] = self.dxfattribs.get(key)
         if attrib_def:
+            if value is None:
+                raise TypeError(f'DXF attribute "{key}" can not be None.')
             if attrib_def.xtype == XType.callback:
                 attrib_def.set_callback_value(self._entity, value)
             else:
@@ -268,7 +271,11 @@ class DXFNamespace:
         exclude: Optional[Set[str]] = None,
         ignore_errors=False,
     ) -> None:
-        """Update DXF namespace attributes from a dict."""
+        """Update DXF namespace attributes from a dict.
+
+        If `ignore_errors` is ``True``, invalid values, including ``None``
+        values that raise a :class:`TypeError`, are ignored.
+        """
         if exclude is None:
             exclude = EXCLUDE_FROM_UPDATE  # type: ignore
         else:  # always exclude "_entity" back-link
@@ -279,7 +286,7 @@ class DXFNamespace:
             if k not in exclude:  # type: ignore
                 try:
                     set_attribute(k, v)
-                except (AttributeError, ValueError):
+                except (AttributeError, ValueError, TypeError):
                     if not ignore_errors:
                         raise
 
