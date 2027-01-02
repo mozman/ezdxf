@@ -98,7 +98,7 @@ class UserRecord:
     @property
     def handle(self) -> Optional[str]:
         """DXF handle of the underlying :class:`~ezdxf.entities.XRecord` instance."""
-        return self.xrecord.dxf.get("handle")
+        return self.xrecord.dxf.get("handle", const.NULL_HANDLE)
 
     def __enter__(self):
         return self
@@ -256,7 +256,7 @@ class BinaryRecord:
     @property
     def handle(self) -> Optional[str]:
         """DXF handle of the underlying :class:`~ezdxf.entities.XRecord` instance."""
-        return self.xrecord.dxf.get("handle")
+        return self.xrecord.dxf.get("handle", const.NULL_HANDLE)
 
     def __enter__(self):
         return self

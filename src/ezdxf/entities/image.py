@@ -25,7 +25,7 @@ from ezdxf.lldxf.attributes import (
     RETURN_DEFAULT,
     group_code_mapping,
 )
-from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2000, DXF2010
+from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2000, DXF2010, NULL_HANDLE
 from ezdxf.math import Vec3, Vec2, BoundingBox2d, UVec, Matrix44
 from .dxfentity import base_class, SubclassProcessor
 from .dxfgfx import DXFGraphic, acdb_entity
@@ -248,7 +248,7 @@ acdb_image = DefSubclass(
         # Image size in pixels
         "image_size": DXFAttr(13, xtype=XType.point2d),
         # Hard reference to image def object
-        "image_def_handle": DXFAttr(340),
+        "image_def_handle": DXFAttr(340, default=NULL_HANDLE),
         # Image display properties:
         # 1 = Show image
         # 2 = Show image when not aligned with screen
@@ -286,7 +286,7 @@ acdb_image = DefSubclass(
             fixer=validator.fit_into_integer_range(0, 101),
         ),
         # Hard reference to image def reactor object, not required by AutoCAD
-        "image_def_reactor_handle": DXFAttr(360),
+        "image_def_reactor_handle": DXFAttr(360, default=NULL_HANDLE),
         # Clipping boundary type:
         # 1 = Rectangular
         # 2 = Polygonal
@@ -373,14 +373,14 @@ class Image(ImageBase):
     def post_load_hook(self, doc: Drawing) -> Optional[Callable]:
         super().post_load_hook(doc)
         db = doc.entitydb
-        self._image_def = db.get(self.dxf.get("image_def_handle", None))  # type: ignore
+        self._image_def = db.get(self.dxf.get("image_def_handle", NULL_HANDLE))  # type: ignore
         if self._image_def is None:
             # unrecoverable structure error
             self.destroy()
             return None
 
         self._image_def_reactor = db.get(  # type: ignore
-            self.dxf.get("image_def_reactor_handle", None)
+            self.dxf.get("image_def_reactor_handle", NULL_HANDLE)
         )
         if self._image_def_reactor is None:
             # Image and ImageDef exist - this is recoverable by creating
@@ -505,8 +505,8 @@ class Wipeout(ImageBase):
         "contrast": 50,
         "fade": 0,
         "image_size": (1, 1),
-        "image_def_handle": "0",  # has no ImageDef()
-        "image_def_reactor_handle": "0",  # has no ImageDefReactor()
+        "image_def_handle": NULL_HANDLE,  # has no ImageDef()
+        "image_def_reactor_handle": NULL_HANDLE,  # has no ImageDefReactor()
         "clip_mode": 0,
     }
     _CLS_GROUP_CODES = acdb_wipeout_group_codes
@@ -533,8 +533,8 @@ class Wipeout(ImageBase):
         self.set_boundary_path(boundary_path())
 
     def _reset_handles(self):
-        self.dxf.image_def_reactor_handle = "0"
-        self.dxf.image_def_handle = "0"
+        self.dxf.image_def_reactor_handle = NULL_HANDLE
+        self.dxf.image_def_handle = NULL_HANDLE
 
     def audit(self, auditor: Auditor) -> None:
         self._reset_handles()
@@ -616,7 +616,7 @@ acdb_image_def_reactor = DefSubclass(
     {
         "class_version": DXFAttr(90, default=2),
         # Handle to image:
-        "image_handle": DXFAttr(330),
+        "image_handle": DXFAttr(330, default=NULL_HANDLE),
     },
 )
 acdb_image_def_reactor_group_codes = group_code_mapping(acdb_image_def_reactor)

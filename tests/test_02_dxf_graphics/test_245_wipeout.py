@@ -134,8 +134,6 @@ def test_boundary_path_wcs():
 
 WIPEOUT = """0
 WIPEOUT
-5
-0
 330
 0
 100

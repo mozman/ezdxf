@@ -11,7 +11,6 @@ from ezdxf.math import (
     Vec3,
     NULLVEC,
     UCS,
-    decdeg2dms,
     arc_angle_span_rad,
     xround,
 )
@@ -85,7 +84,8 @@ def format_angular_text(
                 s, dimrnd=None, dimdec=places, dimzin=dimzin, dimdsep=dimdsep
             )
             return f"{sign}{d:.0f}°{m:.0f}'{seconds}\""
-        d, m, _ = decdeg2dms(value)
+        # Round away floating point errors, 30° can be 29.999999999999996°:
+        d, m = divmod(round(value * 3600.0, 6) // 60.0, 60.0)
         if dimdec > 0:
             if d == 0.0 and m == 0.0:
                 sign = ""

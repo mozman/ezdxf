@@ -15,9 +15,9 @@ from pathlib import Path
 
 import ezdxf
 from ezdxf.document import Drawing
+from ezdxf.filemanagement import dxf_file_info
 from ezdxf.lldxf.validator import (
     is_dxf_file,
-    dxf_info,
     is_binary_dxf_file,
     dwg_version,
 )
@@ -322,9 +322,7 @@ def _detect_version(path: str) -> str:
         if is_binary_dxf_file(path):
             pass
         elif is_dxf_file(path):
-            with open(path, "rt") as fp:
-                info = dxf_info(fp)
-                version = VERSION_MAP[info.version]
+            version = VERSION_MAP[dxf_file_info(path).version]
     elif ext == ".dwg":
         version = dwg_version(path)
         if version is None:

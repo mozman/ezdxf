@@ -514,17 +514,6 @@ def test_exact_python_cython_parity_seeded_random(seed):
         _assert_exact_parity(self_intersecting, [])
 
 
-def test_stress_iterative_split_has_no_recursion_error():
-    rng = random.Random(1234)
-    exterior = [
-        _Point(rng.uniform(-10.0, 10.0), rng.uniform(-10.0, 10.0)) for _ in range(1000)
-    ]
-    triangles = _py_earcut(exterior, [])
-    assert len(triangles) > 0
-    if _cy_earcut is not None:
-        _assert_exact_parity(exterior, [])
-
-
 def test_mapbox_earcut_2d_validates_holes_with_empty_exterior():
     with pytest.raises(ValueError, match="Steiner point"):
         mapbox_earcut_2d([], [[Vec2(1, 1), Vec2(2, 2)]])

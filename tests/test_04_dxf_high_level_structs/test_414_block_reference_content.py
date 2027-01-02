@@ -1,5 +1,6 @@
 # Copyright (c) 2020-2021, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 from typing import cast, Union, List
 
 import pytest
@@ -41,9 +42,9 @@ def test_virtual_entities_owner_and_handle(msp):
     assert len(virtual_entities) == 2
     for e in virtual_entities:
         # Virtual entities should not be stored in the entity database.
-        assert e.dxf.handle is None, "handle should be None"
+        assert is_null_handle(e.dxf.handle), "handle should be None"
         # Virtual entities should not reside in a layout.
-        assert e.dxf.owner is None, "owner should be None"
+        assert is_null_handle(e.dxf.owner), "owner should be None"
         # Virtual entities should be assigned to the same document as the block reference.
         assert e.doc is blockref.doc
 
@@ -113,10 +114,10 @@ def test_explode_blockrefs(doc, msp, entitydb):
 
     e = exploded_entities[0]
     # Exploded entities should be stored in the entity database.
-    assert e.dxf.handle is not None, "entity should have a handle"
+    assert not is_null_handle(e.dxf.handle), "entity should have a handle"
     assert e.dxf.handle in entitydb
     # Exploded entities should reside in a layout.
-    assert e.dxf.owner is not None, "entity should have an owner"
+    assert not is_null_handle(e.dxf.owner), "entity should have an owner"
     assert e.dxf.owner is blockref_owner
     # Exploded entities should be assigned to the same document as the block reference.
     assert e.doc is doc

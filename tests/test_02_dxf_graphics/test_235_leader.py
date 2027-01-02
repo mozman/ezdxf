@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import math
 import pytest
 
@@ -13,8 +14,6 @@ from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 
 LEADER = """0
 LEADER
-5
-0
 330
 0
 100
@@ -82,8 +81,8 @@ def test_registered():
 def test_default_init():
     entity = Leader()
     assert entity.dxftype() == "LEADER"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

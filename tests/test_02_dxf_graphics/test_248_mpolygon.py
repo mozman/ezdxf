@@ -1,5 +1,6 @@
 #  Copyright (c) 2021, Manfred Moitzi
 #  License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import math
 import pytest
 
@@ -25,8 +26,8 @@ def test_if_registered():
 def test_default_init():
     entity = MPolygon()
     assert entity.dxftype() == "MPOLYGON"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

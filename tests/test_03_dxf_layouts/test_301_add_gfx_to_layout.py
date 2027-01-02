@@ -1,5 +1,6 @@
 # Copyright (C) 2011-2021, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 from ezdxf.entities import DXFGraphic, DXFTagStorage
@@ -24,7 +25,7 @@ def test_delete_polyline3d(msp):
     ), "database should get 4 vertices and 1 seqend"
 
     assert pline.seqend.dxf.owner == pline.dxf.handle, "POLYLINE is owner of SEQEND"
-    assert pline.seqend.dxf.handle is not None
+    assert not is_null_handle(pline.seqend.dxf.handle)
     assert pline.seqend.dxf.handle in msp.doc.entitydb
 
     assert len(pline) == 3
@@ -47,8 +48,8 @@ def test_unlink_unsupported_graphic_entity(msp):
     size = len(msp)
     alien = DXFTagStorage.from_text(ALIEN_ENTITY)
     msp.add_entity(alien)
-    assert alien.dxf.handle is not None
-    assert alien.dxf.owner is None
+    assert not is_null_handle(alien.dxf.handle)
+    assert is_null_handle(alien.dxf.owner)
     assert len(msp) == size + 1
     msp.unlink_entity(alien)
     assert len(msp) == size

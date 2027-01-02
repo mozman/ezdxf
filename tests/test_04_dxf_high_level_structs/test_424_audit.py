@@ -92,6 +92,16 @@ def test_for_existing_text_style(TYPE, auditor, doc):
     assert text.dxf.style == "Standard"
 
 
+def test_audit_dimstyle_text_style():
+    doc = ezdxf.new("R2007")
+    dimstyle = doc.dimstyles.add("MyStyle")
+    dimstyle.dxf.dimtxsty = "UNDEFINED"
+    auditor = doc.audit()
+    assert len(auditor.fixes) == 1
+    assert auditor.fixes[0].code == AuditError.UNDEFINED_TEXT_STYLE
+    assert dimstyle.dxf.hasattr("dimtxsty") is False
+
+
 def test_block_cycle_detector_setup():
     doc = ezdxf.new()
     a = doc.blocks.new("a")

@@ -187,6 +187,19 @@ def test_byte_tag_compiler_rejects_inf_and_nan_values(data):
         list(byte_tag_compiler(loader))
 
 
+def test_byte_tag_compiler_yields_final_2d_point_at_eof():
+    loader = bytes_loader(BytesIO(b"10\n1\n20\n2\n"))
+    tags = list(byte_tag_compiler(loader))
+    assert tags == [(10, (1.0, 2.0))]
+
+
+@pytest.mark.parametrize("data", [b"10\n1\n", b"0\nSECTION\n10\n1\n"])
+def test_byte_tag_compiler_rejects_missing_y_at_eof(data):
+    loader = bytes_loader(BytesIO(data))
+    with pytest.raises(const.DXFStructureError):
+        list(byte_tag_compiler(loader))
+
+
 NAN_VALUE_TAGS = b"""  10
  0
 20

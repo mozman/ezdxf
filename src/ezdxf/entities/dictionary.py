@@ -11,6 +11,7 @@ from ezdxf.lldxf.const import (
     DXFValueError,
     DXFTypeError,
     DXFStructureError,
+    NULL_HANDLE,
 )
 from ezdxf.lldxf.attributes import (
     DXFAttr,
@@ -262,7 +263,7 @@ class Dictionary(DXFObject):
                         f'Key "{key}" points to a destroyed entity '
                         f'in {str(self)}, target replaced by "0" handle.'
                     )
-                    value = "0"
+                    value = NULL_HANDLE
             # Use same value code as loaded:
             tagwriter.write_tag2(self._value_code, value)
 
@@ -550,7 +551,7 @@ class Dictionary(DXFObject):
 acdb_dict_with_default = DefSubclass(
     "AcDbDictionaryWithDefault",
     {
-        "default": DXFAttr(340),
+        "default": DXFAttr(340, default=NULL_HANDLE),
     },
 )
 acdb_dict_with_default_group_codes = group_code_mapping(acdb_dict_with_default)

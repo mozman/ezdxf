@@ -1,7 +1,9 @@
 # Copyright (c) 2011-2022, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
+from ezdxf.lldxf.const import NULL_HANDLE
 from ezdxf.entitydb import EntityDB
 from ezdxf.entities.dxfentity import DXFEntity
 from ezdxf.audit import Auditor
@@ -119,7 +121,7 @@ def test_restore_integrity_remove_invalid_None():
     assert len(db) == 1
 
     # set invalid handle
-    e.dxf.handle = None
+    e.dxf.handle = NULL_HANDLE
     db.audit(auditor)
     assert len(db) == 0
 
@@ -163,13 +165,13 @@ def test_discard_contained_entity():
     assert len(db) == 1
     db.discard(e)
     assert len(db) == 0
-    assert e.dxf.handle is None
+    assert is_null_handle(e.dxf.handle)
 
 
 def test_discard_entity_with_none_handle():
     db = EntityDB()
     e = DXFEntity()
-    assert e.dxf.handle is None
+    assert is_null_handle(e.dxf.handle)
     # call should not raise any Exception
     db.discard(e)
     # 2nd call should not raise any Exception

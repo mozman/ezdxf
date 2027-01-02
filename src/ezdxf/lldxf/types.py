@@ -1,4 +1,4 @@
-# Copyright (c) 2014-2026, Manfred Moitzi
+# Copyright (c) 2014-2027, Manfred Moitzi
 # License: MIT License
 """
 DXF Types
@@ -34,6 +34,7 @@ from .const import (
     EMBEDDED_OBJ_MARKER,
     APP_DATA_MARKER,
     EXT_DATA_MARKER,
+    NULL_HANDLE,
 )
 
 TAG_STRING_FORMAT = "%3d\n%s\n"
@@ -458,8 +459,9 @@ def dxftag(code: int, value: Any) -> DXFTag:
     - Point group codes return :class:`DXFVertex` with finite coordinates.
     - Binary data group codes return :class:`DXFBinaryTag`. String values are
       decoded as hexadecimal data and bytes-like values are copied to ``bytes``.
-    - Other group codes return :class:`DXFTag` with a scalar value. Scalar
-      ``None`` values are preserved.
+    - Other group codes return :class:`DXFTag` with a scalar value.
+
+    ``None`` values are rejected.
 
     Args:
         code: group code as int
@@ -469,8 +471,8 @@ def dxftag(code: int, value: Any) -> DXFTag:
         :class:`DXFTag` or a subclass
 
     Raises:
-        TypeError: `code` is not an int or is a bool, or a binary value has an
-            unsupported type
+        TypeError: `code` is not an int or is a bool, `value` is ``None``, or a
+            binary value has an unsupported type
         ValueError: `code` is out of range or a point coordinate or scalar value
             is invalid
 
@@ -479,6 +481,8 @@ def dxftag(code: int, value: Any) -> DXFTag:
         raise TypeError(f"group code requires int, got {type(code).__name__}")
     if not 0 <= code <= MAX_GROUP_CODE:
         raise ValueError(f"group code out of range: {code}")
+    if value is None:
+        raise TypeError(f"DXF value for group code {code} can not be None")
     if code in BINARY_DATA:
         return _binary_tag_from_value(code, value)
     if code in POINT_CODES:
@@ -517,6 +521,16 @@ def is_valid_handle(handle: Any) -> bool:
     )
 
 
+def is_null_handle(handle: Any) -> bool:
+    """Returns ``True`` if `handle` is the null DXF handle ``"0"``.
+
+    `None` is not a null handle.
+
+    (internal API)
+    """
+    return isinstance(handle, str) and handle == NULL_HANDLE
+
+
 def is_binary_data(code: int) -> bool:
     return code in BINARY_DATA
 
@@ -545,8 +559,8 @@ def cast_tag_value(code: int, value: Any) -> Any:
 
     Point group codes accept scalar coordinate values for component tags.
     Other point values, such as sequences or :class:`Vec3` objects, return a
-    finite :class:`Vec3`. Binary data group codes return ``bytes``. ``None`` is
-    returned unchanged.
+    finite :class:`Vec3`. Binary data group codes return ``bytes``. ``None``
+    values are rejected with a :class:`TypeError`.
 
     Use :func:`dxftag` to create point and binary data tags.
 
@@ -558,13 +572,13 @@ def cast_tag_value(code: int, value: Any) -> Any:
         Cast tag value
 
     Raises:
-        TypeError: a binary value has an unsupported type
+        TypeError: `value` is ``None`` or a binary value has an unsupported type
         ValueError: the value is not finite or not a valid number
 
     (internal API)
     """
     if value is None:
-        return None
+        raise TypeError(f"DXF value for group code {code} can not be None")
     if code in BINARY_DATA:
         return _binary_bytes_from_value(value)
     if code in POINT_CODES and not isinstance(value, (int, float, str)):
@@ -617,9 +631,9 @@ def get_xcode_for(code: int) -> int:
 def cast_value(code: int, value: Any) -> Any:
     """Casts a DXF attribute value to the type for group `code`.
 
-    ``None`` is returned unchanged. Point group codes return a finite
-    :class:`Vec3`. Binary data group codes return ``bytes``. Other group codes
-    use :func:`cast_tag_value`.
+    Point group codes return a finite :class:`Vec3`. Binary data group codes
+    return ``bytes``. Other group codes use :func:`cast_tag_value`. ``None``
+    values are rejected with a :class:`TypeError`.
 
     Args:
         code: group code as int
@@ -629,13 +643,13 @@ def cast_value(code: int, value: Any) -> Any:
         Cast attribute value
 
     Raises:
-        TypeError: a binary value has an unsupported type
+        TypeError: `value` is ``None`` or a binary value has an unsupported type
         ValueError: a point value is not finite or a scalar value is invalid
 
     (internal API)
     """
     if value is None:
-        return None
+        raise TypeError(f"DXF value for group code {code} can not be None")
     if code in POINT_CODES:
         return _cast_point_value(value)
     return cast_tag_value(code, value)

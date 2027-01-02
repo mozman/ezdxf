@@ -3,6 +3,7 @@
 from __future__ import annotations
 from typing import Union
 import enum
+import math
 
 from ezdxf.entities import Text, Attrib, Hatch, DXFGraphic
 from ezdxf.lldxf import const
@@ -54,6 +55,18 @@ def make_path_from_str(
     """
     if len(s) == 0:
         return Path()
+    p, matrix = _path_and_alignment(s, font, size, align, length)
+    if m is not None:
+        matrix *= m
+    return p.transform(matrix)
+
+
+def _path_and_alignment(
+    s: str, font: fonts.FontFace, size: float, align: TextEntityAlignment, length: float
+) -> tuple[Path, Matrix44]:
+    """Returns the path of the text and the transformation that aligns the path.
+    The baseline of the path is the x-axis.
+    """
     abstract_font = get_font(font)
     # scale font rendering units to drawing units:
     p = _str_to_path(s, abstract_font, size)
@@ -62,10 +75,7 @@ def make_path_from_str(
     # Text is rendered in drawing units,
     # therefore do alignment in drawing units:
     draw_units_fm = abstract_font.measurements.scale_from_baseline(size)
-    matrix = alignment_transformation(draw_units_fm, bbox, align, length)
-    if m is not None:
-        matrix *= m
-    return p.transform(matrix)
+    return p, alignment_transformation(draw_units_fm, bbox, align, length)
 
 
 def make_paths_from_str(
@@ -232,15 +242,21 @@ def make_path_from_entity(entity: AnyText) -> Path:
 
     check_entity_type(entity)
     text = entity.plain_text()
-    p = make_path_from_str(
+    if len(text) == 0:
+        return Path()
+    p, matrix = _path_and_alignment(
         text,
         fonts.get_font_face(entity.font_name()),
         size=entity.dxf.height,  # cap height in drawing units
         align=entity.get_align_enum(),
         length=entity.fit_length(),
     )
-    m = entity.wcs_transformation_matrix()
-    return p.transform(m)
+    if entity.dxf.oblique:
+        # The WCS matrix slants the text at the alignment point, this moves the
+        # baseline. The offset cancels the movement of the baseline.
+        offset = -matrix.origin.y * math.tan(math.radians(entity.dxf.oblique))
+        matrix *= Matrix44.translate(offset, 0, 0)
+    return p.transform(matrix * entity.wcs_transformation_matrix())
 
 
 def make_paths_from_entity(entity: AnyText) -> list[Path]:

@@ -6,6 +6,7 @@ from typing_extensions import Self
 
 from ezdxf.entities import factory, DXFGraphic, SeqEnd, DXFEntity
 from ezdxf.lldxf import const
+from ezdxf.lldxf.types import is_null_handle
 from .copy import default_copy
 import logging
 
@@ -204,7 +205,7 @@ def entity_linker() -> Callable[[DXFEntity], bool]:
                 expected_dxftype = LINKED_ENTITIES[dxftype]
 
         # Attached MTEXT entity - this feature most likely does not exist!
-        elif (dxftype == "MTEXT") and (entity.dxf.handle is None):
+        elif dxftype == "MTEXT" and is_null_handle(entity.dxf.handle):
             logger.error(
                 "Found attached MTEXT entity. Please open an issue at github: "
                 "https://github.com/mozman/ezdxf/issues and provide a DXF "

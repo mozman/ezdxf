@@ -390,3 +390,106 @@ def test_embedded_object_follows_XDATA():
     tags = list(entity_structure_validator(compile(ENTITY_W_EMBEDDED_OBJECT)))
     assert len(tags) == 8
     assert tags[-1] == (1, "Text")
+
+
+def test_empty_tags():
+    assert list(entity_structure_validator([])) == []
+
+
+def test_xrecord_with_extended_and_regular_group_codes():
+    tags = list(entity_structure_validator(compile(XRECORD_WITH_XDATA_AND_DATA)))
+    assert tags[0] == (0, "XRECORD")
+    assert tags[-1] == (1000, "STRING")
+
+
+XRECORD_WITH_XDATA_AND_DATA = """0
+XRECORD
+5
+4E6F
+102
+{ACAD_REACTORS
+330
+4E50
+102
+}
+330
+4E50
+100
+AcDbXrecord
+280
+1
+1
+dik
+40
+20.0
+1001
+APP
+1002
+{
+1000
+NESTED
+1002
+}
+1000
+STRING
+"""
+
+
+def test_xrecord_validates_xdata_structure():
+    with pytest.raises(DXFXDataError):
+        list(entity_structure_validator(compile(XRECORD_WITH_INVALID_XDATA)))
+
+
+XRECORD_WITH_INVALID_XDATA = """0
+XRECORD
+5
+4E6F
+100
+AcDbXrecord
+280
+1
+1001
+APP
+1
+data
+"""
+
+
+def test_unbalanced_xdata_list_crosses_appid():
+    with pytest.raises(DXFXDataError):
+        list(entity_structure_validator(compile(UNBALANCED_XDATA_LIST_CROSSES_APPID)))
+
+
+UNBALANCED_XDATA_LIST_CROSSES_APPID = """0
+LINE
+1001
+TEST1
+1002
+{
+1000
+STRING
+1001
+TEST2
+1002
+}
+"""
+
+
+def test_valid_xdata_with_multiple_appids():
+    tags = list(entity_structure_validator(compile(VALID_XDATA_WITH_MULTIPLE_APPIDS)))
+    assert tags[-1] == (1000, "STRING")
+
+
+VALID_XDATA_WITH_MULTIPLE_APPIDS = """0
+LINE
+1001
+TEST1
+1002
+{
+1002
+}
+1001
+TEST2
+1000
+STRING
+"""

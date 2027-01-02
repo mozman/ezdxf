@@ -18,6 +18,7 @@ from ezdxf.lldxf.const import (
     SUBCLASS_MARKER,
     DXF2007,
     DXFInternalEzdxfError,
+    NULL_HANDLE,
 )
 from ezdxf.entities.dxfentity import base_class, SubclassProcessor, DXFEntity
 from ezdxf.entities.block import Block, EndBlk
@@ -41,7 +42,7 @@ acdb_blockrec = DefSubclass(
     {
         "name": DXFAttr(2, validator=validator.is_valid_block_name),
         # handle to associated DXF LAYOUT object
-        "layout": DXFAttr(340, default="0"),
+        "layout": DXFAttr(340, default=NULL_HANDLE),
         # 0 = can not explode; 1 = can explode
         "explode": DXFAttr(
             280,
@@ -298,7 +299,7 @@ class BlockRecord(DXFEntity):
         if entity.is_alive:
             self.entity_space.remove(entity)
             try:
-                entity.set_owner(None)
+                entity.set_owner(NULL_HANDLE)
             except AttributeError:
                 pass  # unsupported entities as DXFTagStorage
 

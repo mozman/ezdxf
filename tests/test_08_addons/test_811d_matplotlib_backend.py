@@ -10,7 +10,8 @@ from matplotlib.figure import Figure
 
 import ezdxf
 from ezdxf.addons.drawing import Frontend, RenderContext
-from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+from ezdxf.addons.drawing.config import Configuration
+from ezdxf.addons.drawing.matplotlib import MatplotlibBackend, POINTS
 from ezdxf.addons.drawing.properties import (
     BackendProperties,
     LayoutProperties,
@@ -66,6 +67,38 @@ def assert_pixels(
         for point in points:
             x, y = backend.ax.transData.transform(point)
             assert pixels[height - 1 - int(y), int(x), 0] == expected, point
+
+
+@pytest.mark.parametrize("lineweight_mm", [0.18, 0.25, 0.35, 0.5])
+def test_lineweight_is_converted_from_mm_to_points(
+    backend: MatplotlibBackend, lineweight_mm: float
+):
+    backend.configure(Configuration(min_lineweight=0.0))
+    actual = backend.get_lineweight(BackendProperties(lineweight=lineweight_mm))
+    assert actual == pytest.approx(lineweight_mm * POINTS)
+
+
+def test_min_lineweight_is_converted_from_config_units_to_points(
+    backend: MatplotlibBackend,
+):
+    backend.configure(Configuration(min_lineweight=1.0))  # 1/300 inch = 0.24 pt
+    actual = backend.get_lineweight(BackendProperties(lineweight=0.01))
+    assert actual == pytest.approx(72.0 / 300.0)
+
+
+def test_default_min_lineweight_is_one_pixel_in_points(
+    backend: MatplotlibBackend,
+):
+    backend.configure(Configuration())
+    actual = backend.get_lineweight(BackendProperties(lineweight=0.01))
+    assert actual == pytest.approx(72.0 / 100.0)
+
+
+def test_draw_line_uses_lineweight_in_points(backend: MatplotlibBackend):
+    backend.configure(Configuration(min_lineweight=0.0))
+    properties = BackendProperties(color="#000000", lineweight=0.5)
+    backend.draw_line(Vec2(0, 0), Vec2(1, 0), properties)
+    assert backend.ax.lines[-1].get_linewidth() == pytest.approx(0.5 * POINTS)
 
 
 def add_nested_hatch(msp: Modelspace) -> None:

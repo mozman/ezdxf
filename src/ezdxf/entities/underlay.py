@@ -48,7 +48,7 @@ acdb_underlay = DefSubclass(
     "AcDbUnderlayReference",
     {
         # Hard reference to underlay definition object
-        "underlay_def_handle": DXFAttr(340),
+        "underlay_def_handle": DXFAttr(340, default=const.NULL_HANDLE),
         "insert": DXFAttr(10, xtype=XType.point3d, default=NULLVEC),
         # Scale x factor:
         "scale_x": DXFAttr(
@@ -157,7 +157,7 @@ class Underlay(DXFGraphic):
     def post_load_hook(self, doc: Drawing) -> None:
         super().post_load_hook(doc)
         db = doc.entitydb
-        self._underlay_def = db.get(self.dxf.get("underlay_def_handle", None))  # type: ignore
+        self._underlay_def = db.get(self.dxf.get("underlay_def_handle", const.NULL_HANDLE))  # type: ignore
 
     def post_bind_hook(self):
         assert isinstance(self.dxf.handle, str)

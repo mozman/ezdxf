@@ -1,6 +1,7 @@
 #  Copyright (c) 2020, Manfred Moitzi
 #  License: MIT License
 import ezdxf
+from ezdxf.lldxf.types import is_null_handle
 
 
 def write_dxf_file(filename):
@@ -19,4 +20,4 @@ def test_read_file_without_handles(tmpdir):
     msp = doc.modelspace()
     line = msp.query("LINE").first
     assert line is not None
-    assert line.dxf.handle is not None
+    assert not is_null_handle(line.dxf.handle)

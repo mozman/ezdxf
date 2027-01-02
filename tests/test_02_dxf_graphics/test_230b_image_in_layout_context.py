@@ -4,6 +4,8 @@ import pytest
 import logging
 
 import ezdxf
+from ezdxf.lldxf.const import NULL_HANDLE
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities.image import ImageDef, Image
 
 logger = logging.getLogger("ezdxf")
@@ -101,7 +103,7 @@ def test_post_load_hook_creates_image_def_reactor(doc):
     old_reactor_handle = image.dxf.image_def_reactor_handle
 
     # Hack to unlink Image from ImageDefReactor!
-    image.dxf.image_def_reactor_handle = None
+    image.dxf.image_def_reactor_handle = NULL_HANDLE
     command = image.post_load_hook(doc)
 
     assert command is not None, "must return a fixer as callable object"
@@ -109,7 +111,7 @@ def test_post_load_hook_creates_image_def_reactor(doc):
     handle = image.dxf.image_def_reactor_handle
     reactor = doc.entitydb[handle]
 
-    assert handle is not None, "must have an ImageDefReactor"
+    assert not is_null_handle(handle), "must have an ImageDefReactor"
     assert handle != old_reactor_handle, "must have a new ImageDefReactor"
     assert handle in image_def.reactors, "ImageDef must be linked to ImageDefReactor"
     assert (
@@ -129,7 +131,7 @@ def test_exception_while_fixing_image_def_reactor(doc):
     image = msp.add_image(image_def, (0, 0), (1, 1))
 
     # Hack to unlink Image from ImageDefReactor!
-    image.dxf.image_def_reactor_handle = None
+    image.dxf.image_def_reactor_handle = NULL_HANDLE
     command = image.post_load_hook(doc)
 
     # Sabotage execution:
@@ -159,7 +161,7 @@ def test_post_load_hook_destroys_image_without_valid_image_def(doc):
     image = msp.add_image(image_def, (0, 0), (1, 1))
 
     # Hack to unlink Image from ImageDef!
-    image.dxf.image_def_handle = None
+    image.dxf.image_def_handle = NULL_HANDLE
     image.post_load_hook(doc)
 
     assert image.is_alive is False, "Image with invalid ImageDef must be destroyed"

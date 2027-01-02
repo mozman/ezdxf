@@ -524,7 +524,8 @@ class LinearDimension(BaseDimensionRenderer):
 
         def from_ucs(attr, func):
             point = self.dimension.get_dxf_attrib(attr)
-            self.dimension.set_dxf_attrib(attr, func(point))
+            if point is not None:
+                self.dimension.set_dxf_attrib(attr, func(point))
 
         ucs = self.geometry.ucs
         from_ucs("defpoint", ucs.to_wcs)

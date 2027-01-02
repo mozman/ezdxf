@@ -1,6 +1,7 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
 # created 2019-02-15
+from ezdxf.lldxf.types import is_null_handle
 import math
 import pytest
 import ezdxf
@@ -10,8 +11,6 @@ from ezdxf.math import Matrix44, Vec3
 
 HELIX = """0
 HELIX
-5
-0
 330
 0
 100
@@ -81,8 +80,8 @@ def test_registered():
 def test_default_init():
     entity = Helix()
     assert entity.dxftype() == "HELIX"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

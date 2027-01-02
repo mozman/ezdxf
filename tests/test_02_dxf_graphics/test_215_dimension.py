@@ -16,8 +16,6 @@ TEST_TYPE = "DIMENSION"
 
 ENTITY_R12 = """0
 DIMENSION
-5
-0
 8
 0
 2
@@ -78,8 +76,6 @@ Standard
 
 ENTITY_R2000 = """  0
 DIMENSION
-5
-0
 330
 0
 100
@@ -256,6 +252,32 @@ def test_apply_dimpost():
     assert apply_dimpost("-0,51", "! <> m") == "! -0,51 m"
     assert apply_dimpost("-0,51", "><>") == ">-0,51"
     assert apply_dimpost("-0,51", "<><>") == "-0,51<>"  # ignore stupid
+
+
+@pytest.mark.parametrize(
+    "dimpost, expected",
+    [
+        (r"<>{\H0.7x; mm}", r"300{\H0.7x; mm}"),  # MTEXT group as postfix
+        (r"{\C1;<>}", r"{\C1;300}"),
+        ("{<>}", "{300}"),
+        ("<> {}", "300 {}"),
+    ],
+)
+def test_dimpost_with_mtext_groups(dimpost, expected):
+    assert apply_dimpost("300", dimpost) == expected
+
+
+def test_render_linear_dimension_with_mtext_group_in_dimpost():
+    doc = ezdxf.new(setup=True)
+    dim = doc.modelspace().add_linear_dim(
+        base=(0, 2),
+        p1=(0, 0),
+        p2=(3, 0),
+        override={"dimpost": r"<>{\H0.7x; mm}"},
+    )
+    mtext = dim.render().dimension.get_geometry_block().query("MTEXT").first
+    assert mtext.text == r"300{\H0.7x; mm}"
+    assert mtext.plain_text() == "300 mm"
 
 
 def test_apply_dimpost_raises_exception_for_invalid_text_format():

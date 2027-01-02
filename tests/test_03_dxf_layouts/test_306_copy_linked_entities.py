@@ -1,6 +1,7 @@
 # Created: 12.03.2011, 2018 rewritten for pytest
 # Copyright (C) 2011-2019, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 
@@ -21,7 +22,7 @@ def test_duplicate_simple_entity(doc):
     assert new_circle.dxf.radius == 1.5
     assert new_circle.dxf.layer == "test"
     assert new_circle.dxf.color == 4
-    assert new_circle.dxf.owner is None  # undefined owner/layout
+    assert is_null_handle(new_circle.dxf.owner)  # undefined owner/layout
     with pytest.raises(ezdxf.DXFKeyError):
         doc.layouts.get_layout_for_entity(new_circle)
 
@@ -39,7 +40,7 @@ def test_duplicate_polyline_entity(doc):
     assert polyline.dxf.handle != new_polyline.dxf.handle, "expected new handle"
     assert new_polyline.dxf.layer == "test"
     assert new_polyline.dxf.color == 4
-    assert new_polyline.dxf.owner is None  # undefined owner/layout
+    assert is_null_handle(new_polyline.dxf.owner)  # undefined owner/layout
 
     assert len(polyline.vertices) == len(new_polyline.vertices)
     for v1, v2 in zip(polyline.vertices, new_polyline.vertices):
@@ -49,7 +50,7 @@ def test_duplicate_polyline_entity(doc):
 
 def test_duplicate_insert_with_attribs_entity(doc):
     msp = doc.modelspace()
-    insert = msp.add_blockref(name="", insert=(3, 4))
+    insert = msp.add_blockref(name="TEST", insert=(3, 4))
     insert.add_attrib("TAG1", "content1", insert=(5, 6))
     insert.add_attrib("TAG2", "content2", insert=(6, 6))
     start_len = len(doc.entitydb)
@@ -58,7 +59,7 @@ def test_duplicate_insert_with_attribs_entity(doc):
     assert len(doc.entitydb) == start_len + 4  # INSERT, 2x ATTRIB, 1x SEQEND
     assert insert.dxf.handle != new_insert.dxf.handle, "expected new handle"
 
-    assert new_insert.dxf.owner is None  # undefined owner/layout
+    assert is_null_handle(new_insert.dxf.owner)  # undefined owner/layout
 
     assert len(insert.attribs) == len(new_insert.attribs)
     for a1, a2 in zip(insert.attribs, new_insert.attribs):

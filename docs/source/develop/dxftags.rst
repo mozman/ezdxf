@@ -27,8 +27,28 @@ conversion path and store real tag objects.
 
 The casting helpers :func:`cast_tag_value` and :func:`cast_value` convert
 scalar, point and binary values. Binary data group codes convert strings and
-bytes-like values to ``bytes``. Unsupported binary value types raise a
-``TypeError``.
+bytes-like values to ``bytes``. ``None`` values are rejected with a
+``TypeError`` that names the group code. Handle and pointer group codes accept
+the null handle ``"0"``. Unsupported binary value types raise a ``TypeError``.
+
+The low-level ``is_null_handle()`` helper (internal API) checks for the null
+handle ``"0"``. It returns ``False`` for ``None``.
+
+Handle and Pointer Attribute Defaults
+-------------------------------------
+
+DXF has no ``None`` tag value. Handle and pointer attributes use the null
+handle ``"0"`` as the unset value. Custom entity classes must define handle and
+pointer ``DXFAttr`` fields with ``default=NULL_HANDLE`` from
+``ezdxf.lldxf.const``. Internal code uses ``is_null_handle()`` for null checks,
+and that helper returns ``False`` for ``None``.
+
+.. code-block:: python
+
+    from ezdxf.lldxf.attributes import DXFAttr
+    from ezdxf.lldxf.const import NULL_HANDLE
+
+    owner = DXFAttr(330, default=NULL_HANDLE)
 
 :func:`get_xcode_for` maps a DXF group code to an XDATA group code. It returns
 valid XDATA group codes unchanged. It raises a ``ValueError`` for INT64 group
@@ -83,3 +103,30 @@ Marker Constants
 Marker group codes are defined in ``ezdxf.lldxf.const`` and re-exported from
 ``ezdxf.lldxf.types``. ``XDATA_MARKER`` and ``EXT_DATA_MARKER`` are aliases for
 group code 1001.
+
+DXF Tag Loaders
+===============
+
+.. module:: ezdxf.lldxf.tagger
+
+The tag loaders read untrusted DXF data and yield low-level
+:class:`~ezdxf.lldxf.types.DXFTag` objects. They do not combine point components
+into :class:`~ezdxf.lldxf.types.DXFVertex` objects.
+Use :func:`tag_compiler` to convert low-level tag values into typed DXF tags and
+to combine point components. The loaders reject invalid group codes and
+malformed data with a ``DXFStructureError``. The ASCII and binary loaders stop
+at the EOF tag and ignore trailing data after EOF. The JSON loader requires
+JSON integers for numeric values of integer group codes.
+
+:func:`tag_compiler` is strict and raises ``DXFStructureError`` for invalid
+values. The recovery compiler ``ezdxf.recover.byte_tag_compiler()`` repairs
+invalid values and records messages. The two compilers are independent and use
+different error policies.
+
+.. autofunction:: ascii_tags_loader
+
+.. autofunction:: binary_tags_loader
+
+.. autofunction:: json_tag_loader
+
+.. autofunction:: tag_compiler

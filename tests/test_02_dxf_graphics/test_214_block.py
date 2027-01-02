@@ -11,8 +11,6 @@ TEST_TYPE = "BLOCK"
 
 ENTITY_R12 = """0
 BLOCK
-5
-0
 8
 0
 2
@@ -33,8 +31,6 @@ BLOCKNAME
 
 ENTITY_R2000 = """0
 BLOCK
-5
-0
 330
 0
 100
@@ -109,12 +105,10 @@ def test_write_block_dxf(txt, ver):
     assert collector.has_all_tags(collector2)
 
 
-ENDBLK_R12 = "  0\nENDBLK\n  5\n0\n  8\n0\n"
+ENDBLK_R12 = "  0\nENDBLK\n  8\n0\n"
 
 ENDBLK_R2000 = """0
 ENDBLK
-5
-0
 330
 0
 100
@@ -141,8 +135,6 @@ def test_write_endblk_dxf(txt, ver):
 
 MALFORMED_BLOCK = """0
 BLOCK
-5
-0
 8
 LY_EZDXF
 330
@@ -177,8 +169,6 @@ def test_load_malformed_block():
 
 MALFORMED_ENDBLK = """0
 ENDBLK
-5
-0
 330
 0
 100

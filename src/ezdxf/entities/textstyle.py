@@ -30,7 +30,7 @@ acdb_style = DefSubclass(
         "name": DXFAttr(
             2,
             default="Standard",
-            validator=validator.is_valid_table_name,
+            validator=validator.is_valid_style_name,
         ),
         # Flags: Standard flag values (bit-coded values):
         # 1 = If set, this entry describes a shape

@@ -1,18 +1,17 @@
 # Copyright (c) 2019-2022, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import math
 
 import ezdxf
 from ezdxf.audit import Auditor
-from ezdxf.math import Vec3
+from ezdxf.math import Matrix44, Vec3
 from ezdxf.entities.ellipse import Ellipse, MIN_RATIO, MAX_RATIO
 from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 
 ELLIPSE = """0
 ELLIPSE
-5
-0
 330
 0
 100
@@ -56,8 +55,8 @@ def test_registered():
 def test_default_init():
     entity = Ellipse()
     assert entity.dxftype() == "ELLIPSE"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():
@@ -144,6 +143,70 @@ def test_get_start_and_end_vertex():
     assert ellipse.end_point.isclose(Vec3(-3, -1, 3), abs_tol=1e-6)
 
 
+def test_transform_entity_with_non_uniform_scaling():
+    ellipse = Ellipse.new(
+        dxfattribs={
+            "center": (1, 2, 3),
+            "major_axis": (3, 0, 0),
+            "ratio": 0.5,
+            "start_param": 0.2,
+            "end_param": 1.0,
+        }
+    )
+
+    ellipse.transform(Matrix44.scale(1, 4, 1))
+
+    assert ellipse.dxf.center.isclose((1, 8, 3))
+    assert ellipse.dxf.major_axis.isclose((0, 6, 0))
+    assert ellipse.dxf.extrusion.isclose((0, 0, 1))
+    assert math.isclose(ellipse.dxf.ratio, 0.5)
+    assert math.isclose(ellipse.dxf.start_param, (0.2 - math.pi / 2) % math.tau)
+    assert math.isclose(ellipse.dxf.end_param, (1.0 - math.pi / 2) % math.tau)
+
+
+def test_scale_entity_with_uniform_scaling():
+    ellipse = Ellipse.new(
+        dxfattribs={
+            "center": (1, 2, 3),
+            "major_axis": (3, 0, 0),
+            "ratio": 0.5,
+            "start_param": 0.2,
+            "end_param": 1.0,
+        }
+    )
+
+    ellipse.scale(2, 2, 2)
+
+    assert ellipse.dxf.center.isclose((2, 4, 6))
+    assert ellipse.dxf.major_axis.isclose((6, 0, 0))
+    assert ellipse.dxf.extrusion.isclose((0, 0, 1))
+    assert math.isclose(ellipse.dxf.ratio, 0.5)
+    assert math.isclose(ellipse.dxf.start_param, 0.2)
+    assert math.isclose(ellipse.dxf.end_param, 1.0)
+
+
+def test_transform_entity_with_singular_matrix_keeps_entity_unchanged():
+    ellipse = Ellipse.new(
+        dxfattribs={
+            "center": (1, 2, 3),
+            "major_axis": (3, 0, 0),
+            "ratio": 0.5,
+            "start_param": 0.2,
+            "end_param": 1.0,
+        }
+    )
+
+    with pytest.raises(ArithmeticError):
+        ellipse.transform(Matrix44.scale(1, 0, 1))
+
+    assert ellipse.dxf.center.isclose((1, 2, 3))
+    assert ellipse.dxf.major_axis.isclose((3, 0, 0))
+    assert ellipse.dxf.extrusion.isclose((0, 0, 1))
+    assert math.isclose(ellipse.dxf.ratio, 0.5)
+    assert math.isclose(ellipse.dxf.start_param, 0.2)
+    assert math.isclose(ellipse.dxf.end_param, 1.0)
+
+
 def test_write_dxf():
     entity = Ellipse.from_text(ELLIPSE)
     result = TagCollector.dxftags(entity)
@@ -219,8 +282,6 @@ class TestEllipseParameters:
 
 MALFORMED_ELLIPSE = """0
 ELLIPSE
-5
-0
 62
 7
 330
@@ -264,3 +325,45 @@ def test_malformed_ellipse():
     assert ellipse.dxf.ratio == 1
     assert ellipse.dxf.start_param == 0
     assert ellipse.dxf.end_param == math.pi * 2
+
+
+def test_error_config():
+    # Historical regression configuration from the flaky ellipse transformation
+    # implementation. The transformation rotates the parametrization by 280
+    # degrees and the non-uniform scaling includes mirroring.
+    count = 8
+    sx, sy, sz = (-3, 2, -1)
+    dx, dy, dz = (2, 2, 2)
+    start = 5.7596
+    end = 0.5236
+    axis = (0.9071626602531079, 0.30514034769743803, -0.28973311175906485)
+    angle = 4.886921
+
+    ellipse = Ellipse.new(
+        dxfattribs={
+            "start_param": start,
+            "end_param": end,
+        }
+    )
+    vertices = list(ellipse.vertices(ellipse.params(count)))
+    m = Matrix44.chain(
+        Matrix44.axis_rotate(axis=axis, angle=angle),
+        Matrix44.translate(dx=dx, dy=dy, dz=dz),
+    )
+    ellipse.transform(m)
+    vertices = list(m.transform_vertices(vertices))
+    _assert_vertices(ellipse, vertices, count)
+
+    scale = Matrix44.scale(sx, sy, sz)
+    ellipse.scale(sx, sy, sz)
+    vertices = list(scale.transform_vertices(vertices))
+    _assert_vertices(ellipse, vertices, count)
+
+
+def _assert_vertices(ellipse, vertices, count):
+    ellipse_vertices = list(ellipse.vertices(ellipse.params(count)))
+    # Ellipse vertices may appear in reverse order:
+    if not vertices[0].isclose(ellipse_vertices[0], abs_tol=1e-5):
+        ellipse_vertices.reverse()
+    for vertex, expected in zip(ellipse_vertices, vertices):
+        assert vertex.isclose(expected, abs_tol=1e-5)

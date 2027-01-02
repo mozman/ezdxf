@@ -81,21 +81,21 @@ DXF entities and objects can have different states:
 
 UNBOUND
     Entity is not stored in the :class:`Drawing` entity database and
-    DXF attribute :attr:`handle` is ``None`` and
+    DXF attribute :attr:`handle` is the null handle ``"0"`` and
     attribute :attr:`doc` can be ``None``
 
 BOUND
     Entity is stored in the :class:`Drawing` entity database,
     attribute :attr:`doc` has a reference to :class:`Drawing` and
-    DXF attribute :attr:`handle` is not ``None``
+    DXF attribute :attr:`handle` is not the null handle ``"0"``
 
 UNLINKED
     Entity is not linked to a layout/owner,
-    DXF attribute :attr:`owner` is ``None``
+    DXF attribute :attr:`owner` is the null handle ``"0"``
 
 LINKED
     Entity is linked to a layout/owner,
-    DXF attribute :attr:`owner` is not ``None``
+    DXF attribute :attr:`owner` is not the null handle ``"0"``
 
 Virtual Entity
     State: UNBOUND & UNLINKED
@@ -181,9 +181,12 @@ Creating New DXF Entities
 
 The default constructor of each entity type creates a new virtual entity:
 
-- DXF attribute `owner` is ``None``
-- DXF attribute `handle` is ``None``
+- DXF attribute `owner` is the null handle ``"0"``
+- DXF attribute `handle` is the null handle ``"0"``
 - Attribute `doc` is ``None``
+
+Assigning ``None`` to a DXF attribute raises a ``TypeError``. Delete the
+attribute to reset it to its default value.
 
 The :meth:`DXFEntity.new` constructor creates entities with given `owner`,
 `handle` and `doc` attributes, if `doc` is not ``None`` and entity is not
@@ -192,8 +195,8 @@ entity to the given document `doc`.
 
 There exist only two scenarios:
 
-1. UNBOUND: `doc` is ``None`` and `handle` is ``None``
-2. BOUND: `doc` is not ``None`` and `handle` is not ``None``
+1. UNBOUND: `doc` is ``None`` and `handle` is the null handle ``"0"``
+2. BOUND: `doc` is not ``None`` and `handle` is not the null handle ``"0"``
 
 Factory functions
 +++++++++++++++++

@@ -1,9 +1,13 @@
 # Copyright (c) 2011-2023, Manfred Moitzi
 # License: MIT License
+import io
+
 import ezdxf
+from ezdxf.audit import AuditError
 from ezdxf.tools.test import load_entities
 from ezdxf.sections.objects import ObjectsSection
 from ezdxf.entities import Point
+from ezdxf.lldxf.types import is_null_handle
 
 
 def test_load_section():
@@ -13,6 +17,125 @@ def test_load_section():
     section = ObjectsSection(doc, ent)
     assert len(section) == 6
     assert section[0].dxftype() == "DICTIONARY"
+
+
+def test_load_document_with_empty_plot_style_dictionary():
+    doc = ezdxf.new("R2007")
+    plot_styles = doc.rootdict.add_new_dict("ACAD_PLOTSTYLENAME")
+    for layer in doc.layers:
+        layer.dxf.discard("plotstyle_handle")
+    stream = io.StringIO()
+    doc.write(stream)
+    stream.seek(0)
+
+    loaded_doc = ezdxf.read(stream)
+    assert loaded_doc.plotstyles.dxf.handle == plot_styles.dxf.handle
+    normal = loaded_doc.plotstyles["Normal"]
+    assert normal.dxftype() == "ACDBPLACEHOLDER"
+    assert normal.dxf.owner == plot_styles.dxf.handle
+    layer_0 = loaded_doc.layers.get("0")
+    assert is_null_handle(layer_0.dxf.plotstyle_handle)
+    auditor = loaded_doc.audit()
+    assert auditor.has_errors is False
+    assert layer_0.dxf.plotstyle_handle == normal.dxf.handle
+    assert any(
+        fix.code == AuditError.INVALID_PLOTSTYLE_DICTIONARY for fix in auditor.fixes
+    )
+    assert loaded_doc.plotstyles.dxftype() == "ACDBDICTIONARYWDFLT"
+    assert loaded_doc.plotstyles.dxf.owner == loaded_doc.rootdict.dxf.handle
+    assert loaded_doc.plotstyles.dxf.default == normal.dxf.handle
+    assert normal.dxf.owner == loaded_doc.plotstyles.dxf.handle
+
+
+def test_audit_repairs_plotstyle_dictionary_and_layer_handles():
+    doc = ezdxf.new("R2007")
+    rootdict = doc.rootdict
+    old = rootdict["ACAD_PLOTSTYLENAME"]
+    normal = old["Normal"]
+    rootdict.discard("ACAD_PLOTSTYLENAME")
+    doc.objects.delete_entity(old)
+
+    plain_dict = doc.objects.add_dictionary(owner=rootdict.dxf.handle, hard_owned=False)
+    rootdict["ACAD_PLOTSTYLENAME"] = plain_dict
+    normal.dxf.owner = plain_dict.dxf.handle
+    plain_dict["Normal"] = normal
+    for layer in doc.layers:
+        layer.dxf.plotstyle_handle = plain_dict.dxf.handle
+
+    auditor = doc.audit()
+    assert auditor.has_errors is False
+    assert any(
+        fix.code == AuditError.INVALID_PLOTSTYLE_DICTIONARY for fix in auditor.fixes
+    )
+    assert sum(
+        fix.code == AuditError.INVALID_PLOTSTYLE_HANDLE for fix in auditor.fixes
+    ) == len(doc.layers)
+    assert doc.plotstyles.dxftype() == "ACDBDICTIONARYWDFLT"
+    assert doc.plotstyles.dxf.owner == rootdict.dxf.handle
+    assert doc.plotstyles["Normal"] is normal
+    assert normal.dxf.owner == doc.plotstyles.dxf.handle
+    assert doc.plotstyles.dxf.default == normal.dxf.handle
+    for layer in doc.layers:
+        assert layer.dxf.plotstyle_handle == normal.dxf.handle
+
+    second_auditor = doc.audit()
+    assert len(second_auditor.errors) == 0
+    assert len(second_auditor.fixes) == 0
+
+
+def test_audit_repairs_missing_normal_in_existing_plotstyle_dictionary():
+    doc = ezdxf.new("R2007")
+    plotstyles = doc.plotstyles
+    old_default_handle = plotstyles.dxf.default
+    old_normal = plotstyles["Normal"]
+    plotstyles.discard("Normal")
+    doc.objects.delete_entity(old_normal)
+
+    auditor = doc.audit()
+    assert auditor.has_errors is False
+    normal = plotstyles["Normal"]
+    assert normal.dxftype() == "ACDBPLACEHOLDER"
+    assert normal.dxf.owner == plotstyles.dxf.handle
+    assert plotstyles.get("Normal") is normal
+    assert plotstyles.dxf.default == normal.dxf.handle
+    assert plotstyles.dxf.default != old_default_handle
+    assert any(fix.code == AuditError.CREATED_MISSING_OBJECT for fix in auditor.fixes)
+    assert len([e for e in doc.objects if e.dxftype() == "ACDBPLACEHOLDER"]) == 1
+    for layer in doc.layers:
+        assert layer.dxf.plotstyle_handle == normal.dxf.handle
+
+    second_auditor = doc.audit()
+    assert len(second_auditor.errors) == 0
+    assert len(second_auditor.fixes) == 0
+
+
+def test_audit_repairs_invalid_normal_in_existing_plotstyle_dictionary():
+    doc = ezdxf.new("R2007")
+    plotstyles = doc.plotstyles
+    old_default_handle = plotstyles.dxf.default
+    old_normal = plotstyles["Normal"]
+    invalid_normal = doc.objects.add_xrecord(owner=plotstyles.dxf.handle)
+    plotstyles["Normal"] = invalid_normal
+    doc.objects.delete_entity(old_normal)
+
+    auditor = doc.audit()
+    assert auditor.has_errors is False
+    normal = plotstyles["Normal"]
+    assert normal is not invalid_normal
+    assert normal.dxftype() == "ACDBPLACEHOLDER"
+    assert normal.dxf.owner == plotstyles.dxf.handle
+    assert plotstyles.get("Normal") is normal
+    assert plotstyles.dxf.default == normal.dxf.handle
+    assert plotstyles.dxf.default != old_default_handle
+    assert invalid_normal.is_alive is False
+    assert any(fix.code == AuditError.CREATED_MISSING_OBJECT for fix in auditor.fixes)
+    assert len([e for e in doc.objects if e.dxftype() == "ACDBPLACEHOLDER"]) == 1
+    for layer in doc.layers:
+        assert layer.dxf.plotstyle_handle == normal.dxf.handle
+
+    second_auditor = doc.audit()
+    assert len(second_auditor.errors) == 0
+    assert len(second_auditor.fixes) == 0
 
 
 class TestAuditObjectSection:

@@ -4,7 +4,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 from typing_extensions import Self
 from ezdxf.lldxf import validator
-from ezdxf.lldxf.const import SUBCLASS_MARKER
+from ezdxf.lldxf.const import SUBCLASS_MARKER, NULL_HANDLE
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -186,7 +187,7 @@ acdb_plot_settings = DefSubclass(
         ),
         "paper_image_origin_x": DXFAttr(148, default=0),
         "paper_image_origin_y": DXFAttr(149, default=0),
-        "shade_plot_handle": DXFAttr(333, optional=True),
+        "shade_plot_handle": DXFAttr(333, default=NULL_HANDLE, optional=True),
     },
 )
 acdb_plot_settings_group_codes = group_code_mapping(acdb_plot_settings)
@@ -255,12 +256,12 @@ class PlotSettings(DXFObject):
 
     def register_resources(self, registry: xref.Registry) -> None:
         super().register_resources(registry)
-        registry.add_handle(self.dxf.get("shade_plot_handle"))
+        registry.add_handle(self.dxf.get("shade_plot_handle", NULL_HANDLE))
 
     def map_resources(self, clone: Self, mapping: xref.ResourceMapper) -> None:
         super().map_resources(clone, mapping)
-        shade_plot_handle = self.dxf.get("shade_plot_handle")
-        if shade_plot_handle and shade_plot_handle != "0":
+        shade_plot_handle = self.dxf.get("shade_plot_handle", NULL_HANDLE)
+        if shade_plot_handle and not is_null_handle(shade_plot_handle):
             clone.dxf.shade_plot_handle = mapping.get_handle(shade_plot_handle)
         else:
             clone.dxf.discard("shade_plot_handle")
@@ -321,17 +322,17 @@ acdb_layout = DefSubclass(
             fixer=RETURN_DEFAULT,
         ),
         # Handle of parent BLOCK_RECORD
-        "block_record_handle": DXFAttr(330),
+        "block_record_handle": DXFAttr(330, default=NULL_HANDLE),
         # Handle to the viewport that was last active in this
         # layout when the layout was current:
-        "viewport_handle": DXFAttr(331),
+        "viewport_handle": DXFAttr(331, default=NULL_HANDLE),
         # Handle of AcDbUCSTableRecord if UCS is a named
         # UCS. If not present, then UCS is unnamed
-        "ucs_handle": DXFAttr(345),
+        "ucs_handle": DXFAttr(345, default=NULL_HANDLE),
         # Handle of AcDbUCSTableRecord of base UCS if UCS is
         # orthographic (76 code is non-zero). If not present and
         # 76 code is non-zero, then base UCS is taken to be WORLD
-        "base_ucs_handle": DXFAttr(346),
+        "base_ucs_handle": DXFAttr(346, default=NULL_HANDLE),
     },
 )
 acdb_layout_group_codes = group_code_mapping(acdb_layout)
@@ -380,8 +381,8 @@ class DXFLayout(PlotSettings):
 
     def register_resources(self, registry: xref.Registry) -> None:
         super().register_resources(registry)
-        registry.add_handle(self.dxf.get("ucs_handle"))
-        registry.add_handle(self.dxf.get("base_ucs_handle"))
+        registry.add_handle(self.dxf.get("ucs_handle", NULL_HANDLE))
+        registry.add_handle(self.dxf.get("base_ucs_handle", NULL_HANDLE))
 
     def map_resources(self, clone: Self, mapping: xref.ResourceMapper) -> None:
         super().map_resources(clone, mapping)

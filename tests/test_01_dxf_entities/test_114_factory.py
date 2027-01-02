@@ -1,6 +1,7 @@
 # Copyright (c) 2019-2020 Manfred Moitzi
 # License: MIT License
 # created 2019-02-18
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 from ezdxf.lldxf.extendedtags import ExtendedTags
@@ -35,8 +36,8 @@ def test_registered_table_entries():
 def test_new():
     e = factory.new("POINT")
     assert e.doc is None
-    assert e.dxf.handle is None
-    assert e.dxf.owner is None
+    assert is_null_handle(e.dxf.handle)
+    assert is_null_handle(e.dxf.owner)
     assert e.is_alive is True
     assert e.is_virtual is True
 
@@ -62,7 +63,7 @@ def test_factory_load():
     assert e.dxftype() == "POINT"
     assert e.doc is None
     assert e.dxf.handle == "FEFE"
-    assert e.dxf.owner is None
+    assert is_null_handle(e.dxf.owner)
     assert e.is_alive is True
     assert e.is_virtual is True
 
@@ -71,9 +72,9 @@ def test_bind_entity_to_doc(doc):
     e = factory.new("POINT")
     factory.bind(e, doc)
     assert e.doc is doc
-    assert e.dxf.handle is not None, "should have a handle"
+    assert not is_null_handle(e.dxf.handle), "should have a handle"
     assert e.dxf.handle in doc.entitydb, "should be stored in the entity database"
-    assert e.dxf.owner is None, "should not be linked to a layout or owner"
+    assert is_null_handle(e.dxf.owner), "should not be linked to a layout or owner"
     assert e.is_virtual is False, "is not a virtual entity"
 
 
@@ -117,9 +118,9 @@ def test_if_destroyed_entity_is_bound(doc):
 def test_create_db_entry(doc):
     e = factory.create_db_entry("POINT", {}, doc)
     assert e.doc is doc
-    assert e.dxf.handle is not None, "should have a handle"
+    assert not is_null_handle(e.dxf.handle), "should have a handle"
     assert e.dxf.handle in doc.entitydb, "should be stored in the entity database"
-    assert e.dxf.owner is None, "should not be linked to a layout or owner"
+    assert is_null_handle(e.dxf.owner), "should not be linked to a layout or owner"
     assert e.is_virtual is False, "is not a virtual entity"
 
 
@@ -130,8 +131,8 @@ def test_unbind_bound_entity(doc):
     assert e.is_alive, "should not be destroyed"
     assert e.is_virtual, "should be virtual entity"
     assert e.doc is None
-    assert e.dxf.owner is None
-    assert e.dxf.handle is None
+    assert is_null_handle(e.dxf.owner)
+    assert is_null_handle(e.dxf.handle)
 
 
 def test_unbind_unbound_entity(doc):

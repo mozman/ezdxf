@@ -73,6 +73,25 @@ def test_parse_sat_header(hdr, ver):
     assert header.creation_date == datetime(2022, 1, 1, 10, 00)
 
 
+def test_header_preserves_the_precision_of_the_units():
+    header = hdr.AcisHeader(units_in_mm=304.8006096)
+    assert header.dumps()[2].startswith("304.8006096 ")
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        (1.0, "1"),
+        (-0.5, "-0.5"),
+        (0.1, "0.1"),
+        (1e-10, "1e-10"),
+        (5334567.25, "5334567.25"),
+    ],
+)
+def test_format_double(value, expected):
+    assert const.format_double(value) == expected
+
+
 class TestMergeRecordStrings:
     @pytest.mark.parametrize(
         "data",

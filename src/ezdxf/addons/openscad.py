@@ -13,6 +13,7 @@ import tempfile
 import ezdxf
 from ezdxf.math import Matrix44, UVec, Vec3, Vec2
 from ezdxf.render import MeshBuilder, MeshTransformer
+from ezdxf.acis.const import format_double
 from ezdxf.addons import meshex
 
 
@@ -131,7 +132,7 @@ def str_polygon(
 
         for v in vlist:
             indices.append(index)
-            points.append(f"  [{v.x:g}, {v.y:g}],")
+            points.append(f"  [{format_double(v.x)}, {format_double(v.y)}],")
             index += 1
         return indices
 
@@ -150,6 +151,11 @@ def str_polygon(
         lines.append("],")
     lines.append("convexity = 10);")
     return "\n".join(lines)
+
+
+def _str_vec3(v: Vec3) -> str:
+    """Returns `v` as an OpenSCAD vector without loss of precision."""
+    return "[" + ", ".join(format_double(c) for c in v.xyz) + "]"
 
 
 class Script:
@@ -205,7 +211,7 @@ class Script:
 
         """
         vec = Vec3(v)
-        self.add(f"translate(v = [{vec.x:g}, {vec.y:g}, {vec.z:g}])")
+        self.add(f"translate(v = {_str_vec3(vec)})")
 
     def add_rotate(self, ax: float, ay: float, az: float) -> None:
         """Add a ``rotation()`` operation.
@@ -218,7 +224,7 @@ class Script:
             az: rotation about the z-axis in degrees
 
         """
-        self.add(f"rotate(a = [{ax:g}, {ay:g}, {az:g}])")
+        self.add(f"rotate(a = {_str_vec3(Vec3(ax, ay, az))})")
 
     def add_rotate_about_axis(self, a: float, v: UVec) -> None:
         """Add a ``rotation()`` operation about the given axis `v`.
@@ -231,7 +237,7 @@ class Script:
 
         """
         vec = Vec3(v)
-        self.add(f"rotate(a = {a:g}, v = [{vec.x:g}, {vec.y:g}, {vec.z:g}])")
+        self.add(f"rotate(a = {format_double(a)}, v = {_str_vec3(vec)})")
 
     def add_scale(self, sx: float, sy: float, sz: float) -> None:
         """Add a ``scale()`` operation.
@@ -244,7 +250,7 @@ class Script:
             sz: scaling factor for the z-axis
 
         """
-        self.add(f"scale(v = [{sx:g}, {sy:g}, {sz:g}])")
+        self.add(f"scale(v = {_str_vec3(Vec3(sx, sy, sz))})")
 
     def add_resize(
         self,
@@ -266,7 +272,7 @@ class Script:
                 as a  3-tuple of bool values to auto-scale individual axis.
 
         """
-        main = f"resize(newsize = [{nx:g}, {ny:g}, {nz:g}]"
+        main = f"resize(newsize = {_str_vec3(Vec3(nx, ny, nz))}"
         if auto is None:
             self.add(main + ")")
             return
@@ -288,7 +294,7 @@ class Script:
 
         """
         n = Vec3(v).normalize()
-        self.add(f"mirror(v = [{n.x:g}, {n.y:g}, {n.z:g}])")
+        self.add(f"mirror(v = {_str_vec3(n)})")
 
     def get_string(self) -> str:
         """Returns the OpenSCAD build script."""

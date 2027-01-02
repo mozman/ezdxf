@@ -11,7 +11,7 @@ from typing import (
 )
 import logging
 
-from ezdxf.entities.dictionary import Dictionary
+from ezdxf.entities.dictionary import Dictionary, DictionaryWithDefault
 from ezdxf.entities import factory, is_dxf_object
 from ezdxf.lldxf import const, validator
 from ezdxf.entitydb import EntitySpace, EntityDB
@@ -29,7 +29,6 @@ if TYPE_CHECKING:
         DXFObject,
         ImageDef,
         UnderlayDefinition,
-        DictionaryWithDefault,
         XRecord,
         Placeholder,
     )
@@ -118,7 +117,7 @@ class ObjectsSection:
             )
         logger.debug("Creating ROOT dictionary.")
         # root directory has no owner
-        return self.add_dictionary(owner="0", hard_owned=False)
+        return self.add_dictionary(owner=const.NULL_HANDLE, hard_owned=False)
 
     def setup_object_management_tables(self, rootdict: Dictionary) -> None:
         """Setup required management tables. (internal API)"""
@@ -254,7 +253,9 @@ class ObjectsSection:
         self.reorg(auditor)
         self._entity_space.audit(auditor)
 
-    def add_dictionary(self, owner: str = "0", hard_owned: bool = True) -> Dictionary:
+    def add_dictionary(
+        self, owner: str = const.NULL_HANDLE, hard_owned: bool = True
+    ) -> Dictionary:
         """Add new :class:`~ezdxf.entities.Dictionary` object.
 
         Args:
@@ -272,7 +273,10 @@ class ObjectsSection:
         return cast(Dictionary, entity)
 
     def add_dictionary_with_default(
-        self, owner="0", default="0", hard_owned: bool = True
+        self,
+        owner=const.NULL_HANDLE,
+        default=const.NULL_HANDLE,
+        hard_owned: bool = True,
     ) -> DictionaryWithDefault:
         """Add new :class:`~ezdxf.entities.DictionaryWithDefault` object.
 
@@ -292,7 +296,9 @@ class ObjectsSection:
         )
         return cast("DictionaryWithDefault", entity)
 
-    def add_dictionary_var(self, owner: str = "0", value: str = "") -> DictionaryVar:
+    def add_dictionary_var(
+        self, owner: str = const.NULL_HANDLE, value: str = ""
+    ) -> DictionaryVar:
         """Add a new :class:`~ezdxf.entities.DictionaryVar` object.
 
         Args:
@@ -304,7 +310,7 @@ class ObjectsSection:
             "DICTIONARYVAR", dxfattribs={"owner": owner, "value": value}
         )
 
-    def add_xrecord(self, owner: str = "0") -> XRecord:
+    def add_xrecord(self, owner: str = const.NULL_HANDLE) -> XRecord:
         """Add a new :class:`~ezdxf.entities.XRecord` object.
 
         Args:
@@ -313,7 +319,7 @@ class ObjectsSection:
         """
         return self.new_entity("XRECORD", dxfattribs={"owner": owner})  # type: ignore
 
-    def add_placeholder(self, owner: str = "0") -> Placeholder:
+    def add_placeholder(self, owner: str = const.NULL_HANDLE) -> Placeholder:
         """Add a new :class:`~ezdxf.entities.Placeholder` object.
 
         Args:
@@ -512,7 +518,7 @@ class ObjectsSection:
         underlay_dict[key] = underlay_def
         return cast("UnderlayDefinition", underlay_def)
 
-    def add_geodata(self, owner: str = "0", dxfattribs=None) -> GeoData:
+    def add_geodata(self, owner: str = const.NULL_HANDLE, dxfattribs=None) -> GeoData:
         """Creates a new :class:`GeoData` entity and replaces existing ones.
         The GEODATA entity resides in the OBJECTS section and NOT in the layout
         entity space, and it is linked to the layout by an extension dictionary
@@ -594,6 +600,7 @@ class _Sanitizer:
     def execute(self, max_loops=100) -> None:
         self.restore_owner_handles_of_dictionary_entries()
         self.validate_known_dictionaries()
+        self.repair_plotstyle_dictionary()
         loops = 0
         self.removed_entity = True
         while self.removed_entity and loops < max_loops:
@@ -629,7 +636,7 @@ class _Sanitizer:
                     # handle is not resolved -> entity does not exist
                     purge_key()
                     continue
-                owner_handle = entity.dxf.get("owner")
+                owner_handle = entity.dxf.get("owner", const.NULL_HANDLE)
                 if owner_handle == dict_handle:
                     continue
                 parent_dict = entitydb.get(owner_handle)
@@ -651,7 +658,7 @@ class _Sanitizer:
         for dictionary in self.dictionaries():
             if dictionary is rootdict:
                 continue
-            owner = entitydb.get(dictionary.dxf.get("owner"))
+            owner = entitydb.get(dictionary.dxf.get("owner", const.NULL_HANDLE))
             if owner is None:
                 # owner does not exist:
                 # A DICTIONARY without an owner has no purpose and the owner can not be
@@ -686,6 +693,69 @@ class _Sanitizer:
                     auditor.trash(entry)
             for key in purge_keys:
                 object_dict.discard(key)
+
+    def repair_plotstyle_dictionary(self) -> None:
+        from ezdxf.entities import DXFEntity, DXFObject
+
+        plotstyles = self.rootdict.get("ACAD_PLOTSTYLENAME")
+        if not isinstance(plotstyles, Dictionary):
+            return
+        converted = False
+        if not isinstance(plotstyles, DictionaryWithDefault):
+            old = plotstyles
+            old_handle = old.dxf.handle
+            hard_owned = bool(old.dxf.get("hard_owned", 0))
+            new = self.objects.add_dictionary_with_default(
+                owner=self.rootdict.dxf.handle,
+                hard_owned=hard_owned,
+            )
+            if old.dxf.hasattr("cloning"):
+                new.dxf.cloning = old.dxf.get("cloning")
+            new._value_code = old._value_code
+            for key, entry in list(old.items()):
+                if isinstance(entry, DXFEntity):
+                    if entry.is_alive:
+                        entry.dxf.owner = new.dxf.handle
+                        new._data[key] = cast("DXFObject", entry)
+                elif isinstance(entry, str):
+                    new._data[key] = entry
+
+            # Prevent the old dictionary from destroying moved hard-owned entries.
+            old.dxf.hard_owned = 0
+            old._data.clear()
+            self.rootdict["ACAD_PLOTSTYLENAME"] = new
+            self.objects.delete_entity(old)
+            self.auditor.fixed_error(
+                code=AuditError.INVALID_PLOTSTYLE_DICTIONARY,
+                message=f"Replaced invalid plot style dictionary #{old_handle} "
+                f'by "ACDBDICTIONARYWDFLT".',
+                dxf_entity=self.rootdict,
+                data=old_handle,
+            )
+            plotstyles = new
+            converted = True
+
+        normal = plotstyles["Normal"] if "Normal" in plotstyles else None
+        normal_repaired = False
+        if (
+            not isinstance(normal, DXFObject)
+            or not normal.is_alive
+            or normal.dxftype() != "ACDBPLACEHOLDER"
+        ):
+            if isinstance(normal, DXFEntity) and normal.is_alive:
+                self.auditor.trash(normal)
+            placeholder = self.objects.add_placeholder(owner=plotstyles.dxf.handle)
+            plotstyles["Normal"] = placeholder
+            self.auditor.fixed_error(
+                code=AuditError.CREATED_MISSING_OBJECT,
+                message=f'Created missing "Normal" plot style in {str(plotstyles)}.',
+            )
+            normal = placeholder
+            normal_repaired = True
+        assert isinstance(plotstyles, DictionaryWithDefault)
+        assert isinstance(normal, DXFObject)
+        if converted or normal_repaired:
+            plotstyles.set_default(normal)
 
     def create_required_structures(self):
         self.objects.setup_object_management_tables(self.rootdict)

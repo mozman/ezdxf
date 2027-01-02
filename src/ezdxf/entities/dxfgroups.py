@@ -12,6 +12,7 @@ from typing import (
 from contextlib import contextmanager
 import logging
 from ezdxf.lldxf import validator, const
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -282,7 +283,7 @@ class DXFGroup(DXFObject):
             self.clear()
 
         group_handle = self.dxf.handle
-        if not group_handle:
+        if not group_handle or is_null_handle(group_handle):
             return
         for entity in self._data:
             if entity.reactors is None or group_handle not in entity.reactors:
@@ -324,7 +325,7 @@ def filter_invalid_entities(
 
 def _has_valid_owner(owner: str, db: EntityDB, valid_owner_handles: set[str]) -> bool:
     # no owner -> no layout association
-    if owner is None:
+    if is_null_handle(owner):
         return False
     # The check for owner.dxf.layout != "0" is not sufficient #521
     if valid_owner_handles and owner not in valid_owner_handles:
@@ -337,7 +338,7 @@ def _has_valid_owner(owner: str, db: EntityDB, valid_owner_handles: set[str]) ->
     # layouts are already removed.
     # DXF attribute block_record.layout is "0" if entity is located in a
     # block definition, which is invalid:
-    return layout.dxf.layout != "0"
+    return not is_null_handle(layout.dxf.layout)
 
 
 def all_entities_on_same_layout(entities: Iterable[DXFEntity]):

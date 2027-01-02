@@ -26,6 +26,7 @@ from ezdxf.math import (
     quadratic_to_cubic_bezier,
 )
 from ezdxf import const
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.path import Path, LineTo, MoveTo, Curve3To, Curve4To
 
 if TYPE_CHECKING:
@@ -757,7 +758,9 @@ def pattern_baselines(
         # A deterministic random number generator seeded by the DXF handle makes
         # the jiggle offset reproducible for repeated renderings of the same
         # entity. Unbound entities without a handle use a fixed seed instead.
-        rg = random.Random(polygon.dxf.handle or "42")
+        handle = polygon.dxf.handle
+        seed = "42" if not handle or is_null_handle(handle) else handle
+        rg = random.Random(seed)
         # move origin of base pattern lines a small amount to avoid intersections with
         # boundary corner points
         offsets: list[float] = [line.offset.magnitude for line in pattern.lines]

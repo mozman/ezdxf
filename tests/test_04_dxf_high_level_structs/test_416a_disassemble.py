@@ -328,6 +328,39 @@ def test_moving_mtext_with_rotation_keeps_the_orientation(extrusion):
     assert all(v.isclose(e) for v, e in zip(vertices, expected))
 
 
+def mtext_box_size(text: str, **dxfattribs) -> Vec3:
+    mtext = factory.new("MTEXT", dxfattribs=dxfattribs)
+    mtext.text = text
+    return disassemble.make_primitive(mtext).bbox().size
+
+
+@pytest.mark.parametrize(
+    "dxfattribs",
+    [{}, {"width": 0}, {"width": -1}],
+    ids=["default", "width 0", "width -1"],
+)
+def test_mtext_without_a_width_is_not_wrapped(dxfattribs):
+    word = mtext_box_size("WORD")
+    line = mtext_box_size("WORD WORD WORD", **dxfattribs)
+    assert line.x > word.x * 3
+    assert line.y == pytest.approx(word.y)
+
+
+def test_mtext_with_a_width_is_wrapped():
+    word = mtext_box_size("WORD")
+    width = word.x * 1.5
+    box = mtext_box_size("WORD WORD WORD", width=width)
+    assert box.x == pytest.approx(width)
+    assert box.y > word.y * 3
+
+
+def test_mtext_without_a_width_is_as_wide_as_the_widest_line():
+    # the first line has more characters, but the second line is wider
+    line0, line1 = "iiiiii", "WWWWW"
+    expected = max(mtext_box_size(line0).x, mtext_box_size(line1).x)
+    assert mtext_box_size(rf"{line0}\P{line1}").x == pytest.approx(expected)
+
+
 def test_mtext_columns_to_primitive():
     from ezdxf.entities.mtext import MTextColumns
 

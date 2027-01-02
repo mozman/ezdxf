@@ -25,6 +25,7 @@ from itertools import chain
 
 import ezdxf
 from ezdxf.audit import Auditor
+from ezdxf.entities.dictionary import DictionaryWithDefault
 from ezdxf.entities.dxfgroups import GroupCollection
 from ezdxf.entities.material import MaterialCollection
 from ezdxf.entities.mleader import MLeaderStyleCollection
@@ -218,10 +219,19 @@ class Drawing:
     def _create_required_table_entries(self):
         self._create_required_vports()
         self._create_required_linetypes()
+        self._create_required_plotstyles()
         self._create_required_layers()
         self._create_required_styles()
         self._create_required_appids()
         self._create_required_dimstyles()
+
+    def _create_required_plotstyles(self):
+        plotstyles = self.plotstyles
+        if "Normal" not in plotstyles:
+            placeholder = self.objects.add_placeholder(owner=plotstyles.dxf.handle)
+            plotstyles["Normal"] = placeholder
+            if isinstance(plotstyles, DictionaryWithDefault):
+                plotstyles.set_default(placeholder)
 
     def _set_required_layer_attributes(self):
         for layer in self.layers:
@@ -685,7 +695,7 @@ class Drawing:
         # set or correct $CMATERIAL handle
         material = self.entitydb.get(self.header.get("$CMATERIAL", None))
         if material is None or material.dxftype() != "MATERIAL":
-            handle = "0"
+            handle = const.NULL_HANDLE
             if "ByLayer" in self.materials:
                 handle = self.materials.get("ByLayer").dxf.handle
             elif "Global" in self.materials:
@@ -1447,13 +1457,13 @@ def custom_export(doc: Drawing, tagwriter: AbstractTagWriter):
 def export_json_tags(doc: Drawing, compact=True) -> str:
     """Export a DXF document as JSON formatted tags.
 
-    The `compact` format is a list of ``[group-code, value]`` pairs where each pair is
-    a DXF tag. The group-code has to be an integer and the value has to be a string,
-    integer, float or list of floats for vertices.
+    The `compact` format is a list of ``[group-code, value]`` pairs. Each pair is
+    one DXF tag. The group code is an integer. Values are strings or numbers.
+    Point values are lists of two or three numbers.
 
-    The `verbose` format (`compact` is ``False``) is a list of ``[group-code, value]``
-    pairs where each pair is a 1:1 representation of a DXF tag. The group-code has to be
-    an integer and the value has to be a string.
+    The `verbose` format (`compact` is ``False``) is a list of
+    ``[group-code, value]`` pairs. Each pair is a one-to-one representation of a
+    DXF tag. The group code is an integer and the value is a string.
 
     """
     stream = io.StringIO()
@@ -1463,13 +1473,18 @@ def export_json_tags(doc: Drawing, compact=True) -> str:
 
 
 def load_json_tags(data: Sequence[Any]) -> Drawing:
-    """Load DXF document from JSON formatted tags.
+    """Load a DXF document from JSON formatted tags.
 
-    The expected JSON format is a list of [group-code, value] pairs where each pair is
-    a DXF tag. The `compact` and the `verbose` format is supported.
+    The expected JSON format is a sequence of ``[group-code, value]`` pairs.
+    Each pair is one DXF tag. The function supports the `compact` and `verbose`
+    formats of :func:`export_json_tags`.
 
     Args:
-        data: JSON data structure as a sequence of [group-code, value] pairs
+        data: JSON data structure as a sequence of ``[group-code, value]`` pairs
+
+    Raises:
+        DXFStructureError: invalid tag entry, group code, value type, or point
+            coordinate list
 
     """
     from ezdxf.lldxf.tagger import json_tag_loader

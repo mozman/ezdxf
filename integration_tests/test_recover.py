@@ -4,6 +4,7 @@ import pytest
 import pathlib
 import random
 from ezdxf import recover
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.audit import AuditError
 from ezdxf.lldxf.tagger import tag_compiler, ascii_tags_loader
 
@@ -115,7 +116,7 @@ def test_readfile_recover02_dxf():
 
     # Auditor should restore deleted BLOCK-RECORD table head:
     blkrec_head = doc.block_records.head
-    assert blkrec_head.dxf.handle is not None
+    assert not is_null_handle(blkrec_head.dxf.handle)
     assert blkrec_head.dxf.handle in doc.entitydb
 
     # Auditor should update/fix BLOCK_RECORD entries owner handle:

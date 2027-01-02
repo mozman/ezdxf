@@ -311,11 +311,13 @@ class PyMuPdfRenderBackend(BackendInterface):
             return self._stroke_width_cache[width]
         except KeyError:
             pass
-        stroke_width = self.min_stroke_width
+        stroke_width = self.fixed_stroke_width
         if self.lineweight_policy == LineweightPolicy.ABSOLUTE:
-            stroke_width = (  # in points (pt) = 1/72 inch
-                max(self.min_lineweight, width) * MM_TO_POINTS * self.lineweight_scaling
-            )
+            if self.lineweight_scaling:
+                lineweight = max(self.min_lineweight, width) * self.lineweight_scaling
+            else:
+                lineweight = self.min_lineweight
+            stroke_width = lineweight * MM_TO_POINTS  # in points (pt) = 1/72 inch
         elif self.lineweight_policy == LineweightPolicy.RELATIVE:
             stroke_width = map_lineweight_to_stroke_width(
                 width, self.min_stroke_width, self.max_stroke_width

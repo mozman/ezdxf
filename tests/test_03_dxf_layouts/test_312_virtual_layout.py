@@ -1,5 +1,6 @@
 # Copyright (c) 2020-2021, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 from ezdxf.layouts import VirtualLayout
@@ -26,8 +27,8 @@ def test_add_simple_entities(layout):
 def test_entities_have_no_handle(layout):
     layout.add_point(location=(0, 0))
     entity = layout[0]
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
     assert entity.doc is None
 
 
@@ -51,7 +52,7 @@ def test_can_add_entity_to_a_real_layout(layout, doc):
     point = layout.add_point(location=(0, 0))
     msp.add_entity(point)
     assert point in msp
-    assert point.dxf.handle is not None
+    assert not is_null_handle(point.dxf.handle)
 
 
 def test_copy_all_entities_to_a_real_layout(layout, doc):
@@ -62,7 +63,7 @@ def test_copy_all_entities_to_a_real_layout(layout, doc):
     assert len(layout) == 1, "do not remove from virtual layout"
     assert point is not copy, "entity should be copied"
     assert copy.doc is doc, "copy should be assigned to DXF document"
-    assert copy.dxf.handle is not None, "copy should have a handle"
+    assert not is_null_handle(copy.dxf.handle), "copy should have a handle"
     assert copy.dxf.owner == msp.layout_key, "copy should have new layout as owner"
     assert (
         copy.dxf.handle in doc.entitydb
@@ -77,7 +78,7 @@ def test_move_all_entities_to_a_real_layout(layout, doc):
     assert len(layout) == 0, "remove from virtual layout"
     assert point is entity
     assert entity.doc is doc, "entity should be assigned to DXF document"
-    assert entity.dxf.handle is not None, "entity should have a handle"
+    assert not is_null_handle(entity.dxf.handle), "entity should have a handle"
     assert entity.dxf.owner == msp.layout_key, "entity should have new layout as owner"
     assert (
         entity.dxf.handle in doc.entitydb
@@ -97,7 +98,7 @@ def test_copy_all_sub_entities_to_a_real_layout(layout, doc):
     assert (
         len(doc.entitydb) == len_db + 5
     ), "add 1x POLYLINE, 3x VERTEX and 1x SEQEND to entity database"
-    assert copy.dxf.handle is not None, "copy should have a handle"
+    assert not is_null_handle(copy.dxf.handle), "copy should have a handle"
     assert copy.dxf.owner == msp.layout_key, "copy should have `msp` as owner"
     assert (
         copy.dxf.handle in doc.entitydb
@@ -132,7 +133,7 @@ def test_move_all_sub_entities_to_a_real_layout(layout, doc):
     assert (
         len(doc.entitydb) == len_db + 5
     ), "add 1x POLYLINE, 3x VERTEX and 1x SEQEND to entity database"
-    assert entity.dxf.handle is not None, "entity should have a handle"
+    assert not is_null_handle(entity.dxf.handle), "entity should have a handle"
     assert entity.dxf.owner == msp.layout_key, "entity should have `msp` as owner"
     assert (
         entity.dxf.handle in doc.entitydb

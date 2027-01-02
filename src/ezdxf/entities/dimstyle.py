@@ -15,6 +15,7 @@ from ezdxf.lldxf.attributes import (
 )
 from ezdxf.lldxf import const
 from ezdxf.lldxf.const import DXF12, DXF2007, DXF2000
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf import validator
 from ezdxf.render.arrows import ARROWS
 from .dxfentity import SubclassProcessor, DXFEntity, base_class
@@ -22,6 +23,7 @@ from .layer import acdb_symbol_table_record
 from .factory import register_entity
 
 if TYPE_CHECKING:
+    from ezdxf.audit import Auditor
     from ezdxf.document import Drawing
     from ezdxf.entities import DXFNamespace
     from ezdxf.lldxf.tagwriter import AbstractTagWriter
@@ -171,21 +173,21 @@ acdb_dimstyle = DefSubclass(
         # Entity handles are not used internally (see virtual tags above),
         # these handles are set at DXF export:
         # handle of referenced STYLE entry
-        "dimtxsty_handle": DXFAttr(340, dxfversion=DXF2000),
+        "dimtxsty_handle": DXFAttr(340, default=const.NULL_HANDLE, dxfversion=DXF2000),
         # handle of referenced BLOCK_RECORD
-        "dimblk_handle": DXFAttr(342, dxfversion=DXF2000),
+        "dimblk_handle": DXFAttr(342, default=const.NULL_HANDLE, dxfversion=DXF2000),
         # handle of referenced BLOCK_RECORD
-        "dimblk1_handle": DXFAttr(343, dxfversion=DXF2000),
+        "dimblk1_handle": DXFAttr(343, default=const.NULL_HANDLE, dxfversion=DXF2000),
         # handle of referenced BLOCK_RECORD
-        "dimblk2_handle": DXFAttr(344, dxfversion=DXF2000),
+        "dimblk2_handle": DXFAttr(344, default=const.NULL_HANDLE, dxfversion=DXF2000),
         # handle of referenced BLOCK_RECORD
-        "dimldrblk_handle": DXFAttr(341, dxfversion=DXF2000),
+        "dimldrblk_handle": DXFAttr(341, default=const.NULL_HANDLE, dxfversion=DXF2000),
         # handle of linetype for dimension line
-        "dimltype_handle": DXFAttr(345, dxfversion=DXF2007),
+        "dimltype_handle": DXFAttr(345, default=const.NULL_HANDLE, dxfversion=DXF2007),
         # handle of linetype for extension line 1
-        "dimltex1_handle": DXFAttr(346, dxfversion=DXF2007),
+        "dimltex1_handle": DXFAttr(346, default=const.NULL_HANDLE, dxfversion=DXF2007),
         # handle of linetype for extension line 2
-        "dimltex2_handle": DXFAttr(347, dxfversion=DXF2007),
+        "dimltex2_handle": DXFAttr(347, default=const.NULL_HANDLE, dxfversion=DXF2007),
         # dimension line lineweight enum value, default BYBLOCK
         "dimlwd": DXFAttr(371, default=const.LINEWEIGHT_BYBLOCK, dxfversion=DXF2000),
         # extension line lineweight enum value, default BYBLOCK
@@ -425,8 +427,10 @@ class DimStyle(DXFEntity):
         for attrib_name in DIM_ARROW_HEAD_ATTRIBS:
             if self.dxf.hasattr(attrib_name):
                 continue
-            block_record_handle = self.dxf.get(attrib_name + "_handle")
-            if block_record_handle and block_record_handle != "0":
+            block_record_handle = self.dxf.get(
+                attrib_name + "_handle", const.NULL_HANDLE
+            )
+            if block_record_handle and not is_null_handle(block_record_handle):
                 try:
                     name = db[block_record_handle].dxf.name
                 except KeyError:
@@ -439,16 +443,16 @@ class DimStyle(DXFEntity):
                 name = ""  # default arrow name
             self.dxf.set(attrib_name, name)
 
-        style_handle = self.dxf.get("dimtxsty_handle", None)
-        if style_handle and style_handle != "0":
+        style_handle = self.dxf.get("dimtxsty_handle", const.NULL_HANDLE)
+        if style_handle and not is_null_handle(style_handle):
             try:
                 self.dxf.dimtxsty = db[style_handle].dxf.name
             except (KeyError, AttributeError):
                 logger.info(f"Ignore undefined text style #{style_handle}.")
 
         for attrib_name in DIM_LINETYPE_ATTRIBS:
-            lt_handle = self.dxf.get(attrib_name + "_handle", None)
-            if lt_handle and lt_handle != "0":
+            lt_handle = self.dxf.get(attrib_name + "_handle", const.NULL_HANDLE)
+            if lt_handle and not is_null_handle(lt_handle):
                 try:
                     name = db[lt_handle].dxf.name
                 except (KeyError, AttributeError):
@@ -458,6 +462,11 @@ class DimStyle(DXFEntity):
         # Remove all handles, to be sure setting handles for resource names
         # at export.
         self.discard_handles()
+
+    def audit(self, auditor: Auditor) -> None:
+        """Validity check."""
+        super().audit(auditor)
+        auditor.check_text_style(self, "dimtxsty")
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:
         super().export_entity(tagwriter)
@@ -589,8 +598,8 @@ class DimStyle(DXFEntity):
 
     def get_arrow_block_name(self, name: str) -> str:
         assert self.doc is not None, "valid DXF document required"
-        handle = self.get_dxf_attrib(name, None)
-        if handle in (None, "0"):
+        handle = self.get_dxf_attrib(name, const.NULL_HANDLE)
+        if is_null_handle(handle):
             # unset handle or handle '0' is default closed filled arrow
             return ARROWS.closed_filled
         else:

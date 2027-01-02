@@ -16,8 +16,6 @@ TEST_TYPE = "SHAPE"
 
 ENTITY_R12 = """0
 SHAPE
-5
-0
 8
 0
 10
@@ -40,8 +38,6 @@ NAME
 
 ENTITY_R2000 = """0
 SHAPE
-5
-0
 330
 0
 100
@@ -129,8 +125,6 @@ def test_write_dxf(txt, ver):
 
 MALFORMED_SHAPE = """0
 SHAPE
-5
-0
 62
 7
 330

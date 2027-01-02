@@ -13,7 +13,14 @@ from ezdxf.lldxf.attributes import (
     RETURN_DEFAULT,
     group_code_mapping,
 )
-from ezdxf.lldxf.const import DXF12, SUBCLASS_MARKER, DXF2000, DXF2007, DXF2010
+from ezdxf.lldxf.const import (
+    DXF12,
+    SUBCLASS_MARKER,
+    DXF2000,
+    DXF2007,
+    DXF2010,
+    NULL_HANDLE,
+)
 from ezdxf.math import Vec3, NULLVEC
 from ezdxf.entities.dxfentity import base_class, SubclassProcessor, DXFEntity
 from ezdxf.entities.layer import acdb_symbol_table_record
@@ -98,11 +105,11 @@ acdb_view = DefSubclass(
         "elevation": DXFAttr(146, dxfversion=DXF2000, default=0),
         # handle of AcDbUCSTableRecord if UCS is a named UCS. If not present,
         # then UCS is unnamed:
-        "ucs_handle": DXFAttr(345, dxfversion=DXF2000),
+        "ucs_handle": DXFAttr(345, default=NULL_HANDLE, dxfversion=DXF2000),
         # handle of AcDbUCSTableRecord of base UCS if UCS is orthographic (79 code
         # is non-zero). If not present and 79 code is non-zero, then base UCS is
         # taken to be WORLD
-        "base_ucs_handle": DXFAttr(346, dxfversion=DXF2000),
+        "base_ucs_handle": DXFAttr(346, default=NULL_HANDLE, dxfversion=DXF2000),
         # 1 if the camera is plottable
         "camera_plottable": DXFAttr(
             73,
@@ -111,10 +118,18 @@ acdb_view = DefSubclass(
             validator=validator.is_integer_bool,
             fixer=RETURN_DEFAULT,
         ),
-        "background_handle": DXFAttr(332, optional=True, dxfversion=DXF2007),
-        "live_selection_handle": DXFAttr(334, optional=True, dxfversion=DXF2007),
-        "visual_style_handle": DXFAttr(348, optional=True, dxfversion=DXF2007),
-        "sun_handle": DXFAttr(361, optional=True, dxfversion=DXF2010),
+        "background_handle": DXFAttr(
+            332, default=NULL_HANDLE, optional=True, dxfversion=DXF2007
+        ),
+        "live_selection_handle": DXFAttr(
+            334, default=NULL_HANDLE, optional=True, dxfversion=DXF2007
+        ),
+        "visual_style_handle": DXFAttr(
+            348, default=NULL_HANDLE, optional=True, dxfversion=DXF2007
+        ),
+        "sun_handle": DXFAttr(
+            361, default=NULL_HANDLE, optional=True, dxfversion=DXF2010
+        ),
     },
 )
 acdb_view_group_codes = group_code_mapping(acdb_view)

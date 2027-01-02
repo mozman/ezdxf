@@ -12,7 +12,7 @@ from ezdxf.lldxf.attributes import (
     RETURN_DEFAULT,
     group_code_mapping,
 )
-from ezdxf.lldxf.const import DXF12, SUBCLASS_MARKER, DXF2000, DXF2007
+from ezdxf.lldxf.const import DXF12, SUBCLASS_MARKER, DXF2000, DXF2007, NULL_HANDLE
 from ezdxf.lldxf.validator import is_valid_vport_name
 from ezdxf.math import Vec2, NULLVEC, Z_AXIS
 from ezdxf.entities.dxfentity import base_class, SubclassProcessor, DXFEntity
@@ -114,11 +114,11 @@ acdb_vport = DefSubclass(
         ),
         # Handle of AcDbUCSTableRecord if UCS is a named UCS. If not present,
         # then UCS is unnamed:
-        "ucs_handle": DXFAttr(345, dxfversion=DXF2000),
+        "ucs_handle": DXFAttr(345, default=NULL_HANDLE, dxfversion=DXF2000),
         # Handle of AcDbUCSTableRecord of base UCS if UCS is orthographic (79 code
         # is non-zero). If not present and 79 code is non-zero, then base UCS is
         # taken to be WORLD:
-        "base_ucs_handle": DXFAttr(346, dxfversion=DXF2000),
+        "base_ucs_handle": DXFAttr(346, default=NULL_HANDLE, dxfversion=DXF2000),
         # UCS ortho type:
         # 0 = UCS is not orthographic
         # 1 = Top
@@ -137,11 +137,17 @@ acdb_vport = DefSubclass(
         "shade_plot_setting": DXFAttr(170, dxfversion=DXF2007),
         "major_grid_lines": DXFAttr(61, dxfversion=DXF2007),
         # Handle to background object
-        "background_handle": DXFAttr(332, dxfversion=DXF2007, optional=True),
+        "background_handle": DXFAttr(
+            332, default=NULL_HANDLE, dxfversion=DXF2007, optional=True
+        ),
         # Handle to shade plot object
-        "shade_plot_handle": DXFAttr(333, dxfversion=DXF2007, optional=True),
+        "shade_plot_handle": DXFAttr(
+            333, default=NULL_HANDLE, dxfversion=DXF2007, optional=True
+        ),
         # Handle to visual style object
-        "visual_style_handle": DXFAttr(348, dxfversion=DXF2007, optional=True),
+        "visual_style_handle": DXFAttr(
+            348, default=NULL_HANDLE, dxfversion=DXF2007, optional=True
+        ),
         "default_lighting_on": DXFAttr(
             292,
             dxfversion=DXF2007,
@@ -161,7 +167,9 @@ acdb_vport = DefSubclass(
         "ambient_true_color": DXFAttr(421, dxfversion=DXF2000, optional=True),
         "ambient_color_name": DXFAttr(431, dxfversion=DXF2000, optional=True),
         # Hard-pointer handle to sun object:
-        "sun_handle": DXFAttr(361, dxfversion=DXF2007, optional=True),
+        "sun_handle": DXFAttr(
+            361, default=NULL_HANDLE, dxfversion=DXF2007, optional=True
+        ),
     },
 )
 acdb_vport_group_codes = group_code_mapping(acdb_vport)

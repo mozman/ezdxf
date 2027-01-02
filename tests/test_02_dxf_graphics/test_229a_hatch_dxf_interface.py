@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities.hatch import Hatch
@@ -10,8 +11,6 @@ from ezdxf.math import Vec3
 
 HATCH = """0
 HATCH
-5
-0
 330
 0
 100
@@ -69,8 +68,8 @@ def test_if_registered():
 def test_default_init():
     entity = Hatch()
     assert entity.dxftype() == "HATCH"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

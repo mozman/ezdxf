@@ -16,7 +16,7 @@ from ezdxf.lldxf.attributes import (
     DefSubclass,
     group_code_mapping,
 )
-from ezdxf.lldxf.const import DXF12, SUBCLASS_MARKER
+from ezdxf.lldxf.const import DXF12, SUBCLASS_MARKER, NULL_HANDLE
 from ezdxf.lldxf.types import DXFTag
 from ezdxf.lldxf.tags import Tags
 from ezdxf.entities.dxfentity import base_class, SubclassProcessor, DXFEntity
@@ -73,7 +73,7 @@ class LinetypePattern:
         return self.tags.has_tag(340)
 
     def get_style_handle(self):
-        return self.tags.get_first_value(340, "0")
+        return self.tags.get_first_value(340, NULL_HANDLE)
 
     def set_style_handle(self, handle):
         return self.tags.update(DXFTag(340, handle))

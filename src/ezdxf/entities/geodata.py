@@ -23,6 +23,7 @@ from ezdxf.lldxf.const import (
     DXFTypeError,
     DXFValueError,
     InvalidGeoDataException,
+    NULL_HANDLE,
 )
 from ezdxf.lldxf.packedtags import VertexArray
 from ezdxf.lldxf.tags import Tags, DXFTag
@@ -47,7 +48,7 @@ acdb_geo_data = DefSubclass(
         # 2 = R2010
         "version": DXFAttr(90, default=2),
         # Handle to host block table record
-        "block_record_handle": DXFAttr(330, default="0"),
+        "block_record_handle": DXFAttr(330, default=NULL_HANDLE),
         # 0 = unknown
         # 1 = local grid
         # 2 = projected grid

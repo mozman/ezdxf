@@ -179,14 +179,22 @@ def _get_text_width(text: AnyText) -> Optional[float]:
     if isinstance(text, Text):  # Attrib and AttDef are sub-classes of Text
         return None
     elif isinstance(text, MText):
-        width = text.dxf.width
-        return None if width == 0.0 else width
+        # MTEXT with a width of 0 or less is not wrapped
+        width = text.dxf.get("width", 0.0)
+        return width if width > 0.0 else None
     else:
         raise TypeError(type(text))
 
 
-def _get_extra_transform(text: AnyText, line_width: float) -> Matrix44:
-    extra_transform = Matrix44()
+def _get_extra_transforms(
+    text: AnyText, line_width: float
+) -> tuple[Matrix44, Matrix44]:
+    """Returns the slant- and the scale transformation. The origin of the slant
+    transformation is the baseline of the text, the origin of the scale
+    transformation is the alignment point.
+    """
+    slant_transform = Matrix44()
+    scale_transform = Matrix44()
     if isinstance(text, Text):  # Attrib and AttDef are sub-classes of Text
         # 'width' is the width *scale factor* so 1.0 by default:
         scale_x = text.dxf.width
@@ -216,7 +224,7 @@ def _get_extra_transform(text: AnyText, line_width: float) -> Matrix44:
         scale_x *= sign(text.dxf.extrusion.z)
 
         if scale_x != 1.0 or scale_y != 1.0:
-            extra_transform = Matrix44.scale(scale_x, scale_y)
+            scale_transform = Matrix44.scale(scale_x, scale_y)
 
         if text.dxf.oblique:
             # The shear must run before the scale, like in text_transformation_matrix().
@@ -225,16 +233,16 @@ def _get_extra_transform(text: AnyText, line_width: float) -> Matrix44:
                 # The scale changes the slant angle, so pre-shear the text to keep the
                 # final angle. abs() keeps the mirroring sign in the scale.
                 slant = atan(tan(slant) * abs(scale_y / scale_x))
-            extra_transform = Matrix44.shear_xy(angle_x=slant) @ extra_transform
+            slant_transform = Matrix44.shear_xy(angle_x=slant)
 
     elif isinstance(text, MText):
         # Not sure about the rationale behind this but it does match AutoCAD
         # behavior...
         scale_y = sign(text.dxf.extrusion.z)
         if scale_y != 1.0:
-            extra_transform = Matrix44.scale(1.0, scale_y)
+            scale_transform = Matrix44.scale(1.0, scale_y)
 
-    return extra_transform
+    return slant_transform, scale_transform
 
 
 def _apply_alignment(
@@ -348,15 +356,19 @@ def simplified_text_chunks(
     else:  # no text lines -> no output, value is not important
         first_line_width = 1.0
 
-    extra_transform = _get_extra_transform(text, first_line_width)
+    slant_transform, scale_transform = _get_extra_transforms(text, first_line_width)
     insert = _get_wcs_insert(text)
 
     whole_text_transform = (
         Matrix44.translate(-anchor[0], -anchor[1], 0)
-        @ extra_transform
+        @ scale_transform
         @ rotation
         @ Matrix44.translate(*insert.xyz)
     )
     for i, (line, line_x, line_y) in enumerate(zip(lines, line_xs, line_ys)):
-        transform = Matrix44.translate(line_x, line_y, 0) @ whole_text_transform
+        transform = (
+            slant_transform
+            @ Matrix44.translate(line_x, line_y, 0)
+            @ whole_text_transform
+        )
         yield line, transform, cap_height

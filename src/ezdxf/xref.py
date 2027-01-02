@@ -11,6 +11,7 @@ import os
 
 import ezdxf
 from ezdxf.lldxf import const, validator, types
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.validator import DXFInfo, make_table_key
 from ezdxf.document import Drawing
@@ -60,7 +61,7 @@ __all__ = [
 ]
 
 logger = logging.getLogger("ezdxf")
-NO_BLOCK = "0"
+NO_BLOCK = const.NULL_HANDLE
 DEFAULT_LINETYPES = {"CONTINUOUS", "BYLAYER", "BYBLOCK"}
 DEFAULT_LAYER = "0"
 STANDARD = "STANDARD"
@@ -485,7 +486,7 @@ def write_block(entities: Sequence[DXFEntity], *, origin: UVec = (0, 0, 0)) -> D
     """
     if len(entities) == 0:
         return ezdxf.new()
-    if any(e.dxf.owner is None for e in entities):
+    if any(is_null_handle(e.dxf.owner) for e in entities):
         raise EntityError("virtual entities are not supported")
     source_doc = entities[0].doc
     assert source_doc is not None, "expected a valid source document"
@@ -568,7 +569,7 @@ class Registry(Protocol):
 
 
 class ResourceMapper(Protocol):
-    def get_handle(self, handle: str, default="0") -> str: ...
+    def get_handle(self, handle: str, default=const.NULL_HANDLE) -> str: ...
 
     def get_reference_of_copy(self, handle: str) -> Optional[DXFEntity]: ...
 
@@ -1037,7 +1038,8 @@ class _Registry:
             EntityError: cannot add graphic entity
 
         """
-        if handle is None or handle == "0":
+        # Legacy boundary: tolerate None handles from old callers.
+        if handle is None or is_null_handle(handle):
             return
         entity = self.source_doc.entitydb.get(handle)
         if entity is None:
@@ -1122,7 +1124,7 @@ class _Transfer:
     def debug(self, msg: str) -> None:
         self.debug_messages.append(msg)
 
-    def get_handle(self, handle: str, default="0") -> str:
+    def get_handle(self, handle: str, default=const.NULL_HANDLE) -> str:
         return self.handle_mapping.get(handle, default)
 
     def get_reference_of_copy(self, handle: str) -> Optional[DXFEntity]:
@@ -1166,7 +1168,7 @@ class _Transfer:
     def map_pointers(self, tags: Tags, new_owner_handle: str = "") -> None:
         for index, tag in enumerate(tags):
             if types.is_translatable_pointer(tag):
-                handle = self.get_handle(tag.value, default="0")
+                handle = self.get_handle(tag.value, default=const.NULL_HANDLE)
                 tags[index] = types.DXFTag(tag.code, handle)
                 if new_owner_handle and types.is_hard_owner(tag):
                     copied_object = self.registry.target_doc.entitydb.get(handle)
@@ -1209,24 +1211,29 @@ class _Transfer:
         """Map handle attribute if the original handle exist and the references entity
         was really copied.
         """
-        handle = source.dxf.get(attrib_name, "")
+        handle = source.dxf.get(attrib_name, const.NULL_HANDLE)
         if not handle:
-            return  # handle does not exist in source entity
-        new_handle = self.get_handle(handle)
-        if new_handle and new_handle != "0":  # copied entity exist
+            # Legacy boundary: treat a stored empty handle as missing.
+            return
+        if is_null_handle(handle):
+            # An absent attribute and an explicit null pointer resolve to NULL_HANDLE.
+            new_handle = const.NULL_HANDLE
+        else:
+            new_handle = self.get_handle(handle)
+        if new_handle and not is_null_handle(new_handle):  # copied entity exist
             clone.dxf.set(attrib_name, new_handle)
         else:
             if optional:  # discard handle attribute
                 clone.dxf.discard(attrib_name)
             else:  # set mandatory attribute to null-ptr
-                clone.dxf.set(attrib_name, "0")
+                clone.dxf.set(attrib_name, const.NULL_HANDLE)
 
     def register_table_resources(self) -> None:
         """Register copied table-entries in resource tables of the target document."""
         self.register_appids()
         # process copied table-entries, layout key is "0":
         for source_entity_handle, entity in self.copied_blocks[NO_BLOCK].items():
-            if entity.dxf.owner is not None:
+            if not is_null_handle(entity.dxf.owner):
                 continue  # already processed!
 
             # add copied table-entries to tables in the target document

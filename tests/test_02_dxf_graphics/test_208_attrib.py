@@ -17,8 +17,6 @@ TEST_TYPE = "ATTRIB"
 
 ENTITY_R12 = """0
 ATTRIB
-5
-0
 8
 0
 10
@@ -59,8 +57,6 @@ TAG
 
 ENTITY_R2000 = """0
 ATTRIB
-5
-0
 330
 0
 100

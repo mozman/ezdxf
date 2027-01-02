@@ -1,7 +1,7 @@
 #  Copyright (c) 2022, Manfred Moitzi
 #  License: MIT License
 from __future__ import annotations
-from typing import Union, Sequence
+from typing import Iterator, Union
 import os
 import re
 import struct
@@ -216,10 +216,16 @@ def obj_loads(content: str) -> list[MeshTransformer]:
         v = l.split()
         return Vec3(float(v[0]), float(v[1]), float(v[2]))
 
-    def parse_face(l: str) -> Sequence[int]:
-        return tuple(int(s.split("/")[0]) for s in l.split())
+    def parse_face(l: str) -> Iterator[Vec3]:
+        for token in l.split():
+            index = int(token.split("/")[0])
+            if index == 0:
+                raise IndexError
+            # Positive OBJ indices start at 1. Negative indices count back
+            # from the last vertex, as in Python.
+            yield vertices[index - 1 if index > 0 else index]
 
-    vertices: list[Vec3] = [Vec3()]  # 1-indexed
+    vertices: list[Vec3] = []
     meshes: list[MeshTransformer] = []
     mesh = MeshVertexMerger()
     for num, line in enumerate(content.split("\n"), start=1):
@@ -237,7 +243,7 @@ def obj_loads(content: str) -> list[MeshTransformer]:
             vertices.append(vtx)
         elif tag == "f":
             try:
-                mesh.add_face(vertices[i] for i in parse_face(line[2:]))
+                mesh.add_face(parse_face(line[2:]))
             except ValueError:
                 raise ParsingError(f"OBJ face parsing error in line {num}: {line}")
             except IndexError:

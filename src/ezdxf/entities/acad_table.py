@@ -14,6 +14,7 @@ from ezdxf.lldxf.attributes import (
     group_code_mapping,
 )
 from ezdxf.lldxf import const
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities import factory
 from .dxfentity import base_class, SubclassProcessor, DXFEntity, DXFTagStorage
 from .dxfgfx import DXFGraphic, acdb_entity
@@ -51,10 +52,10 @@ acdb_table = DefSubclass(
         # Table data version number: 0 = 2010
         "version": DXFAttr(280),
         # Hard of the TABLESTYLE object:
-        "table_style_id": DXFAttr(342),
+        "table_style_id": DXFAttr(342, default=const.NULL_HANDLE),
         # Handle of the associated anonymous BLOCK containing the graphical
         # representation:
-        "block_record_handle": DXFAttr(343),
+        "block_record_handle": DXFAttr(343, default=const.NULL_HANDLE),
         # Horizontal direction vector:
         "horizontal_direction": DXFAttr(11),
         # Flag for table value (unsigned integer):
@@ -286,8 +287,8 @@ class AcadTable(DXFGraphic):
     def __referenced_blocks__(self) -> Iterable[str]:
         """Support for "ReferencedBlocks" protocol."""
         if self.doc:
-            block_record_handle = self.dxf.get("block_record_handle", None)
-            if block_record_handle:
+            block_record_handle = self.dxf.get("block_record_handle", const.NULL_HANDLE)
+            if block_record_handle and not is_null_handle(block_record_handle):
                 return (block_record_handle,)
         return tuple()
 
@@ -421,7 +422,7 @@ def acad_table_to_block(table: DXFEntity) -> None:
     doc = table.doc
     owner = table.dxf.owner
     block_name = table.get_block_name()
-    if doc is None or block_name == "" or owner is None:
+    if doc is None or block_name == "" or is_null_handle(owner):
         return
     try:
         layout = doc.layouts.get_layout_by_key(owner)

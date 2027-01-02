@@ -184,7 +184,7 @@ class Transform(AcisEntity):
 
     def write_common(self, exporter: DataExporter) -> None:
         def write_double(value: float):
-            data.append(f"{value:g}")
+            data.append(const.format_double(value))
 
         data: list[str] = []
         for row in self.matrix.rows():
@@ -194,7 +194,7 @@ class Transform(AcisEntity):
         test_vector = Vec3(1, 0, 0)
         result = self.matrix.transform_direction(test_vector)
         # A uniform scaling in x- y- and z-axis is assumed:
-        write_double(round(result.magnitude, 6))  # scale factor
+        write_double(result.magnitude)  # scale factor
         is_rotated = not result.normalize().isclose(test_vector)
         data.append("rotate" if is_rotated else "no_rotate")
         data.append("no_reflect")

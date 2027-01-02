@@ -79,7 +79,7 @@ acdb_mline = DefSubclass(
     OrderedDict(
         {
             "style_name": DXFAttr(2, default="Standard"),
-            "style_handle": DXFAttr(340),
+            "style_handle": DXFAttr(340, default=const.NULL_HANDLE),
             "scale_factor": DXFAttr(
                 40,
                 default=1,
@@ -397,7 +397,7 @@ class MLine(DXFGraphic):
             clone.dxf.style_handle = style.dxf.handle
             clone.dxf.style_name = style.dxf.name
         else:
-            clone.dxf.style_handle = "0"
+            clone.dxf.style_handle = const.NULL_HANDLE
             clone.dxf.style_name = "Standard"
 
     @property
@@ -627,7 +627,7 @@ class MLine(DXFGraphic):
             return
 
         super().remove_dependencies(other)
-        self.dxf.style_handle = "0"
+        self.dxf.style_handle = const.NULL_HANDLE
         if other:
             style = other.mline_styles.get(self.dxf.style_name)
             if style:

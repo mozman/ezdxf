@@ -19,7 +19,8 @@ from ezdxf.lldxf.attributes import (
 from ezdxf.entities.dxfgfx import acdb_entity
 from ezdxf.entities.line import acdb_line
 from ezdxf.lldxf.extendedtags import ExtendedTags
-from ezdxf.lldxf.const import DXFAttributeError
+from ezdxf.lldxf.const import DXFAttributeError, NULL_HANDLE
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.tagwriter import TagCollector
 from ezdxf.lldxf.tags import Tags, DXFTag
 
@@ -93,8 +94,11 @@ def test_set_values(entity, processor):
 
 def test_value_types(entity, processor):
     attribs = DXFNamespace(processor, entity)
-    attribs.handle = None  # None is always accepted, attribute is ignored at export
-    assert attribs.handle is None
+    with pytest.raises(TypeError):
+        attribs.handle = None
+    assert attribs.handle == "FFFF"
+    attribs.handle = NULL_HANDLE
+    assert is_null_handle(attribs.handle)
     attribs.handle = "XYZ"
     assert attribs.handle == "XYZ", "handle is just a string"
     attribs.handle = 123
@@ -107,6 +111,23 @@ def test_value_types(entity, processor):
     assert attribs.start.x == 1
     assert attribs.start.y == 2
     assert attribs.start.z == 3
+
+
+def test_clearing_handle_and_pointer_falls_back_to_null_handle(entity, processor):
+    attribs = DXFNamespace(processor, entity)
+    attribs.handle = NULL_HANDLE
+    attribs.owner = NULL_HANDLE
+    assert is_null_handle(attribs.handle)
+    assert is_null_handle(attribs.owner)
+    attribs.discard("handle")
+    attribs.discard("owner")
+    assert is_null_handle(attribs.handle)
+    assert is_null_handle(attribs.owner)
+
+    attribs.material_handle = NULL_HANDLE
+    assert is_null_handle(attribs.material_handle)
+    del attribs.material_handle
+    assert is_null_handle(attribs.material_handle)
 
 
 @pytest.mark.parametrize("value", [math.nan, math.inf, -math.inf])
@@ -274,6 +295,14 @@ class TestUpdateDXFAttributes:
     def test_update_can_ignore_errors_on_demand(self, dxf):
         dxf.update({"xxx": "yyy", "color": "zzz"}, ignore_errors=True)
         assert dxf.hasattr("xxx") is False
+        assert dxf.color == 7
+
+    def test_raises_type_error_for_none_value(self, dxf):
+        with pytest.raises(TypeError):
+            dxf.update({"color": None})
+
+    def test_update_can_ignore_none_values_on_demand(self, dxf):
+        dxf.update({"color": None}, ignore_errors=True)
         assert dxf.color == 7
 
 

@@ -3,6 +3,7 @@
 import pytest
 from ezdxf.math import Vec2, Bezier4P
 from ezdxf.entities import Hatch, MPolygon
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.render import hatching, forms
 from ezdxf import path
 
@@ -469,6 +470,24 @@ class TestReproducibleHatchRendering:
         lines_a = list(hatching.hatch_entity(self.make_hatch("2F"), jiggle_origin=True))
         lines_b = list(hatching.hatch_entity(self.make_hatch("30"), jiggle_origin=True))
         assert lines_a != lines_b
+
+    @pytest.mark.parametrize("cls", [Hatch, MPolygon])
+    def test_unset_handle_uses_default_fallback_seed(self, cls):
+        entity = cls.new()
+        entity.set_pattern_definition([[0.0, (0.0, 0.0), (0.0, 1.0), [0.5, -0.5]]])
+        entity.dxf.solid_fill = 0
+        entity.paths.add_polyline_path(
+            [(0, 0, 0), (10, 0, 0), (10, 10, 0), (0, 10, 0)], is_closed=1, flags=3
+        )
+        assert is_null_handle(entity.dxf.handle)
+        default_origins = [
+            b.origin for b in hatching.pattern_baselines(entity, jiggle_origin=True)
+        ]
+        entity.dxf.handle = "42"
+        seeded_origins = [
+            b.origin for b in hatching.pattern_baselines(entity, jiggle_origin=True)
+        ]
+        assert default_origins == seeded_origins
 
     def test_jiggle_offset_bounds(self):
         hatch = self.make_hatch("2F")

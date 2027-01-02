@@ -11,8 +11,6 @@ TEST_TYPE = "SOLID"
 
 ENTITY_R12 = """0
 SOLID
-5
-0
 8
 0
 10
@@ -43,8 +41,6 @@ SOLID
 
 ENTITY_R2000 = """0
 SOLID
-5
-0
 330
 0
 100
@@ -81,8 +77,6 @@ AcDbTrace
 
 ELEVATION = """0
 SOLID
-5
-0
 8
 0
 38
@@ -182,7 +176,7 @@ def test_trace():
     collector = TagCollector(dxfversion=DXF2000)
     trace.export_dxf(collector)
     assert collector.tags[0] == (0, "TRACE")
-    assert collector.tags[5] == (100, "AcDbTrace")
+    assert collector.tags[4] == (100, "AcDbTrace")
 
     # Elevation tag should not be written by default
     assert any(tag[0] == 38 for tag in collector.tags) is False
@@ -212,7 +206,7 @@ def test_3dface():
     collector = TagCollector(dxfversion=DXF2000)
     face.export_dxf(collector)
     assert collector.tags[0] == (0, "3DFACE")
-    assert collector.tags[5] == (100, "AcDbFace")
+    assert collector.tags[4] == (100, "AcDbFace")
 
 
 def test_solid_translate():
@@ -333,8 +327,6 @@ def test_do_not_write_elevation_group_code():
 
 MALFORMED_SOLID = """0
 SOLID
-5
-0
 62
 7
 330

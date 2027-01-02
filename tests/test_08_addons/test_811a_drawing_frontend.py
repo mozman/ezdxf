@@ -8,7 +8,7 @@ import pytest
 import ezdxf
 from ezdxf.enums import TextEntityAlignment
 from ezdxf.lldxf import const
-from ezdxf.math import Vec2
+from ezdxf.math import BoundingBox, Matrix44, Vec2, Vec3
 from ezdxf.addons.drawing import RenderContext, Frontend
 from ezdxf.addons.drawing.config import Configuration
 from ezdxf.addons.drawing.frontend import UniversalFrontend, max_hatch_intersections
@@ -390,6 +390,26 @@ def test_mtext(msp, basic):
         len(result) == 10
     )  # each character is now one multi-path: changed in v1.1.0b4
     assert result[0][0] == "filled_polygon"
+
+
+@pytest.mark.parametrize(
+    "dxfattribs",
+    [{}, {"width": 0}, {"width": -1}],
+    ids=["default", "width 0", "width -1"],
+)
+def test_mtext_without_a_width_is_not_wrapped(msp, ctx, dxfattribs):
+    def size(text, **dxfattribs):
+        from ezdxf.addons.drawing import recorder
+
+        mtext = msp.add_mtext(text, dxfattribs={"style": "DEJAVU", **dxfattribs})
+        backend = recorder.Recorder()
+        Frontend(ctx, backend).draw_entity(mtext, ctx.resolve_all(mtext))
+        return backend.player().bbox().size
+
+    word = size("WORD")
+    line = size("WORD WORD WORD", **dxfattribs)
+    assert line.x > word.x * 3
+    assert line.y == pytest.approx(word.y)
 
 
 @pytest.mark.parametrize("extrusion", [(0, 0, 1), (0, 0, -1)])
@@ -856,6 +876,40 @@ class TestObliqueAngleOfTextEntities:
         shift = upright.size.y * math.tan(math.radians(30.0))
         assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
         assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
+
+    @pytest.mark.parametrize(
+        "align",
+        [
+            TextEntityAlignment.BOTTOM_LEFT,
+            TextEntityAlignment.MIDDLE_LEFT,
+            TextEntityAlignment.MIDDLE,
+            TextEntityAlignment.TOP_LEFT,
+        ],
+    )
+    def test_text_is_slanted_at_the_baseline(self, align):
+        # CAD applications store the start point of the baseline for all alignments,
+        # see examples_dxf/text_oblique_rotate.dxf
+        upright, slanted = self.text_bbox(0.0, align), self.text_bbox(30.0, align)
+        shift = 2.0 * math.tan(math.radians(30.0))
+        assert slanted.extmin.x == pytest.approx(upright.extmin.x, abs=0.05)
+        assert slanted.extmax.x - upright.extmax.x == pytest.approx(shift, abs=0.05)
+
+    def test_slant_runs_before_the_rotation(self):
+        align = TextEntityAlignment.TOP_CENTER
+        upright = self.text_bbox(0.0, align)
+        result = self.text_bbox(-30.0, align, rotation=20.0)
+
+        # the letter H reaches all corners of the bounding box
+        x0, x1 = upright.extmin.x, upright.extmax.x
+        corners = [Vec3(x0, 0), Vec3(x1, 0), Vec3(x1, 2), Vec3(x0, 2)]
+        m = (
+            Matrix44.shear_xy(angle_x=math.radians(-30.0))
+            @ Matrix44.translate(0, -2, 0)  # the alignment point is the origin
+            @ Matrix44.z_rotate(math.radians(20.0))
+        )
+        expected = BoundingBox(m.transform_vertices(corners))
+        assert result.extmin.isclose(expected.extmin, abs_tol=0.05)
+        assert result.extmax.isclose(expected.extmax, abs_tol=0.05)
 
     def test_mirror_x_moves_the_top_to_the_left(self):
         flag = {"text_generation_flag": const.MIRROR_X}

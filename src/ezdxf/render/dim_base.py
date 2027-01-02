@@ -100,8 +100,8 @@ def format_text(
 
 def apply_dimpost(text: str, dimpost: str) -> str:
     if "<>" in dimpost:
-        fmt = dimpost.replace("<>", "{}", 1)
-        return fmt.format(text)
+        # only replace the first "<>", like BricsCAD
+        return dimpost.replace("<>", text, 1)
     else:
         raise DXFValueError(f'Invalid dimpost string: "{dimpost}"')
 

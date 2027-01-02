@@ -14,8 +14,6 @@ TEST_TYPE = "POINT"
 
 ENTITY_R12 = """0
 POINT
-5
-0
 8
 0
 10
@@ -28,8 +26,6 @@ POINT
 
 ENTITY_R2000 = """0
 POINT
-5
-0
 330
 0
 100
@@ -94,8 +90,6 @@ def test_load_from_text(entity):
 
 MALFORMED_POINT = """0
 POINT
-5
-0
 330
 0
 62

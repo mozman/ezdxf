@@ -75,7 +75,7 @@ class Layout(BaseLayout):
 
     def __init__(self, layout: DXFLayout, doc: Drawing):
         self.dxf_layout = layout
-        handle = layout.dxf.get("block_record_handle", "0")
+        handle = layout.dxf.get("block_record_handle", const.NULL_HANDLE)
         try:
             block_record = doc.entitydb[handle]
         except KeyError:
@@ -848,7 +848,7 @@ def _find_layout_block_record(layout: DXFLayout) -> BlockRecord | None:
 
     def search(key):
         for block_record in paper_space_records:
-            layout_handle = block_record.dxf.get("layout", "0")
+            layout_handle = block_record.dxf.get("layout", const.NULL_HANDLE)
             if doc.entitydb.get(layout_handle) is key:
                 link_layout(block_record)
                 return block_record

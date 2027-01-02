@@ -7,7 +7,7 @@ import itertools
 from ezdxf import options
 from ezdxf.lldxf import const
 from ezdxf.lldxf.attributes import XType, DXFAttributes, DXFAttr
-from ezdxf.lldxf.types import cast_value, dxftag
+from ezdxf.lldxf.types import cast_value, dxftag, is_null_handle
 from ezdxf.lldxf.tags import Tags
 
 if TYPE_CHECKING:
@@ -58,7 +58,7 @@ class DXFNamespace:
             handle_code = 105 if base_class[0].value == "DIMSTYLE" else 5
             # CLASS entities have no handle.
             # TABLE entities have no handle if loaded from a DXF R12 file.
-            # Owner tag is None if loaded from a DXF R12 file
+            # Owner tag is missing if loaded from a DXF R12 file
             handle = None
             owner = None
             for tag in base_class:
@@ -96,9 +96,17 @@ class DXFNamespace:
         object.__setattr__(self, "__dict__", state)
 
     def reset_handles(self):
-        """Reset handle and owner to None."""
-        self.__dict__["handle"] = None
-        self.__dict__["owner"] = None
+        """Reset handle and owner to `NULL_HANDLE`."""
+        self.reset_handle()
+        self.reset_owner()
+
+    def reset_handle(self):
+        """Reset handle to `NULL_HANDLE`."""
+        self.__dict__["handle"] = const.NULL_HANDLE
+
+    def reset_owner(self):
+        """Reset owner to `NULL_HANDLE`."""
+        self.__dict__["owner"] = const.NULL_HANDLE
 
     def rewire(
         self,
@@ -110,8 +118,9 @@ class DXFNamespace:
 
         Args:
             entity: new associated entity
-            handle: new handle or None
-            owner:  new entity owner handle or None
+            handle: new handle, ``None`` leaves the stored handle unchanged
+            owner: new entity owner handle, ``None`` leaves the stored owner
+                unchanged
 
         """
         # bypass __setattr__()
@@ -144,13 +153,14 @@ class DXFNamespace:
         """Set DXF attribute `key` to `value`.
 
         Raises:
+            TypeError: `value` is ``None``
             DXFAttributeError: attribute `key` is not supported
 
         """
 
         def entity() -> str:
             # DXFNamespace is maybe not assigned to the entity yet:
-            handle = self.get("handle")
+            handle = self.get("handle", const.NULL_HANDLE)
             _entity = self._entity
             if _entity:
                 return _entity.dxftype() + f"(#{handle})"
@@ -175,6 +185,8 @@ class DXFNamespace:
 
         attrib_def: Optional[DXFAttr] = self.dxfattribs.get(key)
         if attrib_def:
+            if value is None:
+                raise TypeError(f'DXF attribute "{key}" can not be None.')
             if attrib_def.xtype == XType.callback:
                 attrib_def.set_callback_value(self._entity, value)
             else:
@@ -233,6 +245,7 @@ class DXFNamespace:
         """Set DXF attribute `key` to `value`.
 
         Raises:
+            TypeError: `value` is ``None``
             DXFAttributeError: attribute `key` is not supported
 
         """
@@ -260,7 +273,11 @@ class DXFNamespace:
         exclude: Optional[Set[str]] = None,
         ignore_errors=False,
     ) -> None:
-        """Update DXF namespace attributes from a dict."""
+        """Update DXF namespace attributes from a dict.
+
+        If `ignore_errors` is ``True``, invalid values, including ``None``
+        values that raise a :class:`TypeError`, are ignored.
+        """
         if exclude is None:
             exclude = EXCLUDE_FROM_UPDATE  # type: ignore
         else:  # always exclude "_entity" back-link
@@ -271,7 +288,7 @@ class DXFNamespace:
             if k not in exclude:  # type: ignore
                 try:
                     set_attribute(k, v)
-                except (AttributeError, ValueError):
+                except (AttributeError, ValueError, TypeError):
                     if not ignore_errors:
                         raise
 
@@ -464,7 +481,7 @@ class SubclassProcessor:
         if options.log_unprocessed_tags:
             for tag in unprocessed_tags:
                 entity = ""
-                if handle:
+                if handle and not is_null_handle(handle):
                     entity = f" in entity #{handle}"
                 logger.info(f"ignored {repr(tag)} in subclass {subclass}" + entity)
 
@@ -577,7 +594,9 @@ class SubclassProcessor:
             # First tag is the subclass specifier (100, "AcDb...")
             name = tags[0].value
             self.log_unprocessed_tags(
-                unprocessed_tags, subclass=name, handle=dxf.get("handle")
+                unprocessed_tags,
+                subclass=name,
+                handle=dxf.get("handle", const.NULL_HANDLE),
             )
         return unprocessed_tags
 

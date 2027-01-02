@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2024 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 from ezdxf.layouts import Modelspace
@@ -53,8 +54,8 @@ def test_registered():
 def test_default_init():
     entity = Mesh()
     assert entity.dxftype() == "MESH"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

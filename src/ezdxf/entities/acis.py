@@ -303,7 +303,7 @@ class Region(Body):
 acdb_3dsolid = DefSubclass(
     "AcDb3dSolid",
     {
-        "history_handle": DXFAttr(350, default="0"),
+        "history_handle": DXFAttr(350, default=const.NULL_HANDLE),
     },
 )
 acdb_3dsolid_group_codes = group_code_mapping(acdb_3dsolid)

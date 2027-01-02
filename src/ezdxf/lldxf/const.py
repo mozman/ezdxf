@@ -1,7 +1,8 @@
-# Copyright (c) 2011-2022, Manfred Moitzi
+# Copyright (c) 2011-2027, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
 from dataclasses import dataclass
+from typing import Final
 
 DXF9 = "AC1004"
 DXF10 = "AC1006"
@@ -206,6 +207,8 @@ ACAD_XDICTIONARY = "{ACAD_XDICTIONARY"
 XDICT_HANDLE_CODE = 360
 REACTOR_HANDLE_CODE = 330
 OWNER_CODE = 330
+# Represents an unset handle or pointer e.g. root DICTIONARY has owner "0"
+NULL_HANDLE: Final[str] = "0"
 
 # https://help.autodesk.com/view/OARX/2018/ENU/?guid=GUID-2553CF98-44F6-4828-82DD-FE3BC7448113
 MAX_STR_LEN = 255  # DXF R12 without line endings

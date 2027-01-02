@@ -14,7 +14,7 @@ from ezdxf.lldxf.attributes import (
     RETURN_DEFAULT,
     group_code_mapping,
 )
-from ezdxf.lldxf.types import DXFTag, DXFVertex
+from ezdxf.lldxf.types import DXFTag, DXFVertex, is_null_handle
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.const import (
     DXF12,
@@ -131,7 +131,9 @@ acdb_viewport = DefSubclass(
         # located in the paperspace. Known supported entities:
         # LWPOLYLINE (2D POLYLINE), CIRCLE, ELLIPSE, closed SPLINE
         # Extract bounding- or clipping path: ezdxf.render.make_path()
-        "clipping_boundary_handle": DXFAttr(340, default="0", optional=True),
+        "clipping_boundary_handle": DXFAttr(
+            340, default=const.NULL_HANDLE, optional=True
+        ),
         # Plot style sheet name assigned to this viewport
         "plot_style_name": DXFAttr(1, default=""),
         # Render mode:
@@ -172,11 +174,11 @@ acdb_viewport = DefSubclass(
         ),
         # Handle of AcDbUCSTableRecord if UCS is a named UCS.
         # If not present, then UCS is unnamed:
-        "ucs_handle": DXFAttr(345),
+        "ucs_handle": DXFAttr(345, default=const.NULL_HANDLE),
         # Handle of AcDbUCSTableRecord of base UCS if UCS is orthographic (79 code
         # is non-zero). If not present and 79 code is non-zero, then base UCS is
         # taken to be WORLD:
-        "base_ucs_handle": DXFAttr(346, optional=True),
+        "base_ucs_handle": DXFAttr(346, default=const.NULL_HANDLE, optional=True),
         # UCS ortho type:
         # 0 = not orthographic
         # 1 = Top
@@ -205,9 +207,15 @@ acdb_viewport = DefSubclass(
         ),
         # Frequency of major grid lines compared to minor grid lines
         "grid_frequency": DXFAttr(61, dxfversion="AC1021"),
-        "background_handle": DXFAttr(332, dxfversion="AC1021", optional=True),
-        "shade_plot_handle": DXFAttr(333, dxfversion="AC1021", optional=True),
-        "visual_style_handle": DXFAttr(348, dxfversion="AC1021", optional=True),
+        "background_handle": DXFAttr(
+            332, default=const.NULL_HANDLE, dxfversion="AC1021", optional=True
+        ),
+        "shade_plot_handle": DXFAttr(
+            333, default=const.NULL_HANDLE, dxfversion="AC1021", optional=True
+        ),
+        "visual_style_handle": DXFAttr(
+            348, default=const.NULL_HANDLE, dxfversion="AC1021", optional=True
+        ),
         "default_lighting_flag": DXFAttr(
             292, dxfversion="AC1021", default=1, optional=True
         ),
@@ -233,12 +241,20 @@ acdb_viewport = DefSubclass(
         "ambient_light_color_2": DXFAttr(421, dxfversion="AC1021"),
         # as True Color:
         "ambient_light_color_3": DXFAttr(431, dxfversion="AC1021"),
-        "sun_handle": DXFAttr(361, dxfversion="AC1021", optional=True),
+        "sun_handle": DXFAttr(
+            361, default=const.NULL_HANDLE, dxfversion="AC1021", optional=True
+        ),
         # The following attributes are mentioned in the DXF reference but may not really exist:
         # "Soft pointer reference to viewport object (for layer VP property override)"
-        "ref_vp_object_1": DXFAttr(335, dxfversion="AC1021"),  # soft-pointer
-        "ref_vp_object_2": DXFAttr(343, dxfversion="AC1021"),  # hard-pointer
-        "ref_vp_object_3": DXFAttr(344, dxfversion="AC1021"),  # hard-pointer
+        "ref_vp_object_1": DXFAttr(
+            335, default=const.NULL_HANDLE, dxfversion="AC1021"
+        ),  # soft-pointer
+        "ref_vp_object_2": DXFAttr(
+            343, default=const.NULL_HANDLE, dxfversion="AC1021"
+        ),  # hard-pointer
+        "ref_vp_object_3": DXFAttr(
+            344, default=const.NULL_HANDLE, dxfversion="AC1021"
+        ),  # hard-pointer
         "ref_vp_object_4": DXFAttr(91, dxfversion="AC1021"),  # this is not a pointer!
     },
 )
@@ -537,12 +553,12 @@ class Viewport(DXFGraphic):
         for layer_name in self.frozen_layers:
             registry.add_layer(layer_name)
         # The clipping path entity should not be added here!
-        registry.add_handle(self.dxf.get("ucs_handle"))
-        registry.add_handle(self.dxf.get("base_ucs_handle"))
-        registry.add_handle(self.dxf.get("visual_style_handle"))
-        registry.add_handle(self.dxf.get("background_handle"))
-        registry.add_handle(self.dxf.get("shade_plot_handle"))
-        registry.add_handle(self.dxf.get("sun_handle"))
+        registry.add_handle(self.dxf.get("ucs_handle", const.NULL_HANDLE))
+        registry.add_handle(self.dxf.get("base_ucs_handle", const.NULL_HANDLE))
+        registry.add_handle(self.dxf.get("visual_style_handle", const.NULL_HANDLE))
+        registry.add_handle(self.dxf.get("background_handle", const.NULL_HANDLE))
+        registry.add_handle(self.dxf.get("shade_plot_handle", const.NULL_HANDLE))
+        registry.add_handle(self.dxf.get("sun_handle", const.NULL_HANDLE))
 
     def map_resources(self, clone: Self, mapping: xref.ResourceMapper) -> None:
         assert isinstance(clone, Viewport)
@@ -572,7 +588,7 @@ class Viewport(DXFGraphic):
 
     def take_sun_ownership(self) -> None:
         assert self.doc is not None
-        sun = self.doc.entitydb.get(self.dxf.get("sun_handle"))
+        sun = self.doc.entitydb.get(self.dxf.get("sun_handle", const.NULL_HANDLE))
         if sun:
             sun.dxf.owner = self.dxf.handle
 
@@ -614,7 +630,7 @@ class Viewport(DXFGraphic):
         _flag = self.dxf.flags & const.VSF_NON_RECTANGULAR_CLIPPING
         if _flag:
             handle = self.dxf.clipping_boundary_handle
-            return handle != "0"
+            return not is_null_handle(handle)
         return False
 
     def get_scale(self) -> float:

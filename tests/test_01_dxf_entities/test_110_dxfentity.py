@@ -1,6 +1,7 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
 # created 2019-02-14
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 
@@ -35,8 +36,8 @@ def test_is_not_graphic_entity(entity):
 def test_default_constructor():
     entity = DXFEntity()
     assert entity.dxftype() == "DXFENTITY"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
     assert entity == entity
     assert entity != DXFEntity()
 

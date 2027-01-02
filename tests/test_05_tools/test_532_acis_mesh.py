@@ -3,7 +3,14 @@
 from typing import cast
 import pytest
 import math
-from ezdxf.acis.api import mesh_from_body, load, body_from_mesh, vertices_from_body
+from ezdxf.acis.api import (
+    mesh_from_body,
+    load,
+    body_from_mesh,
+    vertices_from_body,
+    export_sab,
+    export_sat,
+)
 from ezdxf.acis.mesh import PolyhedronFaceBuilder
 from ezdxf.acis import entities, dbg
 from ezdxf.render import forms
@@ -189,6 +196,22 @@ class TestTransformCenterOfMeshToOriginAtConversionToAcisBody:
         bbox = BoundingBox(vertices)
         assert bbox.extmin.isclose((-0.5, -0.5, -0.5))
         assert bbox.extmax.isclose((0.5, 0.5, 0.5))
+
+
+@pytest.mark.parametrize("export", [export_sat, export_sab])
+def test_export_preserves_vertices_at_survey_coordinates(export):
+    mesh = forms.cube()
+    mesh.scale(1234.5678, 0.125, 1.0 / 3.0)
+    mesh.translate(691234.125, 5334567.25, 512.0625)
+
+    data = export([body_from_mesh(mesh)])
+    result = mesh_from_body(load(data)[0])[0]
+
+    expected = sorted(mesh.vertices)
+    assert len(result.vertices) == 8
+    assert all(
+        v.isclose(e, abs_tol=1e-6) for v, e in zip(sorted(result.vertices), expected)
+    )
 
 
 def test_non_manifold_detection():

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Iterable, Optional
 
 from ezdxf.lldxf import const
 from ezdxf.lldxf import validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -278,7 +279,7 @@ class Hatch(DXFPolygon):
         doc = self.doc
         owner = self.dxf.owner
         handle = self.dxf.handle
-        if doc is None or owner is None or handle is None:
+        if doc is None or is_null_handle(owner) or is_null_handle(handle):
             raise const.DXFStructureError(
                 "virtual entity can not have associated entities"
             )

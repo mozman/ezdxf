@@ -923,6 +923,7 @@ def linear_ring(points: list[Vec3], ccw=True) -> list[Vec3]:
     """
     if len(points) < 3:
         raise ValueError(f"Invalid vertex count: {len(points)}")
+    points = list(points)
     if not points[0].isclose(points[-1]):
         points.append(points[0])
 

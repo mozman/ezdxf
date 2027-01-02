@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2023 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities.underlay import PdfUnderlay, DwfUnderlay, DgnUnderlay
@@ -7,8 +8,6 @@ from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 
 PDFUNDERLAY = """0
 PDFUNDERLAY
-5
-0
 330
 0
 100
@@ -56,15 +55,15 @@ def test_registered():
 def test_default_init():
     entity = PdfUnderlay()
     assert entity.dxftype() == "PDFUNDERLAY"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():
     entity = PdfUnderlay.new(handle="ABBA", owner="0", dxfattribs={})
     assert entity.dxf.layer == "0"
     assert entity.dxf.insert == (0, 0, 0)
-    assert entity.dxf.underlay_def_handle is None  # set by add_underlay()
+    assert is_null_handle(entity.dxf.underlay_def_handle)  # set by add_underlay()
     assert entity.dxf.scale_x == 1
     assert entity.dxf.scale_y == 1
     assert entity.dxf.scale_y == 1

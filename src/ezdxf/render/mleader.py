@@ -34,6 +34,7 @@ from ezdxf.math import (
 )
 from ezdxf.entities import factory
 from ezdxf.lldxf import const
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.proxygraphic import ProxyGraphic
 from ezdxf.render.arrows import ARROWS, arrow_length
 from ezdxf.tools import text_size, text as text_tools
@@ -411,7 +412,7 @@ class RenderEngine:
     def arrow_block_name(self, index: int) -> str:
         closed_filled = "_CLOSED_FILLED"
         handle = self.arrow_heads.get(index, self.arrow_head_handle)
-        if handle is None or handle == "0":
+        if is_null_handle(handle):
             return closed_filled
         block_record = self.doc.entitydb.get(handle)
         if block_record is None:
@@ -883,7 +884,11 @@ class MultiLeaderBuilder(abc.ABC):
         keys = list(acdb_mleader_style.attribs.keys())
         for key in keys:
             if multileader_dxf.is_supported(key):
-                multileader_dxf.set(key, style_dxf.get_default(key))
+                value = style_dxf.get_default(key)
+                if value is None:
+                    multileader_dxf.discard(key)
+                else:
+                    multileader_dxf.set(key, value)
         copy_style_to_context()
         multileader_dxf.block_scale_vector = Vec3(
             style_dxf.block_scale_x,
@@ -1103,8 +1108,8 @@ class MultiLeaderBuilder(abc.ABC):
     def _set_required_multileader_attributes(self):
         dxf = self.multileader.dxf
         doc = self._doc
-        handle = dxf.get("leader_linetype_handle")
-        if handle is None or handle not in doc.entitydb:
+        handle = dxf.get("leader_linetype_handle", const.NULL_HANDLE)
+        if is_null_handle(handle) or handle not in doc.entitydb:
             linetype = doc.linetypes.get("BYLAYER")
             if linetype is None:
                 raise ValueError(f"required linetype 'BYLAYER' does not exist")

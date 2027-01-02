@@ -11,8 +11,6 @@ from ezdxf.math import Vec3
 
 ENTITY_R12 = """0
 POLYLINE
-5
-0
 8
 0
 66
@@ -29,8 +27,6 @@ POLYLINE
 
 ENTITY_R2000 = """0
 POLYLINE
-5
-0
 330
 0
 100
@@ -95,21 +91,21 @@ def test_polyline_3d():
     polyline = Polyline.new(dxfattribs={"flags": Polyline.POLYLINE_3D})
     collector = TagCollector(dxfversion="R2000", optional=True)
     polyline.export_dxf(collector)
-    assert (100, "AcDb3dPolyline") == collector.tags[5]
+    assert (100, "AcDb3dPolyline") == collector.tags[4]
 
 
 def test_poly_face_mesh():
     polyline = Polyline.new(dxfattribs={"flags": Polyline.POLYFACE})
     collector = TagCollector(dxfversion="R2000", optional=True)
     polyline.export_dxf(collector)
-    assert (100, "AcDbPolyFaceMesh") == collector.tags[5]
+    assert (100, "AcDbPolyFaceMesh") == collector.tags[4]
 
 
 def test_polygon_mesh():
     polyline = Polyline.new(dxfattribs={"flags": Polyline.POLYMESH})
     collector = TagCollector(dxfversion="R2000", optional=True)
     polyline.export_dxf(collector)
-    assert (100, "AcDbPolygonMesh") == collector.tags[5]
+    assert (100, "AcDbPolygonMesh") == collector.tags[4]
 
 
 def test_copy_polyline():
@@ -206,8 +202,6 @@ def test_2d_polyline_has_any_arc():
 
 MALFORMED_POLYLINE = """0
 POLYLINE
-5
-0
 62
 7
 330

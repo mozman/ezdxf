@@ -1,6 +1,7 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
 # created 2019-03-05
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities.xline import Ray
@@ -8,8 +9,6 @@ from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 
 RAY = """0
 RAY
-5
-0
 330
 0
 100
@@ -47,8 +46,8 @@ def test_registered():
 def test_default_init():
     entity = Ray()
     assert entity.dxftype() == "RAY"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

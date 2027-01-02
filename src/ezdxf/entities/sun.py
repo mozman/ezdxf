@@ -3,7 +3,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 from ezdxf.lldxf import validator
-from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2007
+from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2007, NULL_HANDLE
 from ezdxf.lldxf.attributes import (
     DXFAttributes,
     DefSubclass,
@@ -132,9 +132,11 @@ acdb_sunstudy = DefSubclass(
         # 95 Interval in seconds. If range of dates flag is true.
         "hours_count": DXFAttr(73),
         # 290 Hour. One entry for every hour as specified by the number of hours entry above.
-        "page_setup_wizard_handle": DXFAttr(340),  # Page setup wizard hard pointer ID
-        "view_handle": DXFAttr(341),  # View hard pointer ID
-        "visual_style_handle": DXFAttr(342),  # Visual Style ID
+        "page_setup_wizard_handle": DXFAttr(
+            340, default=NULL_HANDLE
+        ),  # Page setup wizard hard pointer ID
+        "view_handle": DXFAttr(341, default=NULL_HANDLE),  # View hard pointer ID
+        "visual_style_handle": DXFAttr(342, default=NULL_HANDLE),  # Visual Style ID
         "shade_plot_type": DXFAttr(74),
         "viewports_per_page": DXFAttr(75),
         "row_count": DXFAttr(76),  # Number of rows for viewport distribution
@@ -142,7 +144,7 @@ acdb_sunstudy = DefSubclass(
         "spacing": DXFAttr(40),
         "lock_viewports": DXFAttr(293),
         "label_viewports": DXFAttr(294),
-        "text_style_handle": DXFAttr(343),
+        "text_style_handle": DXFAttr(343, default=NULL_HANDLE),
     },
 )
 acdb_sunstudy_group_codes = group_code_mapping(acdb_sunstudy)

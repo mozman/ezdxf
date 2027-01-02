@@ -17,6 +17,7 @@ import logging
 
 from ezdxf.audit import Auditor, AuditError
 from ezdxf.lldxf import const, validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities.table import TableHead
 from ezdxf.entities import (
     factory,
@@ -78,7 +79,7 @@ class Table(Generic[T]):
 
     def _set_head(self, name: str, handle: Optional[str] = None) -> None:
         self._head = TableHead.new(
-            handle, owner="0", dxfattribs={"name": name}, doc=self.doc
+            handle, owner=const.NULL_HANDLE, dxfattribs={"name": name}, doc=self.doc
         )
 
     @property
@@ -268,7 +269,7 @@ class Table(Generic[T]):
 
         self.update_owner_handles()
         # The table head itself has no owner and is therefore always '0':
-        self._head.dxf.owner = "0"
+        self._head.dxf.owner = const.NULL_HANDLE
         self._head.dxf.count = len(self)
         self._head.export_dxf(tagwriter)
         self.export_table_entries(tagwriter)
@@ -288,7 +289,7 @@ class Table(Generic[T]):
         """Set new `handle` for table, updates also :attr:`owner` tag of table
         entries. (internal API)
         """
-        if self._head.dxf.handle is None:
+        if is_null_handle(self._head.dxf.handle):
             self._head.dxf.handle = handle
             self.update_owner_handles()
 
@@ -329,10 +330,10 @@ class Table(Generic[T]):
         head = self.head
         # Another exception for an invalid owner tag, but this usage is
         # covered in Auditor.check_owner_exist():
-        head.dxf.owner = "0"
+        head.dxf.owner = const.NULL_HANDLE
         handle = head.dxf.handle
         entitydb = self.entitydb
-        if handle is None or handle == "0":
+        if is_null_handle(handle):
             # Entity database does not assign new handle:
             fix_head()
         else:

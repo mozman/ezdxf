@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2020 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import math
 
@@ -42,8 +43,8 @@ def test_registered():
 def test_default_init():
     entity = Spline()
     assert entity.dxftype() == "SPLINE"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():
@@ -327,8 +328,8 @@ def test_from_circle():
             }
         )
     )
-    assert spline.dxf.handle is None
-    assert spline.dxf.owner is None
+    assert is_null_handle(spline.dxf.handle)
+    assert is_null_handle(spline.dxf.owner)
     assert spline.dxf.layer == "circle"
     assert spline.dxf.degree == 2
     assert len(spline.control_points) > 2

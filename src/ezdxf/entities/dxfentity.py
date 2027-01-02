@@ -14,6 +14,7 @@ Ezdxf does no conversion between different DXF versions, this package is
 still not a CAD application.
 
 """
+
 from __future__ import annotations
 from typing import (
     TYPE_CHECKING,
@@ -32,7 +33,7 @@ import uuid
 from ezdxf import options
 from ezdxf.lldxf import const
 from ezdxf.lldxf.tags import Tags
-from ezdxf.lldxf.types import DXFTag
+from ezdxf.lldxf.types import DXFTag, is_null_handle
 from ezdxf.lldxf.extendedtags import ExtendedTags
 from ezdxf.lldxf.attributes import DXFAttr, DXFAttributes, DefSubclass
 from ezdxf.tools import set_flag_state
@@ -68,12 +69,12 @@ DYN_SOURCE_BLOCK_REFERENCE_ATTRIBUTE = "_source_block_reference"
 base_class: DefSubclass = DefSubclass(
     None,
     {
-        "handle": DXFAttr(5),
+        "handle": DXFAttr(5, default=const.NULL_HANDLE),
         # owner: Soft-pointer ID/handle to owner BLOCK_RECORD object
         # This tag is not supported by DXF R12, but is used intern to unify entity
         # handling between DXF R12 and DXF R2000+
         # Do not write this tag into DXF R12 files!
-        "owner": DXFAttr(330),
+        "owner": DXFAttr(330, default=const.NULL_HANDLE),
         # Application defined data can only appear here:
         # 102, {APPID ... multiple entries possible DXF R12?
         # 102, {ACAD_REACTORS ... one entry DXF R2000+, optional
@@ -153,8 +154,10 @@ class DXFEntity:
         NEW and the LOAD process.
 
         Args:
-            handle: unique DXF entity handle or None
-            owner: owner handle if entity has an owner else None or '0'
+            handle: unique DXF entity handle, ``None`` is converted to
+                `NULL_HANDLE`
+            owner: owner handle if the entity has an owner else `NULL_HANDLE`,
+                ``None`` is converted to `NULL_HANDLE`
             dxfattribs: DXF attributes
             doc: DXF document
 
@@ -162,6 +165,10 @@ class DXFEntity:
         """
         entity = cls()
         entity.doc = doc
+        if handle is None:
+            handle = const.NULL_HANDLE
+        if owner is None:
+            owner = const.NULL_HANDLE
         entity.dxf.handle = handle
         entity.dxf.owner = owner
         attribs = dict(cls.DEFAULT_ATTRIBS)
@@ -407,7 +414,7 @@ class DXFEntity:
     @property
     def is_virtual(self) -> bool:
         """Is ``True`` if entity is a virtual entity."""
-        return self.doc is None or self.dxf.handle is None
+        return self.doc is None or is_null_handle(self.dxf.handle)
 
     @property
     def is_bound(self) -> bool:
@@ -477,8 +484,9 @@ class DXFEntity:
            # same as
            entity.dxf.layer = "MyLayer"
 
-        Raises :class:`DXFAttributeError` if `key` is not an supported DXF
-        attribute.
+        Raises:
+            TypeError: `value` is ``None``
+            DXFAttributeError: `key` is not a supported DXF attribute
 
         """
         self.dxf.set(key, value)
@@ -573,8 +581,7 @@ class DXFEntity:
         (internal API)
         """
         if self.is_alive:
-            self.dxf.owner = None
-            self.dxf.handle = None
+            self.dxf.reset_handles()
             self.reactors = None
             self.extension_dict = None
             self.appdata = None
@@ -659,25 +666,45 @@ class DXFEntity:
         # write xdata at the end of the entity
         self.export_xdata(tagwriter)
 
+    def _export_handle(self, tagwriter: AbstractTagWriter, code: int) -> None:
+        handle = self.dxf.handle
+        # Legacy boundary: treat a stored None handle as unassigned.
+        if handle is None or is_null_handle(handle):
+            if tagwriter.allow_missing_handle:
+                return
+            raise const.DXFStructureError(
+                f"Can not export {self.DXFTYPE} entity without a valid handle."
+            )
+        tagwriter.write_tag2(code, handle)
+
     def export_base_class(self, tagwriter: AbstractTagWriter) -> None:
-        """Export base class DXF attributes and structures. (internal API)"""
+        """Export base class DXF attributes and structures.
+
+        Raises:
+            DXFStructureError: exporting an entity without a valid handle to
+                a formal tag writer
+
+        (internal API)
+        """
         dxftype = self.DXFTYPE
         _handle_code = 105 if dxftype == "DIMSTYLE" else 5
         # 1. tag: (0, DXFTYPE)
         tagwriter.write_tag2(const.STRUCTURE_MARKER, dxftype)
 
         if tagwriter.dxfversion >= const.DXF2000:
-            tagwriter.write_tag2(_handle_code, self.dxf.handle)
+            self._export_handle(tagwriter, _handle_code)
             if self.appdata:
                 self.appdata.export_dxf(tagwriter)
             if self.has_extension_dict:
                 self.extension_dict.export_dxf(tagwriter)  # type: ignore
             if self.reactors:
                 self.reactors.export_dxf(tagwriter)
-            tagwriter.write_tag2(const.OWNER_CODE, self.dxf.get("owner", "0"))
+            tagwriter.write_tag2(
+                const.OWNER_CODE, self.dxf.get("owner", const.NULL_HANDLE)
+            )
         else:  # DXF R12
             if tagwriter.write_handles:
-                tagwriter.write_tag2(_handle_code, self.dxf.handle)
+                self._export_handle(tagwriter, _handle_code)
                 # do not write owner handle - not supported by DXF R12
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:
@@ -963,7 +990,7 @@ class DXFEntity:
         if self.reactors:
             # reactors are soft-pointers (group code 330)
             mapped_handles = [mapping.get_handle(h) for h in self.reactors.reactors]
-            mapped_handles = [h for h in mapped_handles if h != "0"]
+            mapped_handles = [h for h in mapped_handles if not is_null_handle(h)]
             if mapped_handles:
                 clone.set_reactors(mapped_handles)
 

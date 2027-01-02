@@ -12,6 +12,7 @@ from typing import (
 import sys
 from enum import IntEnum
 from ezdxf.lldxf import const, validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities import factory, DXFEntity
 from ezdxf.math import NULLVEC
 
@@ -74,6 +75,8 @@ class AuditError(IntEnum):
     INVALID_LINEWEIGHT = 205
     INVALID_MLINESTYLE_HANDLE = 206
     INVALID_DIMSTYLE = 207
+    INVALID_PLOTSTYLE_HANDLE = 208
+    INVALID_PLOTSTYLE_DICTIONARY = 209
 
     # DXF entity geometry or content errors:
     INVALID_EXTRUSION_VECTOR = 210
@@ -261,7 +264,7 @@ class Auditor:
     def trash(self, entity: DXFEntity) -> None:
         if entity is None or not entity.is_alive:
             return
-        if self.has_trashcan and entity.dxf.handle is not None:
+        if self.has_trashcan and not is_null_handle(entity.dxf.handle):
             self._trashcan.add(entity.dxf.handle)
         else:
             entity.destroy()
@@ -282,8 +285,8 @@ class Auditor:
                 f"root dictionary, found {str(rootdict)}.",
             )
             return False
-        if rootdict.dxf.get("owner") != "0":
-            rootdict.dxf.owner = "0"
+        if not is_null_handle(rootdict.dxf.get("owner")):
+            rootdict.dxf.owner = const.NULL_HANDLE
             self.fixed_error(
                 code=AuditError.INVALID_OWNER_HANDLE,
                 message=f"Fixed invalid owner handle in root {str(rootdict)}.",
@@ -378,15 +381,15 @@ class Auditor:
                 data=linetype,
             )
 
-    def check_text_style(self, entity: DXFEntity) -> None:
+    def check_text_style(self, entity: DXFEntity, attrib: str = "style") -> None:
         """Check for usage of undefined text styles."""
         assert self.doc is entity.doc, "Entity from different DXF document."
-        if not entity.dxf.hasattr("style"):
+        if not entity.dxf.hasattr(attrib):
             return
-        style = entity.dxf.style
+        style = entity.dxf.get(attrib)
         if style not in self.doc.styles:
             # Defaults to 'Standard'
-            entity.dxf.discard("style")
+            entity.dxf.discard(attrib)
             self.fixed_error(
                 code=AuditError.UNDEFINED_TEXT_STYLE,
                 message=f'Removed undefined text style "{style}" from {str(entity)}.',
@@ -453,21 +456,21 @@ class Auditor:
             return
         doc = self.doc
         owner_handle = entity.dxf.owner
-        handle = entity.dxf.get("handle", "0")
-        if owner_handle == "0":
+        handle = entity.dxf.get("handle", const.NULL_HANDLE)
+        if is_null_handle(owner_handle):
             # Root-Dictionary or Table-Head:
             if handle == self._rootdict_handle or entity.dxftype() == "TABLE":
                 return  # '0' handle as owner is valid
         if owner_handle not in doc.entitydb:
             if handle == self._rootdict_handle:
-                entity.dxf.owner = "0"
+                entity.dxf.owner = const.NULL_HANDLE
                 self.fixed_error(
                     code=AuditError.INVALID_OWNER_HANDLE,
                     message=f"Fixed invalid owner handle in root {str(entity)}.",
                 )
             elif entity.dxftype() == "TABLE":
                 name = entity.dxf.get("name", "UNKNOWN")
-                entity.dxf.owner = "0"
+                entity.dxf.owner = const.NULL_HANDLE
                 self.fixed_error(
                     code=AuditError.INVALID_OWNER_HANDLE,
                     message=f"Fixed invalid owner handle for {name} table.",
@@ -578,7 +581,7 @@ def audit(entity: DXFEntity, doc: Drawing) -> Auditor:
 
     # Validation of unbound entities is possible, but it is not useful
     # to validate entities against a different DXF document:
-    if entity.dxf.handle is not None and not factory.is_bound(entity, doc):
+    if not is_null_handle(entity.dxf.handle) and not factory.is_bound(entity, doc):
         raise ValueError("Entity is bound to different DXF document.")
 
     auditor = Auditor(doc)

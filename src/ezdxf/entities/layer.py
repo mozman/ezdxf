@@ -15,6 +15,7 @@ from ezdxf.lldxf.attributes import (
 )
 from ezdxf import colors as clr
 from ezdxf.lldxf import const
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.const import (
     DXF12,
     SUBCLASS_MARKER,
@@ -33,6 +34,7 @@ from .factory import register_entity
 
 if TYPE_CHECKING:
     from ezdxf.entities import DXFNamespace, Viewport, XRecord
+    from ezdxf.entities.dictionary import Dictionary
     from ezdxf.lldxf.tagwriter import AbstractTagWriter
     from ezdxf.entitydb import EntityDB
     from ezdxf import xref
@@ -105,11 +107,13 @@ acdb_layer_table_record = DefSubclass(
             fixer=fix_layer_lineweight,
         ),
         # Handle to PlotStyleName, group code 390 is required by AutoCAD
-        "plotstyle_handle": DXFAttr(390, dxfversion=DXF2000),
+        "plotstyle_handle": DXFAttr(390, default=const.NULL_HANDLE, dxfversion=DXF2000),
         # Handle to Material object
-        "material_handle": DXFAttr(347, dxfversion=DXF2007),
+        "material_handle": DXFAttr(347, default=const.NULL_HANDLE, dxfversion=DXF2007),
         # Handle to ???
-        "unknown1": DXFAttr(348, dxfversion=DXF2007, optional=True),
+        "unknown1": DXFAttr(
+            348, default=const.NULL_HANDLE, dxfversion=DXF2007, optional=True
+        ),
     },
 )
 acdb_layer_table_record_group_codes = group_code_mapping(acdb_layer_table_record)
@@ -386,7 +390,7 @@ class Layer(DXFEntity):
         assert self.doc is not None, "LAYER entity must be assigned to a document"
         super().register_resources(registry)
         registry.add_linetype(self.dxf.linetype)
-        registry.add_handle(self.dxf.get("material_handle"))
+        registry.add_handle(self.dxf.get("material_handle", const.NULL_HANDLE))
         # current plot style will be replaced by default plot style "Normal"
 
     def map_resources(self, clone: Self, mapping: xref.ResourceMapper) -> None:
@@ -408,6 +412,10 @@ class Layer(DXFEntity):
 
     def audit(self, auditor: Auditor) -> None:
         super().audit(auditor)
+        self._audit_linetype(auditor)
+        self._audit_plotstyle_handle(auditor)
+
+    def _audit_linetype(self, auditor: Auditor) -> None:
         linetype = self.dxf.linetype
         if auditor.doc.linetypes.has_entry(linetype):
             return
@@ -418,6 +426,46 @@ class Layer(DXFEntity):
             dxf_entity=self,
             data=linetype,
         )
+
+    def _audit_plotstyle_handle(self, auditor: Auditor) -> None:
+        doc = auditor.doc
+        if doc.dxfversion < DXF2000:
+            return
+        plotstyles = doc.plotstyles
+        normal = plotstyles.get("Normal") if "Normal" in plotstyles else None
+        if (
+            not isinstance(normal, DXFEntity)
+            or not normal.is_alive
+            or normal.dxftype() != "ACDBPLACEHOLDER"
+        ):
+            return
+        handle = self.dxf.get("plotstyle_handle", const.NULL_HANDLE)
+        if self._is_valid_plotstyle_handle(handle, plotstyles, auditor):
+            return
+        self.dxf.plotstyle_handle = normal.dxf.handle
+        invalid_handle = handle if handle else const.NULL_HANDLE
+        auditor.fixed_error(
+            code=AuditError.INVALID_PLOTSTYLE_HANDLE,
+            message=f'Replaced invalid plot style handle "{invalid_handle}" in '
+            f'layer "{self.dxf.name}" by plot style "Normal".',
+            dxf_entity=self,
+            data=handle,
+        )
+
+    @staticmethod
+    def _is_valid_plotstyle_handle(
+        handle: Optional[str], plotstyles: Dictionary, auditor: Auditor
+    ) -> bool:
+        if not isinstance(handle, str) or not handle or is_null_handle(handle):
+            return False
+        target = auditor.entitydb.get(handle)
+        if (
+            target is None
+            or not target.is_alive
+            or target.dxftype() != "ACDBPLACEHOLDER"
+        ):
+            return False
+        return bool(plotstyles.find_key(target))
 
 
 @dataclass

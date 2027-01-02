@@ -175,7 +175,7 @@ acdb_attdef_xrecord = DefSubclass(
         # Number of secondary attributes or attribute definitions:
         ("secondary_attribs_count", DXFAttr(70, default=0)),
         # Hard-pointer id of secondary attribute(s) or attribute definition(s):
-        ("secondary_attribs_handle", DXFAttr(340, default="0")),
+        ("secondary_attribs_handle", DXFAttr(340, default=const.NULL_HANDLE)),
         # Alignment point of attribute or attribute definition:
         ("align_point", DXFAttr(10, xtype=XType.point3d, default=NULLVEC)),
         ("current_annotation_scale", DXFAttr(40, default=0)),
@@ -200,7 +200,7 @@ acdb_attdef_xrecord = DefSubclass(
 #   as a usual DXF entity with (0, 'MTEXT'), so processing can't be done here,
 #   because for ezdxf is this a separated Entity.
 #
-#   The attached MTEXT entity: owner is None and handle is None
+#   The attached MTEXT entity: owner is NULL_HANDLE and handle is NULL_HANDLE
 #   Linked as attribute `attached_mtext`.
 #   I don't have seen this combination of entities in real world examples and is
 #   ignored by ezdxf for now.
