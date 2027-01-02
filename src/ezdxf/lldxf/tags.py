@@ -12,7 +12,7 @@ normal map and the diffuse map with different meanings.
 
 """
 from __future__ import annotations
-from typing import Callable, Iterable, Iterator, Any, Optional
+from typing import Callable, Iterable, Iterator, Any
 
 from .const import DXFStructureError, DXFValueError, STRUCTURE_MARKER
 from .types import DXFTag, dxftag, tuples_to_tags
@@ -22,7 +22,7 @@ from . import types
 _MISSING = object()
 
 
-def _normalize_range(start: int, end: Optional[int], length: int) -> tuple[int, int]:
+def _normalize_range(start: int, end: int | None, length: int) -> tuple[int, int]:
     if isinstance(start, bool) or not isinstance(start, int):
         raise TypeError("start must be an int")
     if end is None:
@@ -176,7 +176,7 @@ class Tags(list):
         """
         return self._select(lambda tag: tag.code == code)
 
-    def tag_index(self, code: int, start: int = 0, end: Optional[int] = None) -> int:
+    def tag_index(self, code: int, start: int = 0, end: int | None = None) -> int:
         """Returns the index of the first tag with group `code`.
 
         The search range is from `start` to `end`. The `end` index is exclusive.
@@ -247,7 +247,7 @@ class Tags(list):
         return iter(popped)
 
     def collect_consecutive_tags(
-        self, codes: Iterable[int], start: int = 0, end: Optional[int] = None
+        self, codes: Iterable[int], start: int = 0, end: int | None = None
     ) -> Tags:
         """Collect consecutive tags with group codes in `codes`.
 
@@ -344,7 +344,7 @@ def group_tags(
         groups of tags as :class:`Tags`
 
     """
-    current: Optional[Tags] = None
+    current: Tags | None = None
     for tag in tags:
         if tag.code == splitcode:
             if current is not None:
@@ -513,8 +513,8 @@ def get_start_and_end_of_named_list_in_xdata(name: str, tags: Tags) -> tuple[int
         DXFStructureError: the list is not closed
 
     """
-    start: Optional[int] = None
-    end: Optional[int] = None
+    start: int | None = None
+    end: int | None = None
     level = 0
     for index in range(len(tags)):
         tag = tags[index]
@@ -561,7 +561,7 @@ def find_begin_and_end_of_encoded_xdata_tags(name: str, tags: Tags) -> tuple[int
     """
     begin_name = name + "_BEGIN"
     end_name = name + "_END"
-    start: Optional[int] = None
+    start: int | None = None
     for index, (code, value) in enumerate(tags):
         if code != 1000:
             continue

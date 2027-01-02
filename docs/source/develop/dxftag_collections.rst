@@ -32,7 +32,7 @@
 
     .. automethod:: find_all(code: int) -> Tags
 
-    .. automethod:: collect_consecutive_tags(codes: Iterable[int], start: int = 0, end: Optional[int] = None) -> Tags
+    .. automethod:: collect_consecutive_tags(codes: Iterable[int], start: int = 0, end: int | None = None) -> Tags
 
     .. automethod:: tag_index
 
@@ -77,7 +77,7 @@
 
 .. module:: ezdxf.lldxf.extendedtags
 
-.. class:: ExtendedTags(tags: Optional[Iterable[DXFTag]] = None)
+.. class:: ExtendedTags(tags: Iterable[DXFTag] | None = None)
 
     :class:`ExtendedTags` stores the extended DXF tag structure of an entity.
     The structure contains the base class and subclasses, AppData, XDATA and

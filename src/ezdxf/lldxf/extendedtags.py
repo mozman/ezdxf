@@ -2,7 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 from enum import Enum, auto
-from typing import Iterable, Iterator, Optional
+from typing import Iterable, Iterator
 
 from .tags import Tags, DXFTag
 from .const import DXFStructureError, DXFValueError, DXFKeyError
@@ -11,10 +11,15 @@ from .types import (
     APP_DATA_MARKER,
     SUBCLASS_MARKER,
     XDATA_MARKER,
+    EMBEDDED_OBJ_MARKER,
     is_app_data_marker,
     is_embedded_object_marker,
 )
 from .tagger import internal_tag_compiler
+
+_MARKER_CODES = frozenset(
+    {APP_DATA_MARKER, SUBCLASS_MARKER, EMBEDDED_OBJ_MARKER, XDATA_MARKER}
+)
 
 
 class _MarkerKind(Enum):
@@ -61,6 +66,9 @@ def _collect_class(
 ) -> DXFTag:
     """Collect a base class or subclass until the next structure marker."""
     for tag in tags:
+        if tag.code not in _MARKER_CODES:
+            data.append(tag)
+            continue
         kind = _classify_marker(tag, allow_app_data)
         if kind == _MarkerKind.APP_DATA:
             _validate_appdata_marker(tag)
@@ -134,7 +142,7 @@ def _collect_xdata(
     """Collect XDATA at the end of an entity."""
     data = Tags([starttag])
     for tag in tags:
-        if _classify_marker(tag) == _MarkerKind.XDATA:
+        if tag.code == XDATA_MARKER:
             _validate_xdata_marker(tag)
             xtags.xdata.append(data)
             return tag
@@ -151,6 +159,9 @@ def _collect_embedded_object(
         xtags.embedded_objects = list()
     data = Tags([starttag])
     for tag in tags:
+        if tag.code not in _MARKER_CODES:
+            data.append(tag)
+            continue
         kind = _classify_marker(tag)
         if kind == _MarkerKind.EMBEDDED_OBJECT or kind == _MarkerKind.XDATA:
             if kind == _MarkerKind.XDATA:
@@ -185,7 +196,7 @@ class ExtendedTags:
 
     __slots__ = ("subclasses", "appdata", "xdata", "embedded_objects")
 
-    def __init__(self, tags: Optional[Iterable[DXFTag]] = None):
+    def __init__(self, tags: Iterable[DXFTag] | None = None):
         if isinstance(tags, str):
             raise DXFValueError(
                 "use ExtendedTags.from_text() to create tags from a string."
@@ -204,7 +215,7 @@ class ExtendedTags:
         # storing an empty list for every DXF entity is waste of memory.
         # Support for multiple embedded objects is maybe future proof, but
         # for now only one embedded object per entity is used.
-        self.embedded_objects: Optional[list[Tags]] = None
+        self.embedded_objects: list[Tags] | None = None
 
         if tags is None:
             self.subclasses.append(Tags())
@@ -265,7 +276,7 @@ class ExtendedTags:
         if tag is not NONE_TAG:
             raise DXFStructureError("Unexpected tag '%r' at end of entity." % tag)
 
-    def _find_subclass(self, name: str, pos: int = 0) -> Optional[Tags]:
+    def _find_subclass(self, name: str, pos: int = 0) -> Tags | None:
         _validate_pos(pos)
         for index in range(pos, len(self.subclasses)):
             subclass = self.subclasses[index]
