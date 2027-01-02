@@ -162,6 +162,17 @@ class TestOBJLoader:
         assert mesh.vertices[2] == (1, 1, 0)
         assert mesh.faces[0] == (0, 1, 2)
 
+    @pytest.mark.parametrize("index", [0, -4, 4])
+    def test_invalid_vertex_index(self, index):
+        data = f"v 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 2 {index}\n"
+        with pytest.raises(meshex.ParsingError, match="OBJ face index error.*line 4"):
+            meshex.obj_loads(data)
+
+    def test_relative_indices_use_vertices_so_far(self):
+        data = "v 1 0 0\nv 0 1 0\nv 0 0 1\nf -3 -2 -1\nv 2 2 2\n"
+        mesh = meshex.obj_loads(data)[0]
+        assert mesh.vertices == [(1, 0, 0), (0, 1, 0), (0, 0, 1)]
+
     def test_parsing_error_too_few_axis(self):
         with pytest.raises(meshex.ParsingError):
             meshex.obj_loads("v 0 0")
