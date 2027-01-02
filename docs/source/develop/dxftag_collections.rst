@@ -16,7 +16,7 @@
 
     .. automethod:: from_text(text: str) -> Tags
 
-    .. automethod:: from_tuples(tags: Iterable[tuple[int, Any]]) -> Tags
+    .. automethod:: from_tuples(tags: Iterable[tuple[int, Any] | DXFTag]) -> Tags
 
     .. automethod:: get_handle
 
@@ -32,7 +32,7 @@
 
     .. automethod:: find_all(code: int) -> Tags
 
-    .. automethod:: collect_consecutive_tags(codes: Iterable[int], start: int = 0, end: int = None) -> Tags
+    .. automethod:: collect_consecutive_tags(codes: Iterable[int], start: int = 0, end: Optional[int] = None) -> Tags
 
     .. automethod:: tag_index
 
@@ -40,7 +40,7 @@
 
     .. automethod:: remove_tags
 
-    .. automethod:: pop_tags(codes: Iterable[int]) -> Iterable[DXFTag]
+    .. automethod:: pop_tags(codes: Iterable[int]) -> Iterator[DXFTag]
 
     .. automethod:: strip(tags: Tags, codes: Iterable[int]) -> Tags
 
@@ -77,11 +77,17 @@
 
 .. module:: ezdxf.lldxf.extendedtags
 
-.. class:: ExtendedTags(tags: Iterable[DXFTag]=None)
+.. class:: ExtendedTags(tags: Optional[Iterable[DXFTag]] = None)
 
     :class:`ExtendedTags` stores the extended DXF tag structure of an entity.
     The structure contains the base class and subclasses, AppData, XDATA and
     embedded objects.
+
+    Structure markers are classified by their position. Subclass markers start
+    subclasses in the base class and in subclasses. XDATA markers start XDATA
+    everywhere. Embedded object markers start embedded objects in the base
+    class, in subclasses, and in embedded objects. Literal ``(101, ...)`` tags
+    stay data, and AppData markers are collected only in the base class.
 
     Args:
         tags: iterable of :class:`~ezdxf.lldxf.types.DXFTag`
@@ -92,7 +98,7 @@
 
     .. attribute:: appdata
 
-        Application defined data as a list of :class:`Tags`
+        Application-defined data as a list of :class:`Tags`
 
     .. attribute:: subclasses
 

@@ -1,6 +1,7 @@
 # Copyright (c) 2011-2027, Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
+from enum import Enum, auto
 from typing import Iterable, Iterator, Optional
 
 from .tags import Tags, DXFTag
@@ -10,14 +11,30 @@ from .types import (
     APP_DATA_MARKER,
     SUBCLASS_MARKER,
     XDATA_MARKER,
-    EMBEDDED_OBJ_MARKER,
-    EMBEDDED_OBJ_STR,
     is_app_data_marker,
     is_embedded_object_marker,
 )
 from .tagger import internal_tag_compiler
 
-_MARKER_CODES = frozenset({SUBCLASS_MARKER, EMBEDDED_OBJ_MARKER, XDATA_MARKER})
+
+class _MarkerKind(Enum):
+    DATA = auto()
+    APP_DATA = auto()
+    SUBCLASS = auto()
+    XDATA = auto()
+    EMBEDDED_OBJECT = auto()
+
+
+def _classify_marker(tag: DXFTag, allow_app_data: bool = False) -> _MarkerKind:
+    if allow_app_data and is_app_data_marker(tag):
+        return _MarkerKind.APP_DATA
+    if tag.code == SUBCLASS_MARKER:
+        return _MarkerKind.SUBCLASS
+    if tag.code == XDATA_MARKER:
+        return _MarkerKind.XDATA
+    if is_embedded_object_marker(tag):
+        return _MarkerKind.EMBEDDED_OBJECT
+    return _MarkerKind.DATA
 
 
 def _validate_subclass_marker(tag: DXFTag) -> None:
@@ -36,6 +53,35 @@ def _validate_appdata_marker(tag: DXFTag) -> None:
         raise DXFStructureError(f"Invalid AppData marker: {tag!r}")
 
 
+def _collect_class(
+    xtags: ExtendedTags,
+    data: Tags,
+    tags: Iterator[DXFTag],
+    allow_app_data: bool,
+) -> DXFTag:
+    """Collect a base class or subclass until the next structure marker."""
+    for tag in tags:
+        kind = _classify_marker(tag, allow_app_data)
+        if kind == _MarkerKind.APP_DATA:
+            _validate_appdata_marker(tag)
+            _collect_app_data(xtags, tag, tags)
+        elif kind == _MarkerKind.SUBCLASS:
+            _validate_subclass_marker(tag)
+            xtags.subclasses.append(data)
+            return tag
+        elif kind == _MarkerKind.XDATA:
+            _validate_xdata_marker(tag)
+            xtags.subclasses.append(data)
+            return tag
+        elif kind == _MarkerKind.EMBEDDED_OBJECT:
+            xtags.subclasses.append(data)
+            return tag
+        else:
+            data.append(tag)
+    xtags.subclasses.append(data)
+    return NONE_TAG
+
+
 def _collect_base_class(xtags: ExtendedTags, tags: Iterator[DXFTag]) -> DXFTag:
     """Collect the base class tags.
 
@@ -51,55 +97,18 @@ def _collect_base_class(xtags: ExtendedTags, tags: Iterator[DXFTag]) -> DXFTag:
     # Therefore it is not possible to use an (ordered) dict with
     # the subclass name as key, but usual use case is access by
     # numerical index.
-    data = Tags()
-    for tag in tags:
-        if is_app_data_marker(tag):
-            _validate_appdata_marker(tag)
-            _collect_app_data(xtags, tag, tags)
-        elif tag.code in _MARKER_CODES:
-            if tag.code == SUBCLASS_MARKER:
-                _validate_subclass_marker(tag)
-                xtags.subclasses.append(data)
-                return tag
-            if tag.code == XDATA_MARKER:
-                _validate_xdata_marker(tag)
-                xtags.subclasses.append(data)
-                return tag
-            if tag.value == EMBEDDED_OBJ_STR:
-                xtags.subclasses.append(data)
-                return tag
-            data.append(tag)
-        else:
-            data.append(tag)
-    xtags.subclasses.append(data)
-    return NONE_TAG
+    return _collect_class(xtags, Tags(), tags, allow_app_data=True)
 
 
 def _collect_subclass(
     xtags: ExtendedTags, starttag: DXFTag, tags: Iterator[DXFTag]
 ) -> DXFTag:
-    """Collect a subclass.
+    """Collect a subclass that starts with `starttag`.
 
     A subclass does not contain AppData or XDATA and ends with a subclass
     marker, XDATA marker or embedded object marker.
     """
-    data = Tags([starttag])
-    for tag in tags:
-        if tag.code in _MARKER_CODES:
-            if tag.code == SUBCLASS_MARKER:
-                _validate_subclass_marker(tag)
-                xtags.subclasses.append(data)
-                return tag
-            if tag.code == XDATA_MARKER:
-                _validate_xdata_marker(tag)
-                xtags.subclasses.append(data)
-                return tag
-            if tag.value == EMBEDDED_OBJ_STR:
-                xtags.subclasses.append(data)
-                return tag
-        data.append(tag)
-    xtags.subclasses.append(data)
-    return NONE_TAG
+    return _collect_class(xtags, Tags([starttag]), tags, allow_app_data=False)
 
 
 def _collect_app_data(
@@ -125,7 +134,7 @@ def _collect_xdata(
     """Collect XDATA at the end of an entity."""
     data = Tags([starttag])
     for tag in tags:
-        if tag.code == XDATA_MARKER:
+        if _classify_marker(tag) == _MarkerKind.XDATA:
             _validate_xdata_marker(tag)
             xtags.xdata.append(data)
             return tag
@@ -142,8 +151,9 @@ def _collect_embedded_object(
         xtags.embedded_objects = list()
     data = Tags([starttag])
     for tag in tags:
-        if is_embedded_object_marker(tag) or tag.code == XDATA_MARKER:
-            if tag.code == XDATA_MARKER:
+        kind = _classify_marker(tag)
+        if kind == _MarkerKind.EMBEDDED_OBJECT or kind == _MarkerKind.XDATA:
+            if kind == _MarkerKind.XDATA:
                 _validate_xdata_marker(tag)
             xtags.embedded_objects.append(data)
             return tag

@@ -3,6 +3,7 @@
 import pytest
 
 from ezdxf.lldxf.tags import DXFTag, Tags, text_to_multi_tags, multi_tags_to_text
+from ezdxf.lldxf.types import DXFBinaryTag
 
 TEST_TEXT = """Lorem ipsum dolor sit amet, consetetur sadipscing elitr, 
 sed diam nonumy eirmod tempor invidunt ut labore et dolore 
@@ -37,6 +38,41 @@ def test_text_to_multi_tags_rejects_invalid_size(size):
 def test_text_to_multi_tags_rejects_non_integer_size(size):
     with pytest.raises(TypeError):
         text_to_multi_tags(TEST_TEXT, size=size)
+
+
+@pytest.mark.parametrize("text", [["line1", "line2"], b"TEXT", 42])
+def test_text_to_multi_tags_rejects_non_string_text(text):
+    with pytest.raises(TypeError):
+        text_to_multi_tags(text)
+
+
+@pytest.mark.parametrize("code", [True, 1.5, "303"])
+def test_text_to_multi_tags_rejects_non_integer_code(code):
+    with pytest.raises(TypeError):
+        text_to_multi_tags("TEXT", code=code)
+
+
+@pytest.mark.parametrize("code", [-1, 1072])
+def test_text_to_multi_tags_rejects_out_of_range_code(code):
+    with pytest.raises(ValueError):
+        text_to_multi_tags("TEXT", code=code)
+
+
+def test_text_to_multi_tags_validates_code_for_empty_text():
+    with pytest.raises(ValueError):
+        text_to_multi_tags("", code=-1)
+
+
+def test_text_to_multi_tags_rejects_point_code_with_text_value():
+    with pytest.raises(TypeError):
+        text_to_multi_tags("TEXT", code=10)
+
+
+def test_text_to_multi_tags_converts_binary_code_values():
+    tags = text_to_multi_tags("AB", code=310)
+    assert len(tags) == 1
+    assert isinstance(tags[0], DXFBinaryTag)
+    assert tags[0] == (310, b"\xab")
 
 
 def test_multi_tags_to_text_rejects_non_string_values():

@@ -602,3 +602,106 @@ def test_nested_appdata_marker_raises():
     ]
     with pytest.raises(DXFStructureError, match="Nested AppData marker"):
         ExtendedTags(tags)
+
+
+@pytest.mark.parametrize("code", [5, 105])
+def test_get_handle_with_only_handle_tag_in_base_class(code):
+    tags = ExtendedTags([DXFTag(code, "FF")])
+    assert tags.get_handle() == "FF"
+
+
+POSITION_PREFIX = {
+    "base": [DXFTag(0, "TEST")],
+    "subclass": [DXFTag(0, "TEST"), DXFTag(100, "AcDbTest")],
+    "embedded_object": [DXFTag(0, "TEST"), DXFTag(101, "Embedded Object")],
+    "xdata": [DXFTag(0, "TEST"), DXFTag(1001, "APPID")],
+}
+
+MARKERS = {
+    "subclass": [DXFTag(100, "AcDbNext")],
+    "xdata": [DXFTag(1001, "NEXT_APP")],
+    "embedded_object": [DXFTag(101, "Embedded Object")],
+    "literal_101": [DXFTag(101, "Not Embedded Object")],
+    "appdata": [DXFTag(102, "{APP"), DXFTag(102, "}")],
+}
+
+
+@pytest.mark.parametrize("marker", list(MARKERS))
+@pytest.mark.parametrize("position", list(POSITION_PREFIX))
+def test_marker_matrix(position, marker):
+    before = DXFTag(1, "BEFORE")
+    after = DXFTag(1, "AFTER")
+    markers = MARKERS[marker]
+    xtags = ExtendedTags([*POSITION_PREFIX[position], before, *markers, after])
+
+    def current_container():
+        if position == "base":
+            return xtags.subclasses[0]
+        if position == "subclass":
+            return xtags.subclasses[1]
+        if position == "embedded_object":
+            return xtags.embedded_objects[0]
+        return xtags.xdata[0]
+
+    subclass_count = 1 + int(position == "subclass")
+    appdata_count = 0
+    embedded_count = 1 if position == "embedded_object" else 0
+    xdata_count = 1 if position == "xdata" else 0
+
+    if marker == "subclass":
+        if position in ("base", "subclass"):
+            subclass_count += 1
+            marker_container = xtags.subclasses[-1]
+            after_container = marker_container
+        else:
+            marker_container = after_container = current_container()
+    elif marker == "xdata":
+        xdata_count += 1
+        marker_container = after_container = xtags.xdata[-1]
+    elif marker == "embedded_object":
+        if position == "xdata":
+            marker_container = after_container = xtags.xdata[0]
+        else:
+            embedded_count += 1
+            marker_container = after_container = xtags.embedded_objects[-1]
+    elif marker == "literal_101":
+        marker_container = after_container = current_container()
+    else:
+        if position == "base":
+            appdata_count = 1
+            marker_container = xtags.appdata[0]
+            after_container = xtags.subclasses[0]
+        else:
+            marker_container = after_container = current_container()
+
+    assert before in current_container()
+    assert len(xtags.subclasses) == subclass_count
+    assert len(xtags.appdata) == appdata_count
+    assert (
+        len(xtags.embedded_objects) if xtags.embedded_objects else 0
+    ) == embedded_count
+    assert len(xtags.xdata) == xdata_count
+    for tag in markers:
+        assert tag in marker_container
+    assert after in after_container
+    if marker_container is not current_container():
+        for tag in markers:
+            assert current_container().count(tag) == POSITION_PREFIX[position].count(
+                tag
+            )
+
+
+@pytest.mark.parametrize(
+    "prefix,tag",
+    [
+        ([DXFTag(0, "TEST")], DXFTag(100, "")),
+        ([DXFTag(0, "TEST"), DXFTag(100, "AcDbTest")], DXFTag(100, "")),
+        ([DXFTag(0, "TEST")], DXFTag(1001, "")),
+        ([DXFTag(0, "TEST"), DXFTag(100, "AcDbTest")], DXFTag(1001, "")),
+        ([DXFTag(0, "TEST"), DXFTag(101, "Embedded Object")], DXFTag(1001, "")),
+        ([DXFTag(0, "TEST"), DXFTag(1001, "APPID")], DXFTag(1001, "")),
+    ],
+)
+def test_invalid_markers_raise_at_all_structural_positions(prefix, tag):
+    with pytest.raises(DXFStructureError):
+        ExtendedTags([*prefix, tag])

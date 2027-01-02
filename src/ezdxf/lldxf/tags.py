@@ -75,10 +75,10 @@ class Tags(list):
         try:
             code, handle = self[1]  # fast path for most common cases
         except IndexError:
-            raise DXFValueError("No handle found.") from None
-
-        if code == 5 or code == 105:
-            return handle
+            pass
+        else:
+            if code == 5 or code == 105:
+                return handle
 
         for code, handle in self:
             if code == 5 or code == 105:
@@ -98,16 +98,20 @@ class Tags(list):
                 return
 
     def dxftype(self) -> str:
-        """Returns the DXF type as string, for example ``'LINE'``.
+        """Returns the DXF type as a string, for example ``'LINE'``.
 
         Raises:
-            DXFStructureError: the tag list is empty
+            DXFStructureError: the tag list is empty or the first tag is not a
+                valid DXF type tag
 
         """
         try:
-            return self[0].value
+            tag = self[0]
         except IndexError:
             raise DXFStructureError("tag list is empty") from None
+        if tag.code != 0 or not isinstance(tag.value, str) or not tag.value:
+            raise DXFStructureError(f"Invalid base class tag: {tag!r}")
+        return tag.value
 
     def has_tag(self, code: int) -> bool:
         """Returns ``True`` if a tag with group `code` exists.
@@ -369,15 +373,19 @@ def text_to_multi_tags(
         text tags as :class:`Tags`
 
     Raises:
-        TypeError: `size` is not an int
-        ValueError: `size` is less than 1
+        TypeError: `text` is not a string, `code` or `size` is not an int, or
+            the tag value is not valid for `code`
+        ValueError: `code` is out of range, `size` is less than 1, or the tag
+            value is not valid for `code`
 
     """
+    if not isinstance(text, str):
+        raise TypeError(f"text must be a string, got {type(text).__name__}")
     if isinstance(size, bool) or not isinstance(size, int):
         raise TypeError("size must be an int")
     if size < 1:
         raise ValueError("size must be at least 1")
-    text = "".join(text).replace("\n", line_ending)
+    text = text.replace("\n", line_ending)
 
     def chop():
         start = 0
@@ -387,7 +395,10 @@ def text_to_multi_tags(
             start = end
             end += size
 
-    return Tags(DXFTag(code, part) for part in chop())
+    if not text:
+        dxftag(code, "")  # validate the group code even without text chunks
+        return Tags()
+    return Tags(dxftag(code, part) for part in chop())
 
 
 def multi_tags_to_text(tags: Tags, line_ending: str = "^J") -> str:

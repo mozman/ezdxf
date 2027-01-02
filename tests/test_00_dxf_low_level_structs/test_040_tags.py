@@ -191,6 +191,11 @@ class TestTags:
         tags = Tags.from_text(TESTHANDLE105)
         assert "F105" == tags.get_handle()
 
+    @pytest.mark.parametrize("code", [5, 105])
+    def test_get_handle_single_tag_container(self, code):
+        tags = Tags([DXFTag(code, "FF")])
+        assert tags.get_handle() == "FF"
+
     def test_get_handle_create_new(self, tags):
         with pytest.raises(DXFValueError) as exc_info:
             tags.get_handle()
@@ -308,6 +313,13 @@ class TestTags:
     def test_dxftype_of_empty_tags_raises_structure_error(self):
         with pytest.raises(DXFStructureError, match="empty"):
             Tags().dxftype()
+
+    @pytest.mark.parametrize(
+        "tag", [DXFTag(1, "LINE"), DXFTag(0, 42), DXFTag(0, ""), DXFTag(0, None)]
+    )
+    def test_dxftype_rejects_malformed_first_tag(self, tag):
+        with pytest.raises(DXFStructureError):
+            Tags([tag]).dxftype()
 
     def test_has_tag(self, tags):
         assert tags.has_tag(2)
