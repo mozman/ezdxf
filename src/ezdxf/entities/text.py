@@ -327,8 +327,10 @@ class Text(DXFGraphic):
         y_scale = ocs.transform_length(Vec3.from_deg_angle(old_rotation + 90.0))
 
         if not ocs.scale_uniform:
-            oblique_vec = Vec3.from_deg_angle(old_rotation + 90.0 - dxf.oblique)
-            new_oblique_deg = (
+            # Mirrored text (backward or upside down) slants in the opposite direction:
+            slant = -1.0 if self.is_backward != self.is_upside_down else 1.0
+            oblique_vec = Vec3.from_deg_angle(old_rotation + 90.0 - slant * dxf.oblique)
+            new_oblique_deg = slant * (
                 new_rotation + 90.0 - ocs.transform_direction(oblique_vec).angle_deg
             )
             # The text height is the distance between the baseline and the top of the
