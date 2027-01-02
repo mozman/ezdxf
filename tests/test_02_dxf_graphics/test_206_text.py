@@ -335,6 +335,38 @@ def test_non_uniform_scaling_of_rotated_oblique_text(text2):
         assert corner.isclose(expected_corner)
 
 
+@pytest.mark.parametrize("upside_down", [False, True])
+@pytest.mark.parametrize("backward", [False, True])
+@pytest.mark.parametrize("oblique", [-15, 0, 15])
+@pytest.mark.parametrize("sx, sy", [(3, 1), (1, -2)])
+def test_non_uniform_scaling_of_mirrored_text(
+    backward, upside_down, oblique, sx, sy, text2
+):
+    text2.is_backward = backward
+    text2.is_upside_down = upside_down
+    text2.dxf.oblique = oblique
+    text2.dxf.rotation = 30
+
+    def corners():
+        height = text2.dxf.height
+        slant = math.tan(math.radians(text2.dxf.oblique))
+        # the flags mirror the slanted text
+        mirror = Matrix44.scale(-1 if backward else 1, -1 if upside_down else 1, 1)
+        m = mirror * Matrix44.z_rotate(math.radians(text2.dxf.rotation))
+        ocs = text2.ocs()
+        return [
+            ocs.to_wcs(m.transform((text2.dxf.width * height, 0))),
+            ocs.to_wcs(m.transform((slant * height, height))),
+        ]
+
+    m = Matrix44.scale(sx, sy, 1)
+    expected = [m.transform(corner) for corner in corners()]
+    text2.transform(m)
+
+    for corner, expected_corner in zip(corners(), expected):
+        assert corner.isclose(expected_corner)
+
+
 @pytest.fixture(params=[TextEntityAlignment.FIT, TextEntityAlignment.ALIGNED])
 def stretched_text(request, text2):
     """The alignment points define the text direction, the rotation is not set."""
