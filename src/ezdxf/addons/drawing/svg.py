@@ -261,14 +261,14 @@ class SVGRenderBackend(BackendInterface):
             return self._stroke_width_cache[width]
         except KeyError:
             pass
-            stroke_width = self.fixed_stroke_width
+        stroke_width = self.fixed_stroke_width
         policy = self.lineweight_policy
         if policy == LineweightPolicy.ABSOLUTE:
             if self.lineweight_scaling:
-                width = max(self.min_lineweight, width) * self.lineweight_scaling
+                lineweight = max(self.min_lineweight, width) * self.lineweight_scaling
             else:
-                width = self.min_lineweight
-            stroke_width = round(width * self.stroke_width_scale)
+                lineweight = self.min_lineweight
+            stroke_width = round(lineweight * self.stroke_width_scale)
         elif policy == LineweightPolicy.RELATIVE:
             stroke_width = map_lineweight_to_stroke_width(
                 width, self.min_stroke_width, self.max_stroke_width
