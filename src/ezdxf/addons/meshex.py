@@ -139,7 +139,7 @@ def off_loads(content: str) -> MeshTransformer:
     mesh = MeshVertexMerger()
     lines: list[str] = []
     for line in content.split("\n"):
-        line = line.strip(" \n\r")
+        line = line.strip()
         # "OFF" in a single line
         if line.startswith("#") or line == "OFF" or line == "":
             continue
@@ -148,17 +148,17 @@ def off_loads(content: str) -> MeshTransformer:
     if len(lines) == 0:
         raise ParsingError(f"OFF format parsing error: no data")
 
-    if lines[0].startswith("OFF"):
+    if len(lines[0]) > 3 and lines[0].startswith("OFF") and lines[0][3].isspace():
         # OFF v f e
-        lines[0] = lines[0][4:]
+        lines[0] = lines[0][3:]
 
     n = lines[0].split()
     try:
         n_vertices, n_faces = int(n[0]), int(n[1])
-    except ValueError:
+    except (ValueError, IndexError):
         raise ParsingError(f"OFF format parsing error: {lines[0]}")
 
-    if len(lines) < n_vertices + n_faces:
+    if n_vertices < 0 or n_faces < 0 or len(lines) < 1 + n_vertices + n_faces:
         raise ParsingError(f"OFF format parsing error: invalid data count")
 
     for vertex in lines[1 : n_vertices + 1]:
@@ -176,6 +176,8 @@ def off_loads(content: str) -> MeshTransformer:
         try:
             vertex_count = int(f[0])
         except ValueError:
+            raise ParsingError(f"OFF format face parsing error: {face}")
+        if vertex_count < 0:
             raise ParsingError(f"OFF format face parsing error: {face}")
         for index in range(vertex_count):
             try:
