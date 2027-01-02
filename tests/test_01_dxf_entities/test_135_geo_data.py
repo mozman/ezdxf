@@ -186,7 +186,25 @@ def test_geodata_dxf_attributes(geodata):
 def test_geodata_get_mesh_data(geodata):
     assert len(geodata.source_vertices) == 4
     assert len(geodata.target_vertices) == 4
+    assert geodata.source_vertices[0] == pytest.approx(
+        (-596044.3104449062, -1966225.111236282)
+    )
+    assert geodata.target_vertices[0] == pytest.approx(
+        (17.66571737167506, 42.00025909173485)
+    )
+    assert geodata.source_vertices[-1] == pytest.approx(
+        (-596044.3104449062, -337956.5008997718)
+    )
+    assert geodata.target_vertices[-1] == pytest.approx(
+        (15.23395535970868, 56.52797613716202)
+    )
     assert len(geodata.faces) == 0
+
+
+def test_geodata_mesh_point_count_mismatch():
+    text = GEODATA2.replace("14\n17.66571737167506\n24\n42.00025909173485\n", "")
+    with pytest.raises(ezdxf.DXFStructureError, match="does not match"):
+        GeoData.from_text(text)
 
 
 def test_geodata_delete_and_extend_mesh_data(geodata):

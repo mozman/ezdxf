@@ -1,6 +1,8 @@
 # Copyright (c) 2018-2024 Manfred Moitzi
 # License: MIT License
 from array import array
+from decimal import Decimal, localcontext
+import math
 import warnings
 
 import numpy as np
@@ -225,11 +227,16 @@ def test_vertex_array_rejects_invalid_constructor_shape(data):
         np.array([[True, False, True]]),
         np.array([["1", "2", "3"]]),
         np.array([[1, 2, 3]], dtype=object),
+        np.array([[1, 2, 3]], dtype="datetime64[D]"),
+        np.array([[1, 2, 3]], dtype="timedelta64[D]"),
         [[1 + 2j, 2, 3]],
         [[True, False, True]],
+        [[1, True, 2]],
+        [[1.0, False, 3.0]],
         [["1", "2", "3"]],
         [[object(), 2, 3]],
         [np.array([1 + 2j, 2, 3])],
+        [np.array([1, 2, 3], dtype="timedelta64[D]")],
     ],
 )
 def test_vertex_array_rejects_non_real_input(data):
@@ -237,6 +244,43 @@ def test_vertex_array_rejects_non_real_input(data):
         warnings.simplefilter("error")
         with pytest.raises(TypeError):
             VertexArray(data=data)
+
+
+@pytest.mark.parametrize(
+    "dtype",
+    ["bool", "complex128", "object", "S3", "U3", "datetime64[D]", "timedelta64[D]"],
+)
+def test_vertex_array_rejects_empty_ndarray_with_non_real_dtype(dtype):
+    with pytest.raises(TypeError):
+        VertexArray(data=np.empty((0, 3), dtype=dtype))
+
+
+@pytest.mark.parametrize("data", ["abc", b"abc", bytearray(b"abc")])
+def test_vertex_array_rejects_top_level_non_real_data(data):
+    with pytest.raises(TypeError, match="vertex data must contain real numbers"):
+        VertexArray(data=data)
+
+
+def test_vertex_array_rejects_non_iterable_data():
+    with pytest.raises(TypeError, match="iterable of vertex rows"):
+        VertexArray(data=42)  # type: ignore
+
+
+@pytest.mark.parametrize(
+    "row",
+    [
+        {1, 2, 3},
+        frozenset({1, 2, 3}),
+        {1: 0, 2: 0, 3: 0},
+    ],
+)
+def test_vertex_array_rejects_unordered_rows(row):
+    with pytest.raises(TypeError, match="ordered sequence"):
+        VertexArray(data=[row])
+    vertices = VertexArray(data=[(1, 2, 3)])
+    with pytest.raises(TypeError, match="ordered sequence"):
+        vertices.append(row)  # type: ignore
+    assert vertices[0] == (1, 2, 3)
 
 
 @pytest.mark.parametrize(
@@ -467,6 +511,40 @@ def test_vertex_array_transform_far_origin(matrix44_cls, vertex_size, points):
         control = list(matrix.transform_vertices(points))
     vertices.transform(matrix)
     assert close_vectors(control, vertices) is True
+
+
+@pytest.mark.parametrize(
+    "vertex_size, point",
+    [
+        (2, (1e7 + 1.5, -2e7 + 2.5)),
+        (3, (1e7 + 1.5, -2e7 + 2.5, 3e7 - 3.5)),
+    ],
+)
+def test_vertex_array_transform_far_origin_decimal_reference(
+    matrix44_cls, vertex_size, point
+):
+    array_class = VertexArray2D if vertex_size == 2 else VertexArray
+    vertices = array_class(data=[point])
+    matrix = matrix44_cls.chain(
+        matrix44_cls.z_rotate(math.atan2(4.0, 3.0)),
+        matrix44_cls.translate(100.0, -200.0, 300.0),
+    )
+    vertices.transform(matrix)
+
+    with localcontext() as ctx:
+        ctx.prec = 40
+        x = Decimal(str(point[0]))
+        y = Decimal(str(point[1]))
+        cos_a = Decimal(3) / Decimal(5)
+        sin_a = Decimal(4) / Decimal(5)
+        expected = [
+            x * cos_a - y * sin_a + Decimal(100),
+            x * sin_a + y * cos_a - Decimal(200),
+        ]
+        if vertex_size == 3:
+            expected.append(Decimal(str(point[2])) + Decimal(300))
+        for actual, reference in zip(vertices[0], expected):
+            assert abs(Decimal(str(actual)) - reference) < Decimal("1e-6")
 
 
 ROOTDICT = """0

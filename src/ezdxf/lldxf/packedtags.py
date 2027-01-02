@@ -1,6 +1,7 @@
 # Copyright (c) 2018-2027 Manfred Moitzi
 # License: MIT License
 from __future__ import annotations
+from collections.abc import Mapping, Set
 from copy import deepcopy
 from typing import Any, Iterable, MutableSequence, Sequence, Iterator
 from typing_extensions import Self, overload
@@ -56,12 +57,18 @@ def _empty_vertex_array(size: int) -> npt.NDArray[np.float64]:
 
 
 def _is_real_dtype(dtype: np.dtype) -> bool:
-    return bool(np.issubdtype(dtype, np.floating) or np.issubdtype(dtype, np.integer))
+    return np.dtype(dtype).kind in "iuf"
 
 
 def _non_real_error(value: Any) -> TypeError:
     return TypeError(
         f"vertex coordinate must be a real number, not {type(value).__name__}"
+    )
+
+
+def _non_real_data_error(value: Any) -> TypeError:
+    return TypeError(
+        f"vertex data must contain real numbers, not {type(value).__name__}"
     )
 
 
@@ -71,34 +78,47 @@ def _as_real_coordinate(value: Any) -> float:
     return as_float(value, "vertex coordinate")
 
 
-def _normalize_rows(rows: list[Sequence[float]], size: int) -> list[tuple[float, ...]]:
-    result: list[tuple[float, ...]] = []
-    for row in rows:
-        if isinstance(row, _NON_REAL_TYPES):
-            raise _non_real_error(row)
-        if isinstance(row, np.ndarray):
-            if not _is_real_dtype(row.dtype):
-                raise TypeError("vertex data must contain real numbers")
-            if row.ndim != 1:
-                raise ValueError(
-                    f"invalid vertex data shape, expected (n, {size}), got {row.shape}"
-                )
-        try:
-            components = list(row)
-        except TypeError:
-            row_type = type(row)
-            if hasattr(row_type, "__float__") or hasattr(row_type, "__index__"):
-                raise ValueError(
-                    f"invalid vertex data shape, expected (n, {size}), got 1D data"
-                ) from None
-            raise TypeError("vertex row must be a sequence of real numbers") from None
-        if len(components) != size:
+def _row_components(row: Any, size: int) -> list[Any]:
+    if isinstance(row, _NON_REAL_TYPES):
+        raise _non_real_error(row)
+    if isinstance(row, (Mapping, Set)):
+        raise TypeError(
+            f"vertex row must be an ordered sequence, not {type(row).__name__}"
+        )
+    if isinstance(row, np.ndarray):
+        if not _is_real_dtype(row.dtype):
+            raise TypeError("vertex data must contain real numbers")
+        if row.ndim != 1:
             raise ValueError(
-                f"invalid vertex data shape, expected (n, {size}), "
-                f"got row of length {len(components)}"
+                f"invalid vertex data shape, expected (n, {size}), got {row.shape}"
             )
-        result.append(tuple(_as_real_coordinate(value) for value in components))
-    return result
+    try:
+        components = list(row)
+    except TypeError:
+        row_type = type(row)
+        if hasattr(row_type, "__float__") or hasattr(row_type, "__index__"):
+            raise ValueError(
+                f"invalid vertex data shape, expected (n, {size}), got 1D data"
+            ) from None
+        raise TypeError("vertex row must be a sequence of real numbers") from None
+    if len(components) != size:
+        raise ValueError(
+            f"invalid vertex data shape, expected (n, {size}), "
+            f"got row of length {len(components)}"
+        )
+    return components
+
+
+def _is_fast_row_input(rows: list[Any], size: int) -> bool:
+    # Plain Python float and int rows can be converted directly. The exact
+    # type check rejects bool values because bool is a subclass of int.
+    for row in rows:
+        if type(row) not in (list, tuple) or len(row) != size:
+            return False
+        for value in row:
+            if type(value) not in (float, int):
+                return False
+    return True
 
 
 def _normalize_vertices(
@@ -119,11 +139,30 @@ def _normalize_vertices(
         if not np.isfinite(values).all():
             raise ValueError("vertex coordinates must be finite")
         return values
-    materialized = list(data)
+    if isinstance(data, _NON_REAL_TYPES):
+        raise _non_real_data_error(data)
+    if isinstance(data, (Mapping, Set)):
+        raise TypeError("vertex data must be an ordered iterable of vertex rows")
+    try:
+        materialized = list(data)
+    except TypeError:
+        raise TypeError("vertex data must be an iterable of vertex rows") from None
     if not materialized:
         return _empty_vertex_array(size)
-    rows = _normalize_rows(materialized, size)
-    values = np.array(rows, dtype=np.float64, order="C", copy=True)
+    if _is_fast_row_input(materialized, size):
+        try:
+            values = np.array(materialized, dtype=np.float64, order="C", copy=True)
+        except OverflowError:
+            pass
+        else:
+            if not np.isfinite(values).all():
+                raise ValueError("vertex coordinates must be finite")
+            return values
+    values = np.empty((len(materialized), size), dtype=np.float64)
+    for index, row in enumerate(materialized):
+        components = _row_components(row, size)
+        for column, value in enumerate(components):
+            values[index, column] = _as_real_coordinate(value)
     if not np.isfinite(values).all():
         raise ValueError("vertex coordinates must be finite")
     return values
@@ -135,14 +174,18 @@ class VertexArray:
     of columns.
 
     Args:
-        data: iterable of vertex rows with exactly :attr:`VERTEX_SIZE`
-            components, or ``None`` for an empty array. NumPy arrays must
-            have a floating or integer dtype and shape ``(n, VERTEX_SIZE)``.
+        data: ordered iterable of vertex rows with exactly
+            :attr:`VERTEX_SIZE` components, or ``None`` for an empty array.
+            Rows must be ordered sequences. NumPy arrays must have a floating
+            or integer dtype and shape ``(n, VERTEX_SIZE)``.
 
     Raises:
-        TypeError: `data` contains non-real values
+        TypeError: `data` is not an ordered iterable of vertex rows, or it
+            contains non-real values
         ValueError: a vertex row has an invalid shape, or a coordinate is not
             finite
+
+    Direct writes to :attr:`values` bypass validation.
     """
 
     VERTEX_SIZE = 3

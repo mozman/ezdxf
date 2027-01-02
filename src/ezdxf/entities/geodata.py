@@ -302,11 +302,13 @@ class GeoData(DXFObject):
         src, target = mesh_group_codes(version)
         face_indices = {97, 98, 99}
         face: list[int] = []
+        source: list[Sequence[float]] = []
+        target_rows: list[Sequence[float]] = []
         for code, value in tags:
             if code == src:
-                self.source_vertices.append(value)
+                source.append(value)
             elif code == target:
-                self.target_vertices.append(value)
+                target_rows.append(value)
             elif code in face_indices:
                 if code == 97 and len(face):
                     if len(face) != 3:
@@ -319,6 +321,8 @@ class GeoData(DXFObject):
                 face.append(value)
         if face:  # collect last face
             self.faces.append(tuple(face))
+        self.source_vertices = MeshVertices(source)
+        self.target_vertices = MeshVertices(target_rows)
         if len(self.source_vertices) != len(self.target_vertices):
             raise DXFStructureError(
                 "GEODATA mesh definition error: source and target point count "

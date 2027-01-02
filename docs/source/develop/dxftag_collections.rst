@@ -165,15 +165,18 @@ usage.
     :class:`VertexArray` stores vertices in a 2D ``numpy.ndarray`` with shape
     ``(n, VERTEX_SIZE)``. The class variable :attr:`VERTEX_SIZE` defines the
     count of columns. Coordinates must be finite. NumPy arrays must have a
-    floating or integer dtype and shape ``(n, VERTEX_SIZE)``. Indexing and
-    iteration return tuples and do not expose the internal storage.
+    floating or integer dtype and shape ``(n, VERTEX_SIZE)``. Strings, bytes,
+    bytearrays, mappings and sets are rejected. Indexing and iteration return
+    tuples and do not expose the internal storage.
 
     Args:
-        data: iterable of vertex rows with exactly :attr:`VERTEX_SIZE`
-            components, or ``None`` for an empty array
+        data: ordered iterable of vertex rows with exactly
+            :attr:`VERTEX_SIZE` components, or ``None`` for an empty array.
+            Rows must be ordered sequences.
 
     Raises:
-        TypeError: `data` contains non-real values
+        TypeError: `data` is not an ordered iterable of vertex rows, or it
+            contains non-real values
         ValueError: a vertex row has an invalid shape, or a coordinate is not
             finite
 
@@ -185,7 +188,8 @@ usage.
     .. attribute:: values
 
         Vertex storage as writable C-contiguous ``numpy.ndarray`` of
-        ``numpy.float64`` with shape ``(n, VERTEX_SIZE)``.
+        ``numpy.float64`` with shape ``(n, VERTEX_SIZE)``. Direct writes to
+        this attribute bypass validation.
 
     .. automethod:: __len__
 
