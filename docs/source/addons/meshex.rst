@@ -5,37 +5,37 @@
 MeshExchange
 ============
 
-The :mod:`ezdxf.addons.meshex` module provides functions to exchange meshes
-with other tools in the following file formats:
+The :mod:`ezdxf.addons.meshex` module exchanges meshes with other tools in
+these file formats:
 
-    - `STL`_: import/export, supports only triangles as faces
-    - `OFF`_: import/export, supports ngons as faces and is more compact than STL
-    - `OBJ`_: import/export, supports ngons as faces and can contain multiple
-      meshes in one file
-    - `PLY`_: export only, supports ngons as faces
-    - `OpenSCAD`_: export as `polyhedron`_, supports ngons as faces
-    - `IFC4`_: export only, supports ngons as faces
+    - `STL`_: import and export; supports only triangular faces
+    - `OFF`_: import and export; supports ngons as faces and is more compact
+      than STL
+    - `OBJ`_: import and export; supports ngons as faces and can contain
+      multiple meshes in one file
+    - `PLY`_: export only; supports ngons as faces
+    - `OpenSCAD`_: export as `polyhedron`_; supports ngons as faces
+    - `IFC4`_: export only; supports ngons as faces
 
 The source or target object is always a :class:`~ezdxf.render.MeshBuilder`
-instance and therefore the supported features are also limited by this class.
-Only vertices and faces are exchanged, colors, textures and explicit face- and
-vertex normals are lost.
+instance, and the supported features are limited by this class. The module
+exchanges only vertices and faces. It discards colors, textures, and explicit
+face and vertex normals.
 
 .. note::
 
-    This add-on is not a replacement for a proper file format
-    interface for this data formats! It's just a simple way to
-    exchange meshes with other tools like `OpenSCAD`_ or `MeshLab`_.
+    This add-on does not replace a complete file format interface. It provides
+    a basic interface for exchanging meshes with other tools such as
+    `OpenSCAD`_ or `MeshLab`_.
 
 .. warning::
 
-    The meshes created by the :mod:`ezdxf.addons.pycsg` add-on are usually not
-    suitable for export because they often violate the vertex-to-vertex rule:
-    A vertex of a face cannot lie on the edge of another face.
-    This was one of the reasons to create this addon to get an interface to
-    `OpenSCAD`_.
+    Meshes created by the :mod:`ezdxf.addons.pycsg` add-on can be unsuitable
+    for export because they often violate the vertex-to-vertex rule:
+    a vertex of a face cannot lie on the edge of another face. This limitation
+    is one reason for this add-on, which provides an interface to `OpenSCAD`_.
 
-Example for a simple STL to DXF converter:
+Example for an STL to DXF converter:
 
 .. code-block:: Python
 

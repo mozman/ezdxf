@@ -114,12 +114,55 @@ def stl_loadb(buffer: bytes) -> MeshTransformer:
     return MeshTransformer.from_builder(mesh)
 
 
+# OFF format references:
+# Primary source (Geomview manual, OOGL):
+# http://www.geomview.org/docs/html/OFF.html
+# http://www.geomview.org/docs/html/Common-syntax.html
+# https://www.geomview.org/docs/geomview.pdf
+# Older mirror: http://www.geom.uiuc.edu/software/geomview/docs/ooglman.html
+# Notes from other tools:
+# https://antiprism.com/programs/off_format.html
+# https://shape.cs.princeton.edu/benchmark/documentation/off_format.html
+def _read_off_lines(content: str) -> list[str]:
+    lines: list[str] = []
+    for line in content.split("\n"):
+        line = line.split("#", 1)[0].strip()
+        if line and line != "OFF":
+            lines.append(line)
+    if not lines:
+        raise ParsingError("OFF format parsing error: no data")
+    return lines
+
+
+def _parse_off_header(line: str) -> tuple[int, int]:
+    tokens = line.split()
+    first = tokens[0] if tokens else ""
+    if first != "OFF" and first.upper().endswith("OFF"):
+        raise ParsingError(
+            f"OFF format parsing error: unsupported OFF variant: {first}"
+        )
+    if first == "OFF":
+        tokens = tokens[1:]
+    try:
+        n_vertices, n_faces = int(tokens[0]), int(tokens[1])
+    except (ValueError, IndexError):
+        raise ParsingError(f"OFF format parsing error: {line}")
+    if n_vertices < 0 or n_faces < 0:
+        raise ParsingError("OFF format parsing error: invalid data count")
+    return n_vertices, n_faces
+
+
 def off_readfile(filename: Union[str, os.PathLike]) -> MeshTransformer:
-    """Read `OFF`_ file content as :class:`ezdxf.render.MeshTransformer`
-    instance.
+    """Read an `OFF`_ file as a :class:`ezdxf.render.MeshTransformer` instance.
+
+    The parser requires one vertex or face per line and does not support
+    free-format data where tokens span lines. The optional ``OFF`` header
+    keyword is supported. Face indices must be in the range from ``0`` to
+    ``NVertices - 1``.
 
     Raises:
-        ParsingError: vertex or face parsing error
+        ParsingError: invalid header, data count, vertex, face, or face index;
+            unsupported `OFF`_ variant
 
     """
     with open(filename, "rt", encoding="ascii", errors="ignore") as fp:
@@ -128,39 +171,25 @@ def off_readfile(filename: Union[str, os.PathLike]) -> MeshTransformer:
 
 
 def off_loads(content: str) -> MeshTransformer:
-    """Load a mesh from a `OFF`_ content string as :class:`ezdxf.render.MeshTransformer`
-    instance.
+    """Load a mesh from an `OFF`_ content string as a
+    :class:`ezdxf.render.MeshTransformer` instance.
+
+    The parser requires one vertex or face per line and does not support
+    free-format data where tokens span lines. Extra tokens after a vertex or
+    face, such as colors, are ignored. Face indices must be in the range from
+    ``0`` to ``NVertices - 1``.
 
     Raises:
-        ParsingError: vertex or face parsing error
+        ParsingError: invalid header, data count, vertex, face, or face index;
+            unsupported `OFF`_ variant
 
     """
-    # https://en.wikipedia.org/wiki/OFF_(file_format)
+    lines = _read_off_lines(content)
+    n_vertices, n_faces = _parse_off_header(lines[0])
+    if len(lines) < 1 + n_vertices + n_faces:
+        raise ParsingError("OFF format parsing error: invalid data count")
+
     mesh = MeshVertexMerger()
-    lines: list[str] = []
-    for line in content.split("\n"):
-        line = line.strip()
-        # "OFF" in a single line
-        if line.startswith("#") or line == "OFF" or line == "":
-            continue
-        lines.append(line)
-
-    if len(lines) == 0:
-        raise ParsingError(f"OFF format parsing error: no data")
-
-    if len(lines[0]) > 3 and lines[0].startswith("OFF") and lines[0][3].isspace():
-        # OFF v f e
-        lines[0] = lines[0][3:]
-
-    n = lines[0].split()
-    try:
-        n_vertices, n_faces = int(n[0]), int(n[1])
-    except (ValueError, IndexError):
-        raise ParsingError(f"OFF format parsing error: {lines[0]}")
-
-    if n_vertices < 0 or n_faces < 0 or len(lines) < 1 + n_vertices + n_faces:
-        raise ParsingError(f"OFF format parsing error: invalid data count")
-
     for vertex in lines[1 : n_vertices + 1]:
         v = vertex.split()
         try:
@@ -169,23 +198,25 @@ def off_loads(content: str) -> MeshTransformer:
             raise ParsingError(f"OFF format vertex parsing error: {vertex}")
         mesh.vertices.append(vtx)
 
-    index = n_vertices + 1
-    face_indices = []
-    for face in lines[index : index + n_faces]:
+    face_start = n_vertices + 1
+    for face in lines[face_start : face_start + n_faces]:
         f = face.split()
         try:
             vertex_count = int(f[0])
-        except ValueError:
+        except (ValueError, IndexError):
             raise ParsingError(f"OFF format face parsing error: {face}")
-        if vertex_count < 0:
+        if vertex_count < 3:
             raise ParsingError(f"OFF format face parsing error: {face}")
-        for index in range(vertex_count):
+        face_indices: list[int] = []
+        for i in range(vertex_count):
             try:
-                face_indices.append(int(f[1 + index]))
+                vertex_index = int(f[1 + i])
             except (ValueError, IndexError):
                 raise ParsingError(f"OFF format face index parsing error: {face}")
+            if not 0 <= vertex_index < n_vertices:
+                raise ParsingError(f"OFF format face index error: {face}")
+            face_indices.append(vertex_index)
         mesh.faces.append(tuple(face_indices))
-        face_indices.clear()
     return MeshTransformer.from_builder(mesh)
 
 
@@ -323,18 +354,21 @@ def stl_dumpb(mesh: MeshBuilder) -> bytes:
 
 
 def off_dumps(mesh: MeshBuilder) -> str:
-    """Returns the `OFF`_ data as string for the given `mesh`.
-    The `OFF`_ format supports ngons as faces.
+    """Return the `OFF`_ data as a string for the given `mesh`.
+
+    The `OFF`_ format supports ngons as faces. Faces with fewer than 3
+    vertices are omitted.
 
     """
-    lines: list[str] = ["OFF", f"{len(mesh.vertices)} {len(mesh.faces)} 0"]
-    for v in mesh.vertices:
-        v = v.round(6)
+    face_lines = [
+        f"{len(face)} {' '.join(str(i) for i in face)}" for face in mesh.open_faces()
+    ]
+    lines: list[str] = ["OFF", f"{len(mesh.vertices)} {len(face_lines)} 0"]
+    for vertex in mesh.vertices:
+        v = vertex.round(6)
         lines.append(f"{v.x} {v.y} {v.z}")
-    for face in mesh.open_faces():
-        lines.append(f"{len(face)} {' '.join(str(i) for i in face)}")
-    lines[-1] += "\n"
-    return "\n".join(lines)
+    lines.extend(face_lines)
+    return "\n".join(lines) + "\n"
 
 
 def obj_dumps(mesh: MeshBuilder) -> str:
