@@ -124,15 +124,38 @@ class TestOFFLoader:
         assert len(mesh.vertices) == 3
         assert len(mesh.faces) == 1
 
+    def test_header_with_tab_separator(self):
+        mesh = meshex.off_loads("OFF\t3 1 0\n0 0 0\n0 1 0\n1 1 0\n3 0 1 2")
+        assert len(mesh.vertices) == 3
+        assert len(mesh.faces) == 1
+
+    def test_empty_mesh_data(self):
+        mesh = meshex.off_loads("OFF\n0 0 0\n")
+        assert len(mesh.vertices) == 0
+        assert len(mesh.faces) == 0
+
+    def test_ignores_tab_only_line(self):
+        mesh = meshex.off_loads("OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n\t\n3 0 1 2\n")
+        assert len(mesh.vertices) == 3
+        assert mesh.faces == [(0, 1, 2)]
+
     @pytest.mark.parametrize(
         "data",
         [
             "",  # no data
             "OFF",  # no data
+            "OFF\n3\n",  # missing face count
             "OFF 8 6 0",  # invalid data count
             "OFF 8 6 0\n1 2 3",  # invalid data count
+            "OFF 3 1 0\n0 0 0\n0 1 0\n1 1 0\n",  # missing face line
+            "OFF\n3 1 0\n0 0 0\n1 0 0\n0 1 0\n\t\n",  # tab-only line instead of face
+            "OFF 3 1 0\n0 0 0\n0 1 0\n",  # missing vertex and face lines
+            "OFF\n-1 0 0\n",  # negative vertex count
+            "OFF\n0 -1 0\n",  # negative face count
+            "OFF3 1 0\n0 0 0\n0 1 0\n1 1 0\n3 0 1 2\n",  # missing header separator
             "OFF 3 1 0\n0 0 0\n 0 0 0\n0 0 Z\n3 0 1 2\n ",  # vertex parsing error
             "OFF 3 1 0\n0 0 0\n 0 0 0\n0 0\n3 0 1 2\n ",  # vertex parsing error
+            "OFF 3 1 0\n0 0 0\n 0 0 0\n0 0 0\n-1\n ",  # negative face vertex count
             "OFF 3 1 0\n0 0 0\n 0 0 0\n0 0 0\n3 0 1\n ",  # face parsing error
             "OFF 3 1 0\n0 0 0\n 0 0 0\n0 0 0\n3 0 1 z\n ",  # face parsing error
         ],
