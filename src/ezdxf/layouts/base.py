@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Iterator, Union, Iterable, Optional
 
 from ezdxf.entities import factory, is_graphic_entity, SortEntsTable
 from ezdxf.enums import InsertUnits
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.const import (
     DXFKeyError,
     DXFValueError,
@@ -196,10 +197,10 @@ class BaseLayout(_AbstractLayout):
         """
         # bind virtual entities to the DXF document:
         doc = self.doc
-        if entity.dxf.handle is None and doc:
+        if is_null_handle(entity.dxf.handle) and doc:
             factory.bind(entity, doc)
         handle = entity.dxf.handle
-        if handle is None or handle not in self.doc.entitydb:
+        if is_null_handle(handle) or handle not in self.doc.entitydb:
             raise DXFStructureError(
                 "Adding entities from a different DXF drawing is not supported."
             )

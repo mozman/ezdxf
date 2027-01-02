@@ -17,6 +17,7 @@ import logging
 
 from ezdxf.audit import Auditor, AuditError
 from ezdxf.lldxf import const, validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities.table import TableHead
 from ezdxf.entities import (
     factory,
@@ -288,7 +289,7 @@ class Table(Generic[T]):
         """Set new `handle` for table, updates also :attr:`owner` tag of table
         entries. (internal API)
         """
-        if self._head.dxf.handle is None:
+        if is_null_handle(self._head.dxf.handle):
             self._head.dxf.handle = handle
             self.update_owner_handles()
 
@@ -332,7 +333,7 @@ class Table(Generic[T]):
         head.dxf.owner = const.NULL_HANDLE
         handle = head.dxf.handle
         entitydb = self.entitydb
-        if handle is None or handle == const.NULL_HANDLE:
+        if handle is None or is_null_handle(handle):
             # Entity database does not assign new handle:
             fix_head()
         else:

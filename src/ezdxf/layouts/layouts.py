@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterator, cast, Optional
 import logging
 from ezdxf.lldxf.const import DXFKeyError, DXFValueError, DXFStructureError
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.const import (
     MODEL_SPACE_R2000,
     PAPER_SPACE_R2000,
@@ -256,8 +257,8 @@ class Layouts:
     def get_layout_for_entity(self, entity: DXFEntity) -> Layout:
         """Returns the owner layout for a DXF `entity`."""
         owner = entity.dxf.owner
-        if owner is None:
-            raise DXFKeyError("No associated layout, owner is None.")
+        if is_null_handle(owner):
+            raise DXFKeyError("No associated layout, owner is NULL_HANDLE.")
         return self.get_layout_by_key(entity.dxf.owner)
 
     def get_layout_by_key(self, layout_key: str) -> Layout:

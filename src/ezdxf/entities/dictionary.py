@@ -551,7 +551,7 @@ class Dictionary(DXFObject):
 acdb_dict_with_default = DefSubclass(
     "AcDbDictionaryWithDefault",
     {
-        "default": DXFAttr(340),
+        "default": DXFAttr(340, default=NULL_HANDLE),
     },
 )
 acdb_dict_with_default_group_codes = group_code_mapping(acdb_dict_with_default)

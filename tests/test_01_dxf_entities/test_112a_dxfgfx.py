@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2022 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 
@@ -96,8 +97,8 @@ def test_clone_graphical_entity(entity):
 
     clone = entity.copy()
     assert clone.dxf is not entity.dxf, "should be different objects"
-    assert clone.dxf.handle is None, "should not have a handle"
-    assert clone.dxf.owner is None
+    assert is_null_handle(clone.dxf.handle), "should not have a handle"
+    assert is_null_handle(clone.dxf.owner)
     assert clone.dxf.layer == "Layer1"
     assert clone.dxf.color == 13
     assert clone.reactors is not entity.reactors, "should be different objects"
@@ -141,9 +142,9 @@ def test_unlink_from_layout(entity):
     doc = ezdxf.new()
     msp = doc.modelspace()
     point = msp.add_point((0, 0))
-    assert point.dxf.owner is not None
+    assert not is_null_handle(point.dxf.owner)
     point.unlink_from_layout()
-    assert point.dxf.owner is None
+    assert is_null_handle(point.dxf.owner)
     assert (
         point.dxf.handle in doc.entitydb
     ), "Do not delete unlinked entity from entitydb."
@@ -154,7 +155,7 @@ def test_unlink_from_layout(entity):
 
 def test_unlink_from_layout_without_doc(entity):
     entity.unlink_from_layout()
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_unlink_destroyed_entity_from_layout(entity):

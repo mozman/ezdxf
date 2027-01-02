@@ -34,6 +34,7 @@ from .const import (
     EMBEDDED_OBJ_MARKER,
     APP_DATA_MARKER,
     EXT_DATA_MARKER,
+    NULL_HANDLE,
 )
 
 TAG_STRING_FORMAT = "%3d\n%s\n"
@@ -515,6 +516,16 @@ def is_valid_handle(handle: Any) -> bool:
         and bool(handle)
         and all(char in _HEX_DIGITS for char in handle)
     )
+
+
+def is_null_handle(handle: Any) -> bool:
+    """Returns ``True`` if `handle` is the null DXF handle ``"0"``.
+
+    `None` is not a null handle.
+
+    (internal API)
+    """
+    return handle == NULL_HANDLE
 
 
 def is_binary_data(code: int) -> bool:

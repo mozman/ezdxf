@@ -11,8 +11,6 @@ TEST_TYPE = "VERTEX"
 
 ENTITY_R12 = """0
 VERTEX
-5
-0
 8
 0
 10
@@ -27,8 +25,6 @@ VERTEX
 
 ENTITY_R2000 = """0
 VERTEX
-5
-0
 330
 0
 100
@@ -108,8 +104,6 @@ def test_write_dxf(txt, ver):
 
 MALFORMED_VERTEX = """0
 VERTEX
-5
-0
 62
 7
 330

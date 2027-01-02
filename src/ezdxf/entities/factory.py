@@ -3,6 +3,8 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Optional, Type
 
+from ezdxf.lldxf.types import is_null_handle
+
 if TYPE_CHECKING:
     from ezdxf.document import Drawing
     from ezdxf.entities import DXFEntity
@@ -109,7 +111,7 @@ def unbind(entity: DXFEntity):
     """
     if entity.is_alive and not entity.is_virtual:
         doc = entity.doc
-        if entity.dxf.owner is not None:
+        if not is_null_handle(entity.dxf.owner):
             try:
                 layout = doc.layouts.get_layout_for_entity(entity)  # type: ignore
             except KeyError:

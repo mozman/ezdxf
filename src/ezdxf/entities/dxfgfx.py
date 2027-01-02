@@ -7,6 +7,7 @@ from typing_extensions import Self, TypeGuard
 from ezdxf.entities import factory
 from ezdxf import options
 from ezdxf.lldxf import validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -132,14 +133,20 @@ acdb_entity: DefSubclass = DefSubclass(
         # 2 = Receives shadows
         # 3 = Ignores shadows
         "shadow_mode": DXFAttr(284, dxfversion=DXF2007, optional=True),
-        "material_handle": DXFAttr(347, dxfversion=DXF2007, optional=True),
-        "visualstyle_handle": DXFAttr(348, dxfversion=DXF2007, optional=True),
+        "material_handle": DXFAttr(
+            347, dxfversion=DXF2007, default=const.NULL_HANDLE, optional=True
+        ),
+        "visualstyle_handle": DXFAttr(
+            348, dxfversion=DXF2007, default=const.NULL_HANDLE, optional=True
+        ),
         # PlotStyleName type enum (AcDb::PlotStyleNameType). Stored and moved around
         # as a 16-bit integer. Custom non-entity
         "plotstyle_enum": DXFAttr(380, dxfversion=DXF2007, default=1, optional=True),
         # Handle value of the PlotStyleName object, basically a hard pointer, but
         # has a different range to make backward compatibility easier to deal with.
-        "plotstyle_handle": DXFAttr(390, dxfversion=DXF2007, optional=True),
+        "plotstyle_handle": DXFAttr(
+            390, dxfversion=DXF2007, default=const.NULL_HANDLE, optional=True
+        ),
         # 92 or 160?: Number of bytes in the proxy entity graphics represented in
         # the subsequent 310 groups, which are binary chunk records (optional)
         # 310: Proxy entity graphics data (multiple lines; 256 characters max. per
@@ -303,7 +310,7 @@ class DXFGraphic(DXFEntity):
 
     def set_owner(self, owner: Optional[str], paperspace: int = 0) -> None:
         """Set owner attribute and paperspace flag. (internal API)"""
-        self.dxf.owner = owner
+        self.dxf.owner = const.NULL_HANDLE if owner is None else owner
         if paperspace:
             self.dxf.paperspace = paperspace
         else:
@@ -364,7 +371,7 @@ class DXFGraphic(DXFEntity):
         """Returns the owner layout or returns ``None`` if entity is not
         assigned to any layout.
         """
-        if self.dxf.owner is None or self.doc is None:  # unlinked entity
+        if is_null_handle(self.dxf.owner) or self.doc is None:  # unlinked entity
             return None
         try:
             return self.doc.layouts.get_layout_by_key(self.dxf.owner)
@@ -389,7 +396,7 @@ class DXFGraphic(DXFEntity):
 
         if self.doc is None:
             # no doc -> no layout
-            self.dxf.owner = None
+            self.dxf.owner = const.NULL_HANDLE
             return
 
         layout = self.get_layout()
@@ -638,7 +645,7 @@ class DXFGraphic(DXFEntity):
         dxf = self.dxf
         registry.add_layer(dxf.layer)
         registry.add_linetype(dxf.linetype)
-        registry.add_handle(dxf.get("material_handle"))
+        registry.add_handle(dxf.get("material_handle", const.NULL_HANDLE))
         # unsupported resource attributes:
         # - visualstyle_handle
         # - plotstyle_handle
@@ -675,7 +682,7 @@ class SeqEnd(DXFGraphic):
 
 def add_entity(entity: DXFGraphic, layout: BaseLayout) -> None:
     """Add `entity` entity to the entity database and to the given `layout`."""
-    assert entity.dxf.handle is None
+    assert is_null_handle(entity.dxf.handle)
     assert layout is not None
     if layout.doc:
         factory.bind(entity, layout.doc)
@@ -686,7 +693,7 @@ def replace_entity(source: DXFGraphic, target: DXFGraphic, layout: BaseLayout) -
     """Add `target` entity to the entity database and to the given `layout`
     and replace the `source` entity by the `target` entity.
     """
-    assert target.dxf.handle is None
+    assert is_null_handle(target.dxf.handle)
     assert layout is not None
     target.dxf.handle = source.dxf.handle
     if source in layout:

@@ -9,7 +9,7 @@ import math
 from collections import namedtuple
 
 from ezdxf.lldxf import const
-from ezdxf.lldxf.types import DXFTag, cast_value, finite_float
+from ezdxf.lldxf.types import DXFTag, cast_value, finite_float, is_null_handle
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -81,7 +81,7 @@ acdb_mleader = DefSubclass(
     "AcDbMLeader",
     {
         "version": DXFAttr(270, default=2),
-        "style_handle": DXFAttr(340),
+        "style_handle": DXFAttr(340, default=const.NULL_HANDLE),
         # Theory: Take properties from MLEADERSTYLE,
         # except explicit overridden here:
         "property_override_flags": DXFAttr(90),
@@ -122,13 +122,13 @@ acdb_mleader = DefSubclass(
         # 2 = spline leader
         "leader_type": DXFAttr(170, default=1),
         "leader_line_color": DXFAttr(91, default=colors.BY_BLOCK_RAW_VALUE),
-        "leader_linetype_handle": DXFAttr(341),
+        "leader_linetype_handle": DXFAttr(341, default=const.NULL_HANDLE),
         "leader_lineweight": DXFAttr(171, default=const.LINEWEIGHT_BYBLOCK),
         "has_landing": DXFAttr(290, default=1),
         "has_dogleg": DXFAttr(291, default=1),
         "dogleg_length": DXFAttr(41, default=8),  # depend on $MEASUREMENT?
         # no handle is default arrow 'closed filled':
-        "arrow_head_handle": DXFAttr(342),
+        "arrow_head_handle": DXFAttr(342, default=const.NULL_HANDLE),
         # unscaled arrow head size:
         "arrow_head_size": DXFAttr(42, default=4),  # depend on $MEASUREMENT?
         "content_type": DXFAttr(172, default=2),
@@ -137,7 +137,7 @@ acdb_mleader = DefSubclass(
         # 2 = MTEXT content
         # 3 = TOLERANCE content
         # Text Content:
-        "text_style_handle": DXFAttr(343),
+        "text_style_handle": DXFAttr(343, default=const.NULL_HANDLE),
         "text_left_attachment_type": DXFAttr(173, default=1),
         # Values 0-8 are used for the left/right attachment
         # point (attachment direction is horizontal)
@@ -161,7 +161,7 @@ acdb_mleader = DefSubclass(
         "text_color": DXFAttr(92, default=colors.BY_BLOCK_RAW_VALUE),
         "has_text_frame": DXFAttr(292, default=0),
         # Block Content:
-        "block_record_handle": DXFAttr(344),
+        "block_record_handle": DXFAttr(344, default=const.NULL_HANDLE),
         "block_color": DXFAttr(93, default=colors.BY_BLOCK_RAW_VALUE),  # raw color
         "block_scale_vector": DXFAttr(10, xtype=XType.point3d, default=Vec3(1, 1, 1)),
         "block_rotation": DXFAttr(43, default=0),  # in radians!!!
@@ -501,8 +501,8 @@ class MultiLeader(DXFGraphic):
 
     def export_entity(self, tagwriter: AbstractTagWriter) -> None:
         def write_handle_if_exist(code: int, name: str):
-            handle = dxf.get(name)
-            if handle is not None:
+            handle = dxf.get(name, const.NULL_HANDLE)
+            if not is_null_handle(handle):
                 write_tag2(code, handle)
 
         super().export_entity(tagwriter)
@@ -526,7 +526,7 @@ class MultiLeader(DXFGraphic):
         write_tag2(290, dxf.has_landing)
         write_tag2(291, dxf.has_dogleg)
         write_tag2(41, dxf.dogleg_length)
-        # arrow_head_handle is None for default arrow 'closed filled':
+        # arrow_head_handle is NULL_HANDLE for default arrow 'closed filled':
         write_handle_if_exist(342, "arrow_head_handle")
         write_tag2(42, dxf.arrow_head_size)
         write_tag2(172, dxf.content_type)
@@ -656,8 +656,8 @@ class MultiLeader(DXFGraphic):
         """Support for "ReferencedBlocks" protocol."""
         # 1. overridden MLEADERSTYLE attributes
         for name in ("block_record_handle", "arrow_head_handle"):
-            handle = self.dxf.get(name, None)
-            if handle is not None:
+            handle = self.dxf.get(name, const.NULL_HANDLE)
+            if not is_null_handle(handle):
                 yield handle
 
         # 2. arrows heads
@@ -667,7 +667,7 @@ class MultiLeader(DXFGraphic):
         # 3. MLeader context
         if self.context.block is not None:
             handle = self.context.block.block_record_handle
-            if handle is not None:
+            if not is_null_handle(handle):
                 yield handle
 
     def transform(self, m: Matrix44) -> MultiLeader:
@@ -1079,7 +1079,7 @@ class BlockData:
     }
 
     def __init__(self) -> None:
-        self.block_record_handle: Optional[str] = None
+        self.block_record_handle: str = const.NULL_HANDLE
         self.extrusion: Vec3 = Z_AXIS
         self.insert: Vec3 = NULLVEC
         self.scale: Vec3 = Vec3(1, 1, 1)
@@ -1095,7 +1095,7 @@ class BlockData:
 
     def map_resources(self, mapping: xref.ResourceMapper) -> None:
         """Translate resources from self to the copied entity."""
-        assert self.block_record_handle is not None
+        assert not is_null_handle(self.block_record_handle)
         self.block_record_handle = mapping.get_handle(self.block_record_handle)
 
     @property
@@ -1127,12 +1127,12 @@ class BlockData:
     def export_dxf(self, tagwriter: AbstractTagWriter) -> None:
         write_tag2 = tagwriter.write_tag2
         write_vertex = tagwriter.write_vertex
-        if self.block_record_handle:
-            write_tag2(341, self.block_record_handle)
-        else:
-            # Do not write None, but "0" is also not valid!
-            # DXF structure error should be detected before export.
+        if is_null_handle(self.block_record_handle):
+            # "0" is also not valid here, but DXF structure errors should be
+            # detected before export.
             write_tag2(341, const.NULL_HANDLE)
+        else:
+            write_tag2(341, self.block_record_handle)
         write_vertex(14, self.extrusion)
         write_vertex(15, self.insert)
         write_vertex(16, self.scale)
@@ -1346,7 +1346,7 @@ acdb_mleader_style = DefSubclass(
         # 2 = spline leader
         "leader_type": DXFAttr(173, default=1),
         "leader_line_color": DXFAttr(91, default=colors.BY_BLOCK_RAW_VALUE),
-        "leader_linetype_handle": DXFAttr(340),
+        "leader_linetype_handle": DXFAttr(340, default=const.NULL_HANDLE),
         "leader_lineweight": DXFAttr(92, default=-2),
         "has_landing": DXFAttr(290, default=1),
         "landing_gap_size": DXFAttr(42, default=2.0),
@@ -1354,10 +1354,10 @@ acdb_mleader_style = DefSubclass(
         "dogleg_length": DXFAttr(43, default=8),
         "name": DXFAttr(3, default="Standard"),  # description text
         # no handle is default arrow 'closed filled':
-        "arrow_head_handle": DXFAttr(341),
+        "arrow_head_handle": DXFAttr(341, default=const.NULL_HANDLE),
         "arrow_head_size": DXFAttr(44, default=4),
         "default_text_content": DXFAttr(300, default=""),
-        "text_style_handle": DXFAttr(342),
+        "text_style_handle": DXFAttr(342, default=const.NULL_HANDLE),
         "text_left_attachment_type": DXFAttr(174, default=1),
         "text_angle_type": DXFAttr(175, default=1),
         "text_alignment_type": DXFAttr(176, default=0),
@@ -1368,7 +1368,7 @@ acdb_mleader_style = DefSubclass(
         "text_align_always_left": DXFAttr(297, default=0),
         "align_space": DXFAttr(46, default=4),
         "has_block_scaling": DXFAttr(293),
-        "block_record_handle": DXFAttr(343),
+        "block_record_handle": DXFAttr(343, default=const.NULL_HANDLE),
         "block_color": DXFAttr(94, default=colors.BY_BLOCK_RAW_VALUE),
         "block_scale_x": DXFAttr(47, default=1),
         "block_scale_y": DXFAttr(49, default=1),
@@ -1426,7 +1426,10 @@ class MLeaderStyle(DXFObject):
         dxf = self.dxf
         for attrib_name in MLEADER_STYLE_HANDLE_ATTRIBS:
             if dxf.hasattr(attrib_name):
-                clone.dxf.set(attrib_name, mapping.get_handle(dxf.get(attrib_name)))
+                clone.dxf.set(
+                    attrib_name,
+                    mapping.get_handle(dxf.get(attrib_name, const.NULL_HANDLE)),
+                )
             else:
                 clone.dxf.discard(attrib_name)
 
@@ -1473,8 +1476,8 @@ class MLeaderStyle(DXFObject):
     def __referenced_blocks__(self) -> Iterable[str]:
         """Support for "ReferencedBlocks" protocol."""
         for name in ("block_record_handle", "arrow_head_handle"):
-            handle = self.dxf.get(name, None)
-            if handle is not None:
+            handle = self.dxf.get(name, const.NULL_HANDLE)
+            if not is_null_handle(handle):
                 yield handle
 
     def audit(self, auditor: Auditor) -> None:
@@ -1486,8 +1489,8 @@ class MLeaderStyle(DXFObject):
         entitydb = auditor.entitydb
         dxf = self.dxf
         name = str(self)
-        handle = dxf.get("text_style_handle", None)
-        if handle is not None and handle not in entitydb:
+        handle = dxf.get("text_style_handle", const.NULL_HANDLE)
+        if not is_null_handle(handle) and handle not in entitydb:
             standard = auditor.doc.styles.get("Standard")
             if standard is not None:
                 self.dxf.text_style_handle = standard.dxf.handle
@@ -1506,9 +1509,9 @@ class MLeaderStyle(DXFObject):
                     self,
                 )
         for attrib in ("arrow_head_handle", "block_record_handle"):
-            handle = dxf.get(attrib)
+            handle = dxf.get(attrib, const.NULL_HANDLE)
             # legit "undefined values"
-            if handle is None or handle == const.NULL_HANDLE:
+            if is_null_handle(handle):
                 continue
             if handle not in entitydb:
                 dxf.discard(attrib)

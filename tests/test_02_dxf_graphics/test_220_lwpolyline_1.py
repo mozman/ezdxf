@@ -1,6 +1,7 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
 # created 2019-02-15
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities.lwpolyline import LWPolyline
@@ -9,8 +10,6 @@ from ezdxf.lldxf.const import DXFAttributeError, DXFStructureError
 
 LWPOLYLINE = """0
 LWPOLYLINE
-5
-0
 330
 0
 100
@@ -29,8 +28,6 @@ AcDbPolyline
 
 LWPOLYLINE_ERR = """0
 LWPOLYLINE
-5
-0
 330
 0
 100
@@ -54,8 +51,8 @@ def test_registered():
 def test_default_init():
     dxfclass = LWPolyline()
     assert dxfclass.dxftype() == "LWPOLYLINE"
-    assert dxfclass.dxf.handle is None
-    assert dxfclass.dxf.owner is None
+    assert is_null_handle(dxfclass.dxf.handle)
+    assert is_null_handle(dxfclass.dxf.owner)
     assert dxfclass.dxf.hasattr("const_width") is False
 
 
@@ -134,8 +131,6 @@ def test_raises_dxf_structure_error_for_missing_AcDbPolyline_subclass():
 
 RESULT1 = """0
 LWPOLYLINE
-5
-0
 330
 0
 100

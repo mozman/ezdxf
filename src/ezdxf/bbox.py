@@ -21,7 +21,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable
 
 from ezdxf import disassemble
-from ezdxf.lldxf.const import NULL_HANDLE
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.math import BoundingBox
 
 if TYPE_CHECKING:
@@ -142,7 +142,7 @@ class Cache:
             return None
 
         key = entity.dxf.handle
-        if key is None or key == NULL_HANDLE:
+        if is_null_handle(key):
             return str(entity.uuid) if self._use_uuid else None
         else:
             return key

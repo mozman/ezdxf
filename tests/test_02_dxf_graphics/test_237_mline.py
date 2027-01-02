@@ -1,5 +1,6 @@
 # Copyright (c) 2018-2020 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 from typing import cast
 import pytest
 import math
@@ -30,7 +31,7 @@ class TestMLine:
 
     def test_unbounded_mline(self):
         mline = MLine()
-        assert mline.dxf.style_handle is None
+        assert is_null_handle(mline.dxf.style_handle)
         assert mline.dxf.style_name == "Standard"
         assert mline.style is None
 

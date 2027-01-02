@@ -12,6 +12,7 @@ from typing import (
 import sys
 from enum import IntEnum
 from ezdxf.lldxf import const, validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities import factory, DXFEntity
 from ezdxf.math import NULLVEC
 
@@ -263,7 +264,7 @@ class Auditor:
     def trash(self, entity: DXFEntity) -> None:
         if entity is None or not entity.is_alive:
             return
-        if self.has_trashcan and entity.dxf.handle is not None:
+        if self.has_trashcan and not is_null_handle(entity.dxf.handle):
             self._trashcan.add(entity.dxf.handle)
         else:
             entity.destroy()
@@ -284,7 +285,7 @@ class Auditor:
                 f"root dictionary, found {str(rootdict)}.",
             )
             return False
-        if rootdict.dxf.get("owner") != const.NULL_HANDLE:
+        if not is_null_handle(rootdict.dxf.get("owner")):
             rootdict.dxf.owner = const.NULL_HANDLE
             self.fixed_error(
                 code=AuditError.INVALID_OWNER_HANDLE,
@@ -456,7 +457,7 @@ class Auditor:
         doc = self.doc
         owner_handle = entity.dxf.owner
         handle = entity.dxf.get("handle", const.NULL_HANDLE)
-        if owner_handle == const.NULL_HANDLE:
+        if is_null_handle(owner_handle):
             # Root-Dictionary or Table-Head:
             if handle == self._rootdict_handle or entity.dxftype() == "TABLE":
                 return  # '0' handle as owner is valid
@@ -580,7 +581,7 @@ def audit(entity: DXFEntity, doc: Drawing) -> Auditor:
 
     # Validation of unbound entities is possible, but it is not useful
     # to validate entities against a different DXF document:
-    if entity.dxf.handle is not None and not factory.is_bound(entity, doc):
+    if not is_null_handle(entity.dxf.handle) and not factory.is_bound(entity, doc):
         raise ValueError("Entity is bound to different DXF document.")
 
     auditor = Auditor(doc)

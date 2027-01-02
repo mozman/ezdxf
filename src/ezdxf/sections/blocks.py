@@ -14,6 +14,7 @@ from pyparsing import ParseException
 from ezdxf.audit import Auditor, AuditError
 from ezdxf.layouts.blocklayout import BlockLayout
 from ezdxf.lldxf import const, validator
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.const import (
     DXFBlockInUseError,
     DXFKeyError,
@@ -75,8 +76,8 @@ def recover_block_name(block: Block) -> str:
     name = block.dxf.get("name", "")
     if name:
         return name
-    owner = block.dxf.get("owner", "")
-    if not owner:
+    owner = block.dxf.get("owner", const.NULL_HANDLE)
+    if not owner or is_null_handle(owner):
         return ""
     doc = block.doc
     # The owner of BLOCK is BLOCK_RECORD which also stores the block name

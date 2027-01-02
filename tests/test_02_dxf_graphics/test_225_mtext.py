@@ -1,6 +1,7 @@
 # Copyright (c) 2019-2020 Manfred Moitzi
 # License: MIT License
 # created 2019-03-06
+from ezdxf.lldxf.types import is_null_handle
 import math
 
 import pytest
@@ -12,8 +13,6 @@ from ezdxf.colors import rgb2int
 
 MTEXT = """0
 MTEXT
-5
-0
 330
 0
 100
@@ -54,8 +53,8 @@ def test_registered():
 def test_default_init():
     entity = MText()
     assert entity.dxftype() == "MTEXT"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_virtual_text_attribute():

@@ -1,6 +1,7 @@
 #  Copyright (c) 2021, Manfred Moitzi
 #  License: MIT License
 
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 import ezdxf
@@ -392,7 +393,7 @@ def test_add_mtext_with_linked_columns_to_entitydb(doc):
     assert len(db) == count + 3, "should add all columns to the entitydb"
     columns = mtext.columns
     for col in columns.linked_columns:
-        assert col.dxf.handle is not None
+        assert not is_null_handle(col.dxf.handle)
         assert col.dxf.handle in db, "should be stored in the entity db"
 
 
@@ -406,9 +407,9 @@ def test_add_mtext_with_linked_columns_to_msp(doc):
     columns = mtext.columns
     db = doc.entitydb
     for col in columns.linked_columns:
-        assert col.dxf.handle is not None
+        assert not is_null_handle(col.dxf.handle)
         assert col.dxf.handle in db, "should be stored in the entity db"
-        assert col.dxf.owner is None, "should not be stored in an entity space"
+        assert is_null_handle(col.dxf.owner), "should not be stored in an entity space"
 
 
 def test_delete_mtext_with_linked_columns_from_entitydb(doc):
@@ -497,8 +498,8 @@ def test_remove_dependencies_from_mtext_and_linked_columns(doc):
     mtext.remove_dependencies(doc)
     assert mtext.dxf.style == "Standard"
     for column in mtext.columns.linked_columns:
-        assert column.dxf.handle is None
-        assert column.dxf.owner is None
+        assert is_null_handle(column.dxf.handle)
+        assert is_null_handle(column.dxf.owner)
         assert column.dxf.style == "Standard"
 
 

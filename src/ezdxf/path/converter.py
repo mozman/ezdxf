@@ -36,6 +36,7 @@ from ezdxf.math import (
 from ezdxf.math.typesafe import as_float, as_tolerance
 from ezdxf.math.typesafe_vectors import as_non_null_vec3, as_vec3, as_vec3_list
 from ezdxf.lldxf import const
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.entities import (
     LWPolyline,
     Polyline,
@@ -274,7 +275,7 @@ def _from_viewport(vp: "Viewport", segments: int = 1, level: int = 4) -> Path:
     segments, level = _get_validated_options(segments, level)
     if vp.has_extended_clipping_path:
         handle = vp.dxf.clipping_boundary_handle
-        if handle != const.NULL_HANDLE and vp.doc:  # exist
+        if not is_null_handle(handle) and vp.doc:  # exist
             db = vp.doc.entitydb
             if db:  # exist
                 # Many DXF entities can define a clipping path:

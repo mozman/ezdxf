@@ -4,6 +4,7 @@ import pytest
 import math
 
 import ezdxf
+from ezdxf.lldxf.const import NULL_HANDLE
 from ezdxf.entities import Hatch, BoundaryPathType, EdgeType
 from ezdxf.lldxf.tagwriter import TagCollector, Tags
 from ezdxf.lldxf import const
@@ -458,7 +459,7 @@ def test_can_not_associate_entity_from_different_document(msp):
 def test_can_not_associate_entity_with_different_owner(msp):
     hatch, path = add_hatch(msp)
     pline = msp.add_lwpolyline(VERTICES, close=True)
-    pline.dxf.owner = None
+    pline.dxf.owner = NULL_HANDLE
     with pytest.raises(const.DXFStructureError):
         hatch.associate(path, [pline])
 

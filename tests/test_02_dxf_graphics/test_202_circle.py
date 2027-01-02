@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2022 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities.circle import Circle
@@ -12,8 +13,6 @@ TEST_TYPE = "CIRCLE"
 
 ENTITY_R12 = """0
 CIRCLE
-5
-0
 8
 0
 10
@@ -28,8 +27,6 @@ CIRCLE
 
 ENTITY_R2000 = """0
 CIRCLE
-5
-0
 330
 0
 100
@@ -63,8 +60,8 @@ def test_registered():
 def test_default_init():
     entity = TEST_CLASS()
     assert entity.dxftype() == TEST_TYPE
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_negative_radius():
@@ -242,8 +239,6 @@ def test_circle_flattening(radius, sagitta, count):
 
 MALFORMED_CIRCLE = """0
 CIRCLE
-5
-0
 62
 7
 330

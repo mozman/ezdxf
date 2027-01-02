@@ -5,7 +5,7 @@ import logging
 from typing import Iterable, TYPE_CHECKING, Optional
 from collections import OrderedDict
 
-from .const import DXFStructureError
+from .const import DXFStructureError, NULL_HANDLE
 from .tags import group_tags, DXFTag, Tags
 from .extendedtags import ExtendedTags
 from ezdxf.entities import factory
@@ -145,7 +145,7 @@ def load_and_bind_dxf_content(sections: dict, doc: Drawing) -> None:
         if name in sections:
             section = sections[name]
             for index, entity in enumerate(load_dxf_entities(section, doc)):
-                handle = entity.dxf.get("handle")
+                handle = entity.dxf.get("handle", NULL_HANDLE)
                 if handle and handle in db:
                     logger.warning(
                         f"Found non-unique entity handle #{handle}, data validation is required."

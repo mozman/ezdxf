@@ -11,6 +11,7 @@ import os
 
 import ezdxf
 from ezdxf.lldxf import const, validator, types
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.validator import DXFInfo, make_table_key
 from ezdxf.document import Drawing
@@ -485,7 +486,7 @@ def write_block(entities: Sequence[DXFEntity], *, origin: UVec = (0, 0, 0)) -> D
     """
     if len(entities) == 0:
         return ezdxf.new()
-    if any(e.dxf.owner is None for e in entities):
+    if any(is_null_handle(e.dxf.owner) for e in entities):
         raise EntityError("virtual entities are not supported")
     source_doc = entities[0].doc
     assert source_doc is not None, "expected a valid source document"
@@ -1037,7 +1038,7 @@ class _Registry:
             EntityError: cannot add graphic entity
 
         """
-        if handle is None or handle == const.NULL_HANDLE:
+        if handle is None or is_null_handle(handle):
             return
         entity = self.source_doc.entitydb.get(handle)
         if entity is None:
@@ -1213,7 +1214,7 @@ class _Transfer:
         if not handle:
             return  # handle does not exist in source entity
         new_handle = self.get_handle(handle)
-        if new_handle and new_handle != const.NULL_HANDLE:  # copied entity exist
+        if new_handle and not is_null_handle(new_handle):  # copied entity exist
             clone.dxf.set(attrib_name, new_handle)
         else:
             if optional:  # discard handle attribute
@@ -1226,7 +1227,7 @@ class _Transfer:
         self.register_appids()
         # process copied table-entries, layout key is "0":
         for source_entity_handle, entity in self.copied_blocks[NO_BLOCK].items():
-            if entity.dxf.owner is not None:
+            if not is_null_handle(entity.dxf.owner):
                 continue  # already processed!
 
             # add copied table-entries to tables in the target document

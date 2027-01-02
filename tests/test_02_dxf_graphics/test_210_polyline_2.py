@@ -1,5 +1,6 @@
 # Copyright (c) 2011-2024, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 from ezdxf.lldxf.const import VTX_3D_POLYLINE_VERTEX
@@ -45,7 +46,7 @@ def test_add_new_sub_entities_to_entity_database(layout, doc):
     db_len = len(db)
     polyline.append_vertices([(2, 2), (3, 3)])
     assert len(polyline) == 4
-    assert polyline.vertices[-1].dxf.handle is not None
+    assert not is_null_handle(polyline.vertices[-1].dxf.handle)
     assert len(db) == db_len + 2, "new VERTEX entities should be added to db"
 
 
@@ -153,7 +154,7 @@ def test_delete_two_vertices(layout):
 
 def test_polymesh_correct_casting(layout):
     mesh1 = layout.add_polymesh((4, 4))
-    assert mesh1.dxf.handle is not None
+    assert not is_null_handle(mesh1.dxf.handle)
     mesh2 = layout[-1]
     assert mesh1 is mesh2
     assert mesh1.vertices is mesh2.vertices

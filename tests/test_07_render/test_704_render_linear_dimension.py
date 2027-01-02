@@ -161,12 +161,15 @@ def test_linear_dim_parallel_oblique_angle_falls_back(oblique_angle):
     baseline.set_text_align(halign="above1")
     base_renderer = LinearDimension(baseline.dimension, override=baseline)
 
+    dxfattribs = {}
+    if oblique_angle is not None:
+        dxfattribs["oblique_angle"] = oblique_angle
     dim = msp.add_linear_dim(
         base=(0, 10),
         p1=(0, 0),
         p2=(100, 0),
         angle=30.0,
-        dxfattribs={"oblique_angle": oblique_angle},
+        dxfattribs=dxfattribs,
     )
     dim.set_text_align(halign="above1")
     renderer = LinearDimension(dim.dimension, override=dim)

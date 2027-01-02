@@ -15,8 +15,6 @@ TEST_TYPE = "TEXT"
 
 ENTITY_R12 = """0
 TEXT
-5
-0
 8
 0
 10
@@ -53,8 +51,6 @@ Standard
 
 ENTITY_R2000 = """0
 TEXT
-5
-0
 330
 0
 100
@@ -472,8 +468,6 @@ def test_get_pos_handles_missing_align_point():
 
 MALFORMED_TEXT = """0
 TEXT
-5
-0
 6
 LT_EZDXF
 8

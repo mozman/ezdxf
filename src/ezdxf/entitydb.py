@@ -10,7 +10,7 @@ from typing import (
 from contextlib import contextmanager
 from operator import indexOf
 from ezdxf.tools.handle import HandleGenerator
-from ezdxf.lldxf.types import is_valid_handle
+from ezdxf.lldxf.types import is_valid_handle, is_null_handle
 from ezdxf.entities.dxfentity import DXFEntity
 from ezdxf.entities.dxfobj import DXFObject
 from ezdxf.audit import AuditError, Auditor
@@ -91,7 +91,7 @@ class EntityDB:
         if self.locked:
             raise DXFInternalEzdxfError("Locked entity database.")
 
-        if handle == NULL_HANDLE or not is_valid_handle(handle):
+        if is_null_handle(handle) or not is_valid_handle(handle):
             raise ValueError(f"Invalid handle {handle}.")
         self._database[handle] = entity
 
@@ -153,18 +153,18 @@ class EntityDB:
 
     def add(self, entity: DXFEntity) -> None:
         """Add `entity` to database, assigns a new handle to the `entity`
-        if :attr:`entity.dxf.handle` is ``None``. Adding the same entity
+        if :attr:`entity.dxf.handle` is `NULL_HANDLE`. Adding the same entity
         multiple times is possible and creates only a single database entry.
 
         """
         if entity.dxftype() in DATABASE_EXCLUDE:
-            if entity.dxf.handle is not None:
+            if not is_null_handle(entity.dxf.handle):
                 # Mark existing entity handle as used to avoid
                 # reassigning the same handle again.
                 self[entity.dxf.handle] = entity
             return
         handle: str = entity.dxf.handle
-        if handle is None:
+        if is_null_handle(handle):
             handle = self.next_handle()
             entity.update_handle(handle)
         self[handle] = entity
@@ -189,7 +189,7 @@ class EntityDB:
             handle = entity.dxf.handle
             try:
                 del self._database[handle]
-                entity.dxf.handle = None
+                entity.dxf.reset_handle()
             except KeyError:
                 pass
 
@@ -233,14 +233,14 @@ class EntityDB:
         with self.trashcan() as trash:  # type: ignore
             for handle, entity in self.items():
                 # Destroyed entities are already filtered!
-                if not is_valid_handle(handle):
+                if not is_valid_handle(handle) or is_null_handle(handle):
                     auditor.fixed_error(
                         code=AuditError.INVALID_ENTITY_HANDLE,
                         message=f"Removed entity {entity.dxftype()} with invalid "
                         f'handle "{handle}" from entity database.',
                     )
                     trash.add(handle)
-                if handle != entity.dxf.get("handle"):
+                if handle != entity.dxf.get("handle", NULL_HANDLE):
                     # database handle != stored entity handle
                     # prevent entity from being destroyed:
                     self._database[handle] = None  # type: ignore
@@ -251,15 +251,8 @@ class EntityDB:
         self.purge()
 
         for entity in add_entities:
-            handle = entity.dxf.get("handle")
-            if handle is None:
-                auditor.fixed_error(
-                    code=AuditError.INVALID_ENTITY_HANDLE,
-                    message=f"Removed entity {entity.dxftype()} without handle "
-                    f"from entity database.",
-                )
-                continue
-            if not is_valid_handle(handle) or handle == NULL_HANDLE:
+            handle = entity.dxf.get("handle", NULL_HANDLE)
+            if not is_valid_handle(handle) or is_null_handle(handle):
                 auditor.fixed_error(
                     code=AuditError.INVALID_ENTITY_HANDLE,
                     message=f"Removed entity {entity.dxftype()} with invalid "

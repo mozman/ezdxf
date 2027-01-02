@@ -20,8 +20,6 @@ from ezdxf.lldxf.const import DXF2010
 
 BODY = """0
 BODY
-5
-0
 330
 0
 100
@@ -136,8 +134,6 @@ def test_region_write_dxf():
 
 REGION = """0
 REGION
-5
-0
 330
 0
 100
@@ -160,8 +156,6 @@ def test_3dsolid_write_dxf():
 
 SOLID3D = """0
 3DSOLID
-5
-0
 330
 0
 100
@@ -188,8 +182,6 @@ def test_surface_write_dxf():
 
 SURFACE = """0
 SURFACE
-5
-0
 330
 0
 100
@@ -219,8 +211,6 @@ def test_plane_surface_write_dxf():
 
 PLANESURFACE = """0
 PLANESURFACE
-5
-0
 330
 0
 100
@@ -249,8 +239,6 @@ def test_extruded_surface_write_dxf():
 
 EXTRUDEDSURFACE = """0
 EXTRUDEDSURFACE
-5
-0
 330
 0
 100
@@ -419,8 +407,6 @@ def test_lofted_surface_write_dxf():
 
 LOFTEDSURFACE = """0
 LOFTEDSURFACE
-5
-0
 330
 0
 100
@@ -509,8 +495,6 @@ def test_revolved_surface_write_dxf():
 
 REVOLVEDSURFACE = """0
 REVOLVEDSURFACE
-5
-0
 330
 0
 100
@@ -603,8 +587,6 @@ def test_swept_surface_write_dxf():
 
 SWEPTSURFACE = """0
 SWEPTSURFACE
-5
-0
 330
 0
 100

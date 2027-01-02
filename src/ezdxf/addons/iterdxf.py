@@ -12,6 +12,7 @@ from typing import (
 from io import StringIO
 from pathlib import Path
 from ezdxf.lldxf.const import DXFStructureError
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.extendedtags import ExtendedTags, DXFTag
 from ezdxf.lldxf.tagwriter import TagWriter
 from ezdxf.lldxf.tagger import tag_compiler, ascii_tags_loader
@@ -253,7 +254,7 @@ class IterDXFWriter:
         # reset text stream
         self.text.seek(0)
         self.text.truncate()
-        self.entity_writer.write_handles = entity.dxf.handle is not None
+        self.entity_writer.write_handles = not is_null_handle(entity.dxf.handle)
 
         # export_dxf() writes linked sub-entities (VERTEX, SEQEND, ATTRIB)
         # by itself, do not write them again here.

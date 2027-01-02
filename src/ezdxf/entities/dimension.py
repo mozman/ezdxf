@@ -28,7 +28,7 @@ from ezdxf.lldxf.const import (
     DXFTableEntryError,
     DXFTypeError,
 )
-from ezdxf.lldxf.types import get_xcode_for
+from ezdxf.lldxf.types import get_xcode_for, is_null_handle
 from ezdxf.math import Vec3, Matrix44, NULLVEC, Z_AXIS, OCS
 from ezdxf.math.transformtools import OCSTransform, NonUniformScalingError
 from ezdxf.tools import take2
@@ -382,7 +382,7 @@ class OverrideMixin:
 
         def set_arrow_name(attrib_name: str, handle: str):
             # Special handle for default arrow CLOSEDFILLED:
-            if handle == const.NULL_HANDLE:
+            if is_null_handle(handle):
                 # Special name for default arrow CLOSEDFILLED:
                 data[attrib_name] = ""
                 return
@@ -1177,7 +1177,7 @@ acdb_dim_assoc = DefSubclass(
     "AcDbDimAssoc",
     {
         # Handle of dimension object:
-        "dimension": DXFAttr(330),
+        "dimension": DXFAttr(330, default=const.NULL_HANDLE),
         # Associativity flag (bit-coded)
         # 1 = First point reference
         # 2 = Second point reference
@@ -1214,7 +1214,7 @@ acdb_dim_assoc = DefSubclass(
             fixer=validator.fit_into_integer_range(0, 14),
         ),
         # ID of main object (geometry)
-        "object_id": DXFAttr(331),
+        "object_id": DXFAttr(331, default=const.NULL_HANDLE),
         # Subtype of main object (edge, face)
         "object_subtype": DXFAttr(73),
         # GsMarker of main object (index)
@@ -1226,7 +1226,7 @@ acdb_dim_assoc = DefSubclass(
         # Osnap point in WCS
         "osnap_point": DXFAttr(10, xtype=XType.point3d),
         # ID of intersection object (geometry)
-        "intersect_id": DXFAttr(332),
+        "intersect_id": DXFAttr(332, default=const.NULL_HANDLE),
         # Subtype of intersection object (edge/face)
         "intersect_subtype": DXFAttr(74),
         # GsMarker of intersection object (index)

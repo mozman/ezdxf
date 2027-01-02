@@ -1,5 +1,6 @@
 # Copyright (c) 2018-2022 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 from io import StringIO
 from math import pi, radians
 
@@ -38,13 +39,13 @@ def test_new_multileader(msp):
     """Tests for building a new MULTILEADER in test suite 713."""
     mleader = msp.new_entity("MULTILEADER", {})
     assert mleader.dxftype() == "MULTILEADER"
-    assert mleader.dxf.style_handle is None
+    assert is_null_handle(mleader.dxf.style_handle)
 
 
 def test_synonym_mleader(msp):
     mleader = msp.new_entity("MLEADER", {})
     assert mleader.dxftype() == "MLEADER"
-    assert mleader.dxf.style_handle is None
+    assert is_null_handle(mleader.dxf.style_handle)
 
 
 class TestMLeaderStyle:
@@ -67,14 +68,14 @@ class TestMLeaderStyle:
         textstyle_handle = mleader_style.dxf.text_style_handle
         standard = doc.entitydb.get(textstyle_handle)
         assert standard.dxf.name == "Standard"
-        assert (
-            mleader_style.dxf.leader_linetype_handle is None
+        assert is_null_handle(
+            mleader_style.dxf.leader_linetype_handle
         ), "default linetype handle is not set (BYLAYER)"
-        assert (
-            mleader_style.dxf.arrow_head_handle is None
+        assert is_null_handle(
+            mleader_style.dxf.arrow_head_handle
         ), "default arrow handle is not set (closed filled)"
-        assert (
-            mleader_style.dxf.block_record_handle is None
+        assert is_null_handle(
+            mleader_style.dxf.block_record_handle
         ), "BLOCK_RECORD handle is not set"
 
     def test_audit_fixes_invalid_text_style_handle(self, doc, new_style):
@@ -90,14 +91,14 @@ class TestMLeaderStyle:
         auditor = Auditor(doc)
         new_style.audit(auditor)
         assert len(auditor.fixes) == 1
-        assert new_style.dxf.arrow_head_handle is None, "reset to None"
+        assert is_null_handle(new_style.dxf.arrow_head_handle), "reset to None"
 
     def test_audit_fixes_invalid_block_record_handle(self, doc, new_style):
         new_style.dxf.block_record_handle = "ABBA"
         auditor = Auditor(doc)
         new_style.audit(auditor)
         assert len(auditor.fixes) == 1
-        assert new_style.dxf.block_record_handle is None, "reset to None"
+        assert is_null_handle(new_style.dxf.block_record_handle), "reset to None"
 
 
 def matrix(scale=1.0, rotate=0, tx=0, ty=0, tz=0) -> Matrix44:

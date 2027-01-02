@@ -33,7 +33,7 @@ import uuid
 from ezdxf import options
 from ezdxf.lldxf import const
 from ezdxf.lldxf.tags import Tags
-from ezdxf.lldxf.types import DXFTag
+from ezdxf.lldxf.types import DXFTag, is_null_handle
 from ezdxf.lldxf.extendedtags import ExtendedTags
 from ezdxf.lldxf.attributes import DXFAttr, DXFAttributes, DefSubclass
 from ezdxf.tools import set_flag_state
@@ -69,12 +69,12 @@ DYN_SOURCE_BLOCK_REFERENCE_ATTRIBUTE = "_source_block_reference"
 base_class: DefSubclass = DefSubclass(
     None,
     {
-        "handle": DXFAttr(5),
+        "handle": DXFAttr(5, default=const.NULL_HANDLE),
         # owner: Soft-pointer ID/handle to owner BLOCK_RECORD object
         # This tag is not supported by DXF R12, but is used intern to unify entity
         # handling between DXF R12 and DXF R2000+
         # Do not write this tag into DXF R12 files!
-        "owner": DXFAttr(330),
+        "owner": DXFAttr(330, default=const.NULL_HANDLE),
         # Application defined data can only appear here:
         # 102, {APPID ... multiple entries possible DXF R12?
         # 102, {ACAD_REACTORS ... one entry DXF R2000+, optional
@@ -163,6 +163,10 @@ class DXFEntity:
         """
         entity = cls()
         entity.doc = doc
+        if handle is None:
+            handle = const.NULL_HANDLE
+        if owner is None:
+            owner = const.NULL_HANDLE
         entity.dxf.handle = handle
         entity.dxf.owner = owner
         attribs = dict(cls.DEFAULT_ATTRIBS)
@@ -408,7 +412,7 @@ class DXFEntity:
     @property
     def is_virtual(self) -> bool:
         """Is ``True`` if entity is a virtual entity."""
-        return self.doc is None or self.dxf.handle is None
+        return self.doc is None or is_null_handle(self.dxf.handle)
 
     @property
     def is_bound(self) -> bool:
@@ -574,8 +578,7 @@ class DXFEntity:
         (internal API)
         """
         if self.is_alive:
-            self.dxf.owner = None
-            self.dxf.handle = None
+            self.dxf.reset_handles()
             self.reactors = None
             self.extension_dict = None
             self.appdata = None
@@ -668,7 +671,8 @@ class DXFEntity:
         tagwriter.write_tag2(const.STRUCTURE_MARKER, dxftype)
 
         if tagwriter.dxfversion >= const.DXF2000:
-            tagwriter.write_tag2(_handle_code, self.dxf.handle)
+            if not is_null_handle(self.dxf.handle):
+                tagwriter.write_tag2(_handle_code, self.dxf.handle)
             if self.appdata:
                 self.appdata.export_dxf(tagwriter)
             if self.has_extension_dict:
@@ -679,7 +683,7 @@ class DXFEntity:
                 const.OWNER_CODE, self.dxf.get("owner", const.NULL_HANDLE)
             )
         else:  # DXF R12
-            if tagwriter.write_handles:
+            if tagwriter.write_handles and not is_null_handle(self.dxf.handle):
                 tagwriter.write_tag2(_handle_code, self.dxf.handle)
                 # do not write owner handle - not supported by DXF R12
 
@@ -966,7 +970,7 @@ class DXFEntity:
         if self.reactors:
             # reactors are soft-pointers (group code 330)
             mapped_handles = [mapping.get_handle(h) for h in self.reactors.reactors]
-            mapped_handles = [h for h in mapped_handles if h != const.NULL_HANDLE]
+            mapped_handles = [h for h in mapped_handles if not is_null_handle(h)]
             if mapped_handles:
                 clone.set_reactors(mapped_handles)
 

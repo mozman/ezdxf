@@ -248,7 +248,7 @@ acdb_image = DefSubclass(
         # Image size in pixels
         "image_size": DXFAttr(13, xtype=XType.point2d),
         # Hard reference to image def object
-        "image_def_handle": DXFAttr(340),
+        "image_def_handle": DXFAttr(340, default=NULL_HANDLE),
         # Image display properties:
         # 1 = Show image
         # 2 = Show image when not aligned with screen
@@ -286,7 +286,7 @@ acdb_image = DefSubclass(
             fixer=validator.fit_into_integer_range(0, 101),
         ),
         # Hard reference to image def reactor object, not required by AutoCAD
-        "image_def_reactor_handle": DXFAttr(360),
+        "image_def_reactor_handle": DXFAttr(360, default=NULL_HANDLE),
         # Clipping boundary type:
         # 1 = Rectangular
         # 2 = Polygonal
@@ -373,14 +373,14 @@ class Image(ImageBase):
     def post_load_hook(self, doc: Drawing) -> Optional[Callable]:
         super().post_load_hook(doc)
         db = doc.entitydb
-        self._image_def = db.get(self.dxf.get("image_def_handle", None))  # type: ignore
+        self._image_def = db.get(self.dxf.get("image_def_handle", NULL_HANDLE))  # type: ignore
         if self._image_def is None:
             # unrecoverable structure error
             self.destroy()
             return None
 
         self._image_def_reactor = db.get(  # type: ignore
-            self.dxf.get("image_def_reactor_handle", None)
+            self.dxf.get("image_def_reactor_handle", NULL_HANDLE)
         )
         if self._image_def_reactor is None:
             # Image and ImageDef exist - this is recoverable by creating
@@ -616,7 +616,7 @@ acdb_image_def_reactor = DefSubclass(
     {
         "class_version": DXFAttr(90, default=2),
         # Handle to image:
-        "image_handle": DXFAttr(330),
+        "image_handle": DXFAttr(330, default=NULL_HANDLE),
     },
 )
 acdb_image_def_reactor_group_codes = group_code_mapping(acdb_image_def_reactor)

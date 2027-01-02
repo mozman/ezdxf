@@ -79,7 +79,7 @@ acdb_mline = DefSubclass(
     OrderedDict(
         {
             "style_name": DXFAttr(2, default="Standard"),
-            "style_handle": DXFAttr(340),
+            "style_handle": DXFAttr(340, default=const.NULL_HANDLE),
             "scale_factor": DXFAttr(
                 40,
                 default=1,

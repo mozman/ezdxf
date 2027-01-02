@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2022, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import math
 
@@ -11,8 +12,6 @@ from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 
 ELLIPSE = """0
 ELLIPSE
-5
-0
 330
 0
 100
@@ -56,8 +55,8 @@ def test_registered():
 def test_default_init():
     entity = Ellipse()
     assert entity.dxftype() == "ELLIPSE"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():
@@ -283,8 +282,6 @@ class TestEllipseParameters:
 
 MALFORMED_ELLIPSE = """0
 ELLIPSE
-5
-0
 62
 7
 330

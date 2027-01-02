@@ -1,5 +1,6 @@
 # Copyright (c) 2019 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 from typing import cast
 import pytest
 import ezdxf
@@ -8,8 +9,6 @@ from ezdxf.lldxf.tagwriter import TagCollector, basic_tags_from_text
 
 LAYERFILTER = """0
 LAYER_FILTER
-5
-0
 102
 {ACAD_REACTORS
 330
@@ -39,8 +38,8 @@ def test_registered():
 def test_default_init():
     entity = LayerFilter()
     assert entity.dxftype() == "LAYER_FILTER"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():

@@ -26,7 +26,7 @@ from ezdxf.lldxf.attributes import (
     VIRTUAL_TAG,
 )
 from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2000, DXF2018
-from ezdxf.lldxf.types import DXFTag, dxftag
+from ezdxf.lldxf.types import DXFTag, dxftag, is_null_handle
 from ezdxf.lldxf.tags import (
     Tags,
     find_begin_and_end_of_encoded_xdata_tags,
@@ -419,7 +419,7 @@ class MTextColumns:
         for column in self.linked_columns:
             if column.is_alive:
                 handle = column.dxf.handle
-                if handle is None:
+                if is_null_handle(handle):
                     raise const.DXFStructureError("Linked MTEXT column has no handle.")
                 handles.append(handle)
             else:
@@ -586,7 +586,7 @@ def load_columns_from_xdata(dxf: DXFNamespace, xdata: XData) -> Optional[MTextCo
     else:
         return None
 
-    name = f"MTEXT(#{dxf.get('handle')})"
+    name = f"MTEXT(#{dxf.get('handle', const.NULL_HANDLE)})"
     try:
         columns = load_mtext_column_info(acad)
     except const.DXFStructureError:
@@ -730,7 +730,7 @@ class MText(DXFGraphic):
                     layout.unlink_entity(mtext)
             else:
                 for mtext in self._columns.linked_columns:
-                    mtext.dxf.owner = None
+                    mtext.dxf.owner = const.NULL_HANDLE
 
         super().post_load_hook(doc)
         if self.xdata:
@@ -857,7 +857,7 @@ class MText(DXFGraphic):
 
     def export_linked_entities(self, tagwriter: AbstractTagWriter):
         for mtext in self._columns.linked_columns:  # type: ignore
-            if mtext.dxf.handle is None:
+            if is_null_handle(mtext.dxf.handle):
                 raise const.DXFStructureError("Linked MTEXT column has no handle.")
             # Export linked columns as separated DXF entities:
             mtext.export_dxf(tagwriter)
@@ -1133,10 +1133,10 @@ class MText(DXFGraphic):
         """Validity check."""
         if not self.is_alive:
             return
-        if self.dxf.owner is not None:
-            # Kills linked columns, because owner (None) does not exist!
+        if not is_null_handle(self.dxf.owner):
+            # Kills linked columns, because owner (NULL_HANDLE) does not exist!
             super().audit(auditor)
-        else:  # linked columns: owner is None
+        else:  # linked columns: owner is NULL_HANDLE
             # TODO: special audit for linked columns
             pass
         auditor.check_text_style(self)

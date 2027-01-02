@@ -1,5 +1,6 @@
 # Copyright (c) 2020-2026, Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import math
 from typing import cast
 import pytest
@@ -84,7 +85,7 @@ class TestSimpleBlock:
         assert handle not in db
         assert len(points) == 4
         point = cast(Point, points[3])
-        assert point.dxf.owner is not None, "not assigned to a layout"
+        assert not is_null_handle(point.dxf.owner), "not assigned to a layout"
         assert point.get_layout().name == "Model"
         assert point.dxf.location == (10, 10)
 
@@ -157,7 +158,7 @@ class TestInsertAttributes:
         assert len(entities) == 8
         # ATTRIB -> TEXT
         attrib = cast(Attrib, entities.query("TEXT")[3])
-        assert attrib.dxf.owner is not None, "not assigned to a layout"
+        assert not is_null_handle(attrib.dxf.owner), "not assigned to a layout"
         assert attrib.get_layout().name == "Model"
         assert attrib.dxf.insert == (10, 10)
 

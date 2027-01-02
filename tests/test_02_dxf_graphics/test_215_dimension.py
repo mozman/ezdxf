@@ -16,8 +16,6 @@ TEST_TYPE = "DIMENSION"
 
 ENTITY_R12 = """0
 DIMENSION
-5
-0
 8
 0
 2
@@ -78,8 +76,6 @@ Standard
 
 ENTITY_R2000 = """  0
 DIMENSION
-5
-0
 330
 0
 100

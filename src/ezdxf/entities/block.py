@@ -3,7 +3,7 @@
 from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 from typing_extensions import Self
-from ezdxf.lldxf import validator
+from ezdxf.lldxf import const, validator
 from ezdxf.lldxf.attributes import (
     DXFAttr,
     DXFAttributes,
@@ -13,6 +13,7 @@ from ezdxf.lldxf.attributes import (
     group_code_mapping,
     merge_group_code_mappings,
 )
+from ezdxf.lldxf.types import is_null_handle
 from ezdxf.lldxf.const import (
     SUBCLASS_MARKER,
     DXF12,
@@ -191,8 +192,8 @@ class Block(DXFEntity):
         return self.get_flag_state(Block.XREF_OVERLAY)
 
     def audit(self, auditor: Auditor):
-        owner_handle = self.dxf.get("owner")
-        if owner_handle is None:  # invalid owner handle - IGNORE
+        owner_handle = self.dxf.get("owner", const.NULL_HANDLE)
+        if is_null_handle(owner_handle):  # invalid owner handle - IGNORE
             return
         owner = auditor.entitydb.get(owner_handle)
         if owner is None:  # invalid owner entity - IGNORE

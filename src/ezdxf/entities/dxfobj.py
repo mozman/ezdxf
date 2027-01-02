@@ -6,7 +6,12 @@ from typing_extensions import Self, TypeGuard
 import logging
 import array
 from ezdxf.lldxf import validator
-from ezdxf.lldxf.const import DXF2000, DXFStructureError, SUBCLASS_MARKER
+from ezdxf.lldxf.const import (
+    DXF2000,
+    DXFStructureError,
+    NULL_HANDLE,
+    SUBCLASS_MARKER,
+)
 from ezdxf.lldxf.tags import Tags
 from ezdxf.lldxf.types import dxftag, DXFTag, DXFBinaryTag
 from ezdxf.lldxf.attributes import (
@@ -203,7 +208,7 @@ acdb_sort_ents_table = DefSubclass(
         # Soft-pointer ID/handle to owner (currently only the *MODEL_SPACE or
         # *PAPER_SPACE blocks) in ezdxf the block_record handle for a layout is
         # also called layout_key:
-        "block_record_handle": DXFAttr(330),
+        "block_record_handle": DXFAttr(330, default=NULL_HANDLE),
         # 331: Soft-pointer ID/handle to an entity (zero or more entries may exist)
         #   5: Sort handle (zero or more entries may exist)
     },

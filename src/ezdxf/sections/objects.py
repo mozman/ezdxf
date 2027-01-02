@@ -636,7 +636,7 @@ class _Sanitizer:
                     # handle is not resolved -> entity does not exist
                     purge_key()
                     continue
-                owner_handle = entity.dxf.get("owner")
+                owner_handle = entity.dxf.get("owner", const.NULL_HANDLE)
                 if owner_handle == dict_handle:
                     continue
                 parent_dict = entitydb.get(owner_handle)
@@ -658,7 +658,7 @@ class _Sanitizer:
         for dictionary in self.dictionaries():
             if dictionary is rootdict:
                 continue
-            owner = entitydb.get(dictionary.dxf.get("owner"))
+            owner = entitydb.get(dictionary.dxf.get("owner", const.NULL_HANDLE))
             if owner is None:
                 # owner does not exist:
                 # A DICTIONARY without an owner has no purpose and the owner can not be

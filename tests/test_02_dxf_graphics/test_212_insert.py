@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 
@@ -12,8 +13,6 @@ from ezdxf.protocols import SupportsVirtualEntities, query_virtual_entities
 
 ENTITY_R12 = """0
 INSERT
-5
-0
 8
 0
 2
@@ -36,8 +35,6 @@ BLOCKNAME
 
 ENTITY_R2000 = """0
 INSERT
-5
-0
 330
 0
 100
@@ -189,11 +186,11 @@ def test_clone_with_insert():
     insert = Insert()
     insert.add_attrib("T1", "value1", (0, 0))
     clone = insert.copy()
-    assert clone.dxf.handle is None
-    assert clone.dxf.owner is None
+    assert is_null_handle(clone.dxf.handle)
+    assert is_null_handle(clone.dxf.owner)
     assert len(clone.attribs) == 1
     attrib = clone.attribs[0]
-    assert attrib.dxf.handle is None
+    assert is_null_handle(attrib.dxf.handle)
     assert attrib.dxf.tag == "T1"
     assert attrib.dxf.text == "value1"
     # change cloned attrib
@@ -240,7 +237,7 @@ def test_copy_with_insert(doc):
     assert (
         insert.seqend.dxf.owner == insert.dxf.handle
     ), "INSERT is owner of the SEQEND entity"
-    assert insert.seqend.dxf.handle is not None
+    assert not is_null_handle(insert.seqend.dxf.handle)
     assert insert.seqend.dxf.handle in doc.entitydb
 
     insert.add_attrib("T1", "value1")
@@ -262,7 +259,7 @@ def test_copy_with_insert(doc):
     psp.add_entity(copy)
     assert len(psp) == 1
 
-    assert copy.dxf.handle is not None
+    assert not is_null_handle(copy.dxf.handle)
     assert copy.dxf.handle != insert.dxf.handle
     assert copy.dxf.owner == psp.layout_key
     assert (
@@ -436,8 +433,6 @@ MALFORMED_INSERT = """0
 INSERT
 2
 BLOCKNAME
-5
-0
 62
 7
 330

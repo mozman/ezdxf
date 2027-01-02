@@ -300,7 +300,7 @@ class MultileaderAnalyzer:
 
     @property
     def mleaderstyle(self) -> Optional[mleader.MLeaderStyle]:
-        handle = self.multileader.dxf.get("style_handle")
+        handle = self.multileader.dxf.get("style_handle", const.NULL_HANDLE)
         return self.doc.entitydb.get(handle)  # type: ignore
 
     def divider_line(self, symbol="-") -> str:
@@ -357,7 +357,7 @@ class MultileaderAnalyzer:
             if override.use_mtext_default_content:
                 report.append("use_mtext_default_content: 1")
         else:
-            handle = self.multileader.dxf.get("style_handle")
+            handle = self.multileader.dxf.get("style_handle", const.NULL_HANDLE)
             report = [
                 self.divider_line(),
                 f"MLEADERSTYLE(#{handle}) not found",
@@ -531,7 +531,7 @@ class MultileaderAnalyzer:
             keys = sorted(attribs.keys())
             report.extend([f"{name}: {attribs[name]}" for name in keys])
         else:
-            handle = self.multileader.dxf.get("style_handle")
+            handle = self.multileader.dxf.get("style_handle", const.NULL_HANDLE)
             report.append(f"MLEADERSTYLE(#{handle}) not found")
         return self.shorten_lines(report)
 

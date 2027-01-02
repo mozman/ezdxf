@@ -299,7 +299,7 @@ class BlockRecord(DXFEntity):
         if entity.is_alive:
             self.entity_space.remove(entity)
             try:
-                entity.set_owner(None)
+                entity.set_owner(NULL_HANDLE)
             except AttributeError:
                 pass  # unsupported entities as DXFTagStorage
 

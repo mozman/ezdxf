@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2021 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities import DXFClass, is_dxf_object, is_graphic_entity
@@ -40,8 +41,8 @@ def test_registered():
 def test_default_init():
     dxfclass = DXFClass()
     assert dxfclass.dxftype() == "CLASS"
-    assert dxfclass.dxf.handle is None
-    assert dxfclass.dxf.owner is None
+    assert is_null_handle(dxfclass.dxf.handle)
+    assert is_null_handle(dxfclass.dxf.owner)
 
 
 def test_default_new():

@@ -13,8 +13,6 @@ TEST_TYPE = "LINE"
 
 ENTITY_R12 = """0
 LINE
-5
-0
 8
 0
 10
@@ -33,8 +31,6 @@ LINE
 
 ENTITY_R2000 = """0
 LINE
-5
-0
 330
 0
 100
@@ -259,8 +255,6 @@ def test_load_entity_with_invalid_transparency():
 
 ERR_LINE = """0
 LINE
-5
-0
 330
 0
 100
@@ -289,8 +283,6 @@ Linetype
 
 ENTITY_INVALID_TRANSPARENCY = """0
 LINE
-5
-0
 330
 0
 100
@@ -325,8 +317,6 @@ def test_recover_acdb_entity_tags():
 
 MALFORMED_LINE = """0
 LINE
-5
-0
 62
 7
 330

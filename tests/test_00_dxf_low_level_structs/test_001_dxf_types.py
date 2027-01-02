@@ -12,6 +12,7 @@ from ezdxf.lldxf.types import (
     finite_float,
     get_xcode_for,
     is_app_data_marker,
+    is_null_handle,
     is_valid_handle,
     uniform_appid,
 )
@@ -172,6 +173,16 @@ def test_dxftag_validates_group_code_type_and_range():
         dxftag(-1, "invalid")
     with pytest.raises(ValueError):
         dxftag(types.MAX_GROUP_CODE + 1, "invalid")
+
+
+def test_is_null_handle():
+    assert is_null_handle(const.NULL_HANDLE) is True
+    assert is_null_handle("0") is True
+
+
+@pytest.mark.parametrize("value", [None, "", "00", "ABBA", 0, 1, 0.0])
+def test_is_null_handle_rejects_non_null_handles(value):
+    assert is_null_handle(value) is False
 
 
 def test_is_valid_handle():

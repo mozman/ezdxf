@@ -1,6 +1,7 @@
 #  Copyright (c) 2021, Manfred Moitzi
 #  License: MIT License
 
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 import ezdxf
 from ezdxf.entities import Dictionary, Placeholder, LWPolyline
@@ -64,14 +65,14 @@ def test_virtual_copy_with_extension_dict():
     # Problem of virtual entities:
     # The owner handle of the extension dictionary is None, because the entity
     # has no handle:
-    assert new_entity.dxf.handle is None
-    assert new_dictionary.dxf.owner is None
+    assert is_null_handle(new_entity.dxf.handle)
+    assert is_null_handle(new_dictionary.dxf.owner)
 
     # Adding the entity to a layout should fix this issue and also binds the
     # virtual extension dictionary to the document and add all dictionary
     # entries to the entity database and the OBJECTS section:
     msp.add_entity(new_entity)
-    assert new_entity.dxf.handle is not None
+    assert not is_null_handle(new_entity.dxf.handle)
     assert new_dictionary.dxf.owner == new_entity.dxf.handle
 
     assert (

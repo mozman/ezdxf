@@ -1,5 +1,6 @@
 # Copyright (c) 2019-2023 Manfred Moitzi
 # License: MIT License
+from ezdxf.lldxf.types import is_null_handle
 import pytest
 
 from ezdxf.entities.image import Image
@@ -76,8 +77,8 @@ def test_registered():
 def test_default_init():
     entity = Image()
     assert entity.dxftype() == "IMAGE"
-    assert entity.dxf.handle is None
-    assert entity.dxf.owner is None
+    assert is_null_handle(entity.dxf.handle)
+    assert is_null_handle(entity.dxf.owner)
 
 
 def test_default_new():
@@ -88,13 +89,13 @@ def test_default_new():
     assert entity.dxf.v_pixel is None  # set by add_image()
     assert entity.dxf.class_version == 0
     assert entity.dxf.image_size == (640, 200)
-    assert entity.dxf.image_def_handle is None  # set by add_image()
+    assert is_null_handle(entity.dxf.image_def_handle)  # set by add_image()
     assert entity.dxf.flags == 3
     assert entity.dxf.clipping == 0
     assert entity.dxf.brightness == 50
     assert entity.dxf.contrast == 50
     assert entity.dxf.fade == 0
-    assert entity.dxf.image_def_reactor_handle is None  # set by add_image()
+    assert is_null_handle(entity.dxf.image_def_reactor_handle)  # set by add_image()
     assert entity.dxf.clipping_boundary_type == 1
     assert entity.dxf.clip_mode == 0
     assert entity.boundary_path[0] == (-0.5, -0.5)
@@ -131,8 +132,6 @@ def test_image_write_dxf():
 
 EXPECTED = """0
 IMAGE
-5
-0
 330
 0
 100
