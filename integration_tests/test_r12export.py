@@ -251,6 +251,94 @@ def test_export_virtual_entities():
     assert len(doc_r12.modelspace()) == 5
 
 
+@pytest.mark.parametrize("skip_invisible", [False, True])
+def test_skip_invisible_entities(skip_invisible):
+    # DXF R12 does not support the invisible flag
+    doc = ezdxf.new()
+    blk = doc.blocks.new("STATES")
+    doc.modelspace().add_blockref("STATES", (0, 0))
+    for layout in (doc.modelspace(), doc.paperspace(), blk):
+        for invisible in (0, 1):
+            attribs = {"invisible": invisible, "layer": f"INVISIBLE_{invisible}"}
+            layout.add_line((0, 0), (1, 0), dxfattribs=attribs)
+            layout.add_lwpolyline([(0, 0), (1, 0)], dxfattribs=attribs)
+            layout.add_mtext("TEXT", dxfattribs=attribs)
+
+    doc_r12 = r12export.convert(doc, skip_invisible=skip_invisible)
+    for layout in (
+        doc_r12.modelspace(),
+        doc_r12.paperspace(),
+        doc_r12.blocks.get("STATES"),
+    ):
+        assert len(layout.query('*[layer=="INVISIBLE_0"]')) == 3
+        count = 0 if skip_invisible else 3
+        assert len(layout.query('*[layer=="INVISIBLE_1"]')) == count
+
+
+def test_skip_invisible_entities_is_off_by_default(tmp_path):
+    doc = ezdxf.new()
+    doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"invisible": 1})
+    assert len(r12export.convert(doc).modelspace()) == 1
+
+    filepath = tmp_path / "r12.dxf"
+    r12export.saveas(doc, filepath)
+    assert len(ezdxf.readfile(filepath).modelspace()) == 1
+    r12export.saveas(doc, filepath, skip_invisible=True)
+    assert len(ezdxf.readfile(filepath).modelspace()) == 0
+
+
+@pytest.mark.parametrize("invisible", [0, 1])
+def test_is_invisible_supports_tag_storage(invisible):
+    # stored as DXFTagStorage
+    entity = ents.DXFTagStorage.from_text(
+        f"0\nUNKNOWN\n5\nFF\n330\n0\n100\nAcDbEntity\n8\n0\n60\n{invisible}\n"
+    )
+    assert r12export._is_invisible(entity) is bool(invisible)
+
+
+def test_skip_invisible_entities_of_r12_document():
+    doc = ezdxf.new("R12")
+    doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"invisible": 1})
+    assert len(r12export.convert(doc).modelspace()) == 1
+    assert len(r12export.convert(doc, skip_invisible=True).modelspace()) == 0
+
+
+def test_skip_invisible_insert_with_attribs():
+    doc = ezdxf.new()
+    doc.blocks.new("BLK")
+    insert = doc.modelspace().add_blockref("BLK", (0, 0), dxfattribs={"invisible": 1})
+    insert.add_attrib("TAG", "TEXT", (0, 0))
+    msp = r12export.convert(doc).modelspace()
+    assert len(msp.query("INSERT").first.attribs) == 1
+    assert len(r12export.convert(doc, skip_invisible=True).modelspace()) == 0
+
+
+def test_invisible_attribs_of_visible_insert_are_exported():
+    doc = ezdxf.new()
+    doc.blocks.new("BLK")
+    insert = doc.modelspace().add_blockref("BLK", (0, 0))
+    insert.add_attrib("GROUP_CODE_60", "TEXT", (0, 0)).dxf.invisible = 1
+    insert.add_attrib("GROUP_CODE_70", "TEXT", (0, 0)).is_invisible = True
+
+    msp = r12export.convert(doc, skip_invisible=True).modelspace()
+    attribs = {a.dxf.tag: a for a in msp.query("INSERT").first.attribs}
+    assert attribs["GROUP_CODE_60"].is_invisible is False
+    assert attribs["GROUP_CODE_70"].is_invisible is True
+
+
+def test_skip_invisible_does_not_check_the_layer_state():
+    doc = ezdxf.new()
+    doc.layers.add("OFF").off()
+    doc.layers.add("FROZEN").freeze()
+    for layer in ("OFF", "FROZEN"):
+        doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"layer": layer})
+
+    doc_r12 = r12export.convert(doc, skip_invisible=True)
+    assert len(doc_r12.modelspace()) == 2
+    assert doc_r12.layers.get("OFF").is_off() is True
+    assert doc_r12.layers.get("FROZEN").is_frozen() is True
+
+
 def test_export_hatch_pattern_fill():
     doc = ezdxf.new()
     msp = doc.modelspace()

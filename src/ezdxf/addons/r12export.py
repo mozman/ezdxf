@@ -59,7 +59,9 @@ MAX_SAGITTA = 0.01
 logger = logging.getLogger("ezdxf")
 
 
-def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
+def convert(
+    doc: Drawing, *, max_sagitta: float = MAX_SAGITTA, skip_invisible: bool = False
+) -> Drawing:
     """Export a DXF document as DXF R12 and return the new document.
 
     Args:
@@ -67,16 +69,25 @@ def convert(doc: Drawing, *, max_sagitta: float = MAX_SAGITTA) -> Drawing:
         max_sagitta: maximum distance from the center of the curve to the
             center of the line segment between two approximation points to
             determine if a segment should be subdivided.
+        skip_invisible: do not export entities with the `invisible` flag set. DXF R12
+            does not support this flag and exports these entities as visible. This
+            argument does not check layers that are switched off or frozen.
 
     """
     stream = StringIO()
-    exporter = R12Exporter(doc, max_sagitta=max_sagitta)
+    exporter = R12Exporter(doc, max_sagitta=max_sagitta, skip_invisible=skip_invisible)
     exporter.write(stream)
     stream.seek(0)
     return ezdxf.read(stream)
 
 
-def write(doc: Drawing, stream: TextIO, *, max_sagitta: float = MAX_SAGITTA) -> None:
+def write(
+    doc: Drawing,
+    stream: TextIO,
+    *,
+    max_sagitta: float = MAX_SAGITTA,
+    skip_invisible: bool = False,
+) -> None:
     """Write a DXF document as DXF R12 to a text stream. The `max_sagitta`
     argument determines the accuracy of the curve flattening for HELIX, SPLINE and
     ELLIPSE entities.
@@ -87,14 +98,21 @@ def write(doc: Drawing, stream: TextIO, *, max_sagitta: float = MAX_SAGITTA) -> 
         max_sagitta: maximum distance from the center of the curve to the
             center of the line segment between two approximation points to
             determine if a segment should be subdivided.
+        skip_invisible: do not export entities with the `invisible` flag set. DXF R12
+            does not support this flag and exports these entities as visible. This
+            argument does not check layers that are switched off or frozen.
 
     """
-    exporter = R12Exporter(doc, max_sagitta=max_sagitta)
+    exporter = R12Exporter(doc, max_sagitta=max_sagitta, skip_invisible=skip_invisible)
     exporter.write(stream)
 
 
 def saveas(
-    doc: Drawing, filepath: str | os.PathLike, *, max_sagitta: float = MAX_SAGITTA
+    doc: Drawing,
+    filepath: str | os.PathLike,
+    *,
+    max_sagitta: float = MAX_SAGITTA,
+    skip_invisible: bool = False,
 ) -> None:
     """Write a DXF document as DXF R12 to a file. The `max_sagitta`
     argument determines the accuracy of the curve flattening for HELIX, SPLINE and
@@ -106,6 +124,9 @@ def saveas(
         max_sagitta: maximum distance from the center of the curve to the
             center of the line segment between two approximation points to
             determine if a segment should be subdivided.
+        skip_invisible: do not export entities with the `invisible` flag set. DXF R12
+            does not support this flag and exports these entities as visible. This
+            argument does not check layers that are switched off or frozen.
 
     """
     with open(filepath, "wt", encoding=doc.encoding, errors="dxfreplace") as stream:
@@ -113,6 +134,7 @@ def saveas(
             doc,
             stream,
             max_sagitta=max_sagitta,
+            skip_invisible=skip_invisible,
         )
 
 
@@ -449,6 +471,16 @@ class SpecialStyleTable:
 EOF_STR = "0\nEOF\n"
 
 
+def _is_invisible(entity: DXFEntity) -> bool:
+    """Returns ``True`` if the `invisible` flag of `entity` is set. DXF R12 does
+    not support this flag.
+    """
+    if isinstance(entity, DXFTagStorage):
+        return bool(entity.graphic_properties().get("invisible", 0))
+    # Do not use is_supported_dxf_attrib(), which is False for DXF R12 documents.
+    return "invisible" in entity.DXFATTRIBS and bool(entity.dxf.get("invisible", 0))
+
+
 def detect_max_block_number(names: list[str]) -> int:
     max_number = 0
     for name in names:
@@ -464,11 +496,17 @@ def detect_max_block_number(names: list[str]) -> int:
 
 
 class R12Exporter:
-    def __init__(self, doc: Drawing, max_sagitta: float = MAX_SAGITTA):
+    def __init__(
+        self,
+        doc: Drawing,
+        max_sagitta: float = MAX_SAGITTA,
+        skip_invisible: bool = False,
+    ):
         assert isinstance(doc, Drawing)
         self._doc = doc
         self._tagwriter = R12TagWriter(StringIO())
         self.max_sagitta = float(max_sagitta)  # flattening HELIX, SPLINE, ELLIPSE
+        self.skip_invisible = bool(skip_invisible)
         self.min_spline_segments: int = 4  # flattening HELIX, SPLINE
         self.min_ellipse_segments: int = 8  # flattening ELLIPSE
         self._extra_doc = ezdxf.new("R12")
@@ -661,6 +699,8 @@ class R12Exporter:
             self._paperspace = paperspace
         try:
             for entity in space:
+                if self.skip_invisible and _is_invisible(entity):
+                    continue
                 if entity.MIN_DXF_VERSION_FOR_EXPORT > const.DXF12 or isinstance(
                     entity, DXFTagStorage
                 ):
