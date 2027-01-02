@@ -11,6 +11,7 @@ from ezdxf.lldxf.const import (
     DXFValueError,
     DXFTypeError,
     DXFStructureError,
+    NULL_HANDLE,
 )
 from ezdxf.lldxf.attributes import (
     DXFAttr,
@@ -262,7 +263,7 @@ class Dictionary(DXFObject):
                         f'Key "{key}" points to a destroyed entity '
                         f'in {str(self)}, target replaced by "0" handle.'
                     )
-                    value = "0"
+                    value = NULL_HANDLE
             # Use same value code as loaded:
             tagwriter.write_tag2(self._value_code, value)
 

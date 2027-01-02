@@ -337,7 +337,7 @@ def _has_valid_owner(owner: str, db: EntityDB, valid_owner_handles: set[str]) ->
     # layouts are already removed.
     # DXF attribute block_record.layout is "0" if entity is located in a
     # block definition, which is invalid:
-    return layout.dxf.layout != "0"
+    return layout.dxf.layout != const.NULL_HANDLE
 
 
 def all_entities_on_same_layout(entities: Iterable[DXFEntity]):

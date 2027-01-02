@@ -131,7 +131,9 @@ acdb_viewport = DefSubclass(
         # located in the paperspace. Known supported entities:
         # LWPOLYLINE (2D POLYLINE), CIRCLE, ELLIPSE, closed SPLINE
         # Extract bounding- or clipping path: ezdxf.render.make_path()
-        "clipping_boundary_handle": DXFAttr(340, default="0", optional=True),
+        "clipping_boundary_handle": DXFAttr(
+            340, default=const.NULL_HANDLE, optional=True
+        ),
         # Plot style sheet name assigned to this viewport
         "plot_style_name": DXFAttr(1, default=""),
         # Render mode:
@@ -614,7 +616,7 @@ class Viewport(DXFGraphic):
         _flag = self.dxf.flags & const.VSF_NON_RECTANGULAR_CLIPPING
         if _flag:
             handle = self.dxf.clipping_boundary_handle
-            return handle != "0"
+            return handle != const.NULL_HANDLE
         return False
 
     def get_scale(self) -> float:

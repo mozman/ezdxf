@@ -411,7 +411,7 @@ class RenderEngine:
     def arrow_block_name(self, index: int) -> str:
         closed_filled = "_CLOSED_FILLED"
         handle = self.arrow_heads.get(index, self.arrow_head_handle)
-        if handle is None or handle == "0":
+        if handle is None or handle == const.NULL_HANDLE:
             return closed_filled
         block_record = self.doc.entitydb.get(handle)
         if block_record is None:

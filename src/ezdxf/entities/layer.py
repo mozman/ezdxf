@@ -440,7 +440,7 @@ class Layer(DXFEntity):
         if self._is_valid_plotstyle_handle(handle, plotstyles, auditor):
             return
         self.dxf.plotstyle_handle = normal.dxf.handle
-        invalid_handle = handle if handle else "0"
+        invalid_handle = handle if handle else const.NULL_HANDLE
         auditor.fixed_error(
             code=AuditError.INVALID_PLOTSTYLE_HANDLE,
             message=f'Replaced invalid plot style handle "{invalid_handle}" in '
@@ -453,7 +453,7 @@ class Layer(DXFEntity):
     def _is_valid_plotstyle_handle(
         handle: Optional[str], plotstyles: Dictionary, auditor: Auditor
     ) -> bool:
-        if not isinstance(handle, str) or handle in ("", "0"):
+        if not isinstance(handle, str) or handle in ("", const.NULL_HANDLE):
             return False
         target = auditor.entitydb.get(handle)
         if (

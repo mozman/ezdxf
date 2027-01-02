@@ -25,7 +25,7 @@ from ezdxf.lldxf.attributes import (
     RETURN_DEFAULT,
     group_code_mapping,
 )
-from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2000, DXF2010
+from ezdxf.lldxf.const import SUBCLASS_MARKER, DXF2000, DXF2010, NULL_HANDLE
 from ezdxf.math import Vec3, Vec2, BoundingBox2d, UVec, Matrix44
 from .dxfentity import base_class, SubclassProcessor
 from .dxfgfx import DXFGraphic, acdb_entity
@@ -505,8 +505,8 @@ class Wipeout(ImageBase):
         "contrast": 50,
         "fade": 0,
         "image_size": (1, 1),
-        "image_def_handle": "0",  # has no ImageDef()
-        "image_def_reactor_handle": "0",  # has no ImageDefReactor()
+        "image_def_handle": NULL_HANDLE,  # has no ImageDef()
+        "image_def_reactor_handle": NULL_HANDLE,  # has no ImageDefReactor()
         "clip_mode": 0,
     }
     _CLS_GROUP_CODES = acdb_wipeout_group_codes
@@ -533,8 +533,8 @@ class Wipeout(ImageBase):
         self.set_boundary_path(boundary_path())
 
     def _reset_handles(self):
-        self.dxf.image_def_reactor_handle = "0"
-        self.dxf.image_def_handle = "0"
+        self.dxf.image_def_reactor_handle = NULL_HANDLE
+        self.dxf.image_def_handle = NULL_HANDLE
 
     def audit(self, auditor: Auditor) -> None:
         self._reset_handles()

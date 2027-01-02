@@ -427,7 +427,7 @@ class DimStyle(DXFEntity):
             if self.dxf.hasattr(attrib_name):
                 continue
             block_record_handle = self.dxf.get(attrib_name + "_handle")
-            if block_record_handle and block_record_handle != "0":
+            if block_record_handle and block_record_handle != const.NULL_HANDLE:
                 try:
                     name = db[block_record_handle].dxf.name
                 except KeyError:
@@ -441,7 +441,7 @@ class DimStyle(DXFEntity):
             self.dxf.set(attrib_name, name)
 
         style_handle = self.dxf.get("dimtxsty_handle", None)
-        if style_handle and style_handle != "0":
+        if style_handle and style_handle != const.NULL_HANDLE:
             try:
                 self.dxf.dimtxsty = db[style_handle].dxf.name
             except (KeyError, AttributeError):
@@ -449,7 +449,7 @@ class DimStyle(DXFEntity):
 
         for attrib_name in DIM_LINETYPE_ATTRIBS:
             lt_handle = self.dxf.get(attrib_name + "_handle", None)
-            if lt_handle and lt_handle != "0":
+            if lt_handle and lt_handle != const.NULL_HANDLE:
                 try:
                     name = db[lt_handle].dxf.name
                 except (KeyError, AttributeError):
@@ -596,7 +596,7 @@ class DimStyle(DXFEntity):
     def get_arrow_block_name(self, name: str) -> str:
         assert self.doc is not None, "valid DXF document required"
         handle = self.get_dxf_attrib(name, None)
-        if handle in (None, "0"):
+        if handle in (None, const.NULL_HANDLE):
             # unset handle or handle '0' is default closed filled arrow
             return ARROWS.closed_filled
         else:

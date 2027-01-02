@@ -117,7 +117,7 @@ class ObjectsSection:
             )
         logger.debug("Creating ROOT dictionary.")
         # root directory has no owner
-        return self.add_dictionary(owner="0", hard_owned=False)
+        return self.add_dictionary(owner=const.NULL_HANDLE, hard_owned=False)
 
     def setup_object_management_tables(self, rootdict: Dictionary) -> None:
         """Setup required management tables. (internal API)"""
@@ -253,7 +253,9 @@ class ObjectsSection:
         self.reorg(auditor)
         self._entity_space.audit(auditor)
 
-    def add_dictionary(self, owner: str = "0", hard_owned: bool = True) -> Dictionary:
+    def add_dictionary(
+        self, owner: str = const.NULL_HANDLE, hard_owned: bool = True
+    ) -> Dictionary:
         """Add new :class:`~ezdxf.entities.Dictionary` object.
 
         Args:
@@ -271,7 +273,10 @@ class ObjectsSection:
         return cast(Dictionary, entity)
 
     def add_dictionary_with_default(
-        self, owner="0", default="0", hard_owned: bool = True
+        self,
+        owner=const.NULL_HANDLE,
+        default=const.NULL_HANDLE,
+        hard_owned: bool = True,
     ) -> DictionaryWithDefault:
         """Add new :class:`~ezdxf.entities.DictionaryWithDefault` object.
 
@@ -291,7 +296,9 @@ class ObjectsSection:
         )
         return cast("DictionaryWithDefault", entity)
 
-    def add_dictionary_var(self, owner: str = "0", value: str = "") -> DictionaryVar:
+    def add_dictionary_var(
+        self, owner: str = const.NULL_HANDLE, value: str = ""
+    ) -> DictionaryVar:
         """Add a new :class:`~ezdxf.entities.DictionaryVar` object.
 
         Args:
@@ -303,7 +310,7 @@ class ObjectsSection:
             "DICTIONARYVAR", dxfattribs={"owner": owner, "value": value}
         )
 
-    def add_xrecord(self, owner: str = "0") -> XRecord:
+    def add_xrecord(self, owner: str = const.NULL_HANDLE) -> XRecord:
         """Add a new :class:`~ezdxf.entities.XRecord` object.
 
         Args:
@@ -312,7 +319,7 @@ class ObjectsSection:
         """
         return self.new_entity("XRECORD", dxfattribs={"owner": owner})  # type: ignore
 
-    def add_placeholder(self, owner: str = "0") -> Placeholder:
+    def add_placeholder(self, owner: str = const.NULL_HANDLE) -> Placeholder:
         """Add a new :class:`~ezdxf.entities.Placeholder` object.
 
         Args:
@@ -511,7 +518,7 @@ class ObjectsSection:
         underlay_dict[key] = underlay_def
         return cast("UnderlayDefinition", underlay_def)
 
-    def add_geodata(self, owner: str = "0", dxfattribs=None) -> GeoData:
+    def add_geodata(self, owner: str = const.NULL_HANDLE, dxfattribs=None) -> GeoData:
         """Creates a new :class:`GeoData` entity and replaces existing ones.
         The GEODATA entity resides in the OBJECTS section and NOT in the layout
         entity space, and it is linked to the layout by an extension dictionary

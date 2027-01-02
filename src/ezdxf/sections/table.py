@@ -78,7 +78,7 @@ class Table(Generic[T]):
 
     def _set_head(self, name: str, handle: Optional[str] = None) -> None:
         self._head = TableHead.new(
-            handle, owner="0", dxfattribs={"name": name}, doc=self.doc
+            handle, owner=const.NULL_HANDLE, dxfattribs={"name": name}, doc=self.doc
         )
 
     @property
@@ -268,7 +268,7 @@ class Table(Generic[T]):
 
         self.update_owner_handles()
         # The table head itself has no owner and is therefore always '0':
-        self._head.dxf.owner = "0"
+        self._head.dxf.owner = const.NULL_HANDLE
         self._head.dxf.count = len(self)
         self._head.export_dxf(tagwriter)
         self.export_table_entries(tagwriter)
@@ -329,10 +329,10 @@ class Table(Generic[T]):
         head = self.head
         # Another exception for an invalid owner tag, but this usage is
         # covered in Auditor.check_owner_exist():
-        head.dxf.owner = "0"
+        head.dxf.owner = const.NULL_HANDLE
         handle = head.dxf.handle
         entitydb = self.entitydb
-        if handle is None or handle == "0":
+        if handle is None or handle == const.NULL_HANDLE:
             # Entity database does not assign new handle:
             fix_head()
         else:

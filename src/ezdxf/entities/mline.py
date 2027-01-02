@@ -397,7 +397,7 @@ class MLine(DXFGraphic):
             clone.dxf.style_handle = style.dxf.handle
             clone.dxf.style_name = style.dxf.name
         else:
-            clone.dxf.style_handle = "0"
+            clone.dxf.style_handle = const.NULL_HANDLE
             clone.dxf.style_name = "Standard"
 
     @property
@@ -627,7 +627,7 @@ class MLine(DXFGraphic):
             return
 
         super().remove_dependencies(other)
-        self.dxf.style_handle = "0"
+        self.dxf.style_handle = const.NULL_HANDLE
         if other:
             style = other.mline_styles.get(self.dxf.style_name)
             if style:

@@ -43,7 +43,7 @@
 # A,.0001,-.2,[ZIG,ltypeshp.shx,x=-.2,s=.2],-.4,[ZIG,ltypeshp.shx,r=180,x=.2,s=.2],-.2
 from __future__ import annotations
 from typing import TYPE_CHECKING, Iterable, Sequence, Union, Any
-from ezdxf.lldxf.const import DXFValueError, DXFTableEntryError
+from ezdxf.lldxf.const import DXFValueError, DXFTableEntryError, NULL_HANDLE
 from ezdxf.lldxf.tags import DXFTag, Tags
 
 if TYPE_CHECKING:  # import forward references
@@ -103,7 +103,7 @@ class ComplexLineTypePart:
         if doc is not None:
             handle = get_font_handle()
         else:
-            handle = "0"
+            handle = NULL_HANDLE
         tags = []
         if self.type == "TEXT":
             tags.append(DXFTag(74, 2))

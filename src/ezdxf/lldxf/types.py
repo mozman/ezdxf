@@ -1,4 +1,4 @@
-# Copyright (c) 2014-2026, Manfred Moitzi
+# Copyright (c) 2014-2027, Manfred Moitzi
 # License: MIT License
 """
 DXF Types

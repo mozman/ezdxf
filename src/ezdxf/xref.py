@@ -60,7 +60,7 @@ __all__ = [
 ]
 
 logger = logging.getLogger("ezdxf")
-NO_BLOCK = "0"
+NO_BLOCK = const.NULL_HANDLE
 DEFAULT_LINETYPES = {"CONTINUOUS", "BYLAYER", "BYBLOCK"}
 DEFAULT_LAYER = "0"
 STANDARD = "STANDARD"
@@ -568,7 +568,7 @@ class Registry(Protocol):
 
 
 class ResourceMapper(Protocol):
-    def get_handle(self, handle: str, default="0") -> str: ...
+    def get_handle(self, handle: str, default=const.NULL_HANDLE) -> str: ...
 
     def get_reference_of_copy(self, handle: str) -> Optional[DXFEntity]: ...
 
@@ -1037,7 +1037,7 @@ class _Registry:
             EntityError: cannot add graphic entity
 
         """
-        if handle is None or handle == "0":
+        if handle is None or handle == const.NULL_HANDLE:
             return
         entity = self.source_doc.entitydb.get(handle)
         if entity is None:
@@ -1122,7 +1122,7 @@ class _Transfer:
     def debug(self, msg: str) -> None:
         self.debug_messages.append(msg)
 
-    def get_handle(self, handle: str, default="0") -> str:
+    def get_handle(self, handle: str, default=const.NULL_HANDLE) -> str:
         return self.handle_mapping.get(handle, default)
 
     def get_reference_of_copy(self, handle: str) -> Optional[DXFEntity]:
@@ -1166,7 +1166,7 @@ class _Transfer:
     def map_pointers(self, tags: Tags, new_owner_handle: str = "") -> None:
         for index, tag in enumerate(tags):
             if types.is_translatable_pointer(tag):
-                handle = self.get_handle(tag.value, default="0")
+                handle = self.get_handle(tag.value, default=const.NULL_HANDLE)
                 tags[index] = types.DXFTag(tag.code, handle)
                 if new_owner_handle and types.is_hard_owner(tag):
                     copied_object = self.registry.target_doc.entitydb.get(handle)
@@ -1213,13 +1213,13 @@ class _Transfer:
         if not handle:
             return  # handle does not exist in source entity
         new_handle = self.get_handle(handle)
-        if new_handle and new_handle != "0":  # copied entity exist
+        if new_handle and new_handle != const.NULL_HANDLE:  # copied entity exist
             clone.dxf.set(attrib_name, new_handle)
         else:
             if optional:  # discard handle attribute
                 clone.dxf.discard(attrib_name)
             else:  # set mandatory attribute to null-ptr
-                clone.dxf.set(attrib_name, "0")
+                clone.dxf.set(attrib_name, const.NULL_HANDLE)
 
     def register_table_resources(self) -> None:
         """Register copied table-entries in resource tables of the target document."""

@@ -284,8 +284,8 @@ class Auditor:
                 f"root dictionary, found {str(rootdict)}.",
             )
             return False
-        if rootdict.dxf.get("owner") != "0":
-            rootdict.dxf.owner = "0"
+        if rootdict.dxf.get("owner") != const.NULL_HANDLE:
+            rootdict.dxf.owner = const.NULL_HANDLE
             self.fixed_error(
                 code=AuditError.INVALID_OWNER_HANDLE,
                 message=f"Fixed invalid owner handle in root {str(rootdict)}.",
@@ -455,21 +455,21 @@ class Auditor:
             return
         doc = self.doc
         owner_handle = entity.dxf.owner
-        handle = entity.dxf.get("handle", "0")
-        if owner_handle == "0":
+        handle = entity.dxf.get("handle", const.NULL_HANDLE)
+        if owner_handle == const.NULL_HANDLE:
             # Root-Dictionary or Table-Head:
             if handle == self._rootdict_handle or entity.dxftype() == "TABLE":
                 return  # '0' handle as owner is valid
         if owner_handle not in doc.entitydb:
             if handle == self._rootdict_handle:
-                entity.dxf.owner = "0"
+                entity.dxf.owner = const.NULL_HANDLE
                 self.fixed_error(
                     code=AuditError.INVALID_OWNER_HANDLE,
                     message=f"Fixed invalid owner handle in root {str(entity)}.",
                 )
             elif entity.dxftype() == "TABLE":
                 name = entity.dxf.get("name", "UNKNOWN")
-                entity.dxf.owner = "0"
+                entity.dxf.owner = const.NULL_HANDLE
                 self.fixed_error(
                     code=AuditError.INVALID_OWNER_HANDLE,
                     message=f"Fixed invalid owner handle for {name} table.",

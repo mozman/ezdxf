@@ -270,7 +270,8 @@ class OverrideMixin:
                 # Create all arrows on demand
                 block_name = ARROWS.create_block(blocks, block_name)
             if block_name == "_CLOSEDFILLED":  # special arrow
-                handle = "0"  # set special #0 handle for closed filled arrow
+                # set special #0 handle for closed filled arrow
+                handle = const.NULL_HANDLE
             else:
                 block = blocks[block_name]
                 handle = block.block_record_handle
@@ -381,7 +382,7 @@ class OverrideMixin:
 
         def set_arrow_name(attrib_name: str, handle: str):
             # Special handle for default arrow CLOSEDFILLED:
-            if handle == "0":
+            if handle == const.NULL_HANDLE:
                 # Special name for default arrow CLOSEDFILLED:
                 data[attrib_name] = ""
                 return

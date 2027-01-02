@@ -126,7 +126,7 @@ acdb_leader = DefSubclass(
         ),
         # Hard reference to associated annotation:
         # (mtext, tolerance, or insert entity)
-        "annotation_handle": DXFAttr(340, default="0", optional=True),
+        "annotation_handle": DXFAttr(340, default=const.NULL_HANDLE, optional=True),
         "normal_vector": DXFAttr(
             210,
             xtype=XType.point3d,

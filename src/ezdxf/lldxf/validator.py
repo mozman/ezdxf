@@ -10,6 +10,7 @@ The scalar zero check uses the fixed absolute tolerance ``ZERO_TOLERANCE``.
 The null vector check compares the vector magnitude with the fixed absolute
 tolerance ``NULL_VECTOR_TOLERANCE``. Both validators reject non-finite values.
 """
+
 from __future__ import annotations
 from typing import TextIO, Iterable, Optional, cast, Sequence, Iterator
 import logging

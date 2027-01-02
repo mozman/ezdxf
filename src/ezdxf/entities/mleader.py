@@ -436,7 +436,7 @@ class MultiLeader(DXFGraphic):
             heads.append(
                 ArrowHeadData(
                     collector.get(94, 0),  # arrow head index
-                    collector.get(345, "0"),  # arrow head handle
+                    collector.get(345, const.NULL_HANDLE),  # arrow head handle
                 )
             )
             collector.clear()
@@ -464,7 +464,7 @@ class MultiLeader(DXFGraphic):
         def store_attrib():
             attribs.append(
                 AttribData(
-                    collector.get(330, "0"),  # ATTDEF handle
+                    collector.get(330, const.NULL_HANDLE),  # ATTDEF handle
                     collector.get(177, 0),  # ATTDEF index
                     collector.get(44, 1.0),  # ATTDEF width
                     collector.get(302, ""),  # ATTDEF text (content)
@@ -961,7 +961,7 @@ class MTextData:
     def __init__(self) -> None:
         self.default_content: str = ""
         self.extrusion: Vec3 = Z_AXIS
-        self.style_handle: str = "0"  # handle of TextStyle() table entry
+        self.style_handle: str = const.NULL_HANDLE  # handle of TextStyle() table entry
         self.insert: Vec3 = NULLVEC
         self.text_direction: Vec3 = X_AXIS  # text direction
         self.rotation: float = 0.0  # in radians!
@@ -1132,7 +1132,7 @@ class BlockData:
         else:
             # Do not write None, but "0" is also not valid!
             # DXF structure error should be detected before export.
-            write_tag2(341, "0")
+            write_tag2(341, const.NULL_HANDLE)
         write_vertex(14, self.extrusion)
         write_vertex(15, self.insert)
         write_vertex(16, self.scale)
@@ -1419,7 +1419,7 @@ class MLeaderStyle(DXFObject):
         super().register_resources(registry)
         dxf = self.dxf
         for attrib_name in MLEADER_STYLE_HANDLE_ATTRIBS:
-            registry.add_handle(dxf.get(attrib_name, "0"))
+            registry.add_handle(dxf.get(attrib_name, const.NULL_HANDLE))
 
     def map_resources(self, clone: Self, mapping: xref.ResourceMapper) -> None:
         super().map_resources(clone, mapping)
@@ -1507,7 +1507,8 @@ class MLeaderStyle(DXFObject):
                 )
         for attrib in ("arrow_head_handle", "block_record_handle"):
             handle = dxf.get(attrib)
-            if handle is None or handle == "0":  # legit "undefined values"
+            # legit "undefined values"
+            if handle is None or handle == const.NULL_HANDLE:
                 continue
             if handle not in entitydb:
                 dxf.discard(attrib)

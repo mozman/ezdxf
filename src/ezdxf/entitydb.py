@@ -14,7 +14,7 @@ from ezdxf.lldxf.types import is_valid_handle
 from ezdxf.entities.dxfentity import DXFEntity
 from ezdxf.entities.dxfobj import DXFObject
 from ezdxf.audit import AuditError, Auditor
-from ezdxf.lldxf.const import DXFInternalEzdxfError
+from ezdxf.lldxf.const import DXFInternalEzdxfError, NULL_HANDLE
 from ezdxf.entities import factory
 from ezdxf.query import EntityQuery
 from ezdxf.entities.copy import default_copy
@@ -91,7 +91,7 @@ class EntityDB:
         if self.locked:
             raise DXFInternalEzdxfError("Locked entity database.")
 
-        if handle == "0" or not is_valid_handle(handle):
+        if handle == NULL_HANDLE or not is_valid_handle(handle):
             raise ValueError(f"Invalid handle {handle}.")
         self._database[handle] = entity
 
@@ -259,7 +259,7 @@ class EntityDB:
                     f"from entity database.",
                 )
                 continue
-            if not is_valid_handle(handle) or handle == "0":
+            if not is_valid_handle(handle) or handle == NULL_HANDLE:
                 auditor.fixed_error(
                     code=AuditError.INVALID_ENTITY_HANDLE,
                     message=f"Removed entity {entity.dxftype()} with invalid "

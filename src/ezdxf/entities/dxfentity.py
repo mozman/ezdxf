@@ -14,6 +14,7 @@ Ezdxf does no conversion between different DXF versions, this package is
 still not a CAD application.
 
 """
+
 from __future__ import annotations
 from typing import (
     TYPE_CHECKING,
@@ -674,7 +675,9 @@ class DXFEntity:
                 self.extension_dict.export_dxf(tagwriter)  # type: ignore
             if self.reactors:
                 self.reactors.export_dxf(tagwriter)
-            tagwriter.write_tag2(const.OWNER_CODE, self.dxf.get("owner", "0"))
+            tagwriter.write_tag2(
+                const.OWNER_CODE, self.dxf.get("owner", const.NULL_HANDLE)
+            )
         else:  # DXF R12
             if tagwriter.write_handles:
                 tagwriter.write_tag2(_handle_code, self.dxf.handle)
@@ -963,7 +966,7 @@ class DXFEntity:
         if self.reactors:
             # reactors are soft-pointers (group code 330)
             mapped_handles = [mapping.get_handle(h) for h in self.reactors.reactors]
-            mapped_handles = [h for h in mapped_handles if h != "0"]
+            mapped_handles = [h for h in mapped_handles if h != const.NULL_HANDLE]
             if mapped_handles:
                 clone.set_reactors(mapped_handles)
 

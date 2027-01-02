@@ -274,7 +274,7 @@ def _from_viewport(vp: "Viewport", segments: int = 1, level: int = 4) -> Path:
     segments, level = _get_validated_options(segments, level)
     if vp.has_extended_clipping_path:
         handle = vp.dxf.clipping_boundary_handle
-        if handle != "0" and vp.doc:  # exist
+        if handle != const.NULL_HANDLE and vp.doc:  # exist
             db = vp.doc.entitydb
             if db:  # exist
                 # Many DXF entities can define a clipping path:

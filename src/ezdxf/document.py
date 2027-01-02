@@ -695,7 +695,7 @@ class Drawing:
         # set or correct $CMATERIAL handle
         material = self.entitydb.get(self.header.get("$CMATERIAL", None))
         if material is None or material.dxftype() != "MATERIAL":
-            handle = "0"
+            handle = const.NULL_HANDLE
             if "ByLayer" in self.materials:
                 handle = self.materials.get("ByLayer").dxf.handle
             elif "Global" in self.materials:
