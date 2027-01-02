@@ -56,6 +56,27 @@ class Test_Convert_ODAFC_Not_Required:
             odafc.convert(src)
         assert not (tmp_path / "xxx.dwg").exists()
 
+    @pytest.mark.parametrize(
+        "dxfversion, odafc_version",
+        [
+            ("R12", "ACAD12"),  # cp1252 encoded file
+            ("R2018", "ACAD2018"),  # utf-8 encoded file
+        ],
+    )
+    def test_detect_version_of_dxf_file_with_non_ascii_text(
+        self, tmp_path, monkeypatch, dxfversion, odafc_version
+    ):
+        doc = ezdxf.new(dxfversion)
+        doc.header["$LASTSAVEDBY"] = "Łukasz"
+        doc.modelspace().add_text("Maße Ściana")
+        src = tmp_path / "xxx.dxf"
+        doc.saveas(src)
+        arguments = []
+        monkeypatch.setattr(odafc, "_execute_odafc", arguments.extend)
+        with pytest.raises(odafc.UnknownODAFCError):
+            odafc.readfile(src)
+        assert odafc_version in arguments
+
 
 def dxf_r12(name):
     doc = ezdxf.new(dxfversion="R12")
