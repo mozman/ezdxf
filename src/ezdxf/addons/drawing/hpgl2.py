@@ -457,10 +457,7 @@ def compile_hpgl2(header: Sequence[bytes], commands: Sequence[bytes]) -> bytes:
     return bytes(output)
 
 
-def pe_encode(value: float, frac_bits: int = 0, base: int = 64) -> bytes:
-    if frac_bits:
-        value *= 1 << frac_bits
-    x = round(value)
+def pe_encode(x: int, base: int = 64) -> bytes:
     if x >= 0:
         x *= 2
     else:
@@ -482,39 +479,49 @@ def polyline_encoder(vertices: Iterable[Vec2], frac_bits: int, base: int) -> byt
     if base == 32:
         cmd = b"PE7"
     if frac_bits:
-        cmd += b">" + pe_encode(frac_bits, 0, base)
+        cmd += b">" + pe_encode(frac_bits, base)
     data = [cmd + b"<="]
-    vertices = list(vertices)
-    # first point as absolute coordinates
-    current = vertices[0]
-    data.append(pe_encode(current.x, frac_bits, base))
-    data.append(pe_encode(current.y, frac_bits, base))
-    for vertex in vertices[1:]:
-        # remaining points as relative coordinates
-        delta = vertex - current
-        data.append(pe_encode(delta.x, frac_bits, base))
-        data.append(pe_encode(delta.y, frac_bits, base))
-        current = vertex
+    scale = 1 << frac_bits
+    # The first point has absolute coordinates, the remaining points have relative
+    # coordinates. Round the absolute coordinates and not the distances, otherwise the
+    # rounding errors add up.
+    current_x = 0
+    current_y = 0
+    for vertex in vertices:
+        x = round(vertex.x * scale)
+        y = round(vertex.y * scale)
+        data.append(pe_encode(x - current_x, base))
+        data.append(pe_encode(y - current_y, base))
+        current_x = x
+        current_y = y
     data.append(b";")
     return b"".join(data)
 
 
 @no_type_check
 def path_encoder(path: BkPath2d, decimal_places: int | None) -> bytes:
+    def round_vec2(v: Vec2) -> Vec2:
+        return Vec2(round(v.x, decimal_places), round(v.y, decimal_places))
+
+    def encode(*points: Vec2) -> bytes:
+        # HPGL/2 does not support the exponential notation
+        values = [f"{v:.{decimal_places or 0}f}" for p in points for v in (p.x, p.y)]
+        if decimal_places:
+            values = [v.rstrip("0").rstrip(".") for v in values]
+        return ",".join("0" if v == "-0" else v for v in values).encode()
+
     # first point as absolute coordinates
-    current = path.start
-    x = round(current.x, decimal_places)
-    y = round(current.y, decimal_places)
-    data = [f"PU;PA{x:g},{y:g};PD;".encode()]
+    # The remaining points are relative to the rounded location of the pen, otherwise
+    # the rounding errors add up.
+    current = round_vec2(path.start)
+    data = [b"PU;PA" + encode(current) + b";PD;"]
     prev_command = Command.MOVE_TO
     if len(path):
         commands: list[bytes] = []
         for cmd in path.commands():
-            delta = cmd.end - current
-            xe = round(delta.x, decimal_places)
-            ye = round(delta.y, decimal_places)
+            end_point = round_vec2(cmd.end)
             if cmd.type == Command.LINE_TO:
-                coords = f"{xe:g},{ye:g};".encode()
+                coords = encode(end_point - current) + b";"
                 if prev_command == Command.LINE_TO:
                     # extend previous PR command
                     commands[-1] = commands[-1][:-1] + b"," + coords
@@ -532,18 +539,14 @@ def path_encoder(path: BkPath2d, decimal_places: int | None) -> bytes:
                     control_2 = cmd.ctrl2 - current
                 else:
                     raise ValueError("internal error: MOVE_TO command is illegal here")
-                x1 = round(control_1.x, decimal_places)
-                y1 = round(control_1.y, decimal_places)
-                x2 = round(control_2.x, decimal_places)
-                y2 = round(control_2.y, decimal_places)
-                coords = f"{x1:g},{y1:g},{x2:g},{y2:g},{xe:g},{ye:g};".encode()
+                coords = encode(control_1, control_2, end_point - current) + b";"
                 if prev_command == Command.CURVE4_TO:
                     # extend previous BR command
                     commands[-1] = commands[-1][:-1] + b"," + coords
                 else:
                     commands.append(b"BR" + coords)
                 prev_command = Command.CURVE4_TO
-            current = cmd.end
+            current = end_point
         data.append(b"".join(commands))
     data.append(b"PU;")
     return b"".join(data)
