@@ -69,8 +69,9 @@ def convert(
         max_sagitta: maximum distance from the center of the curve to the
             center of the line segment between two approximation points to
             determine if a segment should be subdivided.
-        skip_invisible: do not export entities with the `invisible` flag set, DXF R12
-            does not support this flag and these entities become visible otherwise
+        skip_invisible: do not export entities with the `invisible` flag set. DXF R12
+            does not support this flag and exports these entities as visible. This
+            argument does not check layers that are switched off or frozen.
 
     """
     stream = StringIO()
@@ -97,8 +98,9 @@ def write(
         max_sagitta: maximum distance from the center of the curve to the
             center of the line segment between two approximation points to
             determine if a segment should be subdivided.
-        skip_invisible: do not export entities with the `invisible` flag set, DXF R12
-            does not support this flag and these entities become visible otherwise
+        skip_invisible: do not export entities with the `invisible` flag set. DXF R12
+            does not support this flag and exports these entities as visible. This
+            argument does not check layers that are switched off or frozen.
 
     """
     exporter = R12Exporter(doc, max_sagitta=max_sagitta, skip_invisible=skip_invisible)
@@ -122,8 +124,9 @@ def saveas(
         max_sagitta: maximum distance from the center of the curve to the
             center of the line segment between two approximation points to
             determine if a segment should be subdivided.
-        skip_invisible: do not export entities with the `invisible` flag set, DXF R12
-            does not support this flag and these entities become visible otherwise
+        skip_invisible: do not export entities with the `invisible` flag set. DXF R12
+            does not support this flag and exports these entities as visible. This
+            argument does not check layers that are switched off or frozen.
 
     """
     with open(filepath, "wt", encoding=doc.encoding, errors="dxfreplace") as stream:
@@ -468,15 +471,14 @@ class SpecialStyleTable:
 EOF_STR = "0\nEOF\n"
 
 
-def is_invisible(entity: DXFEntity) -> bool:
-    """Returns ``True`` if the `invisible` flag of the entity is set. DXF R12 does not
-    support this flag.
+def _is_invisible(entity: DXFEntity) -> bool:
+    """Returns ``True`` if the `invisible` flag of `entity` is set. DXF R12 does
+    not support this flag.
     """
     if isinstance(entity, DXFTagStorage):
         return bool(entity.graphic_properties().get("invisible", 0))
-    return bool(
-        entity.is_supported_dxf_attrib("invisible") and entity.dxf.get("invisible", 0)
-    )
+    # Do not use is_supported_dxf_attrib(), which is False for DXF R12 documents.
+    return "invisible" in entity.DXFATTRIBS and bool(entity.dxf.get("invisible", 0))
 
 
 def detect_max_block_number(names: list[str]) -> int:
@@ -697,7 +699,7 @@ class R12Exporter:
             self._paperspace = paperspace
         try:
             for entity in space:
-                if self.skip_invisible and is_invisible(entity):
+                if self.skip_invisible and _is_invisible(entity):
                     continue
                 if entity.MIN_DXF_VERSION_FOR_EXPORT > const.DXF12 or isinstance(
                     entity, DXFTagStorage

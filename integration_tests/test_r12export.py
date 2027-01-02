@@ -293,7 +293,50 @@ def test_is_invisible_supports_tag_storage(invisible):
     entity = ents.DXFTagStorage.from_text(
         f"0\nUNKNOWN\n5\nFF\n330\n0\n100\nAcDbEntity\n8\n0\n60\n{invisible}\n"
     )
-    assert r12export.is_invisible(entity) is bool(invisible)
+    assert r12export._is_invisible(entity) is bool(invisible)
+
+
+def test_skip_invisible_entities_of_r12_document():
+    doc = ezdxf.new("R12")
+    doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"invisible": 1})
+    assert len(r12export.convert(doc).modelspace()) == 1
+    assert len(r12export.convert(doc, skip_invisible=True).modelspace()) == 0
+
+
+def test_skip_invisible_insert_with_attribs():
+    doc = ezdxf.new()
+    doc.blocks.new("BLK")
+    insert = doc.modelspace().add_blockref("BLK", (0, 0), dxfattribs={"invisible": 1})
+    insert.add_attrib("TAG", "TEXT", (0, 0))
+    msp = r12export.convert(doc).modelspace()
+    assert len(msp.query("INSERT").first.attribs) == 1
+    assert len(r12export.convert(doc, skip_invisible=True).modelspace()) == 0
+
+
+def test_invisible_attribs_of_visible_insert_are_exported():
+    doc = ezdxf.new()
+    doc.blocks.new("BLK")
+    insert = doc.modelspace().add_blockref("BLK", (0, 0))
+    insert.add_attrib("GROUP_CODE_60", "TEXT", (0, 0)).dxf.invisible = 1
+    insert.add_attrib("GROUP_CODE_70", "TEXT", (0, 0)).is_invisible = True
+
+    msp = r12export.convert(doc, skip_invisible=True).modelspace()
+    attribs = {a.dxf.tag: a for a in msp.query("INSERT").first.attribs}
+    assert attribs["GROUP_CODE_60"].is_invisible is False
+    assert attribs["GROUP_CODE_70"].is_invisible is True
+
+
+def test_skip_invisible_does_not_check_the_layer_state():
+    doc = ezdxf.new()
+    doc.layers.add("OFF").off()
+    doc.layers.add("FROZEN").freeze()
+    for layer in ("OFF", "FROZEN"):
+        doc.modelspace().add_line((0, 0), (1, 0), dxfattribs={"layer": layer})
+
+    doc_r12 = r12export.convert(doc, skip_invisible=True)
+    assert len(doc_r12.modelspace()) == 2
+    assert doc_r12.layers.get("OFF").is_off() is True
+    assert doc_r12.layers.get("FROZEN").is_frozen() is True
 
 
 def test_export_hatch_pattern_fill():

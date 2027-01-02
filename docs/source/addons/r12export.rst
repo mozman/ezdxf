@@ -30,7 +30,11 @@ The `max_sagitta` argument of the :func:`write`, :func:`saveas` and :func:`conve
 functions determines the accuracy of curve flattening for HELIX, SPLINE and ELLIPSE
 entities. The default value is 0.01.
 
-Set the `skip_invisible` argument to ``True`` to not export invisible entities.
+Set the `skip_invisible` argument to ``True`` to skip invisible entities. This
+argument checks only the :attr:`~ezdxf.entities.DXFGraphic.dxf.invisible` attribute
+of an entity. It has no effect on layers that are switched off or frozen. The add-on
+exports the entities on these layers and keeps the layer state in the exported layer
+table.
 
 Converted Entity Types
 ----------------------
@@ -64,9 +68,11 @@ Limitations
   layout only and skips additional paperspace layouts.
 - ACAD_TABLE entities without pre-rendered block content are not exported.
 - The add-on does not export XDATA in tables.
-- DXF R12 does not support the :attr:`~ezdxf.entities.DXFGraphic.dxf.invisible` attribute.
-  Invisible entities become visible, set the `skip_invisible` argument to ``True`` to
-  not export them.
+- DXF R12 does not support the :attr:`~ezdxf.entities.DXFGraphic.dxf.invisible`
+  attribute. Invisible entities become visible. Set the `skip_invisible` argument
+  to ``True`` to skip these entities.
+- Invisible ATTRIB entities attached to a visible INSERT are exported. Use
+  :attr:`~ezdxf.entities.Attrib.is_invisible` to keep them invisible in DXF R12.
 
 ODA File Converter
 ------------------
