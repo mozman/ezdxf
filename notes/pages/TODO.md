@@ -23,4 +23,9 @@
 - [[ezdxf.path.nesting]] revisit in v1.6.x series
 	- {{pr 1654}}
 	- `make_polygon_structure()` is slow for many paths. It compares each path with all other paths of the same nesting level. A HATCH with thousands of holes needs many seconds in the GeoJSON export.
-	- `HATCH` with thousend of holes are not the usual use case. Is such an optimization needed?
+	- `HATCH` with thousands of holes are not the usual use case. Is such an optimization needed?
+- [[ezdxf.entities.dxfns]] implicit attribute fixing in `DXFNamespace.__setattr__()` revisit in v1.6.x series
+	- `DXFAttr.fixer` repairs invalid values on direct assignments (e.g. `dxf.color = -1` becomes `BYLAYER`, `dxf.lineweight = 17` becomes `18`) and logs only at debug level. Normal tag loading bypasses validator and fixer via `unprotected_set()`, while the Auditor uses its own repair logic.
+	- Decide whether assignments must stay permissive or raise `DXFValueError` by default. If strict assignments become the default, add an explicit repair API like `dxf.set_fixed()` and keep repair semantics for loading, recovery, and the Auditor.
+	- Fix either way: revalidate the fixer result in `check()`, pass the checked value to `SETTER_EVENTS` handlers, and document silent repair and `DXFValueError` in `DXFNamespace.__setattr__()`.
+	- Documented fixer semantics should match whether fixers are normalizers (clamp ranges, mask bits) or repair tools (`RETURN_DEFAULT`).
