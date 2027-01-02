@@ -137,7 +137,7 @@ def _read_off_lines(content: str) -> list[str]:
 def _parse_off_header(line: str) -> tuple[int, int]:
     tokens = line.split()
     first = tokens[0] if tokens else ""
-    if first != "OFF" and first.upper().endswith("OFF"):
+    if first != "OFF" and first.endswith("OFF"):
         raise ParsingError(
             f"OFF format parsing error: unsupported OFF variant: {first}"
         )
@@ -158,7 +158,7 @@ def off_readfile(filename: Union[str, os.PathLike]) -> MeshTransformer:
     The parser requires one vertex or face per line and does not support
     free-format data where tokens span lines. The optional ``OFF`` header
     keyword is supported. Face indices must be in the range from ``0`` to
-    ``NVertices - 1``.
+    ``NVertices - 1``. Faces with fewer than 3 vertices are rejected.
 
     Raises:
         ParsingError: invalid header, data count, vertex, face, or face index;
@@ -177,7 +177,7 @@ def off_loads(content: str) -> MeshTransformer:
     The parser requires one vertex or face per line and does not support
     free-format data where tokens span lines. Extra tokens after a vertex or
     face, such as colors, are ignored. Face indices must be in the range from
-    ``0`` to ``NVertices - 1``.
+    ``0`` to ``NVertices - 1``. Faces with fewer than 3 vertices are rejected.
 
     Raises:
         ParsingError: invalid header, data count, vertex, face, or face index;
@@ -361,7 +361,9 @@ def off_dumps(mesh: MeshBuilder) -> str:
 
     """
     face_lines = [
-        f"{len(face)} {' '.join(str(i) for i in face)}" for face in mesh.open_faces()
+        f"{len(face)} {' '.join(str(i) for i in face)}"
+        for face in mesh.open_faces()
+        if len(face) >= 3
     ]
     lines: list[str] = ["OFF", f"{len(mesh.vertices)} {len(face_lines)} 0"]
     for vertex in mesh.vertices:
