@@ -337,7 +337,7 @@ def test_non_uniform_scaling_of_rotated_oblique_text(text2):
 
 @pytest.mark.parametrize("upside_down", [False, True])
 @pytest.mark.parametrize("backward", [False, True])
-@pytest.mark.parametrize("oblique", [0, 15])
+@pytest.mark.parametrize("oblique", [-15, 0, 15])
 @pytest.mark.parametrize("sx, sy", [(3, 1), (1, -2)])
 def test_non_uniform_scaling_of_mirrored_text(
     backward, upside_down, oblique, sx, sy, text2
