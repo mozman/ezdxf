@@ -1,6 +1,7 @@
 # Copyright (c) 2018-2024 Manfred Moitzi
 # License: MIT License
 from array import array
+import warnings
 
 import numpy as np
 import pytest
@@ -9,7 +10,7 @@ from ezdxf.acc import USE_C_EXT
 from ezdxf.lldxf.packedtags import TagArray, TagList, VertexArray
 from ezdxf.lldxf.extendedtags import ExtendedTags
 from ezdxf.lldxf.tagwriter import TagCollector
-from ezdxf.math import UCS, Matrix44, Vec3, close_vectors
+from ezdxf.math import UCS, Matrix44, Vec2, Vec3, close_vectors
 from ezdxf.math._matrix44 import Matrix44 as PyMatrix44
 
 matrix44_classes = [PyMatrix44]
@@ -141,6 +142,13 @@ def test_vertex_array_accepts_ndarray_and_generator():
     assert generated[1] == (10, 11, 12)
 
 
+def test_vertex_array_accepts_vector_rows():
+    vertices = VertexArray(data=[Vec3(1, 2, 3), Vec3(4, 5, 6)])
+    assert list(vertices) == [(1, 2, 3), (4, 5, 6)]
+    vertices_2d = VertexArray2D(data=[Vec2(1, 2), Vec2(3, 4)])
+    assert list(vertices_2d) == [(1, 2), (3, 4)]
+
+
 def test_vertex_array_advanced():
     vertices = spline_vertices()
     # append()
@@ -190,6 +198,8 @@ def test_vertex_array_empty_ndarray_shape():
     assert vertices.values.shape == (0, 3)
     with pytest.raises(ValueError):
         VertexArray(data=np.empty((0, 2), dtype=np.float64))
+    with pytest.raises(ValueError):
+        VertexArray(data=np.empty((0,), dtype=np.float64))
 
 
 @pytest.mark.parametrize(
@@ -200,11 +210,57 @@ def test_vertex_array_empty_ndarray_shape():
         [(1, 2, 3, 4)],
         [[1, 2, 3], [4, 5]],
         np.empty((0, 2), dtype=np.float64),
+        np.empty((0,), dtype=np.float64),
     ],
 )
 def test_vertex_array_rejects_invalid_constructor_shape(data):
     with pytest.raises(ValueError):
         VertexArray(data=data)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        np.array([[1 + 2j, 2, 3]]),
+        np.array([[True, False, True]]),
+        np.array([["1", "2", "3"]]),
+        np.array([[1, 2, 3]], dtype=object),
+        [[1 + 2j, 2, 3]],
+        [[True, False, True]],
+        [["1", "2", "3"]],
+        [[object(), 2, 3]],
+        [np.array([1 + 2j, 2, 3])],
+    ],
+)
+def test_vertex_array_rejects_non_real_input(data):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(TypeError):
+            VertexArray(data=data)
+
+
+@pytest.mark.parametrize(
+    "point",
+    [
+        (1 + 2j, 2, 3),
+        (True, False, True),
+        ("1", "2", "3"),
+        (object(), 2, 3),
+    ],
+)
+def test_vertex_array_mutators_reject_non_real_input(point):
+    vertices = VertexArray(data=[(1, 2, 3)])
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(TypeError):
+            vertices.append(point)
+        with pytest.raises(TypeError):
+            vertices.extend([point])
+        with pytest.raises(TypeError):
+            vertices.insert(0, point)
+        with pytest.raises(TypeError):
+            vertices[0] = point
+    assert vertices[0] == (1, 2, 3)
 
 
 def test_vertex_array_rejects_invalid_shapes_in_mutators():

@@ -2,7 +2,7 @@
 # License: MIT License
 from __future__ import annotations
 from copy import deepcopy
-from typing import Iterable, MutableSequence, Sequence, Iterator
+from typing import Any, Iterable, MutableSequence, Sequence, Iterator
 from typing_extensions import Self, overload
 from array import array
 import numpy as np
@@ -10,6 +10,7 @@ import numpy.typing as npt
 
 from ezdxf.lldxf.tagwriter import AbstractTagWriter
 from ezdxf.math import Matrix44
+from ezdxf.math.typesafe import as_float
 from ezdxf.tools.indexing import Index
 
 
@@ -39,8 +40,65 @@ class TagArray(TagList):
         self.values: array = array(self.DTYPE, [] if data is None else data)
 
 
+_NON_REAL_TYPES = (
+    bool,
+    np.bool_,
+    complex,
+    np.complexfloating,
+    str,
+    bytes,
+    bytearray,
+)
+
+
 def _empty_vertex_array(size: int) -> npt.NDArray[np.float64]:
     return np.empty((0, size), dtype=np.float64)
+
+
+def _is_real_dtype(dtype: np.dtype) -> bool:
+    return bool(np.issubdtype(dtype, np.floating) or np.issubdtype(dtype, np.integer))
+
+
+def _non_real_error(value: Any) -> TypeError:
+    return TypeError(
+        f"vertex coordinate must be a real number, not {type(value).__name__}"
+    )
+
+
+def _as_real_coordinate(value: Any) -> float:
+    if isinstance(value, _NON_REAL_TYPES):
+        raise _non_real_error(value)
+    return as_float(value, "vertex coordinate")
+
+
+def _normalize_rows(rows: list[Sequence[float]], size: int) -> list[tuple[float, ...]]:
+    result: list[tuple[float, ...]] = []
+    for row in rows:
+        if isinstance(row, _NON_REAL_TYPES):
+            raise _non_real_error(row)
+        if isinstance(row, np.ndarray):
+            if not _is_real_dtype(row.dtype):
+                raise TypeError("vertex data must contain real numbers")
+            if row.ndim != 1:
+                raise ValueError(
+                    f"invalid vertex data shape, expected (n, {size}), got {row.shape}"
+                )
+        try:
+            components = list(row)
+        except TypeError:
+            row_type = type(row)
+            if hasattr(row_type, "__float__") or hasattr(row_type, "__index__"):
+                raise ValueError(
+                    f"invalid vertex data shape, expected (n, {size}), got 1D data"
+                ) from None
+            raise TypeError("vertex row must be a sequence of real numbers") from None
+        if len(components) != size:
+            raise ValueError(
+                f"invalid vertex data shape, expected (n, {size}), "
+                f"got row of length {len(components)}"
+            )
+        result.append(tuple(_as_real_coordinate(value) for value in components))
+    return result
 
 
 def _normalize_vertices(
@@ -49,26 +107,23 @@ def _normalize_vertices(
     if data is None:
         return _empty_vertex_array(size)
     if isinstance(data, np.ndarray):
+        if not _is_real_dtype(data.dtype):
+            raise TypeError("vertex data must contain real numbers")
+        if data.ndim != 2 or data.shape[1] != size:
+            raise ValueError(
+                f"invalid vertex data shape, expected (n, {size}), got {data.shape}"
+            )
         if data.size == 0:
-            if data.ndim > 2 or (data.ndim == 2 and data.shape[1] != size):
-                raise ValueError(
-                    f"invalid vertex data shape, expected (n, {size}), got {data.shape}"
-                )
             return _empty_vertex_array(size)
-        source: npt.NDArray | list[Sequence[float]] = data
-    else:
-        materialized = list(data)
-        if not materialized:
-            return _empty_vertex_array(size)
-        source = materialized
-    try:
-        values = np.array(source, dtype=np.float64, order="C", copy=True)
-    except (TypeError, ValueError) as error:
-        raise ValueError(f"invalid vertex data: {error}") from error
-    if values.ndim != 2 or values.shape[1] != size:
-        raise ValueError(
-            f"invalid vertex data shape, expected (n, {size}), got {values.shape}"
-        )
+        values = np.array(data, dtype=np.float64, order="C", copy=True)
+        if not np.isfinite(values).all():
+            raise ValueError("vertex coordinates must be finite")
+        return values
+    materialized = list(data)
+    if not materialized:
+        return _empty_vertex_array(size)
+    rows = _normalize_rows(materialized, size)
+    values = np.array(rows, dtype=np.float64, order="C", copy=True)
     if not np.isfinite(values).all():
         raise ValueError("vertex coordinates must be finite")
     return values
@@ -78,6 +133,16 @@ class VertexArray:
     """Store vertices in a 2D ``numpy.ndarray`` with shape
     ``(n, VERTEX_SIZE)``. The class variable ``VERTEX_SIZE`` defines the count
     of columns.
+
+    Args:
+        data: iterable of vertex rows with exactly :attr:`VERTEX_SIZE`
+            components, or ``None`` for an empty array. NumPy arrays must
+            have a floating or integer dtype and shape ``(n, VERTEX_SIZE)``.
+
+    Raises:
+        TypeError: `data` contains non-real values
+        ValueError: a vertex row has an invalid shape, or a coordinate is not
+            finite
     """
 
     VERTEX_SIZE = 3
@@ -140,7 +205,8 @@ class VertexArray:
             point: vertex as a sequence of :attr:`VERTEX_SIZE` components
 
         Raises:
-            TypeError: `pos` is not an integer
+            TypeError: `pos` is not an integer, or `point` contains non-real
+                values
             ValueError: `point` has an invalid shape or non-finite values
         """
         pos = Index(len(self)).index(pos)

@@ -466,7 +466,7 @@ class LWPolyline(DXFGraphic):
 
 
 class LWPolylinePoints(VertexArray):
-    __slots__ = ("values",)
+    __slots__ = ()
     VERTEX_CODE = 10
     START_WIDTH_CODE = 40
     END_WIDTH_CODE = 41
